@@ -41,6 +41,7 @@
 #include "../platform/MacDialogs.hpp"
 #include "CloudAddress.hpp"
 #include "CloudSection.hpp"
+#include "ProjectDesignPolicySection.hpp"
 #include "ProjectDialogs.hpp"
 #include "ProjectStorage.hpp"
 #include "Projects.hpp"
@@ -244,6 +245,8 @@ private:
   QLineEdit* m_numberSuffix = nullptr;
   QSpinBox* m_numberDigits = nullptr;
   QLabel* m_numberingNote = nullptr;
+  // The design policy (mitcad#4973): for everyone, a version when changed.
+  ProjectDesignPolicySection* m_designPolicy = nullptr;
 };
 
 ProjectSettingsDialog::ProjectSettingsDialog(QWidget* parent, QString root, const ProjectSettingsHost& host)
@@ -400,6 +403,23 @@ ProjectSettingsDialog::ProjectSettingsDialog(QWidget* parent, QString root, cons
   m_numberingNote->setObjectName(QStringLiteral("projectPartNumberingNote"));
   numberingForm->addRow(m_numberingNote);
   layout->addWidget(numberingBox);
+
+  // The design policy (mitcad#4973): the default preset of new designs,
+  // soft or enforced with the allowed presets, for everyone (a version).
+  ProjectDesignPolicySection::Host policyHost;
+  policyHost.author = [this] { return author(); };
+  policyHost.problem = [this](const QString& problem) { m_problem->setText(problem); };
+  policyHost.written = [this](const QString& commit) {
+    read();
+    if (!commit.isEmpty() && m_host.versionRecorded) {
+      m_host.versionRecorded();
+    }
+    if (m_host.settingsChanged) {
+      m_host.settingsChanged(m_settings);
+    }
+  };
+  m_designPolicy = new ProjectDesignPolicySection(m_root, std::move(policyHost));
+  layout->addWidget(m_designPolicy);
 
   m_problem = note();
   setErrorStyleSheet(m_problem);
@@ -584,6 +604,8 @@ void ProjectSettingsDialog::read() {
                              .arg(numbering.isObject() ? QStringLiteral("on, next %1").arg(example)
                                                        : QStringLiteral("off"));
   }
+  // The design policy and the designs that do not match it (mitcad#4973).
+  m_designPolicy->read(shared);
   m_fields->m_test->setVisible(true);
   m_fields->m_test->setEnabled(static_cast<bool>(m_host.testBroker));
   const QJsonObject local = m_settings.value(QStringLiteral("local")).toObject();

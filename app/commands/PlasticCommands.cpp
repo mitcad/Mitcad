@@ -135,6 +135,7 @@ CommandDef plasticCommand(const CommandContext& context) {
   const auto length = [](const char* text) { return QString::fromLatin1(text); };
   def.inputs = {
       choiceInput(QStringLiteral("type"), QObject::tr("Type"), kTypes, QStringLiteral("boss"))
+          .withTooltip(QObject::tr("The feature to add on a face, or Plastic Rule: design values the features take"))
           .withOnChange([](CommandState& state, const CommandContext& context) { typeDefaults(state, context); }),
       selectionInput(QStringLiteral("face"), QObject::tr("Face"), SelectKind::Face, 1, 1)
           .withTooltip(QObject::tr("The face it stands on (a click places it); for a lip or groove the rim face "
@@ -152,13 +153,21 @@ CommandDef plasticCommand(const CommandContext& context) {
               state.setValue(key, std::numeric_limits<double>::quiet_NaN());
             }
           }),
-      valueInput(QStringLiteral("x"), QObject::tr("Point X"), ValueKind::Length, length("0 mm")).withVisible(atPoint),
-      valueInput(QStringLiteral("y"), QObject::tr("Point Y"), ValueKind::Length, length("0 mm")).withVisible(atPoint),
-      valueInput(QStringLiteral("z"), QObject::tr("Point Z"), ValueKind::Length, length("0 mm")).withVisible(atPoint),
+      valueInput(QStringLiteral("x"), QObject::tr("Point X"), ValueKind::Length, length("0 mm"))
+          .withTooltip(QObject::tr("The point it stands on, set where the face is clicked; it is put onto the face"))
+          .withVisible(atPoint),
+      valueInput(QStringLiteral("y"), QObject::tr("Point Y"), ValueKind::Length, length("0 mm"))
+          .withTooltip(QObject::tr("The point it stands on, set where the face is clicked; it is put onto the face"))
+          .withVisible(atPoint),
+      valueInput(QStringLiteral("z"), QObject::tr("Point Z"), ValueKind::Length, length("0 mm"))
+          .withTooltip(QObject::tr("The point it stands on, set where the face is clicked; it is put onto the face"))
+          .withVisible(atPoint),
       // Boss.
       valueInput(QStringLiteral("diameter"), QObject::tr("Diameter"), ValueKind::Length, length("6 mm")).withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The post's diameter at the face"))
           .withVisible(boss),
       valueInput(QStringLiteral("height"), QObject::tr("Height"), ValueKind::Length, length("10 mm")).withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("How high it rises from the face"))
           .withVisible(height),
       valueInput(QStringLiteral("hole_diameter"), QObject::tr("Hole Diameter"), ValueKind::Length, length("0 mm")).withStepMinimum(0.0)
           .withTooltip(QObject::tr("0: no hole"))
@@ -167,8 +176,11 @@ CommandDef plasticCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("From the top; 0: down to the face"))
           .withVisible(boss),
       valueInput(QStringLiteral("fillet"), QObject::tr("Root Fillet"), ValueKind::Length, length("0 mm")).withStepMinimum(0.0)
+          .withTooltip(QObject::tr("Rounds the post's root where it meets the face; 0: none"))
           .withVisible(boss),
-      valueInput(QStringLiteral("ribs"), QObject::tr("Ribs"), ValueKind::Unitless, length("0")).withVisible(boss).withStepMinimum(0.0),
+      valueInput(QStringLiteral("ribs"), QObject::tr("Ribs"), ValueKind::Unitless, length("0"))
+          .withTooltip(QObject::tr("How many ribs stand evenly round the post; 0: none"))
+          .withVisible(boss).withStepMinimum(0.0),
       valueInput(QStringLiteral("rib_thickness"), QObject::tr("Rib Thickness"), ValueKind::Length, length("0 mm")).withStepMinimum(0.0)
           .withTooltip(QObject::tr("0: 0.3 times the boss's radius"))
           .withVisible(boss),
@@ -214,16 +226,22 @@ CommandDef plasticCommand(const CommandContext& context) {
                   {{QStringLiteral("round"), QStringLiteral("Round")},
                    {QStringLiteral("rectangle"), QStringLiteral("Rectangle")}},
                   QStringLiteral("round"))
+          .withTooltip(QObject::tr("Round: Width is its diameter. Rectangle: Length along a direction, Width across"))
           .withVisible(rest),
       // Lip, groove, snap fit and rest.
       valueInput(QStringLiteral("width"), QObject::tr("Width"), ValueKind::Length, length("1 mm")).withStepMinimum(0.0, true)
           .withTooltip(QObject::tr("A round rest's diameter"))
           .withVisible(width),
       valueInput(QStringLiteral("length"), QObject::tr("Length"), ValueKind::Length, length("12 mm")).withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("A snap fit's arm from the face to its tip; a rectangle rest's side along "
+                                   "Length Along"))
           .withVisible([snap, rectangle](const CommandState& s) { return snap(s) || rectangle(s); }),
       choiceInput(QStringLiteral("along"), QObject::tr("Length Along"), kDirections, QStringLiteral("x"))
+          .withTooltip(QObject::tr("The direction the rectangle's length runs in"))
           .withVisible(rectangle),
-      valueInput(QStringLiteral("depth"), QObject::tr("Depth"), ValueKind::Length, length("2 mm")).withVisible(groove).withStepMinimum(0.0, true),
+      valueInput(QStringLiteral("depth"), QObject::tr("Depth"), ValueKind::Length, length("2 mm"))
+          .withTooltip(QObject::tr("How deep the groove cuts down into the rim face, before its gap"))
+          .withVisible(groove).withStepMinimum(0.0, true),
       valueInput(QStringLiteral("gap"), QObject::tr("Gap"), ValueKind::Length, length("0 mm")).withStepMinimum(0.0)
           .withTooltip(QObject::tr("Added to the width and depth; 0: the plastic rule's clearance"))
           .withVisible(groove),
@@ -231,6 +249,7 @@ CommandDef plasticCommand(const CommandContext& context) {
                   {{QStringLiteral("inside"), QStringLiteral("Along the Opening")},
                    {QStringLiteral("outside"), QStringLiteral("Along the Outer Edge")}},
                   QStringLiteral("inside"))
+          .withTooltip(QObject::tr("The rim face's edge the band follows: the opening's or the face's outer edge"))
           .withVisible(band),
       checkInput(QStringLiteral("tangent"), QObject::tr("Follow Tangency"), false)
           .withTooltip(QObject::tr("The side along the edge goes on from the face beside it, along its tangent"))
@@ -243,46 +262,67 @@ CommandDef plasticCommand(const CommandContext& context) {
           .withVisible(sideDraft),
       // Snap fit.
       valueInput(QStringLiteral("thickness"), QObject::tr("Thickness"), ValueKind::Length, length("1.5 mm")).withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The arm's thickness, away from the side the catch points to"))
           .withVisible(snap),
       valueInput(QStringLiteral("wall"), QObject::tr("Wall Thickness"), ValueKind::Length, length("0 mm")).withStepMinimum(0.0)
           .withTooltip(QObject::tr("0: a solid rest"))
           .withVisible(rest),
       valueInput(QStringLiteral("catch_depth"), QObject::tr("Catch Depth"), ValueKind::Length, length("1 mm")).withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("How far the catch at the arm's tip sticks out"))
           .withVisible(snap),
       valueInput(QStringLiteral("catch_length"), QObject::tr("Catch Length"), ValueKind::Length, length("2 mm")).withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The catch's length along the arm, from its foot to the tip; shorter than the arm"))
           .withVisible(snap),
       choiceInput(QStringLiteral("hook"), QObject::tr("Catch Toward"), kDirections, QStringLiteral("x"))
+          .withTooltip(QObject::tr("The direction the catch points in, across the arm"))
           .withVisible(snap),
       valueInput(QStringLiteral("draft"), QObject::tr("Draft Angle"), ValueKind::Angle, length("0 deg"))
           .withTooltip(QObject::tr("0: the plastic rule's draft"))
           .withVisible(draft),
       choiceInput(QStringLiteral("rule"), QObject::tr("Plastic Rule"), {{QString(), QStringLiteral("None")}}, QString())
           .withChoices([&context](const CommandState&) { return rulesOf(context); })
+          .withTooltip(QObject::tr("The rule whose draft and clearance a value left at 0 takes; None: no rule"))
           .withVisible(ruled),
       // Plastic rule.
-      textInput(QStringLiteral("rule_name"), QObject::tr("Name"), QStringLiteral("ABS (1.5mm)")).withVisible(rule),
-      textInput(QStringLiteral("material"), QObject::tr("Material"), QStringLiteral("ABS Plastic")).withVisible(rule),
+      textInput(QStringLiteral("rule_name"), QObject::tr("Name"), QStringLiteral("ABS (1.5mm)"))
+          .withTooltip(QObject::tr("The rule's name, as the features' Plastic Rule list shows it"))
+          .withVisible(rule),
+      textInput(QStringLiteral("material"), QObject::tr("Material"), QStringLiteral("ABS Plastic"))
+          .withTooltip(QObject::tr("The material the rule is for; may stay empty"))
+          .withVisible(rule),
       valueInput(QStringLiteral("thickness_rule"), QObject::tr("Nominal Wall"), ValueKind::Length, length("1.5 mm")).withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The wall thickness the molded part is designed with"))
           .withVisible(rule),
       valueInput(QStringLiteral("nominal_radius"), QObject::tr("Nominal Radius"), ValueKind::Length, length("0.75 mm"))
+          .withTooltip(QObject::tr("The radius the part's rounded edges and corners are designed with"))
           .withVisible(rule),
       valueInput(QStringLiteral("clearance"), QObject::tr("Clearance"), ValueKind::Length, length("0.1 mm"))
+          .withTooltip(QObject::tr("The gap between parts that fit together; a groove's Gap of 0 takes it"))
           .withVisible(rule),
       valueInput(QStringLiteral("draft_angle"), QObject::tr("Draft"), ValueKind::Angle, length("2 deg"))
+          .withTooltip(QObject::tr("The draft a boss, rest or side draft takes where its own angle is 0"))
           .withVisible(rule),
       valueInput(QStringLiteral("min_draft_angle"), QObject::tr("Smallest Draft"), ValueKind::Angle, length("0.5 deg"))
+          .withTooltip(QObject::tr("A feature whose draft is below it gets a warning"))
           .withVisible(rule),
       valueInput(QStringLiteral("min_thickness"), QObject::tr("Smallest Wall"), ValueKind::Length, length("1.2 mm"))
+          .withTooltip(QObject::tr("A boss's wall round its hole or a hollow rest's wall thinner than it gets "
+                                   "a warning"))
           .withVisible(rule),
       valueInput(QStringLiteral("max_thickness"), QObject::tr("Largest Wall"), ValueKind::Length, length("3.5 mm"))
+          .withTooltip(QObject::tr("A boss's wall round its hole or a hollow rest's wall thicker than it gets "
+                                   "a warning"))
           .withVisible(rule),
       checkInput(QStringLiteral("more"), QObject::tr("More"), false).withDisclosure().withVisible(rule),
       valueInput(QStringLiteral("knife_edge"), QObject::tr("Knife Edge"), ValueKind::Length, length("1 mm"))
+          .withTooltip(QObject::tr("A design value of the rule: the narrowest edge the molded part should have"))
           .withVisible(more),
       valueInput(QStringLiteral("reveal_height"), QObject::tr("Reveal Height"), ValueKind::Length, length("0.5 mm"))
+          .withTooltip(QObject::tr("A design value of the rule: the height of the step where two parts meet"))
           .withVisible(more),
       valueInput(QStringLiteral("thickness_variation"), QObject::tr("Thickness Variation"), ValueKind::Length,
                  length("0.225 mm"))
+          .withTooltip(QObject::tr("A design value of the rule: how much a wall may differ from the nominal wall"))
           .withVisible(more),
   };
   def.enabled = [&context] { return hasBodies(context); };

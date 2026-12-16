@@ -217,6 +217,11 @@ struct BuildReport {
   int faces_failed = 0;
   // Faces taken as healed from BuildOptions::bases (0: healed as a whole).
   int reused_faces = 0;
+  // Edges given their curves on B-spline, Bezier, extruded and offset faces
+  // by walking the faces' loops, before healing, which would start each
+  // edge's projection with a search of the whole surface (mitcad#4954;
+  // counted in the body's first build).
+  int walked_curves = 0;
   std::vector<std::string> messages;
 };
 

@@ -30,6 +30,11 @@
 // way): 4.06014382852 and 12050.7642671 mm3; for the small item also with
 // its boss (the cavity dips a little over the boss), 4.06018285723. Hollow
 // in the tube; the bosses and the wall along the flat face solid.
+//
+// (mitcad#4982) A cavity cut that takes nothing out of the body is no shell,
+// whatever the volume with a fixed number of points per face says of the
+// body with its faces split: the large item, shelled three times in the
+// process, gets two shells each time.
 
 #include <cmath>
 #include <cstdio>
@@ -190,9 +195,15 @@ void test_rounded_shell_of_a_small_half_torus_with_a_boss_past_its_rim() {
               0.072, 6.38680478215, 4.06014382852, 4.06018285723});
 }
 
+// (mitcad#4982) Three times in the process: the geometry kernel's maps are
+// keyed by the shapes' addresses, so its steps can differ from one shelling
+// to the next; in some runs a cavity cut that took nothing out passed as
+// the shell (one shell of the body's volume).
 void test_rounded_shell_of_a_half_torus_with_two_bosses_near_its_rim() {
-  check_item({"half torus 60 / 16, bosses 1.9", 30.0, 8.0, {{36.4, -0.95005}, {36.4, 0.95005}}, 0.95, 1.9, 9.6, 2.4,
-              0.8, 3.2, 0.96, 18934.6839025, 12050.7642671, 0.0});
+  for (int run = 0; run < 3; ++run) {
+    check_item({"half torus 60 / 16, bosses 1.9", 30.0, 8.0, {{36.4, -0.95005}, {36.4, 0.95005}}, 0.95, 1.9, 9.6,
+                2.4, 0.8, 3.2, 0.96, 18934.6839025, 12050.7642671, 0.0});
+  }
 }
 
 } // namespace

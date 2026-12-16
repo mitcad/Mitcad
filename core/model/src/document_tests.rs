@@ -805,7 +805,14 @@ fn rejected_commands_change_nothing() {
         .doc
         .add_rectangle(sketch, [0.0, 0.0], &num(0.0), &num(5.0))
         .unwrap_err();
-    assert_eq!(error.to_string(), "length must be greater than zero, got 0");
+    // In plain words, without the dimension's kind as a value; the id in
+    // the agents' detail (mitcad#5071).
+    let error = error.to_string();
+    assert!(
+        error.starts_with("a dimension's value must be greater than zero, got 0"),
+        "{error}"
+    );
+    assert!(!error.contains("length must"), "{error}");
     assert!(
         b.doc
             .add_circle(sketch, [f64::NAN, 0.0], &num(5.0))
@@ -1291,4 +1298,65 @@ fn a_recompute_stops_where_a_feature_that_must_build_fails() {
     b.doc.set_monitor(None);
     assert_eq!(b.status(first), FeatureStatus::Ok);
     assert!(matches!(b.status(second), FeatureStatus::Failed(_)));
+}
+
+/// A recompute whose monitor gives a feature a time stops inside that
+/// feature's evaluation once it runs longer (mitcad#4929: in the `.f3d`
+/// import's retry of a suppressed item with features suppressed before it
+/// built again, one chamfer that had built went through over a hundred
+/// tries in one evaluation, for minutes, and the stop at a failure of
+/// mitcad#4795 looks at a feature only once its evaluation returns): the
+/// command is refused, the monitor says why, and the document stays as it
+/// was.
+#[test]
+fn a_recompute_stops_where_an_evaluation_runs_past_its_time() {
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    use crate::RecomputeMonitor;
+    use crate::monitor::EVALUATION_TOO_LONG;
+
+    let mut b = block();
+    let corner1 = corner(b.extrude, 1, 1);
+    let fillet = b.fillet(&[&corner1], 3.0);
+    b.doc.set_suppressed(fillet, true).unwrap();
+    // A cut after the suppressed fillet, which builds it again.
+    let cut = b.circle_extrude("cut", &[b.body]);
+    assert_eq!(b.status(cut), FeatureStatus::Ok);
+    let depth = b.doc.undo_depth();
+    let history = b.history(b.body);
+    // Every evaluation takes 2 s longer (the delay ends early on a cancel);
+    // the cut may take 50 ms.
+    let monitor = Arc::new(RecomputeMonitor::new());
+    monitor.set_test_delay(2000);
+    monitor.limit_evaluations([(cut, Duration::from_millis(50))]);
+    b.doc.set_monitor(Some(Arc::clone(&monitor)));
+    let started = Instant::now();
+    let refused = b.doc.set_suppressed_many(&[fillet], false);
+    let took = started.elapsed();
+    b.doc.set_monitor(None);
+    assert!(matches!(refused, Err(ModelError::Cancelled)), "{refused:?}");
+    assert_eq!(
+        monitor.cancel_reason().as_deref(),
+        Some(EVALUATION_TOO_LONG)
+    );
+    let at = b.doc.features().position(|f| f.uid == cut).unwrap();
+    assert_eq!(monitor.progress().position, at);
+    // (The cut's evaluation was cut short, not held for its 2 s; the
+    // fillet's comes from the cache or takes its 2 s.)
+    assert!(took < Duration::from_millis(3500), "{took:?}");
+    assert_eq!(b.doc.undo_depth(), depth);
+    assert_eq!(b.status(fillet), FeatureStatus::Suppressed);
+    assert_eq!(b.status(cut), FeatureStatus::Ok);
+    assert_eq!(b.history(b.body), history);
+    // A time longer than the evaluation lets the change through.
+    let monitor = Arc::new(RecomputeMonitor::new());
+    monitor.set_test_delay(20);
+    monitor.limit_evaluations([(cut, Duration::from_secs(60))]);
+    b.doc.set_monitor(Some(Arc::clone(&monitor)));
+    b.doc.set_suppressed_many(&[fillet], false).unwrap();
+    b.doc.set_monitor(None);
+    assert_eq!(monitor.cancel_reason(), None);
+    assert_eq!(b.status(fillet), FeatureStatus::Ok);
+    assert_eq!(b.status(cut), FeatureStatus::Ok);
 }

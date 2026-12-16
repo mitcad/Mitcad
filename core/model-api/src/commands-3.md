@@ -7076,12 +7076,22 @@ placement). Module `features/component_pattern.rs`.
   not in the component its occurrence places (`check_components`).
 - **Mirror**: a copy is the same component, so its placement must stay
   rigid: the mirror image `R ∘ P` of the source's placement `P` is
-  reflected again in the component's own origin plane most nearly at
-  right angles to the mirror plane (the local axis whose image is least
-  aligned with the mirror normal, X before Y before Z on a tie):
-  `R ∘ P ∘ S` (`mirrored_placement`). A component symmetric about that
-  plane is its exact mirror image; any other comes out turned. A part at
-  (20, 0, 0) mirrored in YZ: at (−20, 0, 0) turned half a turn about Z.
+  reflected again in the component's own plane through the centre `c`
+  of its contents (the bounding box of its bodies and of its
+  occurrences' bodies at that point of the timeline, in its own
+  coordinates; its origin when it has none, mitcad#5135) at right angles
+  to the local axis whose image is least aligned with the mirror normal
+  (X before Y before Z on a tie): `R ∘ P ∘ S_c`, `S_c = T(c) ∘ S ∘
+  T(−c)` (`mirrored_placement`). The copy fills the box the mirror image
+  fills and follows when the contents change; a component symmetric
+  about that plane is its exact mirror image, any other comes out
+  turned. A part at (20, 0, 0) with a 10 mm box from its origin,
+  mirrored in YZ: the box at x −30..−20, y 0..10, the part turned half a
+  turn about Z, its origin at (−20, 10, 0). `about_centre` (mitcad#5135)
+  is the version flag of this rule: a mirror of components added or
+  edited without it gets `true`; one saved before (without it) reflects
+  in the component's origin plane (`c` the origin) until it is edited,
+  and so does an explicit `false`.
 - **Follow** (`follow`, the three patterns): the copies go to the
   instances of an earlier Rectangular, Circular or Path Pattern or
   Pattern at Points (`feature`), in the component `occurrence` places
@@ -8017,8 +8027,13 @@ placed is refused.
 - The application's view picks nothing that occurrence places: its
   component's bodies and sketches and those of the occurrences inside
   it, whatever their own entries say. The other occurrences of the
-  component keep theirs. A body or occurrence inside it that has an
-  entry of its own stays out after the occurrence is selectable again.
+  component keep theirs.
+- Turned selectable again (mitcad#5140), the occurrence's own entry and
+  every entry inside it go in the same undo step: a body's or a sketch's
+  entry in that occurrence and any entry of an occurrence inside it
+  (`Unselectable::within`), so that the view picks all it places again.
+  Nothing changes, and no undo step is made, while none of them is there.
+  Turned off, only its own entry is added; those inside it stay.
 - Kept as the other entries are: `"display": {"unselectable":
   [{"occurrence": "O1"}]}` in the design file, the `document` query's
   `display.unselectable` while the path is placed. The sketch tools' body
@@ -12649,7 +12664,7 @@ taken and the budget.
   - another curve meets the path at such a point or uses it;
   - a removed point is fixed or cannot be merged;
   - a constraint ties a piece or a removed point to other geometry ("a
-    Parallel constraint ties the path to other geometry: delete it first,
+    constraint ties the path to other geometry: delete it first,
     then convert");
   - a dimension holds a piece: a driving one, or a driven one to other
     geometry ("a dimension holds the path: delete it first, then
@@ -17645,8 +17660,13 @@ What the drawing gives (`core/model-drawing/src/template_import.rs`):
   lines the drawing's table has above the block, one above another at
   most 15 mm apart, less its header (1 to 50; 4 when the table is not
   above the block, and a note says it becomes MitCad's own above the
-  block). The drawing's own table is not drawn: MitCad's REV,
-  DESCRIPTION, DATE and BY take its place.
+  block). The drawing's own table is drawn by MitCad's: when upright
+  lines cut its header row into four cells, `REV` in the first and
+  `DESCRIPTION` in the second, the cells' texts become the table's
+  `columns`' headings and their widths its widths (the description's
+  left out: it takes the rest; mitcad#5159, "A revision table in Edit
+  Title Block"); any other header gets MitCad's REV, DESCRIPTION, DATE
+  and BY, and a note says so (Edit Title Block's Columns… changes them).
 - **Projection and standard.** `FIRST ANGLE` or `THIRD ANGLE` written in
   the drawing sets `projection`, else third angle on an ANSI sheet and
   first angle on any other; `standard` is `asme` on an ANSI sheet, `iso`
@@ -20631,8 +20651,9 @@ and #1369). Every new field left out keeps the conversion of mitcad#3633
   that end point, or without `at` on a curve that uses it), else Position.
   Without Keep Originals such a Tangent relation moves to the spline (its
   piece replaced by the spline, listed in `moved`); with Position there it
-  is refused as a tie ("a tangent constraint ties the path to other
-  geometry"), and a Smooth relation on an end piece that goes is refused
+  is refused as a tie ("a Tangent constraint at an end of the path ties it
+  to other geometry: make that end Tangent or delete the constraint, then
+  convert"), and a Smooth relation on an end piece that goes is refused
   either way. With Keep Originals the relations stay on the originals.
   The fit (`point_fit::fit_with`, `EndTangents`) puts the second control
   point on the end piece's direction from the end point (the last but one

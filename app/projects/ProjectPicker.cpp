@@ -9,12 +9,16 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QEvent>
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QHash>
 #include <QIcon>
+#include <QJsonArray>
 #include <QJsonObject>
+#include <QJsonValue>
+#include <QSignalBlocker>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -37,6 +41,8 @@
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
 #include "PickerNewFolder.hpp"
+#include "PickerRows.hpp"
+#include "ProjectsReadCache.hpp"
 #include "ProjectsTree.hpp"
 #include "../framework/UiSizes.hpp"
 
@@ -49,16 +55,54 @@ struct Text {
   Q_DECLARE_TR_FUNCTIONS(ProjectPicker)
 };
 
-// What a row stands for.
-constexpr int kTypeRole = Qt::UserRole + 1;
-constexpr int kRootRole = Qt::UserRole + 2;
-constexpr int kPathRole = Qt::UserRole + 3; // relative to the project, '/'
-constexpr int kKeyRole = Qt::UserRole + 4;  // for the logs
-constexpr int kProjectRow = 1;
-constexpr int kFolderRow = 2;
-constexpr int kDesignRow = 3;
-constexpr int kNewFolderRow = 4; // a new folder's name being typed (mitcad#1649)
-constexpr int kMessageRow = 5;   // its refusal, below it
+// What a row stands for (PickerRows.hpp).
+using picker::kDesignRow;
+using picker::kFolderRow;
+using picker::kKeyRole;
+using picker::kMessageRow;
+using picker::kNewFolderRow;
+using picker::kPathRole;
+using picker::kProjectRow;
+using picker::kRootRole;
+using picker::kTypeRole;
+
+// What the picker shows of the projects, to tell whether a new read
+// changes it (mitcad#5090): each listed project's name, kind and remote, and
+// its folders (Place) or designs and their versions (Design).
+QString shownOf(const QVector<ProjectRow>& rows, ProjectPickerOptions::Mode mode) {
+  QStringList lines;
+  for (const ProjectRow& row : rows) {
+    lines << QStringLiteral("%1|%2|%3|%4").arg(row.root, row.name).arg(static_cast<int>(row.kind)).arg(row.remoteUrl);
+    if (mode == ProjectPickerOptions::Mode::Place) {
+      lines << row.folders.join(QLatin1Char('|'));
+    } else if (mode == ProjectPickerOptions::Mode::Design) {
+      for (const ProjectDesignRow& design : row.designs) {
+        lines << QStringLiteral("%1 v%2").arg(design.path).arg(design.version);
+      }
+    }
+  }
+  return lines.join(QLatin1Char('\n'));
+}
+
+// How long each project's read took (ProjectsTree.cpp's `read_ms`), for
+// the log: "<folder> project_tree <n> ms, presets <n> ms".
+QString readTimesOf(const QJsonObject& answer) {
+  QStringList parts;
+  for (const QJsonValue& value : answer.value(QStringLiteral("projects")).toArray()) {
+    const QJsonObject entry = value.toObject();
+    const QString name = entry.value(QStringLiteral("root")).toString().section(QLatin1Char('/'), -1);
+    const QJsonObject times = entry.value(QStringLiteral("read_ms")).toObject();
+    if (times.isEmpty()) {
+      parts << QStringLiteral("%1 not read as a project").arg(name);
+      continue;
+    }
+    parts << QStringLiteral("%1 project_tree %2 ms, presets %3 ms")
+                 .arg(name)
+                 .arg(times.value(QStringLiteral("tree")).toInteger())
+                 .arg(times.value(QStringLiteral("presets")).toInteger());
+  }
+  return parts.isEmpty() ? QStringLiteral("none") : parts.join(QStringLiteral(" | "));
+}
 
 // The design files' suffix.
 QString suffix() { return QStringLiteral(".mitcad"); }
@@ -197,6 +241,8 @@ QString folderInProject(const QString& root, const QString& folder) {
 std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const ProjectPickerOptions& options) {
   using Mode = ProjectPickerOptions::Mode;
   const Mode mode = options.mode;
+  // Several designs at once (Insert Component, mitcad#5090).
+  const bool multiple = options.multiple && mode == Mode::Design;
   const QString title = options.title;
   QDialog dialog(parent);
   dialog.setWindowTitle(title);
@@ -214,7 +260,7 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
   tree->setColumnCount(1);
   tree->setIconSize(uiIconSize(16, 16));
   tree->setUniformRowHeights(true);
-  tree->setSelectionMode(QAbstractItemView::SingleSelection);
+  picker::setRowSelection(tree, multiple);
   tree->setEditTriggers(QAbstractItemView::NoEditTriggers);
   tree->setMinimumSize(360, 220);
   layout->addWidget(tree, 1);
@@ -306,6 +352,16 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
   QTreeWidgetItem* refusal = nullptr;
   int namingSerial = 0;
   QString loggedNewFolder;
+  // The projects shown before a read of their own ended (mitcad#5090): what
+  // earlier reads found, read again behind them. What the list shows (to
+  // tell a changed read), a read that came while a folder's name was being
+  // typed (applied when the editor ends), whether a folder was made while a
+  // read ran (which then reads again), and the selection logged.
+  QString shown;
+  std::optional<QJsonObject> waitingRead;
+  bool reading = false;
+  bool madeWhileReading = false;
+  QString loggedChosen;
 
   const auto keyOf = [](const QTreeWidgetItem* item) {
     return item == nullptr ? QString() : item->data(0, kKeyRole).toString();
@@ -391,7 +447,8 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
         clash->hide();
       }
     } else if (mode == Mode::Design) {
-      acceptable = type == kDesignRow;
+      // One design row, or several selected (mitcad#5090).
+      acceptable = !picker::chosenDesigns(tree, multiple).isEmpty();
     } else {
       acceptable = type == kProjectRow;
     }
@@ -436,19 +493,61 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
                   joinPath(keys.value(row.root), type == kFolderRow ? path + QLatin1Char('/') : path));
     item->setToolTip(0, QDir::toNativeSeparators(QDir(row.root).filePath(path)));
     item->setIcon(0, themeIcon(type == kFolderRow ? QStringLiteral("folder") : QStringLiteral("project")));
-    item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
+    item->setFlags(picker::rowFlags(type, multiple));
     return item;
   };
 
-  // The projects read: their rows, the preselection.
-  const auto fill = [&](const QJsonObject& answer) {
+  // The designs chosen, logged as they change (several: mitcad#5090).
+  const auto logChosen = [&] {
+    if (!multiple) {
+      return;
+    }
+    QStringList chosenKeys;
+    for (const QTreeWidgetItem* item : picker::chosenDesigns(tree, multiple)) {
+      chosenKeys << keyOf(item);
+    }
+    const QString line = QStringLiteral("Project picker chosen %1: %2")
+                             .arg(chosenKeys.size())
+                             .arg(chosenKeys.isEmpty() ? QStringLiteral("none") : chosenKeys.join(QStringLiteral(" | ")));
+    if (line != loggedChosen) {
+      loggedChosen = line;
+      qInfo().noquote() << line;
+    }
+  };
+
+  // The projects read: their rows, the preselection. `early`: what earlier
+  // reads found, shown until this picker's own read ends (mitcad#5090);
+  // nothing then when none of them is offered. A later read rebuilds the
+  // rows only when what they show changed, keeping what is open, current
+  // and selected; not under a folder's name being typed (it waits until
+  // the editor ends).
+  const std::function<void(const QJsonObject&, bool)> fill = [&](const QJsonObject& answer, bool early) {
     QVector<ProjectRow> rows;
     for (const ProjectRow& row : projectRows(answer)) {
       if (offered(row, mode)) {
         rows << row;
       }
     }
-    // The preselected (or current) project first, the others by name.
+    const QString error =
+        answer.value(QStringLiteral("error")).toObject().value(QStringLiteral("message")).toString();
+    if (early && rows.isEmpty()) {
+      return;
+    }
+    const bool again = projectsRead;
+    if (again) {
+      if (!error.isEmpty()) {
+        // The rows read before stay.
+        qWarning().noquote() << QStringLiteral("Project picker %1: the projects not read again: %2").arg(title, error);
+        return;
+      }
+      if (naming != nullptr) {
+        waitingRead = answer;
+        qInfo().noquote() << QStringLiteral("Project picker %1: the new read waits for the folder's name").arg(title);
+        return;
+      }
+    }
+    // The preselected (or current) project first, the others by name; what
+    // they show compared in that order.
     std::stable_sort(rows.begin(), rows.end(), [&options](const ProjectRow& a, const ProjectRow& b) {
       const bool aFirst = !options.root.isEmpty() && sameRoot(a.root, options.root);
       const bool bFirst = !options.root.isEmpty() && sameRoot(b.root, options.root);
@@ -457,6 +556,31 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
       }
       return a.name.compare(b.name, Qt::CaseInsensitive) < 0;
     });
+    const QString nowShown = shownOf(rows, mode);
+    if (again && nowShown == shown) {
+      qInfo().noquote() << QStringLiteral("Project picker %1: read again, unchanged").arg(title);
+      return;
+    }
+    // What the rows shown so far keep: open, current and selected, by key.
+    QHash<QString, bool> wasExpanded;
+    QString wasCurrent;
+    QStringList wasSelected;
+    std::optional<QSignalBlocker> quiet;
+    if (again) {
+      qInfo().noquote() << QStringLiteral("Project picker %1: read again, changed").arg(title);
+      for (QTreeWidgetItemIterator it(tree); *it != nullptr; ++it) {
+        wasExpanded.insert(keyOf(*it), (*it)->isExpanded());
+      }
+      wasCurrent = keyOf(tree->currentItem());
+      for (const QTreeWidgetItem* item : tree->selectedItems()) {
+        wasSelected << keyOf(item);
+      }
+      quiet.emplace(tree);
+      tree->clear();
+      names.clear();
+      keys.clear();
+    }
+    shown = nowShown;
     QTreeWidgetItem* select = nullptr;
     QStringList listed;
     for (const ProjectRow& row : std::as_const(rows)) {
@@ -475,7 +599,7 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
       top->setData(0, kRootRole, row.root);
       top->setData(0, kPathRole, QString());
       top->setData(0, kKeyRole, key);
-      top->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
+      top->setFlags(picker::rowFlags(kProjectRow, multiple));
       // The Projects panel's icons for the kinds (mitcad#3440).
       top->setIcon(0, themeIcon(row.kind == ProjectRow::Kind::Cloud ? QStringLiteral("remote-open")
                                                                     : QStringLiteral("home")));
@@ -537,20 +661,42 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
     if (select == nullptr && mode != Mode::Design && tree->topLevelItemCount() > 0) {
       select = tree->topLevelItem(0);
     }
-    if (select != nullptr) {
+    QTreeWidgetItem* current = nullptr;
+    if (again) {
+      // The rows shown before keep their state; new ones come as the first
+      // read has them.
+      for (QTreeWidgetItemIterator it(tree); *it != nullptr; ++it) {
+        const QString key = keyOf(*it);
+        const auto was = wasExpanded.constFind(key);
+        if (was != wasExpanded.constEnd()) {
+          (*it)->setExpanded(*was);
+        }
+        if (!wasCurrent.isEmpty() && key == wasCurrent) {
+          current = *it;
+        }
+      }
+    }
+    if (current != nullptr) {
+      tree->setCurrentItem(current, 0, QItemSelectionModel::NoUpdate);
+      for (QTreeWidgetItemIterator it(tree); *it != nullptr; ++it) {
+        (*it)->setSelected(wasSelected.contains(keyOf(*it)));
+      }
+      tree->scrollToItem(current);
+    } else if (select != nullptr) {
       for (QTreeWidgetItem* up = select->parent(); up != nullptr; up = up->parent()) {
         up->setExpanded(true);
       }
       tree->setCurrentItem(select);
       tree->scrollToItem(select);
     }
-    const QString error =
-        answer.value(QStringLiteral("error")).toObject().value(QStringLiteral("message")).toString();
+    quiet.reset();
     if (!error.isEmpty()) {
       status->setText(Text::tr("The projects could not be read: %1").arg(error));
     } else if (rows.isEmpty()) {
       status->setText(mode == Mode::Project ? Text::tr("No projects are listed.")
                                             : Text::tr("No projects with versions are listed."));
+    } else if (multiple) {
+      status->setText(Text::tr("Choose a design, or several with Ctrl+click and Shift+click."));
     } else if (mode == Mode::Design) {
       status->setText(Text::tr("Choose a design."));
     }
@@ -560,8 +706,35 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
                              .arg(title)
                              .arg(rows.size())
                              .arg(listed.join(QStringLiteral(" | ")));
+    if (again) {
+      // The current row as the selection's log has it (the rebuild was quiet).
+      const QString key = keyOf(tree->currentItem());
+      if (!key.isEmpty() && key != loggedSelection) {
+        loggedSelection = key;
+        qInfo().noquote() << QStringLiteral("Project picker selected %1").arg(key);
+      }
+    }
     update();
+    logChosen();
     logPlaces();
+  };
+  // The projects read on a thread (set below), again when a folder was made
+  // while a read ran.
+  std::function<void()> startRead;
+  // A read that waited for a folder's name (mitcad#5090): applied once the
+  // editor ended without a folder; read again when one was made (the read
+  // began before it).
+  const auto applyWaitingRead = [&](bool folderMade) {
+    if (!waitingRead) {
+      return;
+    }
+    const QJsonObject answer = *waitingRead;
+    waitingRead.reset();
+    if (folderMade) {
+      startRead();
+    } else {
+      fill(answer, false);
+    }
   };
 
   const auto finish = [&](std::optional<ProjectPickerResult> result, const QString& line) {
@@ -575,6 +748,12 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
   };
   const auto take = [&] {
     QTreeWidgetItem* item = tree->currentItem();
+    if (mode == Mode::Design) {
+      // The design chosen, or (mitcad#5090) every design selected, in the
+      // list's order.
+      const QList<QTreeWidgetItem*> designs = picker::chosenDesigns(tree, multiple);
+      item = designs.isEmpty() ? nullptr : designs.first();
+    }
     if (!ok->isEnabled() || item == nullptr) {
       return;
     }
@@ -589,11 +768,17 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
       break;
     case Mode::Design:
       result.folder = dirOf(path);
-      result.path = QDir::cleanPath(QDir(result.root).filePath(path));
+      result.path = picker::designFileOf(item);
+      result.paths = picker::designFilesOf(picker::chosenDesigns(tree, multiple));
       break;
     case Mode::Project:
       result.path = result.root;
       break;
+    }
+    if (result.paths.size() > 1) {
+      finish(result,
+             QStringLiteral("chose %1 designs: %2").arg(result.paths.size()).arg(result.paths.join(QStringLiteral(" | "))));
+      return;
     }
     finish(result, QStringLiteral("chose %1").arg(result.path));
   };
@@ -640,6 +825,7 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
     }
     update();
     logPlaces();
+    applyWaitingRead(false);
   };
   // A refusal in words in a row of its own below the name, its editor open
   // again with what was typed.
@@ -717,6 +903,10 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
       tree->setFocus(Qt::OtherFocusReason);
       update();
       logPlaces();
+      // A read running began before the folder was made: read again once
+      // it ends (mitcad#5090).
+      madeWhileReading = madeWhileReading || reading;
+      applyWaitingRead(true);
       return;
     }
     if (made.errorClass.isEmpty()) {
@@ -782,8 +972,19 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
     }
     update();
   });
+  if (multiple) {
+    QObject::connect(tree, &QTreeWidget::itemSelectionChanged, &dialog, [&] {
+      update();
+      logChosen();
+    });
+  }
   QObject::connect(tree, &QTreeWidget::itemDoubleClicked, &dialog, [&](QTreeWidgetItem* item) {
     const int type = typeOf(item);
+    if (multiple && type == kDesignRow) {
+      // A double-click inserts that design alone (mitcad#5090).
+      tree->setCurrentItem(item, 0, QItemSelectionModel::ClearAndSelect);
+      update();
+    }
     if ((mode == Mode::Design && type == kDesignRow) || (mode == Mode::Project && type == kProjectRow)) {
       take();
     }
@@ -820,27 +1021,58 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
     });
   }
 
-  // The projects as the Projects panel lists them, read on a thread.
+  // The projects as the Projects panel lists them, read on a thread; what
+  // earlier reads found of them shown meanwhile (mitcad#5090).
   const ProjectsSettings settings = ProjectsSettings::load();
   const QStringList known = settings.known;
   const QStringList hidden = settings.hidden;
   const QString folder = projectsDirectory();
-  RemoteTask* task = RemoteTask::custom(
-      QStringLiteral("project_tree"),
-      [known, folder, hidden](const SyncControl&) { return readProjects(known, folder, hidden, QString()); },
-      &dialog);
-  QObject::connect(task, &RemoteTask::finished, &dialog, [&, task] {
-    const QJsonObject answer = task->answer();
-    task->deleteLater();
-    if (!closed) {
-      fill(answer);
-    }
-  });
-  task->start();
+  QElapsedTimer readClock;
+  startRead = [&] {
+    reading = true;
+    madeWhileReading = false;
+    readClock.start();
+    RemoteTask* task = RemoteTask::custom(
+        QStringLiteral("project_tree"),
+        [known, folder, hidden](const SyncControl&) { return readProjects(known, folder, hidden, QString()); },
+        &dialog);
+    QObject::connect(task, &RemoteTask::finished, &dialog, [&, task] {
+      const QJsonObject answer = task->answer();
+      task->deleteLater();
+      reading = false;
+      if (closed) {
+        return;
+      }
+      // Where the time goes (mitcad#5090): the whole read and each
+      // project's project_tree (its designs and their versions) and presets.
+      qInfo().noquote() << QStringLiteral("Project picker %1: projects read in %2 ms: %3")
+                               .arg(title)
+                               .arg(readClock.elapsed())
+                               .arg(readTimesOf(answer));
+      if (madeWhileReading) {
+        qInfo().noquote() << QStringLiteral("Project picker %1: a folder was made meanwhile, reading again").arg(title);
+        startRead();
+        return;
+      }
+      fill(answer, false);
+    });
+    task->start();
+  };
+  startRead();
   qInfo().noquote() << QStringLiteral("Project picker %1: %2, reading the projects")
                            .arg(title, mode == Mode::Place    ? QStringLiteral("a place")
                                        : mode == Mode::Design ? QStringLiteral("a design")
                                                               : QStringLiteral("a project"));
+  {
+    const QJsonObject before = projectsReadBefore(known, folder, hidden);
+    const auto count = before.value(QStringLiteral("projects")).toArray().size();
+    if (count > 0) {
+      qInfo().noquote() << QStringLiteral("Project picker %1: shown from earlier reads, %2 projects, read again")
+                               .arg(title)
+                               .arg(count);
+      fill(before, true);
+    }
+  }
   if (name != nullptr) {
     // The name typed first; the folder chosen in the list.
     name->setFocus();

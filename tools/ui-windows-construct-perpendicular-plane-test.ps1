@@ -24,7 +24,7 @@ $work = Join-Path $script:UiOut 'files'
 Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $work | Out-Null
 $design = Join-Path $work 'perpendicular.mitcad'
-$output = & $Cli 'run' (Join-Path $PSScriptRoot 'ui-scripts/construct-perpendicular-plane.json') '--save' $design 2>&1
+$output = Ui-Run $Cli 'run' (Join-Path $PSScriptRoot 'ui-scripts/construct-perpendicular-plane.json') '--save' $design
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli run construct-perpendicular-plane.json: $($output -join ' / ')" }
 
 $env:MITCAD_TEST_WORK = $work

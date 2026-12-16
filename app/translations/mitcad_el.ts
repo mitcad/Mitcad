@@ -437,6 +437,181 @@ Check the internet connection and open the tutorial again.</source>
     </message>
 </context>
 <context>
+    <name>CamCuttingDataPage</name>
+    <message>
+        <source>Carbide end mill
+m/min</source>
+        <translation>Φρέζα καρβιδίου
+m/min</translation>
+    </message>
+    <message>
+        <source>A carbide end mill&apos;s cutting speed</source>
+        <translation>Ταχύτητα κοπής φρέζας καρβιδίου</translation>
+    </message>
+    <message>
+        <source>Chip load
+at 10 mm</source>
+        <translation>Φορτίο ροκανιδιού
+στα 10 mm</translation>
+    </message>
+    <message>
+        <source>A 10 mm carbide end mill&apos;s chip load per tooth (mm); smaller and larger tools are scaled from it</source>
+        <translation>Φορτίο ροκανιδιού ανά δόντι (mm) φρέζας καρβιδίου 10 mm. Τα μικρότερα και τα μεγαλύτερα εργαλεία κλιμακώνονται από αυτό</translation>
+    </message>
+    <message>
+        <source>HSS end mill
+m/min</source>
+        <translation>Φρέζα HSS
+m/min</translation>
+    </message>
+    <message>
+        <source>An HSS end mill&apos;s cutting speed (HSS-Co: 1.15 times)</source>
+        <translation>Ταχύτητα κοπής φρέζας HSS (HSS-Co: 1,15 φορές)</translation>
+    </message>
+    <message>
+        <source>A 10 mm HSS end mill&apos;s chip load per tooth (mm)</source>
+        <translation>Φορτίο ροκανιδιού ανά δόντι (mm) φρέζας HSS 10 mm</translation>
+    </message>
+    <message>
+        <source>Carbide drill
+m/min</source>
+        <translation>Τρυπάνι καρβιδίου
+m/min</translation>
+    </message>
+    <message>
+        <source>A carbide drill&apos;s cutting speed</source>
+        <translation>Ταχύτητα κοπής τρυπανιού καρβιδίου</translation>
+    </message>
+    <message>
+        <source>Feed per rev
+at 10 mm</source>
+        <translation>Πρόωση ανά στροφή
+στα 10 mm</translation>
+    </message>
+    <message>
+        <source>A 10 mm carbide drill&apos;s feed per revolution (mm); other sizes are scaled from it</source>
+        <translation>Πρόωση ανά στροφή (mm) τρυπανιού καρβιδίου 10 mm. Τα υπόλοιπα μεγέθη κλιμακώνονται από αυτήν</translation>
+    </message>
+    <message>
+        <source>HSS drill
+m/min</source>
+        <translation>Τρυπάνι HSS
+m/min</translation>
+    </message>
+    <message>
+        <source>An HSS or HSS-Co drill&apos;s cutting speed</source>
+        <translation>Ταχύτητα κοπής τρυπανιού HSS ή HSS-Co</translation>
+    </message>
+    <message>
+        <source>A 10 mm HSS drill&apos;s feed per revolution (mm)</source>
+        <translation>Πρόωση ανά στροφή (mm) τρυπανιού HSS 10 mm</translation>
+    </message>
+    <message>
+        <source>HSS tap
+m/min</source>
+        <translation>Σπειροτόμος HSS
+m/min</translation>
+    </message>
+    <message>
+        <source>An HSS tap&apos;s cutting speed (its feed is its pitch)</source>
+        <translation>Ταχύτητα κοπής σπειροτόμου HSS (η πρόωσή του είναι το βήμα του σπειρώματος)</translation>
+    </message>
+</context>
+<context>
+    <name>CamHoleTool</name>
+    <message>
+        <source>This drill is %1 mm over the Ø%2 holes. OK for clearance holes? Tick Accept Oversize.</source>
+        <translation>Αυτό το τρυπάνι είναι κατά %1 mm μεγαλύτερο από τις οπές Ø%2. Είναι εντάξει για οπές διέλευσης; Ενεργοποιήστε το «Αποδοχή υπερμεγέθους».</translation>
+    </message>
+    <message>
+        <source>Make Hole Operations…</source>
+        <translation>Δημιουργία κατεργασιών οπών…</translation>
+    </message>
+    <message>
+        <source>Search…</source>
+        <translation>Αναζήτηση…</translation>
+    </message>
+    <message>
+        <source>Make This Tool</source>
+        <translation>Δημιουργία αυτού του εργαλείου</translation>
+    </message>
+    <message>
+        <source>Pick a Tool…</source>
+        <translation>Επιλογή εργαλείου…</translation>
+    </message>
+    <message>
+        <source>Suggested and chosen: %1</source>
+        <translation>Προτεινόμενο και επιλεγμένο: %1</translation>
+    </message>
+    <message>
+        <source>Suggested: %1</source>
+        <translation>Προτεινόμενο: %1</translation>
+    </message>
+    <message>
+        <source>Use T%1</source>
+        <translation>Χρήση T%1</translation>
+    </message>
+    <message>
+        <source>Add the Crib&apos;s T%1</source>
+        <translation>Προσθήκη T%1 της εργαλειοθήκης</translation>
+    </message>
+    <message>
+        <source>Add from %1…</source>
+        <translation>Προσθήκη από %1…</translation>
+    </message>
+</context>
+<context>
+    <name>CamOperationSections</name>
+    <message>
+        <source>Geometry</source>
+        <translation>Γεωμετρία</translation>
+    </message>
+    <message>
+        <source>Tool</source>
+        <translation>Εργαλείο</translation>
+    </message>
+    <message>
+        <source>Feeds and speeds</source>
+        <translation>Προώσεις και ταχύτητες</translation>
+    </message>
+    <message>
+        <source>Depths</source>
+        <translation>Βάθη</translation>
+    </message>
+    <message>
+        <source>Passes</source>
+        <translation>Περάσματα</translation>
+    </message>
+    <message>
+        <source>Drilling</source>
+        <translation>Διάτρηση</translation>
+    </message>
+    <message>
+        <source>Tabs</source>
+        <translation>Γλωσσίδες</translation>
+    </message>
+    <message>
+        <source>Entry</source>
+        <translation>Είσοδος</translation>
+    </message>
+    <message>
+        <source>Heights</source>
+        <translation>Ύψη</translation>
+    </message>
+    <message>
+        <source>Linking</source>
+        <translation>Σύνδεση</translation>
+    </message>
+    <message>
+        <source>Spindle</source>
+        <translation>Άτρακτος</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Περισσότερα</translation>
+    </message>
+</context>
+<context>
     <name>CamPlayer</name>
     <message numerus="yes">
         <source>+ %n tool change(s)</source>
@@ -534,6 +709,58 @@ Check the internet connection and open the tutorial again.</source>
 </context>
 <context>
     <name>Choice</name>
+    <message>
+        <source>Choose an operation</source>
+        <translation>Επιλέξτε μια κατεργασία</translation>
+    </message>
+    <message>
+        <source>Same Thread</source>
+        <translation>Ίδιο σπείρωμα</translation>
+    </message>
+    <message>
+        <source>Nearest First</source>
+        <translation>Πρώτα το πλησιέστερο</translation>
+    </message>
+    <message>
+        <source>In Rows</source>
+        <translation>Σε σειρές</translation>
+    </message>
+    <message>
+        <source>As Picked</source>
+        <translation>Όπως επιλέχθηκαν</translation>
+    </message>
+    <message>
+        <source>Along X</source>
+        <translation>Κατά X</translation>
+    </message>
+    <message>
+        <source>Along Y</source>
+        <translation>Κατά Y</translation>
+    </message>
+    <message>
+        <source>Along the Long Side</source>
+        <translation>Κατά τη μεγάλη πλευρά</translation>
+    </message>
+    <message>
+        <source>Fixed size</source>
+        <translation>Σταθερό μέγεθος</translation>
+    </message>
+    <message>
+        <source>Box point</source>
+        <translation>Σημείο κουτιού</translation>
+    </message>
+    <message>
+        <source>Model only</source>
+        <translation>Μόνο μοντέλο</translation>
+    </message>
+    <message>
+        <source>Stock and model</source>
+        <translation>Πρώτη ύλη και μοντέλο</translation>
+    </message>
+    <message>
+        <source>Stock only</source>
+        <translation>Μόνο πρώτη ύλη</translation>
+    </message>
     <message>
         <source>Millimeters</source>
         <translation>Χιλιοστά</translation>
@@ -2365,14 +2592,6 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>About y, the other way</source>
         <translation>Γύρω από τον άξονα y, αντίστροφα</translation>
-    </message>
-    <message>
-        <source>Along X</source>
-        <translation>Κατά μήκος του X</translation>
-    </message>
-    <message>
-        <source>Along Y</source>
-        <translation>Κατά μήκος του Y</translation>
     </message>
     <message>
         <source>Along −X</source>
@@ -4226,6 +4445,14 @@ Check the internet connection and open the tutorial again.</source>
         <source>M24</source>
         <translation>M24</translation>
     </message>
+    <message>
+        <source>Enforcer</source>
+        <translation>Επιβολή</translation>
+    </message>
+    <message>
+        <source>Blocker</source>
+        <translation>Αποκλεισμός</translation>
+    </message>
 </context>
 <context>
     <name>CloudAddress</name>
@@ -6056,6 +6283,22 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Καμπύλη spline</translation>
     </message>
     <message>
+        <source>Decimals</source>
+        <translation>Δεκαδικά</translation>
+    </message>
+    <message>
+        <source>Fractional Inches</source>
+        <translation>Κλασματικές ίντσες</translation>
+    </message>
+    <message>
+        <source>Feet and Fractional Inches</source>
+        <translation>Πόδια και κλασματικές ίντσες</translation>
+    </message>
+    <message>
+        <source>Drawing&apos;s</source>
+        <translation>Του σχεδίου</translation>
+    </message>
+    <message>
         <source>Bevel Butt with Broad Root Face (Left Chamfer)</source>
         <translation>Μετωπική ραφή με μονόπλευρη λοξότμηση και πλατιά έδρα ρίζας (λοξότμηση αριστερά)</translation>
     </message>
@@ -6927,6 +7170,18 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Cancel</source>
         <translation>Ακύρωση</translation>
+    </message>
+    <message>
+        <source>%1 is T%2 here, in another holder: check its stick-out.</source>
+        <translation>Το %1 είναι εδώ T%2, σε άλλον εργαλειοδέτη: ελέγξτε την προεξοχή του.</translation>
+    </message>
+    <message>
+        <source>T%1 is taken in this design: %2 is T%3 here.</source>
+        <translation>Το T%1 χρησιμοποιείται ήδη σε αυτό το μοντέλο: το %2 είναι εδώ T%3.</translation>
+    </message>
+    <message>
+        <source>%1 added as T%2.</source>
+        <translation>Το %1 προστέθηκε ως T%2.</translation>
     </message>
 </context>
 <context>
@@ -8283,6 +8538,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Δεν εμφανίζονται έργα με εκδόσεις.</translation>
     </message>
     <message>
+        <source>Choose a design, or several with Ctrl+click and Shift+click.</source>
+        <translation>Επιλέξτε ένα μοντέλο ή περισσότερα με Ctrl+κλικ και Shift+κλικ.</translation>
+    </message>
+    <message>
         <source>Choose a design.</source>
         <translation>Επιλέξτε μοντέλο.</translation>
     </message>
@@ -8442,8 +8701,81 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Δίνει σε κάθε νέο τεμάχιο τον επόμενο αριθμό όταν αποθηκεύετε το μοντέλο του στο έργο</translation>
     </message>
     <message>
+        <source>Design policy (saved as a version)</source>
+        <translation>Πολιτική μοντέλου (αποθηκεύεται ως έκδοση)</translation>
+    </message>
+    <message>
+        <source>The preset New Design starts the project&apos;s designs with</source>
+        <translation>Η προεπιλογή με την οποία το «Νέο μοντέλο» ξεκινά τα μοντέλα του έργου</translation>
+    </message>
+    <message>
+        <source>Default preset:</source>
+        <translation>Προεπιλογή εκκίνησης:</translation>
+    </message>
+    <message>
+        <source>Enforce: designs keep to the allowed presets</source>
+        <translation>Επιβολή: τα μοντέλα παραμένουν στις επιτρεπόμενες προεπιλογές</translation>
+    </message>
+    <message>
+        <source>Refuses a change that takes a design&apos;s Root beyond the allowed presets</source>
+        <translation>Απορρίπτει αλλαγή που μετακινεί τη Ρίζα ενός μοντέλου εκτός των επιτρεπόμενων προεπιλογών</translation>
+    </message>
+    <message>
+        <source>Allowed presets:</source>
+        <translation>Επιτρεπόμενες προεπιλογές:</translation>
+    </message>
+    <message>
         <source>None</source>
         <translation>Κανένα</translation>
+    </message>
+    <message>
+        <source>New designs start with each person&apos;s own choice, and keep any policy</source>
+        <translation>Τα νέα μοντέλα ξεκινούν με την επιλογή του καθενός και διατηρούν οποιαδήποτε πολιτική</translation>
+    </message>
+    <message>
+        <source>The default preset is always allowed</source>
+        <translation>Η προεπιλογή εκκίνησης επιτρέπεται πάντα</translation>
+    </message>
+    <message>
+        <source>Designs of this preset are allowed in the project</source>
+        <translation>Τα μοντέλα αυτής της προεπιλογής επιτρέπονται στο έργο</translation>
+    </message>
+    <message>
+        <source>The project&apos;s designs could not be checked: %1</source>
+        <translation>Δεν ήταν δυνατός ο έλεγχος των μοντέλων του έργου: %1</translation>
+    </message>
+    <message>
+        <source>other settings</source>
+        <translation>άλλες ρυθμίσεις</translation>
+    </message>
+    <message>
+        <source>No design policy: each design keeps its own.</source>
+        <translation>Καμία πολιτική μοντέλου: κάθε μοντέλο διατηρεί τη δική του.</translation>
+    </message>
+    <message>
+        <source>A template only: new designs start as %1, and their policies can be changed freely.</source>
+        <translation>Μόνο πρότυπο: τα νέα μοντέλα ξεκινούν ως %1 και οι πολιτικές τους μπορούν να αλλάξουν ελεύθερα.</translation>
+    </message>
+    <message numerus="yes">
+        <source>All %n design(s) of the project match the policy.</source>
+        <translation>
+            <numerusform>Το %n μοντέλο του έργου συμφωνεί με την πολιτική.</numerusform>
+            <numerusform>Όλα τα %n μοντέλα του έργου συμφωνούν με την πολιτική.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n design(s) of the project do not match the policy: %1%2. They stay as they are; open each one and change its Root to an allowed preset in Design Policy. Until then only changes toward the policy are accepted in them.</source>
+        <translation>
+            <numerusform>%n μοντέλο του έργου δεν συμφωνεί με την πολιτική: %1%2. Παραμένει όπως είναι· ανοίξτε το και αλλάξτε τη Ρίζα του σε επιτρεπόμενη προεπιλογή από την Πολιτική μοντέλου. Μέχρι τότε γίνονται δεκτές σε αυτό μόνο αλλαγές προς την πολιτική.</numerusform>
+            <numerusform>%n μοντέλα του έργου δεν συμφωνούν με την πολιτική: %1%2. Παραμένουν όπως είναι· ανοίξτε το καθένα και αλλάξτε τη Ρίζα του σε επιτρεπόμενη προεπιλογή από την Πολιτική μοντέλου. Μέχρι τότε γίνονται δεκτές σε αυτά μόνο αλλαγές προς την πολιτική.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source> and %n more</source>
+        <translation>
+            <numerusform> και %n ακόμη</numerusform>
+            <numerusform> και %n ακόμη</numerusform>
+        </translation>
     </message>
     <message>
         <source>Text before each number, such as the project&apos;s code</source>
@@ -9869,44 +10201,92 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Στοιχείο κύλισης</translation>
     </message>
     <message>
+        <source>The rolling elements: printed dumbbells, rollers or balls, or bought airsoft balls</source>
+        <translation>Τα κυλιόμενα στοιχεία: εκτυπωμένα διπλά κωνικά στοιχεία, κύλινδροι ή σφαίρες, ή έτοιμες μπίλιες airsoft</translation>
+    </message>
+    <message>
         <source>Groove Into</source>
         <translation>Αυλάκωση σε</translation>
+    </message>
+    <message>
+        <source>A round face of a body to cut the raceway into; that body becomes one race</source>
+        <translation>Μια στρογγυλή έδρα σώματος στην οποία κόβεται η τροχιά κύλισης· το σώμα αυτό γίνεται ένας δακτύλιος κύλισης</translation>
     </message>
     <message>
         <source>Offset</source>
         <translation>Μετατόπιση</translation>
     </message>
     <message>
+        <source>How far along the face from its end; 0: in the middle of the face</source>
+        <translation>Πόσο μακριά κατά μήκος της έδρας από το άκρο της· 0: στο μέσο της έδρας</translation>
+    </message>
+    <message>
         <source>Fit Clearance</source>
         <translation>Διάκενο εφαρμογής</translation>
+    </message>
+    <message>
+        <source>How far a size&apos;s bore may be from the shaft, or its outside from the hole, and still fit</source>
+        <translation>Πόσο μπορεί να απέχει η οπή ενός μεγέθους από τον άξονα, ή το εξωτερικό του από την οπή, και να εφαρμόζει ακόμα</translation>
+    </message>
+    <message>
+        <source>A standard size, which sets the bore, outside diameter and width; Custom: type them</source>
+        <translation>Ένα τυπικό μέγεθος, που ορίζει την οπή, την εξωτερική διάμετρο και το πλάτος· Προσαρμοσμένο: τα πληκτρολογείτε</translation>
     </message>
     <message>
         <source>Bore</source>
         <translation>Οπή</translation>
     </message>
     <message>
+        <source>The diameter of the inner race&apos;s hole</source>
+        <translation>Η διάμετρος της οπής του εσωτερικού δακτυλίου</translation>
+    </message>
+    <message>
         <source>Outside Diameter</source>
         <translation>Εξωτερική διάμετρος</translation>
+    </message>
+    <message>
+        <source>The diameter of the outer race&apos;s outside</source>
+        <translation>Η διάμετρος του εξωτερικού του εξωτερικού δακτυλίου</translation>
     </message>
     <message>
         <source>Width</source>
         <translation>Πλάτος</translation>
     </message>
     <message>
+        <source>The bearing&apos;s length along its axis</source>
+        <translation>Το μήκος του εδράνου κατά μήκος του άξονά του</translation>
+    </message>
+    <message>
         <source>Flange</source>
         <translation>Φλάντζα</translation>
+    </message>
+    <message>
+        <source>A flange round the outer race at the face on the plane</source>
+        <translation>Μια φλάντζα γύρω από τον εξωτερικό δακτύλιο, στην έδρα που βρίσκεται στο επίπεδο</translation>
     </message>
     <message>
         <source>Flange Diameter</source>
         <translation>Διάμετρος φλάντζας</translation>
     </message>
     <message>
+        <source>The flange&apos;s outside diameter, larger than the bearing&apos;s outside</source>
+        <translation>Η εξωτερική διάμετρος της φλάντζας, μεγαλύτερη από το εξωτερικό του εδράνου</translation>
+    </message>
+    <message>
         <source>Flange Thickness</source>
         <translation>Πάχος φλάντζας</translation>
     </message>
     <message>
+        <source>How thick the flange is along the axis, less than the width</source>
+        <translation>Πόσο παχιά είναι η φλάντζα κατά μήκος του άξονα, μικρότερη από το πλάτος</translation>
+    </message>
+    <message>
         <source>Radial Clearance</source>
         <translation>Ακτινικό διάκενο</translation>
+    </message>
+    <message>
+        <source>The gap across the round faces between the elements and the races</source>
+        <translation>Το διάκενο στις στρογγυλές έδρες ανάμεσα στα στοιχεία και τους δακτυλίους κύλισης</translation>
     </message>
     <message>
         <source>Printing</source>
@@ -9917,32 +10297,64 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Αξονικό διάκενο</translation>
     </message>
     <message>
+        <source>The gap along the axis at the sloped faces between the elements and the races</source>
+        <translation>Το διάκενο κατά μήκος του άξονα στις κεκλιμένες έδρες ανάμεσα στα στοιχεία και τους δακτυλίους κύλισης</translation>
+    </message>
+    <message>
         <source>Element Gap</source>
         <translation>Διάκενο στοιχείων κύλισης</translation>
+    </message>
+    <message>
+        <source>The smallest gap between two elements; empty: 0.6 mm, with airsoft balls room for the cage</source>
+        <translation>Το μικρότερο διάκενο ανάμεσα σε δύο στοιχεία· κενό: 0,6 mm, με μπίλιες airsoft χώρος για τον κλωβό</translation>
     </message>
     <message>
         <source>Elements</source>
         <translation>Στοιχεία κύλισης</translation>
     </message>
     <message>
+        <source>How many elements, at least 3; empty: the most that fit</source>
+        <translation>Πόσα στοιχεία, τουλάχιστον 3· κενό: όσα χωρούν το πολύ</translation>
+    </message>
+    <message>
         <source>Element Diameter</source>
         <translation>Διάμετρος στοιχείου κύλισης</translation>
+    </message>
+    <message>
+        <source>The elements&apos; largest diameter; empty: the largest that leaves the races their walls</source>
+        <translation>Η μέγιστη διάμετρος των στοιχείων· κενό: η μεγαλύτερη που αφήνει τοιχώματα στους δακτυλίους κύλισης</translation>
     </message>
     <message>
         <source>Chamfer</source>
         <translation>Λοξότμηση</translation>
     </message>
     <message>
+        <source>The races&apos; chamfers at the bore and the outside</source>
+        <translation>Οι λοξοτμήσεις των δακτυλίων κύλισης στην οπή και στο εξωτερικό</translation>
+    </message>
+    <message>
         <source>Smallest Wall</source>
         <translation>Ελάχιστο πάχος τοιχώματος</translation>
+    </message>
+    <message>
+        <source>The thinnest wall a race, an element or the cage may have</source>
+        <translation>Το λεπτότερο τοίχωμα που μπορεί να έχει ένας δακτύλιος κύλισης, ένα στοιχείο ή ο κλωβός</translation>
     </message>
     <message>
         <source>Flank Angle</source>
         <translation>Γωνία παρειάς</translation>
     </message>
     <message>
+        <source>The sloped faces&apos; angle from the axis: their overhang when printed with the axis vertical</source>
+        <translation>Η γωνία των κεκλιμένων εδρών ως προς τον άξονα: η προεξοχή τους όταν εκτυπώνονται με τον άξονα κατακόρυφο</translation>
+    </message>
+    <message>
         <source>Operation</source>
         <translation>Λειτουργία</translation>
+    </message>
+    <message>
+        <source>New Component: a component of its own, named after the size. New Body: in the active component</source>
+        <translation>Νέο εξάρτημα: ένα ξεχωριστό εξάρτημα, με όνομα από το μέγεθος. Νέο σώμα: στο ενεργό εξάρτημα</translation>
     </message>
     <message>
         <source>Pitch diameter %1</source>
@@ -10441,6 +10853,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Η θέση του εξαρτήματος, δηλαδή επίπεδο, σημείο, έδρα, πλευρά ή άκρο προφίλ</translation>
     </message>
     <message>
+        <source>How the component&apos;s length is found: up to what it meets, typed, or to a face</source>
+        <translation>Πώς καθορίζεται το μήκος του εξαρτήματος: έως αυτό που συναντά, πληκτρολογημένο ή έως έδρα</translation>
+    </message>
+    <message>
         <source>The component&apos;s length: typed, in the box at the cursor, or dragged by its handle</source>
         <translation>Το μήκος του εξαρτήματος, με πληκτρολόγηση στο πεδίο δίπλα στον δείκτη ή με σύρσιμο της λαβής</translation>
     </message>
@@ -10501,6 +10917,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Γωνία λοξής ένωσης</translation>
     </message>
     <message>
+        <source>The end cut&apos;s angle from square, on the component Miter cuts</source>
+        <translation>Η γωνία της κοπής στο άκρο ως προς την ορθή, στο εξάρτημα όπου κόβει η Λοξή ένωση</translation>
+    </message>
+    <message>
         <source>The distance from the reference From names; 0 is flush, or centered</source>
         <translation>Η απόσταση από την αναφορά που προσδιορίζει το πεδίο Από. Με 0 ευθυγραμμίζεται ή κεντράρεται</translation>
     </message>
@@ -10555,6 +10975,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Placement</source>
         <translation>Τοποθέτηση</translation>
+    </message>
+    <message>
+        <source>What a click in Place On places the component on; Automatic: by where the click is</source>
+        <translation>Σε τι τοποθετεί το εξάρτημα ένα κλικ στην Τοποθέτηση σε· Αυτόματα: ανάλογα με το σημείο του κλικ</translation>
     </message>
     <message>
         <source>Lines</source>
@@ -11206,6 +11630,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Τοποθετεί ξύλινο σκελετό δαπέδου ή οροφής, ή στέγη σε δύο σκελετούς τοίχων</translation>
     </message>
     <message>
+        <source>The bore&apos;s diameter; for a thread, its tap drill&apos;s</source>
+        <translation>Η διάμετρος της οπής· για σπείρωμα, αυτή της διάτρησης πριν το σπείρωμα</translation>
+    </message>
+    <message>
+        <source>How deep the bore goes into the end, from its end face</source>
+        <translation>Πόσο βαθιά μπαίνει η οπή στο άκρο, από την τελική του έδρα</translation>
+    </message>
+    <message>
         <source>Kind</source>
         <translation>Είδος</translation>
     </message>
@@ -11390,6 +11822,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Τελευταία σανίδα</translation>
     </message>
     <message>
+        <source>Where whole boards do not fill the span: the last one cut, or the gaps spread</source>
+        <translation>Όπου ολόκληρες σανίδες δεν γεμίζουν το άνοιγμα: η τελευταία κόβεται ή τα διάκενα μοιράζονται</translation>
+    </message>
+    <message>
         <source>Each member fastened to the members it stands on, reaches or crosses</source>
         <translation>Κάθε δομικό μέλος στερεώνεται στα μέλη στα οποία στηρίζεται, φτάνει ή διασταυρώνεται</translation>
     </message>
@@ -11420,6 +11856,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>A member of the set</source>
         <translation>Δομικό μέλος του συνόλου</translation>
+    </message>
+    <message>
+        <source>A center distance for studs, joists or rafters, or a gap between deck, fence or cladding boards</source>
+        <translation>Απόσταση αξόνων για ορθοστάτες, δοκίδες ή αμείβοντες, ή διάκενο μεταξύ σανίδων καταστρώματος, περίφραξης ή επένδυσης</translation>
     </message>
     <message>
         <source>A fixed count, spread evenly over the span; 0: from the distance</source>
@@ -11465,8 +11905,24 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Το μήκος του τοίχου από την αρχή του (το άκρο μετακινείται κατά μήκος του) ή η πρώτη πλευρά του δαπέδου</translation>
     </message>
     <message>
+        <source>A rectangular floor&apos;s second side, square to its first</source>
+        <translation>Η δεύτερη πλευρά ενός ορθογώνιου δαπέδου, κάθετη στην πρώτη</translation>
+    </message>
+    <message>
+        <source>The studs&apos;, joists&apos; or rafters&apos; center distance, from the start</source>
+        <translation>Η απόσταση αξόνων των ορθοστατών, δοκίδων ή αμειβόντων, από την αρχή</translation>
+    </message>
+    <message>
+        <source>One top plate on the studs, or two, the second lying on the first</source>
+        <translation>Ένας άνω στρωτήρας πάνω στους ορθοστάτες, ή δύο, με τον δεύτερο να στηρίζεται στον πρώτο</translation>
+    </message>
+    <message>
         <source>How the wall meets the walls it joins: Butt, Lapped plates or Straight</source>
         <translation>Πώς ενώνεται ο τοίχος με τους τοίχους που συναντά: μετωπικά, με επικάλυψη στρωτήρων ή σε ευθεία</translation>
+    </message>
+    <message>
+        <source>The roof&apos;s slope from the horizontal</source>
+        <translation>Η κλίση της στέγης ως προς το οριζόντιο</translation>
     </message>
     <message>
         <source>The members&apos; size (studs, joists, rafters)</source>
@@ -11498,6 +11954,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Thickness</source>
         <translation>Πάχος</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s thickness, for a sheet whose source leaves it open</source>
+        <translation>Το πάχος του φύλλου, για φύλλο του οποίου η πηγή το αφήνει ανοιχτό</translation>
     </message>
     <message>
         <source>Does not fit: %1</source>
@@ -11536,6 +11996,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Σημείο σύνδεσης</translation>
     </message>
     <message>
+        <source>Where two profiles meet, to connect; a click near one in the view chooses it</source>
+        <translation>Όπου συναντώνται δύο προφίλ, για σύνδεση· ένα κλικ κοντά σε ένα στην προβολή το επιλέγει</translation>
+    </message>
+    <message>
         <source>Joinery: cut in the members</source>
         <translation>Ξυλοσύνδεση με εγκοπές στα δομικά μέλη</translation>
     </message>
@@ -11572,8 +12036,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Με περικόχλια και κοχλίες</translation>
     </message>
     <message>
+        <source>The connector&apos;s nuts and screws placed with it</source>
+        <translation>Τα περικόχλια και οι κοχλίες του συνδέσμου που τοποθετούνται μαζί του</translation>
+    </message>
+    <message>
         <source>With End Machining</source>
         <translation>Με κατεργασία άκρου</translation>
+    </message>
+    <message>
+        <source>The machining the connector needs cut into the profiles, such as a bore in an end</source>
+        <translation>Οι κατεργασίες που χρειάζεται ο σύνδεσμος στα προφίλ, όπως μια οπή σε ένα άκρο</translation>
     </message>
     <message>
         <source>Puts the connector&apos;s legs the other way round between the profiles (F over the view)</source>
@@ -11683,6 +12155,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Ανενεργό: αφαιρούνται. Αν ενεργοποιηθεί για σύνδεσμο χωρίς αυτά, η σύνδεση γίνεται ξανά και προστίθενται</translation>
     </message>
     <message>
+        <source>The connector&apos;s nuts or screws of one kind, to give another size</source>
+        <translation>Τα περικόχλια ή οι κοχλίες του συνδέσμου ενός είδους, για να δοθεί άλλο μέγεθος</translation>
+    </message>
+    <message>
+        <source>The size every fastener of that kind takes, a row of its library component</source>
+        <translation>Το μέγεθος που παίρνει κάθε στοιχείο στερέωσης αυτού του είδους, μια γραμμή του εξαρτήματος της βιβλιοθήκης του</translation>
+    </message>
+    <message>
         <source>Pick a connector of the Build tab.</source>
         <translation>Επιλέξτε σύνδεσμο από την καρτέλα Κατασκευή.</translation>
     </message>
@@ -11774,8 +12254,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Δεσμεύει το μήκος ενός εξαρτήματος στο εξάρτημα που συναντά ή το ορίζει ως αριθμητική τιμή</translation>
     </message>
     <message>
+        <source>The Build component whose length is bound or detached</source>
+        <translation>Το εξάρτημα Δημιουργίας του οποίου το μήκος δεσμεύεται ή αποδεσμεύεται</translation>
+    </message>
+    <message>
+        <source>Detached: a number. Bound: it follows the face it runs to when that moves</source>
+        <translation>Αποδεσμευμένο: ένας αριθμός. Δεσμευμένο: ακολουθεί την έδρα έως την οποία φτάνει όταν αυτή μετακινείται</translation>
+    </message>
+    <message>
         <source>Value</source>
         <translation>Τιμή</translation>
+    </message>
+    <message>
+        <source>The detached component&apos;s length, from end A to end B</source>
+        <translation>Το μήκος του αποδεσμευμένου εξαρτήματος, από το άκρο Α έως το άκρο Β</translation>
     </message>
     <message>
         <source>Bound To</source>
@@ -11856,6 +12348,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Near the end to cut: the ends show A and B; Shift + click applies at once</source>
         <translation>Κοντά στο άκρο προς κοπή. Τα άκρα σημειώνονται με A και B. Με Shift + κλικ εφαρμόζεται άμεσα</translation>
+    </message>
+    <message>
+        <source>The component&apos;s end the cut and the machining are for; the click chooses it</source>
+        <translation>Το άκρο του εξαρτήματος για το οποίο προορίζονται η κοπή και οι κατεργασίες· το κλικ το επιλέγει</translation>
     </message>
     <message>
         <source>Joint</source>
@@ -12006,6 +12502,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Εξαρτήματα</translation>
     </message>
     <message>
+        <source>The components to turn a quarter turn about their axes</source>
+        <translation>Τα εξαρτήματα που θα περιστραφούν κατά ένα τέταρτο της στροφής γύρω από τους άξονές τους</translation>
+    </message>
+    <message>
+        <source>The components to turn end for end</source>
+        <translation>Τα εξαρτήματα που θα αναστραφούν από άκρο σε άκρο</translation>
+    </message>
+    <message>
         <source>Pick components of the Build tab.</source>
         <translation>Επιλέξτε εξαρτήματα από την καρτέλα Κατασκευή.</translation>
     </message>
@@ -12036,6 +12540,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Moves a component along its side or rail, or off the plane or face it is on</source>
         <translation>Μετακινεί εξάρτημα κατά μήκος της πλευράς ή της ράγας του ή μακριά από το επίπεδο ή την έδρα στην οποία βρίσκεται</translation>
+    </message>
+    <message>
+        <source>The component to move: on a profile&apos;s side, a rail, a plane or a face</source>
+        <translation>Το εξάρτημα που θα μετακινηθεί: σε μια πλευρά προφίλ, σε οδηγό, σε επίπεδο ή σε έδρα</translation>
     </message>
     <message>
         <source>The distance from the reference From names, or off the plane or face along its normal</source>
@@ -12108,6 +12616,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Outward: the plate past the end; Inward: the component cut back, the plate in its place</source>
         <translation>«Προς τα έξω»: η πλάκα τοποθετείται πέρα από το άκρο. «Προς τα μέσα»: το εξάρτημα περικόπτεται και η πλάκα τοποθετείται στη θέση του άκρου</translation>
+    </message>
+    <message>
+        <source>The plate&apos;s thickness along the profile&apos;s axis</source>
+        <translation>Το πάχος της πλάκας κατά μήκος του άξονα του προφίλ</translation>
     </message>
     <message>
         <source>The plate set in from the outside of the section; 0: flush</source>
@@ -12296,20 +12808,40 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Τοποθετεί γρανάζια που περιστρέφονται μαζί, με συνδέσμους και σύνδεση των κινήσεών τους</translation>
     </message>
     <message>
+        <source>Planets round a sun, gears in a row, a rack, two bevel gears, a worm or a crown gear</source>
+        <translation>Πλανήτες γύρω από ήλιο, γρανάζια στη σειρά, οδοντωτός κανόνας, δύο κωνικά γρανάζια, ατέρμονας ή κορωνοειδές γρανάζι</translation>
+    </message>
+    <message>
         <source>Module</source>
         <translation>Μέτρο</translation>
+    </message>
+    <message>
+        <source>The tooth size of every gear: the pitch is pi times it</source>
+        <translation>Το μέγεθος των δοντιών κάθε γραναζιού: το βήμα είναι το π επί αυτό</translation>
     </message>
     <message>
         <source>Face Width</source>
         <translation>Πλάτος οδόντωσης</translation>
     </message>
     <message>
+        <source>The gears&apos; width; a worm drive&apos;s wheel&apos;s, a crown gear&apos;s teeth along its radius</source>
+        <translation>Το πλάτος των γραναζιών· στον ατέρμονα, του τροχού, στο κορωνοειδές γρανάζι, των δοντιών κατά την ακτίνα του</translation>
+    </message>
+    <message>
         <source>Sun Teeth</source>
         <translation>Δόντια ήλιου</translation>
     </message>
     <message>
+        <source>The sun&apos;s teeth; the ring&apos;s follow from the sun&apos;s and the planets&apos;</source>
+        <translation>Τα δόντια του ήλιου· του δακτυλίου προκύπτουν από του ήλιου και των πλανητών</translation>
+    </message>
+    <message>
         <source>Planet Teeth</source>
         <translation>Δόντια πλανήτη</translation>
+    </message>
+    <message>
+        <source>The teeth of each planet</source>
+        <translation>Τα δόντια κάθε πλανήτη</translation>
     </message>
     <message>
         <source>Planets</source>
@@ -12348,6 +12880,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Δόντια πινιόν</translation>
     </message>
     <message>
+        <source>The pinion&apos;s teeth; a crown drive&apos;s pinion has fewer than its crown gear</source>
+        <translation>Τα δόντια του πινιόν· το πινιόν ενός κορωνοειδούς συστήματος έχει λιγότερα από το κορωνοειδές γρανάζι του</translation>
+    </message>
+    <message>
         <source>Rack Teeth</source>
         <translation>Δόντια κρεμαγιέρας</translation>
     </message>
@@ -12360,12 +12896,24 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Δόντια πρώτου γραναζιού</translation>
     </message>
     <message>
+        <source>The teeth of the first bevel gear, the one on the placement&apos;s axis</source>
+        <translation>Τα δόντια του πρώτου κωνικού γραναζιού, αυτού στον άξονα της τοποθέτησης</translation>
+    </message>
+    <message>
         <source>Second Teeth</source>
         <translation>Δόντια δεύτερου γραναζιού</translation>
     </message>
     <message>
+        <source>The teeth of the second bevel gear, which the first meshes with</source>
+        <translation>Τα δόντια του δεύτερου κωνικού γραναζιού, με το οποίο εμπλέκεται το πρώτο</translation>
+    </message>
+    <message>
         <source>Shaft Angle</source>
         <translation>Γωνία αξόνων</translation>
+    </message>
+    <message>
+        <source>The angle between the two bevel gears&apos; axes</source>
+        <translation>Η γωνία ανάμεσα στους άξονες των δύο κωνικών γραναζιών</translation>
     </message>
     <message>
         <source>Starts</source>
@@ -12378,6 +12926,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Wheel Teeth</source>
         <translation>Δόντια κορώνας ατέρμονα</translation>
+    </message>
+    <message>
+        <source>The wheel&apos;s teeth; the ratio is these over the worm&apos;s starts</source>
+        <translation>Τα δόντια του τροχού· ο λόγος είναι αυτά προς τις αρχές του ατέρμονα</translation>
     </message>
     <message>
         <source>Lead Angle</source>
@@ -12408,6 +12960,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Γωνία πίεσης</translation>
     </message>
     <message>
+        <source>The angle of the tooth flanks, the same for every gear of the drive</source>
+        <translation>Η γωνία των πλευρών των δοντιών, ίδια για κάθε γρανάζι του συστήματος</translation>
+    </message>
+    <message>
         <source>Helical Teeth</source>
         <translation>Ελικοειδή δόντια</translation>
     </message>
@@ -12420,6 +12976,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Γωνία έλικας</translation>
     </message>
     <message>
+        <source>The angle of the helical teeth to the axis</source>
+        <translation>Η γωνία των ελικοειδών δοντιών ως προς τον άξονα</translation>
+    </message>
+    <message>
         <source>Left-handed</source>
         <translation>Αριστερόστροφο</translation>
     </message>
@@ -12430,6 +12990,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Backlash</source>
         <translation>Διάκενο οδόντωσης</translation>
+    </message>
+    <message>
+        <source>The play in each mesh: every tooth is thinner by half of it</source>
+        <translation>Το διάκενο σε κάθε εμπλοκή: κάθε δόντι είναι λεπτότερο κατά το μισό του</translation>
     </message>
     <message>
         <source>Sun Bore</source>
@@ -12480,6 +13044,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Πάχος τοιχώματος</translation>
     </message>
     <message>
+        <source>The casing&apos;s wall; empty: twice the module, at least 3 mm</source>
+        <translation>Το τοίχωμα του περιβλήματος· κενό: διπλάσιο του μέτρου, τουλάχιστον 3 mm</translation>
+    </message>
+    <message>
         <source>Clearance</source>
         <translation>Διάκενο</translation>
     </message>
@@ -12504,6 +13072,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Ντουλάπι, κουτί ή συρτάρι από ξύλινα πάνελ που ενώνονται με ξυλοσυνδέσεις</translation>
     </message>
     <message>
+        <source>What the panels make: a cabinet with shelves, a box, or a drawer with its front</source>
+        <translation>Τι δημιουργούν τα πάνελ: ένα ντουλάπι με ράφια, ένα κουτί, ή ένα συρτάρι με το μέτωπό του</translation>
+    </message>
+    <message>
         <source>Outside, from side to side</source>
         <translation>Εξωτερική απόσταση από πλευρά σε πλευρά</translation>
     </message>
@@ -12526,6 +13098,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>How deep the dados, rabbets and grooves are; empty: a third of the thickness</source>
         <translation>Το βάθος των εγκάρσιων εγκοπών, των πατούρων και των αυλακώσεων. Κενό: το ένα τρίτο του πάχους</translation>
+    </message>
+    <message>
+        <source>The panels&apos; material; None: they keep the material they have</source>
+        <translation>Το υλικό των πάνελ· Κανένα: κρατούν το υλικό που έχουν</translation>
     </message>
     <message>
         <source>Drawers</source>
@@ -12556,12 +13132,24 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Πλάτη</translation>
     </message>
     <message>
+        <source>A back panel set in rabbets at the sides&apos; back edges, or none</source>
+        <translation>Ένα πίσω πάνελ τοποθετημένο σε πατούρες στις πίσω ακμές των πλευρών, ή κανένα</translation>
+    </message>
+    <message>
         <source>Back Thickness</source>
         <translation>Πάχος πλάτης</translation>
     </message>
     <message>
+        <source>The back panel&apos;s thickness, from the front to the back</source>
+        <translation>Το πάχος του πίσω πάνελ, από το μπροστινό μέρος έως το πίσω</translation>
+    </message>
+    <message>
         <source>Doors</source>
         <translation>Πόρτες</translation>
+    </message>
+    <message>
+        <source>Door panels over the front, as thick as the panels</source>
+        <translation>Πάνελ πόρτας πάνω από το μπροστινό μέρος, τόσο παχιά όσο τα πάνελ</translation>
     </message>
     <message>
         <source>Door Gap</source>
@@ -12584,12 +13172,24 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Πυθμένας</translation>
     </message>
     <message>
+        <source>The bottom held all round: in a groove above the walls&apos; lower edge, or in a rabbet flush with it</source>
+        <translation>Ο πυθμένας στερεωμένος τριγύρω: σε αυλάκωση πάνω από την κάτω ακμή των τοιχωμάτων, ή σε πατούρα στο ίδιο επίπεδο με αυτήν</translation>
+    </message>
+    <message>
         <source>Bottom Thickness</source>
         <translation>Πάχος πυθμένα</translation>
     </message>
     <message>
+        <source>The bottom panel&apos;s thickness, apart from the walls&apos;; its groove or rabbet fits it</source>
+        <translation>Το πάχος του πάνελ πυθμένα, ανεξάρτητα από των τοιχωμάτων· η αυλάκωση ή η πατούρα του ταιριάζει σε αυτό</translation>
+    </message>
+    <message>
         <source>Lid</source>
         <translation>Καπάκι</translation>
+    </message>
+    <message>
+        <source>A lid on the top, lifted off or hinged, or sliding in grooves out of the front</source>
+        <translation>Ένα καπάκι στην κορυφή, αφαιρούμενο ή με μεντεσέ, ή συρόμενο σε αυλακώσεις προς τα έξω από το μπροστινό μέρος</translation>
     </message>
     <message>
         <source>Lid Thickness</source>
@@ -12676,6 +13276,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Σχήμα</translation>
     </message>
     <message>
+        <source>The shape of every cell; Polygon: as many sides as Sides</source>
+        <translation>Το σχήμα κάθε κελιού· Πολύγωνο: τόσες πλευρές όσες οι Πλευρές</translation>
+    </message>
+    <message>
         <source>Sides</source>
         <translation>Πλευρές</translation>
     </message>
@@ -12707,6 +13311,18 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Extent</source>
         <translation>Έκταση</translation>
+    </message>
+    <message>
+        <source>Distance: the cells cut as deep as Depth. Through All: through the bodies</source>
+        <translation>Απόσταση: τα κελιά κόβουν σε βάθος όσο το Βάθος. Σε όλο το βάθος: διαμέσου των σωμάτων</translation>
+    </message>
+    <message>
+        <source>How deep the cells cut from the sketch plane; Symmetric: to each side</source>
+        <translation>Πόσο βαθιά κόβουν τα κελιά από το επίπεδο του σκίτσου· Συμμετρικά: προς κάθε πλευρά</translation>
+    </message>
+    <message>
+        <source>One Side: into the face the sketch lies on, or flipped. Symmetric: both sides</source>
+        <translation>Μία πλευρά: προς την έδρα στην οποία βρίσκεται το σκίτσο, ή αντίστροφα. Συμμετρικά: και προς τις δύο πλευρές</translation>
     </message>
     <message>
         <source>Cut along the sketch normal instead of into the face</source>
@@ -12973,6 +13589,18 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Επιλέξτε ακμές και έδρες από ένα μόνο σώμα.</translation>
     </message>
     <message>
+        <source>Whether the shape makes a new body or joins, cuts or intersects the bodies under Objects</source>
+        <translation>Αν το σχήμα δημιουργεί νέο σώμα ή ενώνει, κόβει ή τέμνει τα σώματα στα Αντικείμενα</translation>
+    </message>
+    <message>
+        <source>The bodies the shape joins, cuts or intersects; none picked: all eligible bodies</source>
+        <translation>Τα σώματα που ενώνει, κόβει ή τέμνει το σχήμα· αν δεν επιλεγεί κανένα: όλα τα κατάλληλα σώματα</translation>
+    </message>
+    <message>
+        <source>Select body edges alone, without profiles or curves.</source>
+        <translation>Επιλέξτε μόνο ακμές σώματος, χωρίς προφίλ ή καμπύλες.</translation>
+    </message>
+    <message>
         <source>Select edges of one body.</source>
         <translation>Επιλέξτε ακμές ενός σώματος.</translation>
     </message>
@@ -13007,6 +13635,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Body Extent</source>
         <translation>Έκταση σώματος</translation>
+    </message>
+    <message>
+        <source>To Body: ends at the first face of the body reached. Through Body: at its last one</source>
+        <translation>Έως το σώμα: τελειώνει στην πρώτη έδρα του σώματος που συναντά. Μέσω του σώματος: στην τελευταία του</translation>
     </message>
     <message>
         <source>%1 is in %2: pick a plane of %3, or a face of %2.</source>
@@ -13061,16 +13693,32 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Τύπος διαχωρισμού</translation>
     </message>
     <message>
+        <source>How the sketch curves cut: swept along their sketch&apos;s normal or along a vector</source>
+        <translation>Πώς κόβουν οι καμπύλες του σκίτσου: σαρώνονται κατά την κάθετο του σκίτσου τους ή κατά ένα διάνυσμα</translation>
+    </message>
+    <message>
         <source>Direction X</source>
         <translation>Διεύθυνση X</translation>
+    </message>
+    <message>
+        <source>The sweep vector&apos;s X value; only the vector&apos;s direction counts, not its length</source>
+        <translation>Η τιμή X του διανύσματος σάρωσης· μετράει μόνο η κατεύθυνση του διανύσματος, όχι το μήκος του</translation>
     </message>
     <message>
         <source>Direction Y</source>
         <translation>Διεύθυνση Y</translation>
     </message>
     <message>
+        <source>The sweep vector&apos;s Y value; only the vector&apos;s direction counts, not its length</source>
+        <translation>Η τιμή Y του διανύσματος σάρωσης· μετράει μόνο η κατεύθυνση του διανύσματος, όχι το μήκος του</translation>
+    </message>
+    <message>
         <source>Direction Z</source>
         <translation>Διεύθυνση Z</translation>
+    </message>
+    <message>
+        <source>The sweep vector&apos;s Z value; only the vector&apos;s direction counts, not its length</source>
+        <translation>Η τιμή Z του διανύσματος σάρωσης· μετράει μόνο η κατεύθυνση του διανύσματος, όχι το μήκος του</translation>
     </message>
     <message>
         <source>The direction is zero.</source>
@@ -13433,6 +14081,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>%1 × %2</translation>
     </message>
     <message>
+        <source>The distance along the path from its start</source>
+        <translation>Η απόσταση κατά μήκος της διαδρομής από την αρχή της</translation>
+    </message>
+    <message>
         <source>Enter a display size greater than zero and no larger than one kilometer.</source>
         <translation>Εισαγάγετε μέγεθος εμφάνισης μεγαλύτερο από μηδέν και όχι μεγαλύτερο από ένα χιλιόμετρο.</translation>
     </message>
@@ -13475,6 +14127,18 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>The component&apos;s origin or a coordinate system, whose axes the values run along</source>
         <translation>Η αρχή συντεταγμένων του εξαρτήματος ή ένα σύστημα συντεταγμένων στους άξονες του οποίου μετρώνται οι τιμές</translation>
+    </message>
+    <message>
+        <source>The point&apos;s distance from the origin along its X axis</source>
+        <translation>Η απόσταση του σημείου από την αρχή αξόνων κατά τον άξονα X</translation>
+    </message>
+    <message>
+        <source>The point&apos;s distance from the origin along its Y axis</source>
+        <translation>Η απόσταση του σημείου από την αρχή αξόνων κατά τον άξονα Y</translation>
+    </message>
+    <message>
+        <source>The point&apos;s distance from the origin along its Z axis</source>
+        <translation>Η απόσταση του σημείου από την αρχή αξόνων κατά τον άξονα Z</translation>
     </message>
     <message>
         <source>Add Point</source>
@@ -13921,6 +14585,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Από την κάθετη κοπή, 0 έως 90 μοίρες. Με 0 η κοπή του άκρου είναι κάθετη</translation>
     </message>
     <message>
+        <source>The section&apos;s axis the end&apos;s cut turns about, and which way it leans</source>
+        <translation>Ο άξονας της διατομής γύρω από τον οποίο στρέφεται η κοπή του άκρου, και προς ποια κατεύθυνση γέρνει</translation>
+    </message>
+    <message>
         <source>Which way the panel&apos;s wood grain runs, in the view and the cut list</source>
         <translation>Η διεύθυνση των νερών του ξύλου στο πάνελ, στην προβολή και στη λίστα κοπής</translation>
     </message>
@@ -13983,6 +14651,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Tool Diameter</source>
         <translation>Διάμετρος εργαλείου</translation>
+    </message>
+    <message>
+        <source>The router bit&apos;s diameter: each relief is a round cut as wide as the bit</source>
+        <translation>Η διάμετρος του κοπτικού της ρούτερ: κάθε εγκοπή είναι στρογγυλή κοπή τόσο πλατιά όσο το κοπτικό</translation>
     </message>
     <message>
         <source>Extra</source>
@@ -14089,8 +14761,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Σχέση μετάδοσης</translation>
     </message>
     <message>
+        <source>The first gear&apos;s teeth to the second&apos;s, as 1 : 2</source>
+        <translation>Τα δόντια του πρώτου γραναζιού προς τα δόντια του δεύτερου, ως 1 : 2</translation>
+    </message>
+    <message>
         <source>Gears</source>
         <translation>Γρανάζια</translation>
+    </message>
+    <message>
+        <source>The pairs that fit, the best first: the chosen one shows in the view</source>
+        <translation>Τα ζεύγη που ταιριάζουν, πρώτο το καλύτερο: το επιλεγμένο εμφανίζεται στην προβολή</translation>
     </message>
     <message>
         <source>Center distance</source>
@@ -14113,16 +14793,48 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Δεύτερη μετατόπιση</translation>
     </message>
     <message>
+        <source>The kind of teeth the list takes; Crown: a crown gear and its spur pinion</source>
+        <translation>Το είδος των δοντιών που δέχεται η λίστα· Κορωνοειδές γρανάζι: κορωνοειδές γρανάζι και το ευθύγραμμο πινιόν του</translation>
+    </message>
+    <message>
+        <source>The pressure angle of the teeth the list takes; 20° is the usual one</source>
+        <translation>Η γωνία πίεσης των δοντιών που δέχεται η λίστα· τα 20° είναι η συνηθισμένη</translation>
+    </message>
+    <message>
         <source>Modules</source>
         <translation>Μέτρα οδόντωσης</translation>
+    </message>
+    <message>
+        <source>All Standard: every standard module. From To: only the modules in a range</source>
+        <translation>Όλα τα τυποποιημένα: κάθε τυποποιημένο μέτρο. Από–έως: μόνο τα μέτρα σε ένα εύρος</translation>
+    </message>
+    <message>
+        <source>The smallest module the list takes</source>
+        <translation>Το μικρότερο μέτρο που δέχεται η λίστα</translation>
     </message>
     <message>
         <source>To</source>
         <translation>Προς</translation>
     </message>
     <message>
+        <source>The largest module the list takes</source>
+        <translation>Το μεγαλύτερο μέτρο που δέχεται η λίστα</translation>
+    </message>
+    <message>
+        <source>How wide the gears are along their axes; a crown gear&apos;s: its teeth&apos;s length</source>
+        <translation>Πόσο πλατιά είναι τα γρανάζια κατά μήκος των αξόνων τους· για κορωνοειδές γρανάζι: το μήκος των δοντιών του</translation>
+    </message>
+    <message>
         <source>Bore Clearance</source>
         <translation>Διάκενο οπής</translation>
+    </message>
+    <message>
+        <source>Added to the shaft&apos;s diameter for the bore of a gear on a shaft</source>
+        <translation>Προστίθεται στη διάμετρο του άξονα για την οπή ενός γραναζιού σε άξονα</translation>
+    </message>
+    <message>
+        <source>New Component: each gear a component of its own. New Body: two bodies of the active component</source>
+        <translation>Νέο εξάρτημα: κάθε γρανάζι ένα ξεχωριστό εξάρτημα. Νέο σώμα: δύο σώματα του ενεργού εξαρτήματος</translation>
     </message>
     <message>
         <source>Profile shift %1</source>
@@ -14149,12 +14861,24 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Ο άξονας περιστροφής ή η άτρακτος της δεύτερης τροχαλίας</translation>
     </message>
     <message>
+        <source>The first pulley&apos;s teeth to the second&apos;s, as 1 : 2</source>
+        <translation>Τα δόντια της πρώτης τροχαλίας προς τα δόντια της δεύτερης, ως 1 : 2</translation>
+    </message>
+    <message>
         <source>Belt Profile</source>
         <translation>Προφίλ ιμάντα</translation>
     </message>
     <message>
+        <source>The timing belt&apos;s tooth profile and pitch, which the pulleys are made for</source>
+        <translation>Το προφίλ δοντιών και το βήμα του οδοντωτού ιμάντα, για τα οποία κατασκευάζονται οι τροχαλίες</translation>
+    </message>
+    <message>
         <source>Pulleys</source>
         <translation>Τροχαλίες</translation>
+    </message>
+    <message>
+        <source>The pulley pairs that fit, the best first, with the nearest belt and its travel</source>
+        <translation>Τα ζεύγη τροχαλιών που ταιριάζουν, πρώτο το καλύτερο, με τον πλησιέστερο ιμάντα και τη διαδρομή του</translation>
     </message>
     <message>
         <source>Belt</source>
@@ -14171,6 +14895,18 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Belt Width</source>
         <translation>Πλάτος ιμάντα</translation>
+    </message>
+    <message>
+        <source>The width of the belt the pulleys are made for</source>
+        <translation>Το πλάτος του ιμάντα για τον οποίο κατασκευάζονται οι τροχαλίες</translation>
+    </message>
+    <message>
+        <source>Added to the shaft&apos;s diameter for the bore of a pulley on a shaft</source>
+        <translation>Προστίθεται στη διάμετρο του άξονα για την οπή μιας τροχαλίας σε άξονα</translation>
+    </message>
+    <message>
+        <source>New Component: each pulley a component of its own. New Body: two bodies of the active component</source>
+        <translation>Νέο εξάρτημα: κάθε τροχαλία ένα ξεχωριστό εξάρτημα. Νέο σώμα: δύο σώματα του ενεργού εξαρτήματος</translation>
     </message>
     <message>
         <source>Belt length %1</source>
@@ -14219,6 +14955,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>The projection&apos;s direction: an axis, a line or a plane&apos;s normal; none: sketch normal</source>
         <translation>Διεύθυνση προβολής, δηλαδή άξονας, γραμμή ή κάθετος επιπέδου. Χωρίς επιλογή χρησιμοποιείται η κάθετος στο σκαρίφημα</translation>
+    </message>
+    <message>
+        <source>How far the profiles are raised from the face or sunk into it</source>
+        <translation>Πόσο ανυψώνονται τα προφίλ από την έδρα ή βυθίζονται σε αυτήν</translation>
     </message>
     <message>
         <source>Taper Angle</source>
@@ -14289,6 +15029,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Εξάρτημα ή σώματα μιας παρουσίας. Χωρίς επιλογή χρησιμοποιούνται το ενεργό εξάρτημα και τα εξαρτήματα που έχουν τοποθετηθεί μέσα του</translation>
     </message>
     <message>
+        <source>A skin of flat faces around the source, or the smallest box holding it</source>
+        <translation>Ένα κέλυφος από επίπεδες έδρες γύρω από την πηγή ή το μικρότερο παραλληλεπίπεδο που την περιέχει</translation>
+    </message>
+    <message>
         <source>Automatic Detail Size</source>
         <translation>Αυτόματο μέγεθος λεπτομέρειας</translation>
     </message>
@@ -14303,6 +15047,78 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Gaps and holes narrower than this are closed over; wider openings stay open</source>
         <translation>Διάκενα και οπές στενότερα από αυτήν την τιμή κλείνουν. Τα πλατύτερα ανοίγματα παραμένουν ανοικτά</translation>
+    </message>
+    <message>
+        <source>The plane, flat face or coordinate system the box is square to; none: the component&apos;s axes</source>
+        <translation>Το επίπεδο, η επίπεδη έδρα ή το σύστημα συντεταγμένων με το οποίο είναι ευθυγραμμισμένο το παραλληλεπίπεδο· κανένα: οι άξονες του εξαρτήματος</translation>
+    </message>
+    <message>
+        <source>How far the box stands off the source on every side</source>
+        <translation>Πόσο απέχει το παραλληλεπίπεδο από την πηγή σε κάθε πλευρά</translation>
+    </message>
+    <message>
+        <source>Offset per Side</source>
+        <translation>Μετατόπιση ανά πλευρά</translation>
+    </message>
+    <message>
+        <source>A different offset on each of the box&apos;s six sides</source>
+        <translation>Διαφορετική μετατόπιση σε καθεμία από τις έξι πλευρές του παραλληλεπιπέδου</translation>
+    </message>
+    <message>
+        <source>Low X Offset</source>
+        <translation>Μετατόπιση χαμηλού X</translation>
+    </message>
+    <message>
+        <source>How far the box&apos;s side at the lowest X of its frame stands off the source</source>
+        <translation>Πόσο απέχει από την πηγή η πλευρά του παραλληλεπιπέδου στο χαμηλότερο X του συστήματος συντεταγμένων του</translation>
+    </message>
+    <message>
+        <source>High X Offset</source>
+        <translation>Μετατόπιση υψηλού X</translation>
+    </message>
+    <message>
+        <source>How far the box&apos;s side at the highest X of its frame stands off the source</source>
+        <translation>Πόσο απέχει από την πηγή η πλευρά του παραλληλεπιπέδου στο υψηλότερο X του συστήματος συντεταγμένων του</translation>
+    </message>
+    <message>
+        <source>Low Y Offset</source>
+        <translation>Μετατόπιση χαμηλού Y</translation>
+    </message>
+    <message>
+        <source>How far the box&apos;s side at the lowest Y of its frame stands off the source</source>
+        <translation>Πόσο απέχει από την πηγή η πλευρά του παραλληλεπιπέδου στο χαμηλότερο Y του συστήματος συντεταγμένων του</translation>
+    </message>
+    <message>
+        <source>High Y Offset</source>
+        <translation>Μετατόπιση υψηλού Y</translation>
+    </message>
+    <message>
+        <source>How far the box&apos;s side at the highest Y of its frame stands off the source</source>
+        <translation>Πόσο απέχει από την πηγή η πλευρά του παραλληλεπιπέδου στο υψηλότερο Y του συστήματος συντεταγμένων του</translation>
+    </message>
+    <message>
+        <source>Low Z Offset</source>
+        <translation>Μετατόπιση χαμηλού Z</translation>
+    </message>
+    <message>
+        <source>How far the box&apos;s side at the lowest Z of its frame stands off the source</source>
+        <translation>Πόσο απέχει από την πηγή η πλευρά του παραλληλεπιπέδου στο χαμηλότερο Z του συστήματος συντεταγμένων του</translation>
+    </message>
+    <message>
+        <source>High Z Offset</source>
+        <translation>Μετατόπιση υψηλού Z</translation>
+    </message>
+    <message>
+        <source>How far the box&apos;s side at the highest Z of its frame stands off the source</source>
+        <translation>Πόσο απέχει από την πηγή η πλευρά του παραλληλεπιπέδου στο υψηλότερο Z του συστήματος συντεταγμένων του</translation>
+    </message>
+    <message>
+        <source>Round To</source>
+        <translation>Στρογγυλοποίηση σε</translation>
+    </message>
+    <message>
+        <source>Each size rounded up to a multiple of this, evenly on both sides; 0 mm: as it is</source>
+        <translation>Κάθε μέγεθος στρογγυλοποιείται προς τα πάνω σε πολλαπλάσιο αυτής της τιμής, ισομερώς και στις δύο πλευρές· 0 mm: όπως είναι</translation>
     </message>
     <message>
         <source>Pick one component, or bodies of one occurrence.</source>
@@ -14353,6 +15169,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Μία διάσταση για κάθε διάστημα. Χωρίς αυτήν, το μέγεθος των διαστημάτων είναι ελεύθερο</translation>
     </message>
     <message>
+        <source>The size of each interval, the value of the common spacing dimension</source>
+        <translation>Το μέγεθος κάθε διαστήματος, η τιμή της κοινής διάστασης απόστασης</translation>
+    </message>
+    <message>
         <source>Pick at least three points, circles, arcs or lines.</source>
         <translation>Επιλέξτε τουλάχιστον τρία σημεία, κύκλους, τόξα ή γραμμές.</translation>
     </message>
@@ -14389,6 +15209,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Αλλάζει τα αντικείμενα, τη σειρά, τη μέθοδο μέτρησης και την απόσταση ενός περιορισμού ίσων αποστάσεων</translation>
     </message>
     <message>
+        <source>The equal spacing to change: its constraint, or one of its objects</source>
+        <translation>Η ίση απόσταση που θα αλλάξει: ο περιορισμός της ή ένα από τα αντικείμενά της</translation>
+    </message>
+    <message>
         <source>Pick an equal spacing&apos;s symbol or one of its objects.</source>
         <translation>Επιλέξτε το σύμβολο ενός περιορισμού ίσων αποστάσεων ή ένα από τα αντικείμενά του.</translation>
     </message>
@@ -14405,6 +15229,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Εξαρτήματα στο δέντρο ή σώματα που αυτά τοποθετούν</translation>
     </message>
     <message>
+        <source>The assembly&apos;s X, Y or Z the components move along, or Picked Geometry</source>
+        <translation>Ο άξονας X, Y ή Z του συνόλου κατά τον οποίο μετακινούνται τα εξαρτήματα, ή Επιλεγμένη γεωμετρία</translation>
+    </message>
+    <message>
         <source>Direction Geometry</source>
         <translation>Γεωμετρία διεύθυνσης</translation>
     </message>
@@ -14413,8 +15241,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Ακμή, άξονας, έδρα ή επίπεδο. Η μετακίνηση γίνεται κατά μήκος του στοιχείου ή της καθέτου του</translation>
     </message>
     <message>
+        <source>How far the components move along the direction</source>
+        <translation>Πόσο μετακινούνται τα εξαρτήματα κατά την κατεύθυνση</translation>
+    </message>
+    <message>
         <source>Axis</source>
         <translation>Άξονας</translation>
+    </message>
+    <message>
+        <source>The assembly&apos;s X, Y or Z the components turn about, or Picked Geometry</source>
+        <translation>Ο άξονας X, Y ή Z του συνόλου γύρω από τον οποίο περιστρέφονται τα εξαρτήματα, ή Επιλεγμένη γεωμετρία</translation>
     </message>
     <message>
         <source>Axis Geometry</source>
@@ -14423,6 +15259,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>An edge, an axis, a round face or a plane to turn about</source>
         <translation>Ακμή, άξονας, στρογγυλή έδρα ή επίπεδο για την περιστροφή</translation>
+    </message>
+    <message>
+        <source>How far the components turn about the axis</source>
+        <translation>Πόσο περιστρέφονται τα εξαρτήματα γύρω από τον άξονα</translation>
     </message>
     <message>
         <source>Trail Lines</source>
@@ -14557,6 +15397,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Επιλέξτε τις ακμές των οποίων τα τοιχώματα παίρνουν κλίση ή ορίστε την Κλίση ακμών σε Όλες οι ακμές.</translation>
     </message>
     <message>
+        <source>How far the profiles go from the start along the arrow; negative: the other way</source>
+        <translation>Πόσο απομακρύνονται τα προφίλ από την αρχή κατά το βέλος· αρνητικό: προς την αντίθετη κατεύθυνση</translation>
+    </message>
+    <message>
         <source>Positive widens the profile away from the start</source>
         <translation>Με θετική τιμή το προφίλ διευρύνεται όσο απομακρύνεται από την αρχή</translation>
     </message>
@@ -14585,16 +15429,12 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Στερεό από τα προφίλ ή τοιχώματα κατά μήκος των καμπυλών τους</translation>
     </message>
     <message>
-        <source>Profiles, one planar face or curves of sketches; for a thin extrusion, also body edges</source>
-        <translation>Προφίλ, μία επίπεδη έδρα ή καμπύλες σκαριφημάτων. Για εξώθηση λεπτού τοιχώματος επιτρέπονται επίσης ακμές σώματος</translation>
+        <source>Profiles, one planar face, curves of sketches, or edges of one body</source>
+        <translation>Προφίλ, μία επίπεδη έδρα, καμπύλες σκίτσων ή ακμές ενός σώματος</translation>
     </message>
     <message>
-        <source>Extrude takes the areas of profiles or a face. Thin Extrude follows body edges: set Type to Thin Extrude to select them.</source>
-        <translation>Η Εξώθηση χρησιμοποιεί περιοχές προφίλ ή έδρας. Για επιλογή ακμών σώματος, ορίστε τον Τύπο σε «Εξώθηση λεπτού τοιχώματος».</translation>
-    </message>
-    <message>
-        <source>Profiles holds edges of another body: walls follow edges of one body.</source>
-        <translation>Τα Προφίλ περιέχουν ακμές άλλου σώματος. Τα τοιχώματα ακολουθούν ακμές ενός μόνο σώματος.</translation>
+        <source>Profiles holds edges of another body: select edges of one body.</source>
+        <translation>Τα Προφίλ περιέχουν ακμές άλλου σώματος: επιλέξτε ακμές ενός σώματος.</translation>
     </message>
     <message>
         <source>Profiles holds sketch items or a face, which body edges do not join: clear Profiles first.</source>
@@ -14633,6 +15473,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Το επίπεδο, η έδρα, το σημείο ή η ευθεία από όπου ξεκινούν τα προφίλ</translation>
     </message>
     <message>
+        <source>One Side, Two Sides with an extent each, or Symmetric: the same both ways</source>
+        <translation>Μία πλευρά, Δύο πλευρές με ξεχωριστή έκταση η καθεμία, ή Συμμετρικά: ίδια και προς τις δύο κατευθύνσεις</translation>
+    </message>
+    <message>
         <source>Wrap Onto</source>
         <translation>Τύλιγμα σε</translation>
     </message>
@@ -14645,6 +15489,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Μέτρηση</translation>
     </message>
     <message>
+        <source>Half Length: Distance goes each way from the start. Whole Length: it is the total</source>
+        <translation>Μισό μήκος: η Απόσταση ισχύει προς κάθε κατεύθυνση από την αρχή. Ολόκληρο το μήκος: είναι το σύνολο</translation>
+    </message>
+    <message>
         <source>Wall Location</source>
         <translation>Θέση τοιχώματος</translation>
     </message>
@@ -14653,12 +15501,24 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Η πλευρά 1 βρίσκεται μακριά από το υλικό του προφίλ ή δεξιά από ανοικτή καμπύλη</translation>
     </message>
     <message>
+        <source>How thick the thin wall along the profile&apos;s curves is</source>
+        <translation>Πόσο παχύ είναι το λεπτό τοίχωμα κατά μήκος των καμπυλών του προφίλ</translation>
+    </message>
+    <message>
         <source>Wall Location 2</source>
         <translation>Θέση τοιχώματος 2</translation>
     </message>
     <message>
+        <source>The second side&apos;s wall: Side 1 lies away from the profile&apos;s material</source>
+        <translation>Το τοίχωμα της δεύτερης πλευράς: η Πλευρά 1 βρίσκεται μακριά από το υλικό του προφίλ</translation>
+    </message>
+    <message>
         <source>Wall Thickness 2</source>
         <translation>Πάχος τοιχώματος 2</translation>
+    </message>
+    <message>
+        <source>How thick the thin wall of the second side is</source>
+        <translation>Πόσο παχύ είναι το λεπτό τοίχωμα της δεύτερης πλευράς</translation>
     </message>
     <message>
         <source>Local Bodies</source>
@@ -14681,8 +15541,12 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Η Εξώθηση απαιτεί επίπεδη έδρα. Η επιλεγμένη έδρα δεν είναι επίπεδη.</translation>
     </message>
     <message>
-        <source>Extrude takes the areas of profiles or a face; set Type to Thin Extrude to follow body edges.</source>
-        <translation>Η Εξώθηση χρησιμοποιεί περιοχές προφίλ ή έδρας. Για εξώθηση κατά μήκος ακμών σώματος, ορίστε τον Τύπο σε «Εξώθηση λεπτού τοιχώματος».</translation>
+        <source>An extrusion of edges starts at the edges&apos; plane or an offset from it.</source>
+        <translation>Η εξώθηση ακμών ξεκινά από το επίπεδο των ακμών ή από μετατόπιση ως προς αυτό.</translation>
+    </message>
+    <message>
+        <source>Profiles of one sketch, one planar face, sketch curves that close, or edges of one body</source>
+        <translation>Προφίλ ενός σκίτσου, μία επίπεδη έδρα, κλειστές καμπύλες σκίτσου ή ακμές ενός σώματος</translation>
     </message>
     <message>
         <source>Select body edges alone, without profiles, curves or a face.</source>
@@ -14725,10 +15589,6 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Η εξώθηση έδρας ξεκινά από την έδρα ή με μετατόπιση από αυτήν.</translation>
     </message>
     <message>
-        <source>Walls along edges start at the edges&apos; plane or an offset from it.</source>
-        <translation>Τα τοιχώματα κατά μήκος ακμών ξεκινούν στο επίπεδο των ακμών ή με μετατόπιση από αυτό.</translation>
-    </message>
-    <message>
         <source>To Next starts at the profile plane or an offset from it.</source>
         <translation>Με την επιλογή «Έως το επόμενο», η εξώθηση ξεκινά στο επίπεδο του προφίλ ή με μετατόπιση από αυτό.</translation>
     </message>
@@ -14749,12 +15609,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Περιστρέφει προφίλ σκαριφήματος γύρω από άξονα, δημιουργώντας στερεό</translation>
     </message>
     <message>
-        <source>Profiles of one sketch, or one planar face, or sketch curves that close, of one sketch or several</source>
-        <translation>Προφίλ ενός σκαριφήματος, μία επίπεδη έδρα ή καμπύλες από ένα ή περισσότερα σκαριφήματα που σχηματίζουν κλειστό περίγραμμα</translation>
-    </message>
-    <message>
         <source>A sketch line, an origin or construction axis, a straight edge, or a cylindrical face</source>
         <translation>Γραμμή σκαριφήματος, άξονας αρχής ή βοηθητικός άξονας, ευθύγραμμη ακμή ή κυλινδρική έδρα</translation>
+    </message>
+    <message>
+        <source>Full: a whole turn. Angle: by the angles below. To Object: up to a plane, face or body</source>
+        <translation>Πλήρες: μια ολόκληρη στροφή. Γωνία: με τις παρακάτω γωνίες. Έως αντικείμενο: έως επίπεδο, έδρα ή σώμα</translation>
+    </message>
+    <message>
+        <source>One Side, Two Sides with an angle each, or Symmetric: Angle to each side</source>
+        <translation>Μία πλευρά, Δύο πλευρές με ξεχωριστή γωνία η καθεμία, ή Συμμετρικά: Γωνία προς κάθε πλευρά</translation>
     </message>
     <message>
         <source>Right-handed about the axis; negative turns the other way</source>
@@ -14765,12 +15629,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Γωνία 2</translation>
     </message>
     <message>
+        <source>How far side two turns, the other way about the axis; negative: it ends past the profile</source>
+        <translation>Πόσο περιστρέφεται η πλευρά δύο, προς την αντίθετη φορά γύρω από τον άξονα· αρνητικό: τελειώνει πέρα από το προφίλ</translation>
+    </message>
+    <message>
         <source>Project Axis</source>
         <translation>Προβολή άξονα</translation>
     </message>
     <message>
         <source>Revolve about the axis projected into the sketch plane</source>
         <translation>Περιστρέφει γύρω από την προβολή του άξονα στο επίπεδο του σκαριφήματος</translation>
+    </message>
+    <message>
+        <source>A revolution of edges does not project its axis.</source>
+        <translation>Η περιστροφή ακμών δεν προβάλλει τον άξονά της.</translation>
     </message>
     <message>
         <source>Revolve takes a planar face of a solid or surface body; the selected face is a mesh body&apos;s (triangles without surfaces).</source>
@@ -14817,16 +15689,36 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Αλυσίδα εφαπτόμενων στοιχείων</translation>
     </message>
     <message>
+        <source>Also remove the faces joined to the picked ones through smooth edges</source>
+        <translation>Αφαίρεση και των εδρών που συνδέονται με τις επιλεγμένες μέσω ομαλών ακμών</translation>
+    </message>
+    <message>
+        <source>Where the wall goes: inside the body, outside it, or both</source>
+        <translation>Προς τα πού πηγαίνει το τοίχωμα: μέσα στο σώμα, έξω από αυτό ή και τα δύο</translation>
+    </message>
+    <message>
         <source>Inside Thickness</source>
         <translation>Εσωτερικό πάχος</translation>
+    </message>
+    <message>
+        <source>The wall&apos;s thickness inside the body&apos;s faces</source>
+        <translation>Το πάχος του τοιχώματος μέσα στις έδρες του σώματος</translation>
     </message>
     <message>
         <source>Outside Thickness</source>
         <translation>Εξωτερικό πάχος</translation>
     </message>
     <message>
+        <source>The wall&apos;s thickness outside the body&apos;s faces</source>
+        <translation>Το πάχος του τοιχώματος έξω από τις έδρες του σώματος</translation>
+    </message>
+    <message>
         <source>Shell Type</source>
         <translation>Τύπος κελύφους</translation>
+    </message>
+    <message>
+        <source>Rounded rounds the outer corners of an outside wall; Sharp keeps them sharp</source>
+        <translation>Στρογγυλεμένο στρογγυλεύει τις εξωτερικές γωνίες ενός εξωτερικού τοιχώματος· Αιχμηρό τις κρατά αιχμηρές</translation>
     </message>
     <message>
         <source>Own Thickness</source>
@@ -14839,6 +15731,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Faces whose wall has this thickness</source>
         <translation>Έδρες με αυτό το πάχος τοιχώματος</translation>
+    </message>
+    <message>
+        <source>These faces&apos; wall thickness inside the body</source>
+        <translation>Το πάχος τοιχώματος αυτών των εδρών μέσα στο σώμα</translation>
+    </message>
+    <message>
+        <source>These faces&apos; wall thickness outside the body</source>
+        <translation>Το πάχος τοιχώματος αυτών των εδρών έξω από το σώμα</translation>
     </message>
     <message>
         <source>Add Faces</source>
@@ -14877,6 +15777,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Η κάθετος ενός επιπέδου, η διεύθυνση μιας ακμής ή ο άξονας μιας κυκλικής έδρας· καμία: η κάθετος του επιπέδου</translation>
     </message>
     <message>
+        <source>The faces to tilt about where they meet the plane</source>
+        <translation>Οι έδρες που θα κλίνουν γύρω από το σημείο όπου συναντούν το επίπεδο</translation>
+    </message>
+    <message>
         <source>Fixed Edges</source>
         <translation>Σταθερές ακμές</translation>
     </message>
@@ -14897,6 +15801,18 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Πλευρές κλίσης</translation>
     </message>
     <message>
+        <source>One Side, Two Sides: the other side by Angle 2, or Symmetric: both by Angle</source>
+        <translation>Μία πλευρά, Δύο πλευρές: η άλλη πλευρά με Γωνία 2, ή Συμμετρικά: και οι δύο με Γωνία</translation>
+    </message>
+    <message>
+        <source>How far the faces lean from the pull direction</source>
+        <translation>Πόσο κλίνουν οι έδρες ως προς τη διεύθυνση εξαγωγής</translation>
+    </message>
+    <message>
+        <source>How far the faces on the other side lean from the pull direction</source>
+        <translation>Πόσο κλίνουν οι έδρες της άλλης πλευράς ως προς τη διεύθυνση εξαγωγής</translation>
+    </message>
+    <message>
         <source>Flip Pull Direction</source>
         <translation>Αντιστροφή διεύθυνσης εξαγωγής</translation>
     </message>
@@ -14907,6 +15823,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Draft the faces on the other side of the parting line</source>
         <translation>Δώσε κλίση στις όψεις στην άλλη πλευρά της γραμμής διαχωρισμού</translation>
+    </message>
+    <message>
+        <source>Also take the faces or edges that continue the picked ones smoothly</source>
+        <translation>Επιλογή και των εδρών ή ακμών που συνεχίζουν ομαλά τις επιλεγμένες</translation>
     </message>
     <message>
         <source>Select the pull direction.</source>
@@ -14937,6 +15857,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Μετακινεί τις έδρες κατά τις καθέτους τους και προσαρμόζει τις γύρω έδρες</translation>
     </message>
     <message>
+        <source>Faces of one body to move along their normals</source>
+        <translation>Έδρες ενός σώματος που θα μετακινηθούν κατά τις καθέτους τους</translation>
+    </message>
+    <message>
         <source>Positive out of the material</source>
         <translation>Η θετική τιμή έχει φορά προς τα έξω από το υλικό</translation>
     </message>
@@ -14957,6 +15881,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Έδρες προέλευσης</translation>
     </message>
     <message>
+        <source>Faces of one body to replace with the target</source>
+        <translation>Έδρες ενός σώματος που θα αντικατασταθούν από τον στόχο</translation>
+    </message>
+    <message>
         <source>Target Faces</source>
         <translation>Έδρες στόχου</translation>
     </message>
@@ -14967,6 +15895,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Moves a plane target along its normal</source>
         <translation>Μετακινεί το επίπεδο στόχο κατά την κάθετό του</translation>
+    </message>
+    <message>
+        <source>Also replace the faces that continue the selected ones smoothly</source>
+        <translation>Αντικατάσταση και των εδρών που συνεχίζουν ομαλά τις επιλεγμένες</translation>
     </message>
     <message>
         <source>Split Face</source>
@@ -14981,8 +15913,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Έδρες προς διαίρεση</translation>
     </message>
     <message>
+        <source>Faces of one body the splitting tool cuts</source>
+        <translation>Έδρες ενός σώματος που κόβει το εργαλείο διαίρεσης</translation>
+    </message>
+    <message>
         <source>Extend Splitting Tool</source>
         <translation>Επέκταση εργαλείου διαίρεσης</translation>
+    </message>
+    <message>
+        <source>Extends a face or sketch curves of the tool so that they cut through the body</source>
+        <translation>Επεκτείνει μια έδρα ή καμπύλες σκίτσου του εργαλείου ώστε να κόβουν διαμέσου του σώματος</translation>
     </message>
     <message>
         <source>Pieces</source>
@@ -15015,6 +15955,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Bodies to Split</source>
         <translation>Σώματα προς διαίρεση</translation>
+    </message>
+    <message>
+        <source>The bodies the splitting tool cuts into pieces</source>
+        <translation>Τα σώματα που κόβει σε κομμάτια το εργαλείο διαίρεσης</translation>
+    </message>
+    <message>
+        <source>Extends a face or sketch curves of the tool so that they cut through the bodies</source>
+        <translation>Επεκτείνει μια έδρα ή καμπύλες σκίτσου του εργαλείου ώστε να κόβουν διαμέσου των σωμάτων</translation>
     </message>
     <message>
         <source>Keep</source>
@@ -15053,12 +16001,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Αφαιρεί τις έδρες και επιδιορθώνει το σώμα επεκτείνοντας τις γύρω έδρες ώστε να το κλείσουν</translation>
     </message>
     <message>
+        <source>Faces of one body to remove; the faces around extend to close the gap</source>
+        <translation>Έδρες ενός σώματος που θα αφαιρεθούν· οι γύρω έδρες επεκτείνονται για να κλείσουν το κενό</translation>
+    </message>
+    <message>
         <source>Fill Cavity</source>
         <translation>Πλήρωση κοιλότητας</translation>
     </message>
     <message>
         <source>Fills a closed pocket or slit of a body with material up to a plane</source>
         <translation>Γεμίζει με υλικό έναν κλειστό θύλακα ή σχισμή του σώματος μέχρι το καθορισμένο επίπεδο</translation>
+    </message>
+    <message>
+        <source>The body whose pocket or slit is filled, in the view or the browser</source>
+        <translation>Το σώμα του οποίου η υποδοχή ή η σχισμή γεμίζει, στην προβολή ή στον περιηγητή</translation>
     </message>
     <message>
         <source>Cap</source>
@@ -15239,6 +16195,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Σύνολο %1</translation>
     </message>
     <message>
+        <source>One radius, a chord length, radii along the chain or a distance per face; Full Round: worked out</source>
+        <translation>Μία ακτίνα, ένα μήκος χορδής, ακτίνες κατά μήκος της αλυσίδας ή μια απόσταση ανά έδρα· Πλήρης στρογγύλευση: υπολογίζεται</translation>
+    </message>
+    <message>
+        <source>Tangent: a circular rounding. Curvature: it also bends as little as the faces where it touches them</source>
+        <translation>Εφαπτομενικά: κυκλική στρογγύλευση. Καμπυλότητα: καμπυλώνει επίσης όσο το δυνατόν λιγότερο όπως οι έδρες όπου τις αγγίζει</translation>
+    </message>
+    <message>
         <source>0.1 to 2: how far the rounding keeps to the faces before it turns; tangent at 1: circular</source>
         <translation>0,1 έως 2: πόσο η στρογγυλοποίηση ακολουθεί τις επιφάνειες πριν στρίψει· εφαπτομενική στο 1: κυκλική</translation>
     </message>
@@ -15263,6 +16227,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Θέση κατά μήκος της αλυσίδας, με 0 στην αρχή και 1 στο τέλος</translation>
     </message>
     <message>
+        <source>The rounding&apos;s radius at that position along the chain</source>
+        <translation>Η ακτίνα της στρογγύλευσης στη συγκεκριμένη θέση κατά μήκος της αλυσίδας</translation>
+    </message>
+    <message>
         <source>Add Mid Radius</source>
         <translation>Προσθήκη ενδιάμεσης ακτίνας</translation>
     </message>
@@ -15279,6 +16247,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Το σύνολο spline (1, 2, …) στο οποίο ανήκει η ακτίνα ελέγχου</translation>
     </message>
     <message>
+        <source>A control radius between the set&apos;s Radius and End Radius, in order along the chain</source>
+        <translation>Μια ακτίνα ελέγχου ανάμεσα στην Ακτίνα του συνόλου και την Τελική ακτίνα, με τη σειρά κατά μήκος της αλυσίδας</translation>
+    </message>
+    <message>
         <source>Add Control Radius</source>
         <translation>Προσθήκη ακτίνας ελέγχου</translation>
     </message>
@@ -15293,6 +16265,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Corner Type</source>
         <translation>Τύπος γωνίας</translation>
+    </message>
+    <message>
+        <source>How roundings meet at a corner: as a rolling ball, or stopped short and closed by a smooth patch</source>
+        <translation>Πώς συναντώνται οι στρογγυλεύσεις σε μια γωνία: ως κυλιόμενη σφαίρα, ή διακόπτονται νωρίτερα και κλείνουν με ομαλό τμήμα</translation>
     </message>
     <message>
         <source>G2 roundings meet in a free-form patch, not a ball; Setback starts it 1.5 times the radius from the corner</source>
@@ -15371,6 +16347,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Τύπος λοξότμησης</translation>
     </message>
     <message>
+        <source>The bevel&apos;s size: one distance on both faces, a distance on each, or a distance and an angle</source>
+        <translation>Το μέγεθος της λοξής ακμής: μία απόσταση και στις δύο έδρες, μία απόσταση σε καθεμία ή μία απόσταση και μια γωνία</translation>
+    </message>
+    <message>
         <source>From the edge on each face, or on the reference face; its arrow drags it</source>
         <translation>Απόσταση από την ακμή σε κάθε έδρα ή στην έδρα αναφοράς. Αλλάζει σύροντας το αντίστοιχο βέλος</translation>
     </message>
@@ -15385,6 +16365,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>The face the first distance and the angle are measured on; none: each edge&apos;s first face</source>
         <translation>Η έδρα στην οποία μετριούνται η πρώτη απόσταση και η γωνία. Χωρίς επιλογή, χρησιμοποιείται η πρώτη έδρα κάθε ακμής</translation>
+    </message>
+    <message>
+        <source>Also bevel the edges that continue the selected ones smoothly</source>
+        <translation>Λοξοτόμηση και των ακμών που συνεχίζουν ομαλά τις επιλεγμένες</translation>
     </message>
     <message>
         <source>How three bevelled edges meet: a corner face, a miter or a smooth blend</source>
@@ -15409,6 +16393,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Distances</source>
         <translation>Αποστάσεις</translation>
+    </message>
+    <message>
+        <source>One distance along all three edges of the corner, or one along each edge</source>
+        <translation>Μία απόσταση κατά μήκος και των τριών ακμών της γωνίας, ή μία κατά μήκος κάθε ακμής</translation>
     </message>
     <message>
         <source>Along each of the vertex&apos;s three edges; its arrow drags it</source>
@@ -15626,12 +16614,40 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Διατομή</translation>
     </message>
     <message>
+        <source>The item&apos;s cross-section: round, rectangular, or the outline its type gives</source>
+        <translation>Η διατομή του στοιχείου: στρογγυλή, ορθογώνια, ή το περίγραμμα που δίνει ο τύπος του</translation>
+    </message>
+    <message>
+        <source>The outer diameter of the round section</source>
+        <translation>Η εξωτερική διάμετρος της στρογγυλής διατομής</translation>
+    </message>
+    <message>
+        <source>The rectangular section&apos;s size across its flat side</source>
+        <translation>Το μέγεθος της ορθογώνιας διατομής κατά την επίπεδη πλευρά της</translation>
+    </message>
+    <message>
+        <source>The rectangular section&apos;s thickness, square to its flat side</source>
+        <translation>Το πάχος της ορθογώνιας διατομής, κάθετα στην επίπεδη πλευρά της</translation>
+    </message>
+    <message>
         <source>Corner Radius</source>
         <translation>Ακτίνα γωνίας</translation>
     </message>
     <message>
+        <source>Rounds the rectangular section&apos;s corners; 0: sharp corners</source>
+        <translation>Στρογγυλεύει τις γωνίες της ορθογώνιας διατομής· 0: αιχμηρές γωνίες</translation>
+    </message>
+    <message>
         <source>Hollow</source>
         <translation>Κοίλο</translation>
+    </message>
+    <message>
+        <source>A tube or a hose: the section is a wall of Wall Thickness around a hole</source>
+        <translation>Σωλήνας ή λάστιχο: η διατομή είναι ένα τοίχωμα Πάχους τοιχώματος γύρω από μια οπή</translation>
+    </message>
+    <message>
+        <source>How thick the wall of the hollow item is</source>
+        <translation>Πόσο παχύ είναι το τοίχωμα του κοίλου στοιχείου</translation>
     </message>
     <message>
         <source>Bend Radius</source>
@@ -15658,8 +16674,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Εμφάνιση</translation>
     </message>
     <message>
+        <source>How the item looks: one of the design&apos;s appearances, or the default look</source>
+        <translation>Πώς φαίνεται το στοιχείο: μία από τις εμφανίσεις του μοντέλου, ή η προεπιλεγμένη όψη</translation>
+    </message>
+    <message>
         <source>Save as Type</source>
         <translation>Αποθήκευση ως τύπος</translation>
+    </message>
+    <message>
+        <source>The name the type is saved under in your library&apos;s Type list</source>
+        <translation>Το όνομα με το οποίο αποθηκεύεται ο τύπος στη λίστα Τύπων της βιβλιοθήκης σας</translation>
     </message>
     <message>
         <source>Name</source>
@@ -15786,6 +16810,22 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Η τιμή 0 δημιουργεί επιφάνεια πάνω στην έδρα. Μεγαλύτερη τιμή δημιουργεί στερεό που πατά πάνω της</translation>
     </message>
     <message>
+        <source>The cage&apos;s size along X</source>
+        <translation>Το μέγεθος του κλωβού κατά τον X</translation>
+    </message>
+    <message>
+        <source>The cage&apos;s size along Y</source>
+        <translation>Το μέγεθος του κλωβού κατά τον Y</translation>
+    </message>
+    <message>
+        <source>The cage&apos;s size along Z, a cylinder&apos;s axis</source>
+        <translation>Το μέγεθος του κλωβού κατά τον Z, ο άξονας ενός κυλίνδρου</translation>
+    </message>
+    <message>
+        <source>The cylinder&apos;s or sphere&apos;s diameter</source>
+        <translation>Η διάμετρος του κυλίνδρου ή της σφαίρας</translation>
+    </message>
+    <message>
         <source>Divisions</source>
         <translation>Υποδιαιρέσεις</translation>
     </message>
@@ -15802,12 +16842,24 @@ Check the internet connection and open the tutorial again.</source>
         <translation>X κέντρου</translation>
     </message>
     <message>
+        <source>Where the cage&apos;s center is along X from the origin</source>
+        <translation>Πού βρίσκεται το κέντρο του κλωβού κατά τον X από την αρχή αξόνων</translation>
+    </message>
+    <message>
         <source>Center Y</source>
         <translation>Y κέντρου</translation>
     </message>
     <message>
+        <source>Where the cage&apos;s center is along Y from the origin</source>
+        <translation>Πού βρίσκεται το κέντρο του κλωβού κατά τον Y από την αρχή αξόνων</translation>
+    </message>
+    <message>
         <source>Center Z</source>
         <translation>Z κέντρου</translation>
+    </message>
+    <message>
+        <source>Where the cage&apos;s center is along Z from the origin</source>
+        <translation>Πού βρίσκεται το κέντρο του κλωβού κατά τον Z από την αρχή αξόνων</translation>
     </message>
     <message>
         <source>Symmetry</source>
@@ -15890,20 +16942,40 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Απόσταση X</translation>
     </message>
     <message>
+        <source>How far the picks move along X</source>
+        <translation>Πόσο μετακινούνται τα επιλεγμένα κατά τον X</translation>
+    </message>
+    <message>
         <source>Y Distance</source>
         <translation>Απόσταση Y</translation>
+    </message>
+    <message>
+        <source>How far the picks move along Y</source>
+        <translation>Πόσο μετακινούνται τα επιλεγμένα κατά τον Y</translation>
     </message>
     <message>
         <source>Z Distance</source>
         <translation>Απόσταση Z</translation>
     </message>
     <message>
+        <source>How far the picks move along Z</source>
+        <translation>Πόσο μετακινούνται τα επιλεγμένα κατά τον Z</translation>
+    </message>
+    <message>
         <source>The axis through the picks&apos; middle they turn about</source>
         <translation>Ο άξονας περιστροφής που περνά από το μέσο των επιλεγμένων στοιχείων</translation>
     </message>
     <message>
+        <source>How far the picks turn about the axis</source>
+        <translation>Πόσο περιστρέφονται τα επιλεγμένα γύρω από τον άξονα</translation>
+    </message>
+    <message>
         <source>Scale Factor</source>
         <translation>Συντελεστής κλίμακας</translation>
+    </message>
+    <message>
+        <source>How much the picks grow about their middle; 1: no change</source>
+        <translation>Πόσο μεγεθύνονται τα επιλεγμένα γύρω από το μέσο τους· 1: καμία αλλαγή</translation>
     </message>
     <message>
         <source>Along the faces&apos; normals; negative goes inwards</source>
@@ -15997,96 +17069,252 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Ευθύγραμμα, ελικοειδή, εσωτερικά, κωνικά, μετωπικά, κυκλοειδή και γρανάζια με πείρους, κρεμαγιέρες και ατέρμονες κοχλίες</translation>
     </message>
     <message>
+        <source>The gear: involute or cycloidal, ring, rack, bevel, worm, crown, lantern or disc</source>
+        <translation>Το γρανάζι: ευθείας ή ελικοειδούς εξελιγμένης, κυκλοειδές, δακτύλιος, οδοντωτός κανόνας, κωνικό, ατέρμονας, κορωνοειδές, κλωβού ή δίσκος</translation>
+    </message>
+    <message>
+        <source>The tooth size: the pitch is pi times it; a helical gear&apos;s normal, a worm&apos;s axial module</source>
+        <translation>Το μέγεθος των δοντιών: το βήμα είναι το π επί αυτό· για ελικοειδές γρανάζι το κάθετο, για ατέρμονα το αξονικό μέτρο</translation>
+    </message>
+    <message>
+        <source>The number of teeth; a rack&apos;s give its length when Length is empty</source>
+        <translation>Το πλήθος των δοντιών· σε οδοντωτό κανόνα δίνουν το μήκος του όταν το Μήκος είναι κενό</translation>
+    </message>
+    <message>
         <source>Pins</source>
         <translation>Πείροι</translation>
+    </message>
+    <message>
+        <source>The lantern gear&apos;s pins, at least 5; for a driver, those of the lantern gear it drives</source>
+        <translation>Οι πείροι του γραναζιού κλωβού, τουλάχιστον 5· για κινητήριο, αυτοί του γραναζιού κλωβού που κινεί</translation>
     </message>
     <message>
         <source>Lobes</source>
         <translation>Λοβοί</translation>
     </message>
     <message>
+        <source>The disc&apos;s lobes, at least 5; its ring has one pin more</source>
+        <translation>Οι λοβοί του δίσκου, τουλάχιστον 5· ο δακτύλιός του έχει έναν πείρο περισσότερο</translation>
+    </message>
+    <message>
         <source>Pin Diameter</source>
         <translation>Διάμετρος πείρου</translation>
+    </message>
+    <message>
+        <source>The diameter of the pins; empty: half the pitch</source>
+        <translation>Η διάμετρος των πείρων· κενό: το μισό του βήματος</translation>
     </message>
     <message>
         <source>Eccentricity</source>
         <translation>Εκκεντρότητα</translation>
     </message>
     <message>
+        <source>The disc&apos;s center from the pin ring&apos;s, below half the module; empty: 0.35 modules</source>
+        <translation>Το κέντρο του δίσκου από αυτό του δακτυλίου πείρων, κάτω από το μισό του μέτρου· κενό: 0,35 του μέτρου</translation>
+    </message>
+    <message>
+        <source>The worm&apos;s threads, 1 to 8; for a throated wheel, those of its worm</source>
+        <translation>Οι σπείρες του ατέρμονα, από 1 έως 8· για τροχό με λαιμό, αυτές του ατέρμονά του</translation>
+    </message>
+    <message>
+        <source>How steeply the threads climb at the worm&apos;s pitch diameter; larger: a thicker worm</source>
+        <translation>Πόσο απότομα ανεβαίνουν οι σπείρες στη διάμετρο βήματος του ατέρμονα· μεγαλύτερο: παχύτερος ατέρμονας</translation>
+    </message>
+    <message>
         <source>Throated</source>
         <translation>Με κοίλο λαιμό</translation>
+    </message>
+    <message>
+        <source>The wheel&apos;s face hollow round the worm, so more of each tooth touches it</source>
+        <translation>Η κοιλότητα της έδρας του τροχού γύρω από τον ατέρμονα, ώστε να τον αγγίζει μεγαλύτερο μέρος κάθε δοντιού</translation>
+    </message>
+    <message>
+        <source>The angle of the tooth flanks; gears that mesh share it</source>
+        <translation>Η γωνία των πλευρών των δοντιών· τα γρανάζια που εμπλέκονται την έχουν κοινή</translation>
+    </message>
+    <message>
+        <source>The teeth&apos;s width: along the axis, a bevel gear&apos;s along its cone, a crown&apos;s radially</source>
+        <translation>Το πλάτος των δοντιών: κατά μήκος του άξονα, στο κωνικό γρανάζι κατά μήκος του κώνου του, στο κορωνοειδές ακτινικά</translation>
+    </message>
+    <message>
+        <source>The worm&apos;s length along its axis</source>
+        <translation>Το μήκος του ατέρμονα κατά μήκος του άξονά του</translation>
     </message>
     <message>
         <source>Mesh With</source>
         <translation>Εμπλοκή με</translation>
     </message>
     <message>
+        <source>A gear, one of its faces or its feature: turns this gear so the teeth engage</source>
+        <translation>Ένα γρανάζι, μία από τις έδρες του ή η λειτουργία του: περιστρέφει αυτό το γρανάζι ώστε τα δόντια να εμπλέκονται</translation>
+    </message>
+    <message>
         <source>Mesh Angle</source>
         <translation>Γωνία εμπλοκής</translation>
+    </message>
+    <message>
+        <source>The direction from the other gear&apos;s center in which this gear lies beside it</source>
+        <translation>Η κατεύθυνση από το κέντρο του άλλου γραναζιού στην οποία βρίσκεται αυτό το γρανάζι δίπλα του</translation>
     </message>
     <message>
         <source>Toward</source>
         <translation>Προς</translation>
     </message>
     <message>
+        <source>The point or axis toward which the gear lies beside its mate, as kept from before</source>
+        <translation>Το σημείο ή ο άξονας προς τον οποίο βρίσκεται το γρανάζι δίπλα στο ζευγάρι του, όπως διατηρείται από πριν</translation>
+    </message>
+    <message>
+        <source>Where along the rack the gear lies, from the middle of the rack&apos;s teeth</source>
+        <translation>Πού κατά μήκος του οδοντωτού κανόνα βρίσκεται το γρανάζι, από το μέσο των δοντιών του κανόνα</translation>
+    </message>
+    <message>
+        <source>Teeth along a helix of the Helix Angle instead of straight teeth</source>
+        <translation>Δόντια κατά μήκος έλικας με τη Γωνία έλικας αντί για ευθέα δόντια</translation>
+    </message>
+    <message>
+        <source>The angle of the teeth to the axis, up to 45 degrees</source>
+        <translation>Η γωνία των δοντιών ως προς τον άξονα, έως 45 μοίρες</translation>
+    </message>
+    <message>
         <source>Spiral Angle</source>
         <translation>Γωνία σπείρας</translation>
+    </message>
+    <message>
+        <source>The angle of the curved teeth to the lines from the apex, below 60 degrees</source>
+        <translation>Η γωνία των καμπύλων δοντιών ως προς τις γραμμές από την κορυφή, κάτω από 60 μοίρες</translation>
     </message>
     <message>
         <source>Left-Handed</source>
         <translation>Αριστερόστροφο</translation>
     </message>
     <message>
+        <source>The hand of the helix, the worm&apos;s threads or the spiral; right-handed when off</source>
+        <translation>Η φορά της έλικας, των σπειρών του ατέρμονα ή της σπείρας· δεξιόστροφη όταν είναι απενεργοποιημένο</translation>
+    </message>
+    <message>
         <source>Gap</source>
         <translation>Διάκενο</translation>
+    </message>
+    <message>
+        <source>A gap between the two halves, cut a quarter module below the roots; 0: none</source>
+        <translation>Ένα διάκενο ανάμεσα στα δύο μισά, που κόβεται ένα τέταρτο του μέτρου κάτω από τις ρίζες· 0: κανένα</translation>
     </message>
     <message>
         <source>Rim Thickness</source>
         <translation>Πάχος στεφάνης</translation>
     </message>
     <message>
+        <source>A ring&apos;s rim outside its roots, a crown gear&apos;s disc below its teeth, a pin ring&apos;s wall</source>
+        <translation>Το χείλος ενός δακτυλίου έξω από τις ρίζες του, ο δίσκος ενός κορωνοειδούς γραναζιού κάτω από τα δόντια του, το τοίχωμα ενός δακτυλίου πείρων</translation>
+    </message>
+    <message>
         <source>Disc Thickness</source>
         <translation>Πάχος δίσκου</translation>
+    </message>
+    <message>
+        <source>The thickness of each of the two discs; empty: a pin&apos;s diameter</source>
+        <translation>Το πάχος καθενός από τους δύο δίσκους· κενό: η διάμετρος ενός πείρου</translation>
+    </message>
+    <message>
+        <source>The rack&apos;s height from its back to its tooth tips</source>
+        <translation>Το ύψος του οδοντωτού κανόνα από την πλάτη έως τις κορυφές των δοντιών</translation>
+    </message>
+    <message>
+        <source>The rack&apos;s length, at least its teeth&apos;s; empty: the teeth times the pitch</source>
+        <translation>Το μήκος του οδοντωτού κανόνα, τουλάχιστον όσο των δοντιών του· κενό: τα δόντια επί το βήμα</translation>
+    </message>
+    <message>
+        <source>The angle between the axes of the bevel gear and its mate</source>
+        <translation>Η γωνία ανάμεσα στους άξονες του κωνικού γραναζιού και του ζευγαριού του</translation>
     </message>
     <message>
         <source>Mate Teeth</source>
         <translation>Δόντια του συνεργαζόμενου γραναζιού</translation>
     </message>
     <message>
+        <source>The teeth of the mate: a bevel gear&apos;s mate, a worm&apos;s wheel, a crown gear&apos;s pinion</source>
+        <translation>Τα δόντια του ζευγαριού: του κωνικού γραναζιού, του τροχού του ατέρμονα, του πινιόν του κορωνοειδούς γραναζιού</translation>
+    </message>
+    <message>
         <source>Make the Pair</source>
         <translation>Δημιουργία ζεύγους</translation>
+    </message>
+    <message>
+        <source>Also makes the mate, placed to mesh: the bevel gear, wheel, pinion or pin ring</source>
+        <translation>Δημιουργεί επίσης το ζευγάρι, τοποθετημένο ώστε να εμπλέκεται: το κωνικό γρανάζι, τον τροχό, το πινιόν ή τον δακτύλιο πείρων</translation>
     </message>
     <message>
         <source>Wheel Width</source>
         <translation>Πλάτος κορώνας</translation>
     </message>
     <message>
+        <source>The face width of the worm&apos;s wheel; empty: half the worm&apos;s outside diameter</source>
+        <translation>Το πλάτος έδρας του τροχού του ατέρμονα· κενό: το μισό της εξωτερικής διαμέτρου του ατέρμονα</translation>
+    </message>
+    <message>
         <source>Pinion Width</source>
         <translation>Πλάτος πινιόν</translation>
+    </message>
+    <message>
+        <source>The face width of the pinion; empty: the crown gear&apos;s face width plus two modules</source>
+        <translation>Το πλάτος έδρας του πινιόν· κενό: το πλάτος έδρας του κορωνοειδούς γραναζιού συν δύο μέτρα</translation>
+    </message>
+    <message>
+        <source>Each tooth is thinner by half of it, so gears with the same value mesh with that play</source>
+        <translation>Κάθε δόντι είναι λεπτότερο κατά το μισό του, έτσι ώστε γρανάζια με την ίδια τιμή να εμπλέκονται με αυτό το διάκενο</translation>
     </message>
     <message>
         <source>Profile Shift</source>
         <translation>Μετατόπιση προφίλ</translation>
     </message>
     <message>
+        <source>Moves the teeth away from the axis, in modules: -1 to 0.8</source>
+        <translation>Μετακινεί τα δόντια μακριά από τον άξονα, σε μέτρα: από -1 έως 0,8</translation>
+    </message>
+    <message>
         <source>Output Holes</source>
         <translation>Οπές εξόδου</translation>
+    </message>
+    <message>
+        <source>The number of holes for the output pins, at least 2; 0: no holes</source>
+        <translation>Το πλήθος των οπών για τους πείρους εξόδου, τουλάχιστον 2· 0: χωρίς οπές</translation>
     </message>
     <message>
         <source>Hole Circle</source>
         <translation>Κύκλος οπών</translation>
     </message>
     <message>
+        <source>The diameter of the circle through the holes&apos; centers; empty: worked out</source>
+        <translation>Η διάμετρος του κύκλου που περνά από τα κέντρα των οπών· κενό: υπολογίζεται</translation>
+    </message>
+    <message>
         <source>Output Pin Diameter</source>
         <translation>Διάμετρος πείρου εξόδου</translation>
+    </message>
+    <message>
+        <source>The output pins&apos; diameter; each hole is a pin and twice the eccentricity across</source>
+        <translation>Η διάμετρος των πείρων εξόδου· κάθε οπή είναι ένας πείρος και δύο φορές η εκκεντρότητα σε πλάτος</translation>
     </message>
     <message>
         <source>Addendum Rolling Circle</source>
         <translation>Κύκλος κύλισης κεφαλής δοντιού</translation>
     </message>
     <message>
+        <source>The diameter of the circle that draws the flanks toward the tips; empty: 7.5 modules</source>
+        <translation>Η διάμετρος του κύκλου που σχεδιάζει τα πλευρά προς τις κορυφές· κενό: 7,5 μέτρα</translation>
+    </message>
+    <message>
         <source>Dedendum Rolling Circle</source>
         <translation>Κύκλος κύλισης ποδός δοντιού</translation>
+    </message>
+    <message>
+        <source>The diameter of the circle that draws the flanks toward the roots; empty: 7.5 modules</source>
+        <translation>Η διάμετρος του κύκλου που σχεδιάζει τα πλευρά προς τις ρίζες· κενό: 7,5 μέτρα</translation>
+    </message>
+    <message>
+        <source>None; Plain: a round hole, on a shaft the shaft&apos;s; Thread: a thread&apos;s tap drill</source>
+        <translation>Κανένα· Απλό: στρογγυλή οπή, σε άξονα αυτή του άξονα· Σπείρωμα: η διάμετρος διάτρησης ενός σπειρώματος</translation>
     </message>
     <message>
         <source>Bore and hub</source>
@@ -16097,24 +17325,48 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Διάμετρος οπής</translation>
     </message>
     <message>
+        <source>The diameter of the plain bore through the gear and its hub</source>
+        <translation>Η διάμετρος της απλής οπής διαμέσου του γραναζιού και της πλήμνης του</translation>
+    </message>
+    <message>
         <source>Thread Size</source>
         <translation>Μέγεθος σπειρώματος</translation>
+    </message>
+    <message>
+        <source>The bore&apos;s thread, such as M8x1.25: the bore is its tap drill</source>
+        <translation>Το σπείρωμα της οπής, όπως M8x1.25: η οπή είναι η διάμετρος διάτρησής του</translation>
     </message>
     <message>
         <source>Keyway</source>
         <translation>Σφηναύλακα</translation>
     </message>
     <message>
+        <source>A DIN 6885 keyway in the bore, sized for its diameter</source>
+        <translation>Μια σφηναύλακα DIN 6885 στην οπή, με μέγεθος ανάλογο της διαμέτρου της</translation>
+    </message>
+    <message>
         <source>Hub</source>
         <translation>Πλήμνη</translation>
+    </message>
+    <message>
+        <source>A hub on the gear&apos;s end face; on a bevel or crown gear, on its back</source>
+        <translation>Μια πλήμνη στην τελική έδρα του γραναζιού· σε κωνικό ή κορωνοειδές γρανάζι, στην πλάτη του</translation>
     </message>
     <message>
         <source>Hub Diameter</source>
         <translation>Διάμετρος πλήμνης</translation>
     </message>
     <message>
+        <source>The hub&apos;s outside diameter; empty: the bore with a 2 mm wall all round</source>
+        <translation>Η εξωτερική διάμετρος της πλήμνης· κενό: η οπή με τοίχωμα 2 mm τριγύρω</translation>
+    </message>
+    <message>
         <source>Hub Length</source>
         <translation>Μήκος πλήμνης</translation>
+    </message>
+    <message>
+        <source>How far the hub stands out from the gear</source>
+        <translation>Πόσο προεξέχει η πλήμνη από το γρανάζι</translation>
     </message>
     <message>
         <source>Pick a face or a plane for it</source>
@@ -16325,6 +17577,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Διάκενο περικοχλίου</translation>
     </message>
     <message>
+        <source>Added to the nut&apos;s width across flats and to its height for the pocket</source>
+        <translation>Προστίθεται στο πλάτος του περικοχλίου μεταξύ των επιπέδων και στο ύψος του για την υποδοχή</translation>
+    </message>
+    <message>
         <source>Width Across Flats</source>
         <translation>Πλάτος μεταξύ επίπεδων πλευρών</translation>
     </message>
@@ -16337,28 +17593,56 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Υποδοχή</translation>
     </message>
     <message>
+        <source>At Start: the pocket opens on the entry face. Inside: moved in by Pocket Offset</source>
+        <translation>Στην αρχή: η υποδοχή ανοίγει στην έδρα εισόδου. Εσωτερικά: μετατοπισμένη προς τα μέσα κατά τη Μετατόπιση υποδοχής</translation>
+    </message>
+    <message>
         <source>Pocket Offset</source>
         <translation>Μετατόπιση υποδοχής</translation>
+    </message>
+    <message>
+        <source>How far the pocket&apos;s top lies below the hole&apos;s start</source>
+        <translation>Πόσο χαμηλότερα από την αρχή της οπής βρίσκεται η κορυφή της υποδοχής</translation>
     </message>
     <message>
         <source>Insertion Slot</source>
         <translation>Σχισμή εισαγωγής</translation>
     </message>
     <message>
+        <source>A slot as wide as the pocket, run out sideways to slide the nut in</source>
+        <translation>Μια σχισμή τόσο πλατιά όσο η υποδοχή, που εκτείνεται πλάγια για να γλιστρά μέσα το περικόχλιο</translation>
+    </message>
+    <message>
         <source>Slot Direction</source>
         <translation>Διεύθυνση σχισμής</translation>
+    </message>
+    <message>
+        <source>Angle: the slot runs out by Slot Distance. Up to Face: it reaches the Exit Face</source>
+        <translation>Γωνία: η σχισμή εκτείνεται κατά την Απόσταση σχισμής. Έως την έδρα: φτάνει στην Έδρα εξόδου</translation>
     </message>
     <message>
         <source>Pocket Angle</source>
         <translation>Γωνία υποδοχής</translation>
     </message>
     <message>
+        <source>The hexagon turned about the hole&apos;s axis; a slot leaves along its first flat</source>
+        <translation>Το εξάγωνο περιστρεμμένο γύρω από τον άξονα της οπής· η σχισμή φεύγει κατά την πρώτη του πλευρά</translation>
+    </message>
+    <message>
         <source>Slot Distance</source>
         <translation>Απόσταση σχισμής</translation>
     </message>
     <message>
+        <source>How far from the hole&apos;s axis the slot runs out, usually out of the body</source>
+        <translation>Πόσο μακριά από τον άξονα της οπής εκτείνεται η σχισμή, συνήθως έξω από το σώμα</translation>
+    </message>
+    <message>
         <source>Exit Face</source>
         <translation>Έδρα εξόδου</translation>
+    </message>
+    <message>
+        <source>The face or plane the insertion slot runs out to, from each hole</source>
+        <translation>Η έδρα ή το επίπεδο έως το οποίο εκτείνεται η σχισμή εισαγωγής, από κάθε οπή</translation>
     </message>
     <message>
         <source>Custom %1%2 × %3</source>
@@ -16765,6 +18049,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Αποθηκευμένες ρυθμίσεις οπής. Η επιλογή τους συμπληρώνει τον πίνακα και διατηρεί την τοποθέτηση</translation>
     </message>
     <message>
+        <source>By Pick: where Place On puts it, on a face, a point or a shaft. From Sketch: at sketch points</source>
+        <translation>Με επιλογή έδρας: όπου την τοποθετεί η Τοποθέτηση σε, σε έδρα, σημείο ή άξονα. Από σκίτσο: σε σημεία σκίτσου</translation>
+    </message>
+    <message>
         <source>Edge Offset 1</source>
         <translation>Μετατόπιση από ακμή 1</translation>
     </message>
@@ -16828,12 +18116,32 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Εκτάσεις</translation>
     </message>
     <message>
+        <source>Distance: as deep as Depth. To: up to an object. All: through every body it reaches</source>
+        <translation>Απόσταση: τόσο βαθιά όσο το Βάθος. Έως: έως ένα αντικείμενο. Όλα: διαμέσου κάθε σώματος που συναντά</translation>
+    </message>
+    <message>
+        <source>How far beyond the object the hole ends; negative: short of it</source>
+        <translation>Πόσο πέρα από το αντικείμενο τελειώνει η οπή· αρνητικό: πριν από αυτό</translation>
+    </message>
+    <message>
         <source>Hole Type</source>
         <translation>Τύπος οπής</translation>
     </message>
     <message>
+        <source>A plain bore, or one with a counterbore, countersink or counterdrill at its start, or a nut pocket</source>
+        <translation>Μια απλή οπή, ή μία με κυλινδρική βύθιση, κωνική βύθιση ή κλιμακωτή διάτρηση στην αρχή της, ή υποδοχή περικοχλίου</translation>
+    </message>
+    <message>
         <source>Hole Tap Type</source>
         <translation>Τύπος εφαρμογής οπής</translation>
+    </message>
+    <message>
+        <source>The bottom of a hole of a depth: Angle, a drill&apos;s cone, or Flat</source>
+        <translation>Ο πυθμένας μιας οπής με βάθος: Γωνία, ο κώνος του τρυπανιού, ή Επίπεδο</translation>
+    </message>
+    <message>
+        <source>The nut the pocket holds; with Screw Size it fills the pocket&apos;s width and depth</source>
+        <translation>Το περικόχλιο που κρατά η υποδοχή· με το Μέγεθος κοχλία γεμίζει το πλάτος και το βάθος της υποδοχής</translation>
     </message>
     <message>
         <source>A screw&apos;s ISO 273 or ASME clearance; an insert&apos;s hole made tighter or looser</source>
@@ -17036,6 +18344,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Κατά πλάτος της πλευράς, από το μέσο της</translation>
     </message>
     <message>
+        <source>Turns the component in quarter turns about the side&apos;s normal</source>
+        <translation>Περιστρέφει το εξάρτημα σε τέταρτα στροφής γύρω από την κάθετο της πλευράς</translation>
+    </message>
+    <message>
         <source>End for end along the profile</source>
         <translation>Αντιστροφή άκρων κατά μήκος του προφίλ</translation>
     </message>
@@ -17064,8 +18376,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Η κεφαλή του περικοχλίου πριτσινιού: ένα επίπεδο κολάρο ή μια λεπτή, μειωμένη κεφαλή</translation>
     </message>
     <message>
+        <source>What the rivet nuts set in the tube&apos;s wall are made of</source>
+        <translation>Από τι είναι κατασκευασμένα τα περικόχλια πριτσινιού στο τοίχωμα του σωλήνα</translation>
+    </message>
+    <message>
         <source>How deep the profile&apos;s holes go: through its first wall, through the whole profile, or the Distance</source>
         <translation>Πόσο βαθιά φτάνουν οι οπές του προφίλ: μέσα από το πρώτο του τοίχωμα, μέσα από όλο το προφίλ ή κατά την Απόσταση</translation>
+    </message>
+    <message>
+        <source>How deep the profile&apos;s holes go into it from the side&apos;s face</source>
+        <translation>Πόσο βαθιά μπαίνουν οι οπές του προφίλ σε αυτό από την έδρα της πλευράς</translation>
     </message>
     <message>
         <source>Screws</source>
@@ -17098,6 +18418,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Washer</source>
         <translation>Ροδέλα</translation>
+    </message>
+    <message>
+        <source>A washer under each screw&apos;s head; none under a countersunk head</source>
+        <translation>Μια ροδέλα κάτω από την κεφαλή κάθε κοχλία· καμία κάτω από κωνική κεφαλή</translation>
     </message>
     <message>
         <source>Nut</source>
@@ -17221,6 +18545,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Η γωνία του τοιχώματος προς τον άξονα. Με θετική τιμή η οπή στενεύει όσο βαθαίνει</translation>
     </message>
     <message>
+        <source>From the hole&apos;s start to the shoulder; the drill point is extra</source>
+        <translation>Από την αρχή της οπής έως τον ώμο· η μύτη του τρυπανιού είναι επιπλέον</translation>
+    </message>
+    <message>
         <source>Counterbore Diameter</source>
         <translation>Διάμετρος κυλινδρικής υποδοχής</translation>
     </message>
@@ -17261,8 +18589,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Γωνία μύτης τρυπανιού</translation>
     </message>
     <message>
+        <source>The full angle of the drill&apos;s cone at the hole&apos;s bottom</source>
+        <translation>Η πλήρης γωνία του κώνου του τρυπανιού στον πυθμένα της οπής</translation>
+    </message>
+    <message>
+        <source>The thread&apos;s hand; a right-hand thread tightens turning clockwise</source>
+        <translation>Η φορά του σπειρώματος· ένα δεξιόστροφο σπείρωμα σφίγγει στρέφοντας δεξιόστροφα</translation>
+    </message>
+    <message>
         <source>Modeled</source>
         <translation>Μοντελοποιημένο</translation>
+    </message>
+    <message>
+        <source>Cut the thread into the hole&apos;s wall; otherwise only listed</source>
+        <translation>Κοπή του σπειρώματος στο τοίχωμα της οπής· διαφορετικά μόνο καταχωρίζεται</translation>
     </message>
     <message>
         <source>Objects to Cut</source>
@@ -17323,6 +18663,18 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Full Length</source>
         <translation>Πλήρες μήκος</translation>
+    </message>
+    <message>
+        <source>Thread the whole face; off: only Length of it, Offset from Thread Location&apos;s end</source>
+        <translation>Σπείρωμα σε ολόκληρη την έδρα· απενεργοποιημένο: μόνο το Μήκος της, με Μετατόπιση από το άκρο της Θέσης σπειρώματος</translation>
+    </message>
+    <message>
+        <source>How long the thread is along the face&apos;s axis</source>
+        <translation>Πόσο μακρύ είναι το σπείρωμα κατά μήκος του άξονα της έδρας</translation>
+    </message>
+    <message>
+        <source>How far from the end Thread Location names the thread starts</source>
+        <translation>Πόσο μακριά από το άκρο που ονομάζει η Θέση σπειρώματος ξεκινά το σπείρωμα</translation>
     </message>
     <message>
         <source>Thread Location</source>
@@ -17721,6 +19073,46 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Συνολικό εμβαδόν</translation>
     </message>
     <message>
+        <source>What a click picks: faces, edges and vertices, whole bodies, sketch geometry or points on faces</source>
+        <translation>Τι επιλέγει ένα κλικ: έδρες, ακμές και κορυφές, ολόκληρα σώματα, γεωμετρία σκίτσου ή σημεία σε έδρες</translation>
+    </message>
+    <message>
+        <source>The item measured: a face, edge, vertex, datum or sketch item; Ctrl+click adds edges</source>
+        <translation>Το στοιχείο που μετράται: έδρα, ακμή, κορυφή, αναφορά ή στοιχείο σκίτσου· Ctrl+κλικ προσθέτει ακμές</translation>
+    </message>
+    <message>
+        <source>A second item: the distance and angle between the two; empty: the first alone</source>
+        <translation>Ένα δεύτερο στοιχείο: η απόσταση και η γωνία μεταξύ των δύο· κενό: μόνο το πρώτο</translation>
+    </message>
+    <message>
+        <source>The body measured: its volume and surface area</source>
+        <translation>Το σώμα που μετράται: ο όγκος και το εμβαδόν επιφάνειάς του</translation>
+    </message>
+    <message>
+        <source>A second body: the distance between the two; empty: the first alone</source>
+        <translation>Ένα δεύτερο σώμα: η απόσταση μεταξύ των δύο· κενό: μόνο το πρώτο</translation>
+    </message>
+    <message>
+        <source>The sketch curve or point measured; Ctrl+click adds curves</source>
+        <translation>Η καμπύλη ή το σημείο του σκίτσου που μετράται· Ctrl+κλικ προσθέτει καμπύλες</translation>
+    </message>
+    <message>
+        <source>A second sketch curve or point: the distance and angle between the two</source>
+        <translation>Μια δεύτερη καμπύλη ή σημείο του σκίτσου: η απόσταση και η γωνία μεταξύ των δύο</translation>
+    </message>
+    <message>
+        <source>Where the first click hits a face, without snapping: the distance starts there</source>
+        <translation>Όπου το πρώτο κλικ πέφτει σε έδρα, χωρίς προσκόλληση: η απόσταση ξεκινά εκεί</translation>
+    </message>
+    <message>
+        <source>Where the second click hits a face: the distance ends there</source>
+        <translation>Όπου το δεύτερο κλικ πέφτει σε έδρα: η απόσταση τελειώνει εκεί</translation>
+    </message>
+    <message>
+        <source>Design: positions and directions in the design&apos;s coordinates. Sketch: in the sketch&apos;s own</source>
+        <translation>Μοντέλο: θέσεις και κατευθύνσεις στις συντεταγμένες του μοντέλου. Σκίτσο: στις δικές του συντεταγμένες του σκίτσου</translation>
+    </message>
+    <message>
         <source>Checking the bodies for interference</source>
         <translation>Έλεγχος παρεμβολής μεταξύ σωμάτων</translation>
     </message>
@@ -17780,8 +19172,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Επίπεδο ή επίπεδη έδρα. Η τομή διέρχεται από τον άξονα στρογγυλής έδρας ή κυκλικής ακμής ή εγκάρσια σε ευθύγραμμη ακμή</translation>
     </message>
     <message>
+        <source>How far the cut plane lies from the plane picked, along its normal</source>
+        <translation>Πόσο απέχει το επίπεδο τομής από το επιλεγμένο επίπεδο, κατά την κάθετό του</translation>
+    </message>
+    <message>
         <source>An axis to turn the plane about</source>
         <translation>Άξονας γύρω από τον οποίο περιστρέφεται το επίπεδο</translation>
+    </message>
+    <message>
+        <source>Turns the cut plane about the Axis, or about the round face&apos;s own axis</source>
+        <translation>Περιστρέφει το επίπεδο τομής γύρω από τον Άξονα, ή γύρω από τον δικό του άξονα της στρογγυλής έδρας</translation>
     </message>
     <message>
         <source>Cut away the other side</source>
@@ -17968,8 +19368,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Εκτίμηση βάρους, μήκους νήματος και κόστους εκτύπωσης</translation>
     </message>
     <message>
+        <source>Its density gives the weight: the bodies&apos; own material, or one for them all</source>
+        <translation>Η πυκνότητά του δίνει το βάρος: το υλικό των ίδιων των σωμάτων, ή ένα για όλα</translation>
+    </message>
+    <message>
         <source>Line width</source>
         <translation>Πλάτος γραμμής</translation>
+    </message>
+    <message>
+        <source>How wide each extruded line is; with the walls, how thick the shell is</source>
+        <translation>Πόσο πλατιά είναι κάθε εξωθημένη γραμμή· με τα τοιχώματα, πόσο παχύ είναι το κέλυφος</translation>
     </message>
     <message>
         <source>The perimeters around each layer</source>
@@ -17980,8 +19388,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Ύψος στρώσης</translation>
     </message>
     <message>
+        <source>How thick each printed layer is</source>
+        <translation>Πόσο παχύ είναι κάθε εκτυπωμένο στρώμα</translation>
+    </message>
+    <message>
         <source>Top/bottom layers</source>
         <translation>Επάνω/κάτω στρώσεις</translation>
+    </message>
+    <message>
+        <source>How many solid layers close the print at the top and at the bottom</source>
+        <translation>Πόσα συμπαγή στρώματα κλείνουν την εκτύπωση πάνω και κάτω</translation>
     </message>
     <message>
         <source>Infill %</source>
@@ -17994,6 +19410,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Filament diameter</source>
         <translation>Διάμετρος νήματος</translation>
+    </message>
+    <message>
+        <source>The filament&apos;s diameter, which turns the volume printed into a length</source>
+        <translation>Η διάμετρος του νήματος, που μετατρέπει τον εκτυπωμένο όγκο σε μήκος</translation>
     </message>
     <message>
         <source>Price €/kg</source>
@@ -18432,6 +19852,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Υπολογίζει τη μικρότερη απόσταση ανάμεσα σε δύο επιλογές, τη διατηρεί ενημερωμένη και ελέγχει το διάκενο</translation>
     </message>
     <message>
+        <source>What a click picks: whole bodies and components, or faces, edges and vertices</source>
+        <translation>Τι επιλέγει ένα κλικ: ολόκληρα σώματα και εξαρτήματα, ή έδρες, ακμές και κορυφές</translation>
+    </message>
+    <message>
         <source>Bodies and components measured from: a click adds or removes one</source>
         <translation>Σώματα και εξαρτήματα αφετηρίας της μέτρησης. Με κλικ προσθέτετε ή αφαιρείτε στοιχείο</translation>
     </message>
@@ -18688,6 +20112,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Η κίνηση παραμένει μεταξύ ελάχιστης και μέγιστης τιμής</translation>
     </message>
     <message>
+        <source>The smallest value this motion of the joint may reach</source>
+        <translation>Η μικρότερη τιμή που μπορεί να φτάσει αυτή η κίνηση του συνδέσμου</translation>
+    </message>
+    <message>
+        <source>The largest value this motion of the joint may reach</source>
+        <translation>Η μεγαλύτερη τιμή που μπορεί να φτάσει αυτή η κίνηση του συνδέσμου</translation>
+    </message>
+    <message>
         <source>%1 Rest</source>
         <translation>Θέση ηρεμίας %1</translation>
     </message>
@@ -18698,6 +20130,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Rest Value</source>
         <translation>Τιμή ηρεμίας</translation>
+    </message>
+    <message>
+        <source>The value this motion is held at unless driven or dragged</source>
+        <translation>Η τιμή στην οποία κρατιέται αυτή η κίνηση εκτός αν κινηθεί ή σύρεται</translation>
     </message>
     <message>
         <source>Return on Release</source>
@@ -19176,6 +20612,18 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Κίνηση</translation>
     </message>
     <message>
+        <source>Which of the joint&apos;s free motions is driven: a turn or a slide</source>
+        <translation>Ποια από τις ελεύθερες κινήσεις του συνδέσμου κινείται: μια περιστροφή ή μια ολίσθηση</translation>
+    </message>
+    <message>
+        <source>The angle the joint&apos;s turn goes to: the components follow</source>
+        <translation>Η γωνία στην οποία φτάνει η περιστροφή του συνδέσμου: τα εξαρτήματα ακολουθούν</translation>
+    </message>
+    <message>
+        <source>The distance the joint&apos;s slide goes to: the components follow</source>
+        <translation>Η απόσταση στην οποία φτάνει η ολίσθηση του συνδέσμου: τα εξαρτήματα ακολουθούν</translation>
+    </message>
+    <message>
         <source>The joint has no free motion.</source>
         <translation>Ο σύνδεσμος δεν έχει ελεύθερη κίνηση.</translation>
     </message>
@@ -19288,12 +20736,36 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Η μετατόπιση ή η γωνία παραμένει μεταξύ ελάχιστης και μέγιστης τιμής</translation>
     </message>
     <message>
+        <source>The smallest offset the components may move to</source>
+        <translation>Η μικρότερη μετατόπιση στην οποία μπορούν να μετακινηθούν τα εξαρτήματα</translation>
+    </message>
+    <message>
+        <source>The largest offset the components may move to</source>
+        <translation>Η μεγαλύτερη μετατόπιση στην οποία μπορούν να μετακινηθούν τα εξαρτήματα</translation>
+    </message>
+    <message>
+        <source>The smallest angle the components may turn to</source>
+        <translation>Η μικρότερη γωνία στην οποία μπορούν να περιστραφούν τα εξαρτήματα</translation>
+    </message>
+    <message>
+        <source>The largest angle the components may turn to</source>
+        <translation>Η μεγαλύτερη γωνία στην οποία μπορούν να περιστραφούν τα εξαρτήματα</translation>
+    </message>
+    <message>
         <source>Rest</source>
         <translation>Θέση ηρεμίας</translation>
     </message>
     <message>
         <source>The value it is held at unless dragged</source>
         <translation>Η τιμή στην οποία διατηρείται χωρίς σύρσιμο</translation>
+    </message>
+    <message>
+        <source>The offset held unless dragged, between the minimum and the maximum</source>
+        <translation>Η μετατόπιση που διατηρείται εκτός αν σύρεται, ανάμεσα στο ελάχιστο και στο μέγιστο</translation>
+    </message>
+    <message>
+        <source>The angle held unless dragged, between the minimum and the maximum</source>
+        <translation>Η γωνία που διατηρείται εκτός αν σύρεται, ανάμεσα στο ελάχιστο και στο μέγιστο</translation>
     </message>
     <message>
         <source>Add Constraint</source>
@@ -19484,6 +20956,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Η τιμή του ακολούθου ανά μονάδα του κινητήριου συνδέσμου (mm ή ακτίνια για το καθένα)</translation>
     </message>
     <message>
+        <source>What touches the cam: a knife&apos;s point, a roller or a flat face</source>
+        <translation>Τι αγγίζει το έκκεντρο: μια αιχμή μαχαιριού, ένας κύλινδρος ή μια επίπεδη έδρα</translation>
+    </message>
+    <message>
         <source>Roller Radius</source>
         <translation>Ακτίνα κυλίνδρου</translation>
     </message>
@@ -19575,12 +21051,28 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Μέτρηση έως</translation>
     </message>
     <message>
+        <source>Curve Start: Distance to the first kerf. Curve Middle: to the bend&apos;s middle</source>
+        <translation>Αρχή καμπύλης: Απόσταση έως την πρώτη κοπή. Μέσο καμπύλης: έως το μέσο της κάμψης</translation>
+    </message>
+    <message>
         <source>From the board&apos;s end to the bend&apos;s start or middle</source>
         <translation>Από το άκρο της σανίδας έως την αρχή ή το μέσο της κάμψης</translation>
     </message>
     <message>
         <source>Specify By</source>
         <translation>Καθορισμός με</translation>
+    </message>
+    <message>
+        <source>The values that give the bend; End to End solves the rest from the board&apos;s length</source>
+        <translation>Οι τιμές που δίνουν την κάμψη· Από άκρο σε άκρο υπολογίζει τα υπόλοιπα από το μήκος του χαρτονιού</translation>
+    </message>
+    <message>
+        <source>The bend&apos;s radius, on the side Measured On says</source>
+        <translation>Η ακτίνα της κάμψης, στην πλευρά που λέει η Μέτρηση στην πλευρά</translation>
+    </message>
+    <message>
+        <source>How far the board turns over the bend, at most 360 degrees</source>
+        <translation>Πόσο στρέφεται το χαρτόνι κατά την κάμψη, το πολύ 360 μοίρες</translation>
     </message>
     <message>
         <source>The bend&apos;s span, from end to end of its arc</source>
@@ -19603,6 +21095,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Εργαλείο</translation>
     </message>
     <message>
+        <source>The blade or bit that cuts the kerfs, which gives their section</source>
+        <translation>Η λάμα ή το κοπτικό που κόβει τις εγκοπές, το οποίο δίνει τη διατομή τους</translation>
+    </message>
+    <message>
         <source>From Library</source>
         <translation>Από βιβλιοθήκη</translation>
     </message>
@@ -19613,6 +21109,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Kerf Width</source>
         <translation>Πλάτος εγκοπής</translation>
+    </message>
+    <message>
+        <source>The saw blade&apos;s or straight bit&apos;s cutting width</source>
+        <translation>Το πλάτος κοπής της λάμας πριονιού ή του ευθύγραμμου κοπτικού</translation>
     </message>
     <message>
         <source>Tip Width</source>
@@ -19639,8 +21139,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Καθορισμός κωνικότητας με</translation>
     </message>
     <message>
+        <source>How the bit&apos;s taper is given: its included angle, or the length it widens over</source>
+        <translation>Πώς δίνεται η κωνικότητα του κοπτικού: η περιεχόμενη γωνία του, ή το μήκος στο οποίο διευρύνεται</translation>
+    </message>
+    <message>
         <source>Included Angle</source>
         <translation>Συνολική γωνία</translation>
+    </message>
+    <message>
+        <source>The angle between the bit&apos;s two flanks, below 180 degrees</source>
+        <translation>Η γωνία ανάμεσα στις δύο πλευρές του κοπτικού, κάτω από 180 μοίρες</translation>
     </message>
     <message>
         <source>Flute Length</source>
@@ -19889,6 +21397,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Choose the appearance</source>
         <translation>Επιλέξτε την εμφάνιση</translation>
+    </message>
+    <message>
+        <source>The bodies that take the appearance</source>
+        <translation>Τα σώματα που παίρνουν την εμφάνιση</translation>
+    </message>
+    <message>
+        <source>Single faces that take it over their body&apos;s; Default takes theirs away</source>
+        <translation>Μεμονωμένες έδρες που την παίρνουν αντί για αυτήν του σώματός τους· Προεπιλογή αφαιρεί τη δική τους</translation>
     </message>
     <message>
         <source>Select bodies or faces</source>
@@ -20458,8 +21974,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Κατά μήκος της μακρύτερης ακμής της ακραίας έδρας</translation>
     </message>
     <message>
+        <source>The tenon&apos;s size on the end face square to its width</source>
+        <translation>Το μέγεθος του τένοντα στην τελική έδρα, κάθετα στο πλάτος του</translation>
+    </message>
+    <message>
         <source>The tenon reaches the mortise body&apos;s far face</source>
         <translation>Το μόρσο φτάνει στην απέναντι έδρα του σώματος της υποδοχής</translation>
+    </message>
+    <message>
+        <source>How far the tenon stands out of the end face; the mortise is deeper by the clearance</source>
+        <translation>Πόσο προεξέχει ο τένοντας από την τελική έδρα· η εγκοπή είναι βαθύτερη κατά το διάκενο</translation>
     </message>
     <message>
         <source>Offset Along Width</source>
@@ -20472,6 +21996,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Offset Along Thickness</source>
         <translation>Μετατόπιση κατά πάχος</translation>
+    </message>
+    <message>
+        <source>The tenon&apos;s middle from the end face&apos;s middle, along the tenon&apos;s thickness</source>
+        <translation>Το μέσο του τένοντα από το μέσο της τελικής έδρας, κατά το πάχος του τένοντα</translation>
     </message>
     <message>
         <source>How many tenons along the end face&apos;s longest edge, each with its mortise</source>
@@ -20504,6 +22032,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>How much larger the mortise is on each side</source>
         <translation>Πόσο μεγαλύτερη είναι η υποδοχή του μόρσου σε κάθε πλευρά</translation>
+    </message>
+    <message>
+        <source>Square: sharp. Rounded: the mortise&apos;s as the tool leaves them, the tenon&apos;s to fit</source>
+        <translation>Τετράγωνο: αιχμηρές. Στρογγυλεμένο: της εγκοπής όπως τις αφήνει το εργαλείο, του τένοντα ώστε να ταιριάζει</translation>
     </message>
     <message>
         <source>The cutter that rounds the mortise&apos;s corners</source>
@@ -20719,16 +22251,56 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Τύπος μετακίνησης</translation>
     </message>
     <message>
+        <source>Free Move: distances and angles; Translate: distances; Rotate: about an axis; others: by picks</source>
+        <translation>Ελεύθερη μετακίνηση: αποστάσεις και γωνίες· Μετατόπιση: αποστάσεις· Περιστροφή: γύρω από άξονα· τα υπόλοιπα: με επιλογές</translation>
+    </message>
+    <message>
+        <source>How far it moves along the X axis</source>
+        <translation>Πόσο μετακινείται κατά τον άξονα X</translation>
+    </message>
+    <message>
+        <source>How far it moves along the Y axis</source>
+        <translation>Πόσο μετακινείται κατά τον άξονα Y</translation>
+    </message>
+    <message>
+        <source>How far it moves along the Z axis</source>
+        <translation>Πόσο μετακινείται κατά τον άξονα Z</translation>
+    </message>
+    <message>
         <source>X Angle</source>
         <translation>Γωνία X</translation>
+    </message>
+    <message>
+        <source>How far it turns about the X axis, before the Y and Z turns</source>
+        <translation>Πόσο περιστρέφεται γύρω από τον άξονα X, πριν από τις περιστροφές Y και Z</translation>
     </message>
     <message>
         <source>Y Angle</source>
         <translation>Γωνία Y</translation>
     </message>
     <message>
+        <source>How far it turns about the Y axis, after the X turn</source>
+        <translation>Πόσο περιστρέφεται γύρω από τον άξονα Y, μετά την περιστροφή X</translation>
+    </message>
+    <message>
         <source>Z Angle</source>
         <translation>Γωνία Z</translation>
+    </message>
+    <message>
+        <source>How far it turns about the Z axis, after the X and Y turns</source>
+        <translation>Πόσο περιστρέφεται γύρω από τον άξονα Z, μετά τις περιστροφές X και Y</translation>
+    </message>
+    <message>
+        <source>The axis to move along: an axis, an edge, a sketch line or a round face&apos;s axis</source>
+        <translation>Ο άξονας κατά τον οποίο γίνεται η μετακίνηση: άξονας, ακμή, γραμμή σκίτσου ή άξονας στρογγυλής έδρας</translation>
+    </message>
+    <message>
+        <source>How far the faces move along the Direction</source>
+        <translation>Πόσο μετακινούνται οι έδρες κατά την Κατεύθυνση</translation>
+    </message>
+    <message>
+        <source>The axis to turn about: an axis, an edge, a sketch line or a round face&apos;s axis</source>
+        <translation>Ο άξονας γύρω από τον οποίο γίνεται η περιστροφή: άξονας, ακμή, γραμμή σκίτσου ή άξονας στρογγυλής έδρας</translation>
     </message>
     <message>
         <source>Right-handed about the axis</source>
@@ -20739,8 +22311,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Σημείο προέλευσης</translation>
     </message>
     <message>
+        <source>The point that moves: a point, a vertex or a circular edge&apos;s center</source>
+        <translation>Το σημείο που μετακινείται: σημείο, κορυφή ή κέντρο κυκλικής ακμής</translation>
+    </message>
+    <message>
         <source>Target Point</source>
         <translation>Σημείο στόχου</translation>
+    </message>
+    <message>
+        <source>Where the Origin Point moves to: a point, a vertex or a circular edge&apos;s center</source>
+        <translation>Πού μετακινείται το Σημείο προέλευσης: σημείο, κορυφή ή κέντρο κυκλικής ακμής</translation>
     </message>
     <message>
         <source>Along</source>
@@ -20749,6 +22329,22 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>The whole way to the Target Point, or only along X, Y or Z</source>
         <translation>Σε όλη την απόσταση έως το Σημείο στόχου ή μόνο κατά X, Y ή Z</translation>
+    </message>
+    <message>
+        <source>The point that moves to the position: a point, a vertex or a circular edge&apos;s center</source>
+        <translation>Το σημείο που μετακινείται στη θέση: σημείο, κορυφή ή κέντρο κυκλικής ακμής</translation>
+    </message>
+    <message>
+        <source>The position&apos;s X: where the Point ends up along the X axis</source>
+        <translation>Το X της θέσης: πού καταλήγει το Σημείο κατά τον άξονα X</translation>
+    </message>
+    <message>
+        <source>The position&apos;s Y: where the Point ends up along the Y axis</source>
+        <translation>Το Y της θέσης: πού καταλήγει το Σημείο κατά τον άξονα Y</translation>
+    </message>
+    <message>
+        <source>The position&apos;s Z: where the Point ends up along the Z axis</source>
+        <translation>Το Z της θέσης: πού καταλήγει το Σημείο κατά τον άξονα Z</translation>
     </message>
     <message>
         <source>A coordinate system, or the point where the frame is: a vertex, a point or a circle&apos;s center</source>
@@ -20847,6 +22443,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Αντικείμενο προς μετακίνηση</translation>
     </message>
     <message>
+        <source>Bodies: moves or copies bodies and curves; Components: moves placed components</source>
+        <translation>Σώματα: μετακινεί ή αντιγράφει σώματα και καμπύλες· Εξαρτήματα: μετακινεί τοποθετημένα εξαρτήματα</translation>
+    </message>
+    <message>
         <source>What the angles turn about and the distances move from</source>
         <translation>Το σημείο γύρω από το οποίο περιστρέφονται οι γωνίες και από το οποίο ξεκινούν οι αποστάσεις</translation>
     </message>
@@ -20911,6 +22511,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Μετακινεί σώματα ώστε σημείο, άξονας ή επίπεδό τους να συμπέσει με άλλο</translation>
     </message>
     <message>
+        <source>The bodies that move</source>
+        <translation>Τα σώματα που μετακινούνται</translation>
+    </message>
+    <message>
         <source>A point, an axis or a plane of what moves</source>
         <translation>Σημείο, άξονας ή επίπεδο του αντικειμένου που μετακινείται</translation>
     </message>
@@ -20931,6 +22535,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Οντότητες</translation>
     </message>
     <message>
+        <source>The bodies to scale</source>
+        <translation>Τα σώματα που θα κλιμακωθούν</translation>
+    </message>
+    <message>
         <source>The point that stays; the origin at first</source>
         <translation>Το σημείο που μένει σταθερό. Αρχικά χρησιμοποιείται η αρχή των αξόνων</translation>
     </message>
@@ -20939,16 +22547,36 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Τύπος κλιμάκωσης</translation>
     </message>
     <message>
+        <source>Uniform: one factor in every direction; Non Uniform: a factor each along X, Y and Z</source>
+        <translation>Ομοιόμορφα: ένας συντελεστής προς κάθε κατεύθυνση· Μη ομοιόμορφα: ένας συντελεστής για καθέναν από τους X, Y και Z</translation>
+    </message>
+    <message>
+        <source>Greater than 1 enlarges, less than 1 shrinks</source>
+        <translation>Μεγαλύτερο από 1 μεγεθύνει, μικρότερο από 1 μικραίνει</translation>
+    </message>
+    <message>
         <source>X Scale</source>
         <translation>Κλίμακα X</translation>
+    </message>
+    <message>
+        <source>The factor along the X axis; 1: unchanged</source>
+        <translation>Ο συντελεστής κατά τον άξονα X· 1: αμετάβλητο</translation>
     </message>
     <message>
         <source>Y Scale</source>
         <translation>Κλίμακα Y</translation>
     </message>
     <message>
+        <source>The factor along the Y axis; 1: unchanged</source>
+        <translation>Ο συντελεστής κατά τον άξονα Y· 1: αμετάβλητο</translation>
+    </message>
+    <message>
         <source>Z Scale</source>
         <translation>Κλίμακα Z</translation>
+    </message>
+    <message>
+        <source>The factor along the Z axis; 1: unchanged</source>
+        <translation>Ο συντελεστής κατά τον άξονα Z· 1: αμετάβλητο</translation>
     </message>
     <message>
         <source>A target body cannot be a tool too.</source>
@@ -20971,12 +22599,28 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Σώματα εργαλείων</translation>
     </message>
     <message>
+        <source>The bodies joined to, cut from or intersected with the target</source>
+        <translation>Τα σώματα που ενώνονται με τον στόχο, κόβονται από αυτόν ή τέμνονται με αυτόν</translation>
+    </message>
+    <message>
         <source>Target Bodies</source>
         <translation>Σώματα στόχου</translation>
     </message>
     <message>
+        <source>The bodies the tools cut, picked one by one in any component</source>
+        <translation>Τα σώματα που κόβουν τα εργαλεία, επιλεγμένα ένα προς ένα σε οποιοδήποτε εξάρτημα</translation>
+    </message>
+    <message>
         <source>Target Body</source>
         <translation>Σώμα στόχου</translation>
+    </message>
+    <message>
+        <source>The body that keeps the result</source>
+        <translation>Το σώμα που κρατά το αποτέλεσμα</translation>
+    </message>
+    <message>
+        <source>Join: adds the tools; Cut: removes them; Intersect: keeps only what they share</source>
+        <translation>Ένωση: προσθέτει τα εργαλεία· Κοπή: τα αφαιρεί· Τομή: κρατά μόνο ό,τι έχουν κοινό</translation>
     </message>
     <message>
         <source>Targets</source>
@@ -20991,8 +22635,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Νέο εξάρτημα</translation>
     </message>
     <message>
+        <source>The result goes into a new component</source>
+        <translation>Το αποτέλεσμα πηγαίνει σε νέο εξάρτημα</translation>
+    </message>
+    <message>
         <source>Keep Tools</source>
         <translation>Διατήρηση εργαλείων</translation>
+    </message>
+    <message>
+        <source>The tool bodies stay after the combine; off: they go</source>
+        <translation>Τα σώματα εργαλεία παραμένουν μετά τον συνδυασμό· απενεργοποιημένο: αφαιρούνται</translation>
     </message>
     <message>
         <source>The gap the cut leaves around the tool bodies on every side</source>
@@ -21033,6 +22685,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Planar faces of one body, one panel each; faces that meet at an edge go in separate steps</source>
         <translation>Επίπεδες έδρες ενός σώματος, ένα πάνελ ανά έδρα. Οι έδρες που συναντώνται σε ακμή υποβάλλονται σε ξεχωριστά βήματα</translation>
+    </message>
+    <message>
+        <source>The panels&apos; thickness: how far each face is pushed into the body</source>
+        <translation>Το πάχος των πάνελ: πόσο ωθείται κάθε έδρα μέσα στο σώμα</translation>
     </message>
     <message>
         <source>Result</source>
@@ -21091,8 +22747,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Τύπος διάταξης</translation>
     </message>
     <message>
+        <source>What is copied: whole bodies, features of the timeline, a pocket&apos;s or boss&apos;s faces, or components</source>
+        <translation>Τι αντιγράφεται: ολόκληρα σώματα, λειτουργίες του χρονολογίου, έδρες υποδοχής ή προεξοχής, ή εξαρτήματα</translation>
+    </message>
+    <message>
+        <source>The bodies to copy</source>
+        <translation>Τα σώματα που θα αντιγραφούν</translation>
+    </message>
+    <message>
         <source>Features in the timeline, or a face a feature made</source>
         <translation>Χαρακτηριστικά στη χρονογραμμή ή έδρα που δημιούργησε χαρακτηριστικό</translation>
+    </message>
+    <message>
+        <source>All faces of a pocket or a boss: a cut&apos;s walls and floor, or a boss&apos;s sides and top</source>
+        <translation>Όλες οι έδρες μιας υποδοχής ή προεξοχής: τα τοιχώματα και ο πυθμένας μιας κοπής, ή οι πλευρές και η κορυφή μιας προεξοχής</translation>
     </message>
     <message>
         <source>Component occurrences in the browser, or bodies they place</source>
@@ -21147,6 +22815,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Τύπος διεύθυνσης</translation>
     </message>
     <message>
+        <source>How many along Direction 1, the original counted</source>
+        <translation>Πόσα κατά την Διεύθυνση 1, μετρώντας το πρωτότυπο</translation>
+    </message>
+    <message>
         <source>Copies against the direction</source>
         <translation>Αντίγραφα προς την αντίθετη διεύθυνση</translation>
     </message>
@@ -21175,6 +22847,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Πλήθος 2</translation>
     </message>
     <message>
+        <source>How many along Direction 2, the original counted</source>
+        <translation>Πόσα κατά την Διεύθυνση 2, μετρώντας το πρωτότυπο</translation>
+    </message>
+    <message>
         <source>Flip 2</source>
         <translation>Αναστροφή 2</translation>
     </message>
@@ -21197,6 +22873,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Quantity 3</source>
         <translation>Πλήθος 3</translation>
+    </message>
+    <message>
+        <source>How many along Direction 3, the original counted</source>
+        <translation>Πόσα κατά την Διεύθυνση 3, μετρώντας το πρωτότυπο</translation>
     </message>
     <message>
         <source>Flip 3</source>
@@ -21227,8 +22907,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Άξονας, ευθύγραμμη ή κυκλική ακμή, γραμμή σκαριφήματος ή κυλινδρική έδρα</translation>
     </message>
     <message>
+        <source>How many about the axis, the original counted</source>
+        <translation>Πόσα γύρω από τον άξονα, μετρώντας το πρωτότυπο</translation>
+    </message>
+    <message>
         <source>Total Angle</source>
         <translation>Συνολική γωνία</translation>
+    </message>
+    <message>
+        <source>The angle the copies spread over; a full turn spaces them evenly</source>
+        <translation>Η γωνία στην οποία απλώνονται τα αντίγραφα· μια πλήρης στροφή τα κατανέμει ομοιόμορφα</translation>
     </message>
     <message>
         <source>Symmetric</source>
@@ -21247,8 +22935,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Δεύτερος άξονας γύρω από τον οποίο περιστρέφονται ξανά τα αντίγραφα. Χωρίς επιλογή, χρησιμοποιείται ένας άξονας</translation>
     </message>
     <message>
+        <source>How many about the second axis, the original counted</source>
+        <translation>Πόσα γύρω από τον δεύτερο άξονα, μετρώντας το πρωτότυπο</translation>
+    </message>
+    <message>
         <source>Total Angle 2</source>
         <translation>Συνολική γωνία 2</translation>
+    </message>
+    <message>
+        <source>The angle the copies spread over about the second axis; a full turn: evenly</source>
+        <translation>Η γωνία στην οποία απλώνονται τα αντίγραφα γύρω από τον δεύτερο άξονα· μια πλήρης στροφή: ομοιόμορφα</translation>
     </message>
     <message>
         <source>Symmetric 2</source>
@@ -21279,12 +22975,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Η Διάταξη κατά μήκος διαδρομής ακολουθεί γραμμές, τόξα και κύκλους σκαριφήματος. Για να ακολουθήσετε αυτή την καμπύλη, χρησιμοποιήστε τη σε σκαρίφημα 3D ή επιλέξτε ακμή σώματος με την ίδια διαδρομή.</translation>
     </message>
     <message>
+        <source>How many along the path, the original counted</source>
+        <translation>Πόσα κατά μήκος της διαδρομής, μετρώντας το πρωτότυπο</translation>
+    </message>
+    <message>
         <source>Start Point</source>
         <translation>Αρχικό σημείο</translation>
     </message>
     <message>
         <source>Where the original is on the path, 0 at its start and 1 at its end</source>
         <translation>Η θέση του πρωτοτύπου στη διαδρομή, με 0 στην αρχή και 1 στο τέλος</translation>
+    </message>
+    <message>
+        <source>Identical: every copy turned as the original. Path Direction: copies turn as the path turns</source>
+        <translation>Πανομοιότυπα: κάθε αντίγραφο περιστρέφεται όπως το πρωτότυπο. Κατεύθυνση διαδρομής: τα αντίγραφα περιστρέφονται όπως η διαδρομή</translation>
     </message>
     <message>
         <source>Copies the other way along the path</source>
@@ -21315,6 +23019,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Κατοπτρικό αντίγραφο ως προς επίπεδο</translation>
     </message>
     <message>
+        <source>The plane or planar face the objects are mirrored across</source>
+        <translation>Το επίπεδο ή η επίπεδη έδρα ως προς την οποία κατοπτρίζονται τα αντικείμενα</translation>
+    </message>
+    <message>
         <source>Join a mirrored body to its original where they touch</source>
         <translation>Ενώνει το κατοπτρικό σώμα με το πρωτότυπο εκεί όπου εφάπτονται</translation>
     </message>
@@ -21343,8 +23051,36 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Αναφορά 1</translation>
     </message>
     <message>
+        <source>The edge or line Distance 1 is measured from; the nearest straight edge until you pick one</source>
+        <translation>Η ακμή ή γραμμή από την οποία μετριέται η Απόσταση 1· η πλησιέστερη ευθεία ακμή μέχρι να επιλέξετε μία</translation>
+    </message>
+    <message>
         <source>Reference 2</source>
         <translation>Αναφορά 2</translation>
+    </message>
+    <message>
+        <source>The edge or line Distance 2 is measured from; the nearest straight edge until you pick one</source>
+        <translation>Η ακμή ή γραμμή από την οποία μετριέται η Απόσταση 2· η πλησιέστερη ευθεία ακμή μέχρι να επιλέξετε μία</translation>
+    </message>
+    <message>
+        <source>Where it goes: a shaft&apos;s or hole&apos;s round edge or side, an axis, a point, or a face or plane</source>
+        <translation>Πού τοποθετείται: στρογγυλή ακμή ή πλευρά άξονα ή οπής, άξονας, σημείο, ή έδρα ή επίπεδο</translation>
+    </message>
+    <message>
+        <source>The plane or flat face the feature lies on at the point; first the origin plane facing you</source>
+        <translation>Το επίπεδο ή η επίπεδη έδρα στην οποία βρίσκεται το χαρακτηριστικό στο σημείο· αρχικά το επίπεδο αρχής που βλέπει προς εσάς</translation>
+    </message>
+    <message>
+        <source>How far the point lies from Reference 1</source>
+        <translation>Πόσο απέχει το σημείο από την Αναφορά 1</translation>
+    </message>
+    <message>
+        <source>How far the point lies from Reference 2</source>
+        <translation>Πόσο απέχει το σημείο από την Αναφορά 2</translation>
+    </message>
+    <message>
+        <source>Moves the feature along its axis from where it is placed</source>
+        <translation>Μετακινεί το χαρακτηριστικό κατά τον άξονά του από το σημείο όπου τοποθετείται</translation>
     </message>
     <message>
         <source>Distance 1</source>
@@ -21353,6 +23089,18 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Align to</source>
         <translation>Ευθυγράμμιση προς</translation>
+    </message>
+    <message>
+        <source>The edge, line or flat face Angle is measured from; empty on a face: Reference 1</source>
+        <translation>Η ακμή, γραμμή ή επίπεδη έδρα από την οποία μετριέται η Γωνία· κενό σε έδρα: Αναφορά 1</translation>
+    </message>
+    <message>
+        <source>Turns the feature about its axis, from the line Align to gives</source>
+        <translation>Περιστρέφει το χαρακτηριστικό γύρω από τον άξονά του, από τη γραμμή που δίνει η Ευθυγράμμιση προς</translation>
+    </message>
+    <message>
+        <source>Added to the shaft&apos;s diameter for the bore on the shaft</source>
+        <translation>Προστίθεται στη διάμετρο του άξονα για την οπή στον άξονα</translation>
     </message>
     <message>
         <source>Pick where it goes: a shaft or a hole, an axis, a point or a face</source>
@@ -21375,6 +23123,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Προεξοχή, χείλος, αυλάκωση, κουμπωτή σύνδεση ή στήριγμα σε έδρα, ή κανόνας πλαστικού</translation>
     </message>
     <message>
+        <source>The feature to add on a face, or Plastic Rule: design values the features take</source>
+        <translation>Το χαρακτηριστικό που θα προστεθεί σε έδρα, ή Κανόνας πλαστικού: τιμές σχεδίασης που παίρνουν τα χαρακτηριστικά</translation>
+    </message>
+    <message>
         <source>The face it stands on (a click places it); for a lip or groove the rim face round the opening</source>
         <translation>Η έδρα έδρασης. Κάντε κλικ για τοποθέτηση. Για χείλος ή αυλάκωση, χρησιμοποιήστε την περιμετρική έδρα του ανοίγματος</translation>
     </message>
@@ -21383,12 +23135,24 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Σημείο X</translation>
     </message>
     <message>
+        <source>The point it stands on, set where the face is clicked; it is put onto the face</source>
+        <translation>Το σημείο στο οποίο στηρίζεται, ορισμένο όπου γίνεται κλικ στην έδρα· τοποθετείται πάνω στην έδρα</translation>
+    </message>
+    <message>
         <source>Point Y</source>
         <translation>Σημείο Y</translation>
     </message>
     <message>
         <source>Point Z</source>
         <translation>Σημείο Z</translation>
+    </message>
+    <message>
+        <source>The post&apos;s diameter at the face</source>
+        <translation>Η διάμετρος του στύλου στην έδρα</translation>
+    </message>
+    <message>
+        <source>How high it rises from the face</source>
+        <translation>Πόσο ψηλά υψώνεται από την έδρα</translation>
     </message>
     <message>
         <source>Hole Diameter</source>
@@ -21409,6 +23173,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Root Fillet</source>
         <translation>Στρογγύλευση βάσης</translation>
+    </message>
+    <message>
+        <source>Rounds the post&apos;s root where it meets the face; 0: none</source>
+        <translation>Στρογγυλεύει τη ρίζα του στύλου όπου συναντά την έδρα· 0: καμία</translation>
+    </message>
+    <message>
+        <source>How many ribs stand evenly round the post; 0: none</source>
+        <translation>Πόσα νεύρα στέκονται ομοιόμορφα γύρω από τον στύλο· 0: κανένα</translation>
     </message>
     <message>
         <source>Rib Thickness</source>
@@ -21499,16 +23271,36 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Γωνία αποκόλλησης οπής</translation>
     </message>
     <message>
+        <source>Round: Width is its diameter. Rectangle: Length along a direction, Width across</source>
+        <translation>Στρογγυλό: το Πλάτος είναι η διάμετρός του. Ορθογώνιο: Μήκος κατά μια κατεύθυνση, Πλάτος κάθετα</translation>
+    </message>
+    <message>
         <source>A round rest&apos;s diameter</source>
         <translation>Η διάμετρος στρογγυλού στηρίγματος</translation>
+    </message>
+    <message>
+        <source>A snap fit&apos;s arm from the face to its tip; a rectangle rest&apos;s side along Length Along</source>
+        <translation>Ο βραχίονας μιας κουμπωτής σύνδεσης από την έδρα έως την άκρη του· η πλευρά ενός ορθογώνιου στηρίγματος κατά το Μήκος κατά</translation>
     </message>
     <message>
         <source>Length Along</source>
         <translation>Διαμήκες μήκος</translation>
     </message>
     <message>
+        <source>The direction the rectangle&apos;s length runs in</source>
+        <translation>Η κατεύθυνση στην οποία εκτείνεται το μήκος του ορθογωνίου</translation>
+    </message>
+    <message>
+        <source>How deep the groove cuts down into the rim face, before its gap</source>
+        <translation>Πόσο βαθιά κόβει η αυλάκωση προς τα κάτω στην έδρα του χείλους, πριν από το διάκενό της</translation>
+    </message>
+    <message>
         <source>Added to the width and depth; 0: the plastic rule&apos;s clearance</source>
         <translation>Προστίθεται στο πλάτος και το βάθος. 0: το διάκενο του κανόνα πλαστικού</translation>
+    </message>
+    <message>
+        <source>The rim face&apos;s edge the band follows: the opening&apos;s or the face&apos;s outer edge</source>
+        <translation>Η ακμή της έδρας του χείλους που ακολουθεί η ταινία: η ακμή του ανοίγματος ή η εξωτερική ακμή της έδρας</translation>
     </message>
     <message>
         <source>Follow Tangency</source>
@@ -21531,6 +23323,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Γωνία αποκόλλησης πλευράς</translation>
     </message>
     <message>
+        <source>The arm&apos;s thickness, away from the side the catch points to</source>
+        <translation>Το πάχος του βραχίονα, μακριά από την πλευρά προς την οποία δείχνει ο γάντζος</translation>
+    </message>
+    <message>
         <source>0: a solid rest</source>
         <translation>0: συμπαγές στήριγμα</translation>
     </message>
@@ -21539,12 +23335,24 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Βάθος αγκίστρου</translation>
     </message>
     <message>
+        <source>How far the catch at the arm&apos;s tip sticks out</source>
+        <translation>Πόσο προεξέχει ο γάντζος στην άκρη του βραχίονα</translation>
+    </message>
+    <message>
         <source>Catch Length</source>
         <translation>Μήκος αγκίστρου</translation>
     </message>
     <message>
+        <source>The catch&apos;s length along the arm, from its foot to the tip; shorter than the arm</source>
+        <translation>Το μήκος του γάντζου κατά μήκος του βραχίονα, από τη βάση έως την άκρη· μικρότερο από τον βραχίονα</translation>
+    </message>
+    <message>
         <source>Catch Toward</source>
         <translation>Προσανατολισμός αγκίστρου</translation>
+    </message>
+    <message>
+        <source>The direction the catch points in, across the arm</source>
+        <translation>Η κατεύθυνση προς την οποία δείχνει ο γάντζος, εγκάρσια στον βραχίονα</translation>
     </message>
     <message>
         <source>Draft Angle</source>
@@ -21555,32 +23363,84 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Κανόνας πλαστικού</translation>
     </message>
     <message>
+        <source>The rule whose draft and clearance a value left at 0 takes; None: no rule</source>
+        <translation>Ο κανόνας του οποίου την κλίση αποκόλλησης και το διάκενο παίρνει μια τιμή που μένει 0· Κανένα: κανένας κανόνας</translation>
+    </message>
+    <message>
+        <source>The rule&apos;s name, as the features&apos; Plastic Rule list shows it</source>
+        <translation>Το όνομα του κανόνα, όπως το δείχνει η λίστα Κανόνας πλαστικού των χαρακτηριστικών</translation>
+    </message>
+    <message>
+        <source>The material the rule is for; may stay empty</source>
+        <translation>Το υλικό για το οποίο προορίζεται ο κανόνας· μπορεί να μείνει κενό</translation>
+    </message>
+    <message>
         <source>Nominal Wall</source>
         <translation>Ονομαστικό πάχος τοιχώματος</translation>
+    </message>
+    <message>
+        <source>The wall thickness the molded part is designed with</source>
+        <translation>Το πάχος τοιχώματος με το οποίο σχεδιάζεται το χυτευμένο τεμάχιο</translation>
     </message>
     <message>
         <source>Nominal Radius</source>
         <translation>Ονομαστική ακτίνα</translation>
     </message>
     <message>
+        <source>The radius the part&apos;s rounded edges and corners are designed with</source>
+        <translation>Η ακτίνα με την οποία σχεδιάζονται οι στρογγυλεμένες ακμές και γωνίες του τεμαχίου</translation>
+    </message>
+    <message>
+        <source>The gap between parts that fit together; a groove&apos;s Gap of 0 takes it</source>
+        <translation>Το διάκενο ανάμεσα σε τεμάχια που ταιριάζουν μεταξύ τους· το Διάκενο 0 μιας αυλάκωσης το παίρνει</translation>
+    </message>
+    <message>
+        <source>The draft a boss, rest or side draft takes where its own angle is 0</source>
+        <translation>Η κλίση αποκόλλησης που παίρνει μια προεξοχή, ένα στήριγμα ή μια κλίση πλευράς όπου η δική της γωνία είναι 0</translation>
+    </message>
+    <message>
         <source>Smallest Draft</source>
         <translation>Ελάχιστη κλίση αποκόλλησης</translation>
+    </message>
+    <message>
+        <source>A feature whose draft is below it gets a warning</source>
+        <translation>Ένα χαρακτηριστικό με κλίση αποκόλλησης κάτω από αυτήν παίρνει προειδοποίηση</translation>
+    </message>
+    <message>
+        <source>A boss&apos;s wall round its hole or a hollow rest&apos;s wall thinner than it gets a warning</source>
+        <translation>Το τοίχωμα μιας προεξοχής γύρω από την οπή της ή ενός κοίλου στηρίγματος που είναι λεπτότερο από αυτό παίρνει προειδοποίηση</translation>
     </message>
     <message>
         <source>Largest Wall</source>
         <translation>Μέγιστο πάχος τοιχώματος</translation>
     </message>
     <message>
+        <source>A boss&apos;s wall round its hole or a hollow rest&apos;s wall thicker than it gets a warning</source>
+        <translation>Το τοίχωμα μιας προεξοχής γύρω από την οπή της ή ενός κοίλου στηρίγματος που είναι παχύτερο από αυτό παίρνει προειδοποίηση</translation>
+    </message>
+    <message>
         <source>Knife Edge</source>
         <translation>Αιχμηρή ακμή</translation>
+    </message>
+    <message>
+        <source>A design value of the rule: the narrowest edge the molded part should have</source>
+        <translation>Τιμή σχεδίασης του κανόνα: η στενότερη ακμή που πρέπει να έχει το χυτευμένο τεμάχιο</translation>
     </message>
     <message>
         <source>Reveal Height</source>
         <translation>Ύψος ορατού τμήματος</translation>
     </message>
     <message>
+        <source>A design value of the rule: the height of the step where two parts meet</source>
+        <translation>Τιμή σχεδίασης του κανόνα: το ύψος του βήματος όπου συναντώνται δύο τεμάχια</translation>
+    </message>
+    <message>
         <source>Thickness Variation</source>
         <translation>Μεταβολή πάχους</translation>
+    </message>
+    <message>
+        <source>A design value of the rule: how much a wall may differ from the nominal wall</source>
+        <translation>Τιμή σχεδίασης του κανόνα: πόσο μπορεί να διαφέρει ένα τοίχωμα από το ονομαστικό τοίχωμα</translation>
     </message>
     <message>
         <source>The rule needs a name.</source>
@@ -22211,6 +24071,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Αντιγράφει χαρακτηριστικά, σώματα ή εξαρτήματα στα επιλεγμένα σημεία</translation>
     </message>
     <message>
+        <source>What is copied to the points: bodies, features or components</source>
+        <translation>Τι αντιγράφεται στα σημεία: σώματα, χαρακτηριστικά ή εξαρτήματα</translation>
+    </message>
+    <message>
+        <source>The bodies to copy to each target point</source>
+        <translation>Τα σώματα που θα αντιγραφούν σε κάθε σημείο στόχου</translation>
+    </message>
+    <message>
         <source>Target Points</source>
         <translation>Σημεία στόχου</translation>
     </message>
@@ -22229,6 +24097,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Anchor Point</source>
         <translation>Σημείο αγκύρωσης</translation>
+    </message>
+    <message>
+        <source>The point of the objects that goes to each target point</source>
+        <translation>Το σημείο των αντικειμένων που πηγαίνει σε κάθε σημείο στόχου</translation>
     </message>
     <message>
         <source>Select sources in the active component&apos;s displayed occurrence, or use Components.</source>
@@ -22263,16 +24135,44 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Τόρος</translation>
     </message>
     <message>
+        <source>One Side: the height goes along the normal from the placement. Symmetric: half each way</source>
+        <translation>Μία πλευρά: το ύψος πηγαίνει κατά την κάθετο από την τοποθέτηση. Συμμετρικά: το μισό προς κάθε κατεύθυνση</translation>
+    </message>
+    <message>
         <source>A box: corner, length, width and height</source>
         <translation>Ορθογώνιο παραλληλεπίπεδο από γωνία, μήκος, πλάτος και ύψος</translation>
+    </message>
+    <message>
+        <source>From the corner along the line Angle is measured from; on a face, Reference 1</source>
+        <translation>Από τη γωνία κατά τη γραμμή από την οποία μετριέται η Γωνία· σε έδρα, Αναφορά 1</translation>
+    </message>
+    <message>
+        <source>From the corner square to Length, in the placement&apos;s plane</source>
+        <translation>Από τη γωνία κάθετα στο Μήκος, στο επίπεδο της τοποθέτησης</translation>
+    </message>
+    <message>
+        <source>Along the placement&apos;s normal; negative: the other way</source>
+        <translation>Κατά την κάθετο της τοποθέτησης· αρνητικό: προς την αντίθετη κατεύθυνση</translation>
     </message>
     <message>
         <source>A cylinder standing on a face, an axis or a point</source>
         <translation>Κύλινδρος που στηρίζεται σε έδρα, άξονα ή σημείο</translation>
     </message>
     <message>
+        <source>The round base&apos;s diameter, centered where the cylinder is placed</source>
+        <translation>Η διάμετρος της στρογγυλής βάσης, με κέντρο εκεί όπου τοποθετείται ο κύλινδρος</translation>
+    </message>
+    <message>
+        <source>Along the placement&apos;s normal from the base; negative: the other way</source>
+        <translation>Κατά την κάθετο της τοποθέτησης από τη βάση· αρνητικό: προς την αντίθετη κατεύθυνση</translation>
+    </message>
+    <message>
         <source>A sphere centered where it is placed</source>
         <translation>Σφαίρα με κέντρο στο σημείο τοποθέτησής της</translation>
+    </message>
+    <message>
+        <source>The sphere&apos;s diameter, centered where it is placed</source>
+        <translation>Η διάμετρος της σφαίρας, με κέντρο εκεί όπου τοποθετείται</translation>
     </message>
     <message>
         <source>A ring about where it is placed</source>
@@ -22283,16 +24183,32 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Εσωτερική διάμετρος</translation>
     </message>
     <message>
+        <source>The ring&apos;s diameter; Torus Position puts the tube inside, on or outside it</source>
+        <translation>Η διάμετρος του δακτυλίου· η Θέση τόρου τοποθετεί τον σωλήνα μέσα, πάνω ή έξω από αυτήν</translation>
+    </message>
+    <message>
         <source>Torus Diameter</source>
         <translation>Διάμετρος τόρου</translation>
+    </message>
+    <message>
+        <source>The diameter of the tube&apos;s round section: how thick the ring is</source>
+        <translation>Η διάμετρος της στρογγυλής διατομής του σωλήνα: πόσο παχύς είναι ο δακτύλιος</translation>
     </message>
     <message>
         <source>Torus Position</source>
         <translation>Θέση τόρου</translation>
     </message>
     <message>
+        <source>Where the tube lies against Inner Diameter: inside it, centered on it or outside it</source>
+        <translation>Πού βρίσκεται ο σωλήνας ως προς την Εσωτερική διάμετρο: μέσα σε αυτήν, κεντραρισμένος πάνω της ή έξω από αυτήν</translation>
+    </message>
+    <message>
         <source>A cone or a frustum standing on a face, an axis or a point</source>
         <translation>Κώνος ή κόλουρος κώνος που στηρίζεται σε έδρα, άξονα ή σημείο</translation>
+    </message>
+    <message>
+        <source>The base&apos;s radius; the base is centered where the cone is placed</source>
+        <translation>Η ακτίνα της βάσης· η βάση έχει κέντρο εκεί όπου τοποθετείται ο κώνος</translation>
     </message>
     <message>
         <source>Top Radius</source>
@@ -22305,6 +24221,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>An empty component in the active one, or components made of bodies</source>
         <translation>Κενό εξάρτημα μέσα στο ενεργό εξάρτημα ή νέα εξαρτήματα από σώματα</translation>
+    </message>
+    <message>
+        <source>An empty component in the active one, or a component made of each body picked</source>
+        <translation>Ένα κενό εξάρτημα στο ενεργό, ή ένα εξάρτημα από κάθε επιλεγμένο σώμα</translation>
     </message>
     <message>
         <source>Empty: Component1, Component2, …</source>
@@ -22522,36 +24442,120 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Έλεγχος ιμάντα</translation>
     </message>
     <message>
+        <source>Another pulley: the belt round both as they are placed, and the nearest belt</source>
+        <translation>Μια άλλη τροχαλία: ο ιμάντας γύρω και από τις δύο όπως τοποθετούνται, και ο πλησιέστερος ιμάντας</translation>
+    </message>
+    <message>
         <source>Belts</source>
         <translation>Ιμάντες</translation>
+    </message>
+    <message>
+        <source>Where the nearest belt comes from: the library&apos;s closed belts, or every whole number of teeth</source>
+        <translation>Από πού προέρχεται ο πλησιέστερος ιμάντας: οι κλειστοί ιμάντες της βιβλιοθήκης, ή κάθε ακέραιο πλήθος δοντιών</translation>
+    </message>
+    <message>
+        <source>Toothed: a timing belt pulley. Idler: a smooth wheel. Toothed Idler: teeth on a bearing bore</source>
+        <translation>Οδοντωτό: τροχαλία οδοντωτού ιμάντα. Ελεύθερη τροχαλία: λείος τροχός. Ελεύθερη οδοντωτή τροχαλία: δόντια σε οπή εδράνου</translation>
+    </message>
+    <message>
+        <source>The belt&apos;s tooth profile; the grooves follow its published dimensions</source>
+        <translation>Το προφίλ δοντιών του ιμάντα· οι αυλακώσεις ακολουθούν τις δημοσιευμένες διαστάσεις του</translation>
+    </message>
+    <message>
+        <source>The number of teeth; the pitch diameter is the teeth times the pitch, over pi</source>
+        <translation>Το πλήθος των δοντιών· η διάμετρος βήματος είναι τα δόντια επί το βήμα, δια π</translation>
+    </message>
+    <message>
+        <source>The idler&apos;s outside diameter, on which the back of the belt runs</source>
+        <translation>Η εξωτερική διάμετρος της ελεύθερης τροχαλίας, πάνω στην οποία κινείται η πλάτη του ιμάντα</translation>
+    </message>
+    <message>
+        <source>The width of the belt the pulley takes</source>
+        <translation>Το πλάτος του ιμάντα που δέχεται η τροχαλία</translation>
     </message>
     <message>
         <source>Belt Clearance</source>
         <translation>Διάκενο ιμάντα</translation>
     </message>
     <message>
+        <source>Added to the belt width: the toothed part is this much wider than the belt</source>
+        <translation>Προστίθεται στο πλάτος του ιμάντα: το οδοντωτό τμήμα είναι τόσο πλατύτερο από τον ιμάντα</translation>
+    </message>
+    <message>
         <source>Pitch Correction</source>
         <translation>Διόρθωση βήματος</translation>
+    </message>
+    <message>
+        <source>Added to the diameter of the teeth; a negative value gives the belt a looser fit</source>
+        <translation>Προστίθεται στη διάμετρο των δοντιών· μια αρνητική τιμή δίνει στον ιμάντα πιο χαλαρή εφαρμογή</translation>
     </message>
     <message>
         <source>Flanges</source>
         <translation>Φλάντζες</translation>
     </message>
     <message>
+        <source>Flanges that keep the belt on: none, one on the side away from the hub, or both</source>
+        <translation>Φλάντζες που κρατούν τον ιμάντα: καμία, μία στην πλευρά μακριά από την πλήμνη, ή και οι δύο</translation>
+    </message>
+    <message>
+        <source>The flanges&apos; diameter; empty: the outside diameter plus the grooves&apos; depth and 1 mm all round</source>
+        <translation>Η διάμετρος των φλαντζών· κενό: η εξωτερική διάμετρος συν το βάθος των αυλακώσεων και 1 mm τριγύρω</translation>
+    </message>
+    <message>
+        <source>How thick each flange is along the axis</source>
+        <translation>Πόσο παχιά είναι κάθε φλάντζα κατά μήκος του άξονα</translation>
+    </message>
+    <message>
+        <source>The diameter of the plain bore through the whole pulley</source>
+        <translation>Η διάμετρος της απλής οπής διαμέσου ολόκληρης της τροχαλίας</translation>
+    </message>
+    <message>
+        <source>The bore&apos;s thread, such as M5x0.8: the bore is its tap drill</source>
+        <translation>Το σπείρωμα της οπής, όπως M5x0.8: η οπή είναι η διάμετρος διάτρησής του</translation>
+    </message>
+    <message>
+        <source>A hub on the side away from the plane, which takes the set screws</source>
+        <translation>Μια πλήμνη στην πλευρά μακριά από το επίπεδο, που δέχεται τους κοχλίες στερέωσης</translation>
+    </message>
+    <message>
+        <source>The hub&apos;s outside diameter; empty: the bore with a wall all round</source>
+        <translation>Η εξωτερική διάμετρος της πλήμνης· κενό: η οπή με τοίχωμα τριγύρω</translation>
+    </message>
+    <message>
+        <source>How far the hub stands out from the pulley along its axis</source>
+        <translation>Πόσο προεξέχει η πλήμνη από την τροχαλία κατά μήκος του άξονά της</translation>
+    </message>
+    <message>
         <source>Set Screws</source>
         <translation>Κοχλίες στερέωσης</translation>
+    </message>
+    <message>
+        <source>Tap drills for set screws through the hub, 90 degrees apart</source>
+        <translation>Διατρήσεις για κοχλίες στερέωσης διαμέσου της πλήμνης, ανά 90 μοίρες</translation>
     </message>
     <message>
         <source>Set Screw Count</source>
         <translation>Πλήθος κοχλιών στερέωσης</translation>
     </message>
     <message>
+        <source>How many set screws, 1 to 4</source>
+        <translation>Πόσοι κοχλίες στερέωσης, από 1 έως 4</translation>
+    </message>
+    <message>
         <source>Set Screw Size</source>
         <translation>Μέγεθος κοχλία στερέωσης</translation>
     </message>
     <message>
+        <source>The set screws&apos; thread, such as M3x0.5: the holes are its tap drills</source>
+        <translation>Το σπείρωμα των κοχλιών στερέωσης, όπως M3x0.5: οι οπές είναι οι διάμετροι διάτρησής του</translation>
+    </message>
+    <message>
         <source>Set Screw Position</source>
         <translation>Θέση κοχλία στερέωσης</translation>
+    </message>
+    <message>
+        <source>From the outer end of the hub; empty: the middle of the hub</source>
+        <translation>Από το εξωτερικό άκρο της πλήμνης· κενό: το μέσο της πλήμνης</translation>
     </message>
     <message>
         <source>middle of the hub</source>
@@ -22578,6 +24582,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Η επίπεδη έδρα στην οποία στηρίζεται η φρέζα. Ο άξονας του κοπτικού είναι κάθετος σε αυτήν</translation>
     </message>
     <message>
+        <source>Select a planar face: the router sits on it.</source>
+        <translation>Επιλέξτε μια επίπεδη έδρα: το φρεζάρισμα τοποθετείται πάνω της.</translation>
+    </message>
+    <message>
         <source>Edges: the bearing runs along them. A Path: the bit&apos;s center follows sketch curves</source>
         <translation>«Ακμές»: το έδρανο ακολουθεί τις ακμές. «Διαδρομή»: το κέντρο του κοπτικού ακολουθεί καμπύλες σκαριφήματος</translation>
     </message>
@@ -22598,12 +24606,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Το κοπτικό φρέζας από τις μηχανές του σχεδίου παρέχει το προφίλ και τις διαστάσεις του</translation>
     </message>
     <message>
+        <source>The shape the bit cuts; Custom: sketch lines of its half profile</source>
+        <translation>Το σχήμα που κόβει το κοπτικό· Προσαρμοσμένο: γραμμές σκίτσου του μισού προφίλ του</translation>
+    </message>
+    <message>
         <source>Profile Curves</source>
         <translation>Καμπύλες προφίλ</translation>
     </message>
     <message>
         <source>Sketch lines of the bit&apos;s half profile: its axis the sketch&apos;s Y axis, from its lowest point up</source>
         <translation>Γραμμές σκαριφήματος του μισού προφίλ του κοπτικού. Ο άξονάς του είναι ο άξονας Y του σκαριφήματος, από το χαμηλότερο σημείο προς τα επάνω</translation>
+    </message>
+    <message>
+        <source>The radius of the profile&apos;s round: a roundover&apos;s, a cove&apos;s, an ogee&apos;s or a bead&apos;s</source>
+        <translation>Η ακτίνα της στρογγύλευσης του προφίλ: μιας κυρτής στρογγύλευσης, κοίλης στρογγύλευσης, κυματίου ή κορδονιού</translation>
     </message>
     <message>
         <source>The bit&apos;s largest cutting diameter</source>
@@ -22630,8 +24646,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Μήκος κοπής</translation>
     </message>
     <message>
+        <source>How long the bit&apos;s cutting edge is: the deepest cut it makes</source>
+        <translation>Πόσο μακρύ είναι το κοπτικό άκρο του κοπτικού: το βαθύτερο βάθος κοπής που κάνει</translation>
+    </message>
+    <message>
         <source>Tip Diameter</source>
         <translation>Διάμετρος άκρου</translation>
+    </message>
+    <message>
+        <source>The cutting diameter at the bottom of the profile; Auto: the bearing&apos;s</source>
+        <translation>Η διάμετρος κοπής στον πυθμένα του προφίλ· Αυτόματα: του εδράνου</translation>
     </message>
     <message>
         <source>Bearing Diameter</source>
@@ -22690,12 +24714,40 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Πρότυπο</translation>
     </message>
     <message>
+        <source>Involute teeth of ISO 4156 or DIN 5480, or ISO 14&apos;s straight-sided keys</source>
+        <translation>Δόντια εξελιγμένης ISO 4156 ή DIN 5480, ή σφήνες με ευθείες πλευρές ISO 14</translation>
+    </message>
+    <message>
+        <source>The number of keys, the minor and the major diameter, light or medium series</source>
+        <translation>Το πλήθος των σφηνών, η μικρή και η μεγάλη διάμετρος, ελαφριά ή μεσαία σειρά</translation>
+    </message>
+    <message>
         <source>Reference Diameter</source>
         <translation>Διάμετρος αναφοράς</translation>
     </message>
     <message>
+        <source>The first number of the DIN 5480 size; a shaft&apos;s face fills it in</source>
+        <translation>Ο πρώτος αριθμός του μεγέθους DIN 5480· η έδρα ενός άξονα τον συμπληρώνει</translation>
+    </message>
+    <message>
+        <source>The tooth size: the pitch is pi times it</source>
+        <translation>Το μέγεθος των δοντιών: το βήμα είναι το π επί αυτό</translation>
+    </message>
+    <message>
+        <source>The number of teeth, 6 to 100; picking the face fills it in from its diameter</source>
+        <translation>Το πλήθος των δοντιών, από 6 έως 100· η επιλογή της έδρας το συμπληρώνει από τη διάμετρό της</translation>
+    </message>
+    <message>
+        <source>The flanks&apos; angle; only 30° offers a choice of root</source>
+        <translation>Η γωνία των πλευρών· μόνο η γωνία 30° προσφέρει επιλογή ρίζας</translation>
+    </message>
+    <message>
         <source>Root</source>
         <translation>Ρίζα δοντιού</translation>
+    </message>
+    <message>
+        <source>The shape of the spaces&apos; bottom: flat or rounded</source>
+        <translation>Το σχήμα του πυθμένα των διακένων: επίπεδο ή στρογγυλεμένο</translation>
     </message>
     <message>
         <source>The shaft&apos;s teeth thinner than the bore&apos;s spaces</source>
@@ -22720,6 +24772,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Start from the face&apos;s other end</source>
         <translation>Ξεκινά από το άλλο άκρο της έδρας</translation>
+    </message>
+    <message>
+        <source>Turns the first tooth about the axis</source>
+        <translation>Περιστρέφει το πρώτο δόντι γύρω από τον άξονα</translation>
     </message>
     <message>
         <source>Pick a face of the shaft&apos;s spline.</source>
@@ -23298,8 +25354,64 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Ακμή %1: %2</translation>
     </message>
     <message>
+        <source>The bend&apos;s inside radius, in place of the rules&apos;</source>
+        <translation>Η εσωτερική ακτίνα της κάμψης, αντί για αυτήν των κανόνων</translation>
+    </message>
+    <message>
+        <source>How wide the bend relief cuts into the face, in place of the rules&apos;</source>
+        <translation>Πόσο πλατιά κόβει η ανακούφιση κάμψης στην έδρα, αντί για αυτήν των κανόνων</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s thickness, for every face and flange of these rules</source>
+        <translation>Το πάχος του φύλλου, για κάθε έδρα και φλάντζα αυτών των κανόνων</translation>
+    </message>
+    <message>
+        <source>The board&apos;s thickness; a fold takes the matching row of the nearest thickness</source>
+        <translation>Το πάχος του χαρτονιού· η δίπλωση παίρνει την αντίστοιχη γραμμή του πλησιέστερου πάχους</translation>
+    </message>
+    <message>
+        <source>The flute this row is for; Any: every flute</source>
+        <translation>Η αυλάκωση για την οποία είναι αυτή η γραμμή· Οποιοδήποτε: κάθε αυλάκωση</translation>
+    </message>
+    <message>
+        <source>For creases along the flutes, across them, or either</source>
+        <translation>Για διπλώσεις κατά μήκος των αυλακώσεων, εγκάρσια σε αυτές, ή οποιαδήποτε</translation>
+    </message>
+    <message>
+        <source>For folds with the sheet&apos;s front inside the fold, outside it, or either</source>
+        <translation>Για διπλώσεις με το μπροστινό μέρος του φύλλου μέσα στη δίπλωση, έξω από αυτήν, ή οποιοδήποτε</translation>
+    </message>
+    <message>
+        <source>Whether the value is a measured deduction or a flat length</source>
+        <translation>Αν η τιμή είναι μετρημένη αφαίρεση ή επίπεδο μήκος</translation>
+    </message>
+    <message>
+        <source>How long each slit of the kerf bend&apos;s lattice is, along the bend line</source>
+        <translation>Πόσο μακριά είναι κάθε σχισμή του πλέγματος της κάμψης με σχισμές, κατά μήκος της γραμμής κάμψης</translation>
+    </message>
+    <message>
+        <source>How wide a bend relief cuts into the face</source>
+        <translation>Πόσο πλατιά κόβει στην έδρα μια ανακούφιση κάμψης</translation>
+    </message>
+    <message>
+        <source>The width of the relief cut where two bends meet</source>
+        <translation>Το πλάτος της ανακούφισης που κόβεται όπου συναντώνται δύο κάμψεις</translation>
+    </message>
+    <message>
+        <source>Closed sketch profiles the sheet&apos;s outline is made of</source>
+        <translation>Κλειστά προφίλ σκίτσου από τα οποία αποτελείται το περίγραμμα του φύλλου</translation>
+    </message>
+    <message>
         <source>Straight edges or side faces of the sheet; touching edges meet mitered, others get separate walls</source>
         <translation>Ευθείες ακμές ή πλευρικές έδρες της λαμαρίνας. Οι ακμές που εφάπτονται ενώνονται με λοξή ένωση, οι υπόλοιπες αποκτούν χωριστά τοιχώματα</translation>
+    </message>
+    <message>
+        <source>How far the wall starts in from the edge&apos;s start</source>
+        <translation>Πόσο μέσα από την αρχή της ακμής ξεκινά το τοίχωμα</translation>
+    </message>
+    <message>
+        <source>How far the wall ends short of the edge&apos;s other end</source>
+        <translation>Πόσο πριν από το άλλο άκρο της ακμής τελειώνει το τοίχωμα</translation>
     </message>
     <message>
         <source>Select edges of one sheet for one flange.</source>
@@ -23352,6 +25464,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>How much of the edge the hem covers</source>
         <translation>Πόσο μήκος της ακμής καλύπτει το δίπλωμα</translation>
+    </message>
+    <message>
+        <source>How far the hem starts in from the edge&apos;s start</source>
+        <translation>Πόσο μέσα από την αρχή της ακμής ξεκινά η δίπλωση ακμής</translation>
+    </message>
+    <message>
+        <source>How far the hem ends short of the edge&apos;s other end</source>
+        <translation>Πόσο πριν από το άλλο άκρο της ακμής τελειώνει η δίπλωση ακμής</translation>
     </message>
     <message>
         <source>A hem goes only on a straight edge of the sheet.</source>
@@ -23518,6 +25638,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Σταθερή πλευρά</translation>
     </message>
     <message>
+        <source>The side of the line, seen along its direction, that stays; the other side folds</source>
+        <translation>Η πλευρά της γραμμής, όπως φαίνεται κατά την κατεύθυνσή της, που μένει· η άλλη πλευρά διπλώνεται</translation>
+    </message>
+    <message>
+        <source>Where the bend lies against the line; At Edge: the bend starts at the line</source>
+        <translation>Πού βρίσκεται η κάμψη ως προς τη γραμμή· Στην ακμή: η κάμψη ξεκινά από τη γραμμή</translation>
+    </message>
+    <message>
         <source>Corner Round</source>
         <translation>Στρογγύλευση γωνίας</translation>
     </message>
@@ -23536,6 +25664,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>The edges through the thickness at the corners</source>
         <translation>Οι ακμές κατά το πάχος του ελάσματος, στις γωνίες</translation>
+    </message>
+    <message>
+        <source>The rounding&apos;s radius at each corner, seen on the face</source>
+        <translation>Η ακτίνα της στρογγύλευσης σε κάθε γωνία, όπως φαίνεται στην έδρα</translation>
     </message>
     <message>
         <source>Two distances along the corner&apos;s edges, or one and the bevel&apos;s angle</source>
@@ -23576,6 +25708,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Off: the rules&apos; corner relief</source>
         <translation>Ανενεργό: χρησιμοποιείται η εγκοπή εκτόνωσης γωνίας των κανόνων</translation>
+    </message>
+    <message>
+        <source>The notch cut where the two bends meet: rectangular, round or a tear</source>
+        <translation>Η εγκοπή που κόβεται όπου συναντώνται οι δύο κάμψεις: ορθογώνια, στρογγυλή ή σχισμή ανακούφισης</translation>
     </message>
     <message>
         <source>Relief Size</source>
@@ -23662,6 +25798,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Προφίλ: κάθετα στο υλικό. Ευθεία κοπή: κατά την κάθετο στο σκαρίφημα. Έως επίπεδο: περικοπή επίπεδων εδρών</translation>
     </message>
     <message>
+        <source>Closed sketch profiles to cut through the sheet&apos;s thickness</source>
+        <translation>Κλειστά προφίλ σκίτσου που θα κοπούν διαμέσου του πάχους του φύλλου</translation>
+    </message>
+    <message>
         <source>The flat face the sketch lies on or is parallel to; a second face is cut too</source>
         <translation>Η επίπεδη έδρα πάνω στην οποία βρίσκεται το σκίτσο ή προς την οποία είναι παράλληλο· κόβεται και μια δεύτερη έδρα</translation>
     </message>
@@ -23680,6 +25820,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>How far the cut reaches along the sketch&apos;s normal; Symmetric: through all on both sides</source>
         <translation>Πόσο μακριά φτάνει η κοπή κατά την κάθετο του σκίτσου· Συμμετρικά: μέσα από τα πάντα και προς τις δύο πλευρές</translation>
+    </message>
+    <message>
+        <source>How far the cut reaches from the sketch along its normal</source>
+        <translation>Πόσο μακριά φτάνει η κοπή από το σκίτσο κατά την κάθετό του</translation>
     </message>
     <message>
         <source>On: cuts against the sketch&apos;s normal</source>
@@ -23722,6 +25866,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Επιλέξτε σώμα ελάσματος ή μία από τις έδρες του</translation>
     </message>
     <message>
+        <source>The diameter of each round hole</source>
+        <translation>Η διάμετρος κάθε στρογγυλής οπής</translation>
+    </message>
+    <message>
         <source>The distance between neighboring hole centers</source>
         <translation>Η απόσταση μεταξύ των κέντρων γειτονικών οπών</translation>
     </message>
@@ -23736,6 +25884,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Pattern</source>
         <translation>Μοτίβο</translation>
+    </message>
+    <message>
+        <source>Staggered: each row offset from the last; Square: holes in rows and columns</source>
+        <translation>Εναλλάξ: κάθε σειρά μετατοπισμένη ως προς την προηγούμενη· Τετράγωνο: οπές σε σειρές και στήλες</translation>
     </message>
     <message>
         <source>Fixed Panel</source>
@@ -24278,6 +26430,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Πόσο μήκος της ακμής ακολουθεί η διατομή</translation>
     </message>
     <message>
+        <source>How far the sheet starts in from the edge&apos;s start</source>
+        <translation>Πόσο μέσα από την αρχή της ακμής ξεκινά το φύλλο</translation>
+    </message>
+    <message>
+        <source>How far the sheet ends short of the edge&apos;s other end</source>
+        <translation>Πόσο πριν από το άλλο άκρο της ακμής τελειώνει το φύλλο</translation>
+    </message>
+    <message>
         <source>How far along the edge from the point</source>
         <translation>Η απόσταση κατά μήκος της ακμής από το σημείο</translation>
     </message>
@@ -24502,8 +26662,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Διάμετρος κοχλία</translation>
     </message>
     <message>
+        <source>The slot&apos;s width and the mating plate&apos;s hole, with the clearance</source>
+        <translation>Το πλάτος της εγκοπής και της οπής της αντίστοιχης πλάκας, με το διάκενο</translation>
+    </message>
+    <message>
         <source>Slot Length</source>
         <translation>Μήκος σχισμής</translation>
+    </message>
+    <message>
+        <source>How deep the slot goes into the plate from the end face</source>
+        <translation>Πόσο βαθιά μπαίνει η εγκοπή στην πλάκα από την τελική έδρα</translation>
     </message>
     <message>
         <source>Nut Width</source>
@@ -24518,12 +26686,24 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Πάχος περικοχλίου</translation>
     </message>
     <message>
+        <source>The nut&apos;s thickness: how deep its pocket is along the slot</source>
+        <translation>Το πάχος του περικοχλίου: πόσο βαθιά είναι η υποδοχή του κατά μήκος της εγκοπής</translation>
+    </message>
+    <message>
         <source>Nut Distance</source>
         <translation>Απόσταση περικοχλίου</translation>
     </message>
     <message>
         <source>From the end face to the nut&apos;s pocket</source>
         <translation>Από την ακραία έδρα έως την υποδοχή του περικοχλίου</translation>
+    </message>
+    <message>
+        <source>Room added on each side of the slot and the nut&apos;s pocket</source>
+        <translation>Χώρος που προστίθεται σε κάθε πλευρά της εγκοπής και της υποδοχής του περικοχλίου</translation>
+    </message>
+    <message>
+        <source>How many slots, each in the middle of an equal share of the face&apos;s length</source>
+        <translation>Πόσες εγκοπές, η καθεμία στο μέσο ενός ίσου τμήματος του μήκους της έδρας</translation>
     </message>
     <message>
         <source>The screw&apos;s hole goes into another plate than the slot&apos;s.</source>
@@ -24538,8 +26718,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Εύκαμπτος μεντεσές από πλάκα που κάμπτεται κατά μήκος γραμμής σκαριφήματος, με σχισμές στο ανάπτυγμά της</translation>
     </message>
     <message>
+        <source>How long each slit is, along the bend line</source>
+        <translation>Πόσο μακριά είναι κάθε σχισμή, κατά μήκος της γραμμής κάμψης</translation>
+    </message>
+    <message>
         <source>Slit lattice</source>
         <translation>Πλέγμα σχισμών</translation>
+    </message>
+    <message>
+        <source>The uncut sheet between two slits of a row</source>
+        <translation>Το άκοπο φύλλο ανάμεσα σε δύο σχισμές μιας σειράς</translation>
+    </message>
+    <message>
+        <source>The distance between two rows of slits, across the bend line</source>
+        <translation>Η απόσταση ανάμεσα σε δύο σειρές σχισμών, εγκάρσια στη γραμμή κάμψης</translation>
     </message>
     <message>
         <source>Slit Width</source>
@@ -24566,12 +26758,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Πάχος φύλλου</translation>
     </message>
     <message>
+        <source>The thickness of the six plates</source>
+        <translation>Το πάχος των έξι πλακών</translation>
+    </message>
+    <message>
         <source>Inside Size</source>
         <translation>Εσωτερικές διαστάσεις</translation>
     </message>
     <message>
         <source>The box is the room inside the plates</source>
         <translation>Το κιβώτιο ορίζει τον εσωτερικό χώρο ανάμεσα στις πλάκες</translation>
+    </message>
+    <message>
+        <source>The fingers&apos; width at every edge; about 2 to 3 times the sheet&apos;s thickness</source>
+        <translation>Το πλάτος των δακτύλων σε κάθε ακμή· περίπου 2 έως 3 φορές το πάχος του φύλλου</translation>
     </message>
     <message>
         <source>Cut Sheet Width</source>
@@ -24582,8 +26782,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Φύλλο κοπής</translation>
     </message>
     <message>
+        <source>The width of the cut sheet the plates are laid out on</source>
+        <translation>Το πλάτος του κομμένου φύλλου στο οποίο διατάσσονται οι πλάκες</translation>
+    </message>
+    <message>
         <source>Cut Sheet Height</source>
         <translation>Ύψος φύλλου κοπής</translation>
+    </message>
+    <message>
+        <source>The height of the cut sheet the plates are laid out on</source>
+        <translation>Το ύψος του κομμένου φύλλου στο οποίο διατάσσονται οι πλάκες</translation>
     </message>
     <message>
         <source>Glue Flap</source>
@@ -24622,8 +26830,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Τύπος</translation>
     </message>
     <message>
+        <source>The standard box style: its blank, flaps, creases and folds</source>
+        <translation>Το τυπικό στυλ κουτιού: το ανάπτυγμά του, τα πτερύγια, οι πτυχώσεις και οι διπλώσεις</translation>
+    </message>
+    <message>
         <source>Inside</source>
         <translation>Εσωτερικά</translation>
+    </message>
+    <message>
+        <source>The box&apos;s inside width, measured between its long side panels</source>
+        <translation>Το εσωτερικό πλάτος του κουτιού, μετρημένο ανάμεσα στα μακριά πλευρικά πάνελ του</translation>
+    </message>
+    <message>
+        <source>The box&apos;s inside height, measured between its closed flaps</source>
+        <translation>Το εσωτερικό ύψος του κουτιού, μετρημένο ανάμεσα στα κλειστά πτερύγιά του</translation>
     </message>
     <message>
         <source>Board</source>
@@ -24638,12 +26858,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Πάχος χαρτονιού</translation>
     </message>
     <message>
+        <source>The custom board&apos;s thickness</source>
+        <translation>Το πάχος του προσαρμοσμένου χαρτονιού</translation>
+    </message>
+    <message>
         <source>Crease Deduction</source>
         <translation>Αφαίρεση πτύχωσης</translation>
     </message>
     <message>
         <source>The measured deduction of a 90° crease of this board</source>
         <translation>Η μετρημένη αφαίρεση για πτύχωση 90° αυτού του χαρτονιού</translation>
+    </message>
+    <message>
+        <source>The flap after the last side panel, glued to the first to close the box</source>
+        <translation>Το πτερύγιο μετά το τελευταίο πλευρικό πάνελ, κολλημένο στο πρώτο για να κλείσει το κουτί</translation>
     </message>
     <message>
         <source>Tuck</source>
@@ -24790,12 +27018,28 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Διεύθυνση %1</translation>
     </message>
     <message>
+        <source>A point or curve of the pattern: one of its originals or copies</source>
+        <translation>Ένα σημείο ή μια καμπύλη του μοτίβου: κάποιο από τα πρωτότυπα ή τα αντίγραφά του</translation>
+    </message>
+    <message>
+        <source>Pick a point or curve of the pattern.</source>
+        <translation>Επιλέξτε ένα σημείο ή μια καμπύλη του μοτίβου.</translation>
+    </message>
+    <message>
+        <source>The plane of a 3D sketch&apos;s mirror, picked by one of its curves</source>
+        <translation>Το επίπεδο του κατοπτρισμού ενός σκίτσου 3D, που επιλέγεται με μία από τις καμπύλες του</translation>
+    </message>
+    <message>
         <source>An axis, a straight edge or another sketch&apos;s line; none: the sketch axis chosen below</source>
         <translation>Ένας άξονας, μια ευθύγραμμη ακμή ή η γραμμή ενός άλλου σκίτσου· κανένα: ο άξονας σκίτσου που επιλέγεται παρακάτω</translation>
     </message>
     <message>
         <source>Sketch Axis %1</source>
         <translation>Άξονας σκίτσου %1</translation>
+    </message>
+    <message>
+        <source>The 3D sketch&apos;s X, Y or Z axis the copies go along, with no direction picked</source>
+        <translation>Ο άξονας X, Y ή Z του τρισδιάστατου σκίτσου κατά τον οποίο πηγαίνουν τα αντίγραφα, χωρίς επιλεγμένη κατεύθυνση</translation>
     </message>
     <message>
         <source>Quantity %1</source>
@@ -24818,6 +27062,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Απόσταση μεταξύ αντιγράφων %1</translation>
     </message>
     <message>
+        <source>Spacing: from one copy to the next. Extent: from the first copy to the last</source>
+        <translation>Απόσταση: από ένα αντίγραφο στο επόμενο. Έκταση: από το πρώτο αντίγραφο έως το τελευταίο</translation>
+    </message>
+    <message>
         <source>Symmetric %1</source>
         <translation>Συμμετρικά %1</translation>
     </message>
@@ -24834,8 +27082,36 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Το πλήθος πρέπει να είναι τουλάχιστον 1.</translation>
     </message>
     <message>
+        <source>The directions, quantities and spacings of a 3D sketch&apos;s rectangular pattern</source>
+        <translation>Οι κατευθύνσεις, τα πλήθη και οι αποστάσεις του ορθογώνιου μοτίβου ενός σκίτσου 3D</translation>
+    </message>
+    <message>
+        <source>The 3D sketch&apos;s X, Y or Z axis the copies turn about, with no axis picked</source>
+        <translation>Ο άξονας X, Y ή Z του τρισδιάστατου σκίτσου γύρω από τον οποίο περιστρέφονται τα αντίγραφα, χωρίς επιλεγμένο άξονα</translation>
+    </message>
+    <message>
+        <source>The instances about the axis, the original included</source>
+        <translation>Τα στιγμιότυπα γύρω από τον άξονα, συμπεριλαμβανομένου του πρωτοτύπου</translation>
+    </message>
+    <message>
+        <source>The angle the copies spread over about the axis; 360°: a full turn</source>
+        <translation>Η γωνία στην οποία απλώνονται τα αντίγραφα γύρω από τον άξονα· 360°: μια πλήρης στροφή</translation>
+    </message>
+    <message>
+        <source>The 3D sketch&apos;s axis the copies turn about again, with no second axis picked</source>
+        <translation>Ο άξονας του τρισδιάστατου σκίτσου γύρω από τον οποίο περιστρέφονται ξανά τα αντίγραφα, χωρίς επιλεγμένο δεύτερο άξονα</translation>
+    </message>
+    <message>
+        <source>The angle the copies spread over about the second axis; 360°: a full turn</source>
+        <translation>Η γωνία στην οποία απλώνονται τα αντίγραφα γύρω από τον δεύτερο άξονα· 360°: μια πλήρης στροφή</translation>
+    </message>
+    <message>
         <source>Copies of 3D sketch geometry around an axis, and again around a second one</source>
         <translation>Αντίγραφα γεωμετρίας σκίτσου 3D γύρω από έναν άξονα και ξανά γύρω από έναν δεύτερο</translation>
+    </message>
+    <message>
+        <source>The axes, quantities and angles of a 3D sketch&apos;s circular pattern</source>
+        <translation>Οι άξονες, τα πλήθη και οι γωνίες του κυκλικού μοτίβου ενός σκίτσου 3D</translation>
     </message>
     <message>
         <source>An axis, an edge, another sketch&apos;s line or a cylinder; none: the sketch axis below</source>
@@ -25810,6 +28086,182 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Εμφάνιση καμπυλότητας</translation>
     </message>
     <message>
+        <source>A line of the sketch, or the sketch&apos;s x or y axis</source>
+        <translation>Μια γραμμή του σκίτσου, ή ο άξονας x ή y του σκίτσου</translation>
+    </message>
+    <message>
+        <source>The sketch curves to offset</source>
+        <translation>Οι καμπύλες του σκίτσου που θα μετατοπιστούν</translation>
+    </message>
+    <message>
+        <source>A pick takes the whole chain of curves joined end to end</source>
+        <translation>Μια επιλογή παίρνει ολόκληρη την αλυσίδα καμπυλών που ενώνονται άκρο με άκρο</translation>
+    </message>
+    <message>
+        <source>The distance of the copy from the picked curves</source>
+        <translation>Η απόσταση του αντιγράφου από τις επιλεγμένες καμπύλες</translation>
+    </message>
+    <message>
+        <source>The sketch curves and points to mirror</source>
+        <translation>Οι καμπύλες και τα σημεία του σκίτσου που θα κατοπτριστούν</translation>
+    </message>
+    <message>
+        <source>The angle the copies spread over about the center; 360°: a full turn</source>
+        <translation>Η γωνία στην οποία απλώνονται τα αντίγραφα γύρω από το κέντρο· 360°: μια πλήρης στροφή</translation>
+    </message>
+    <message>
+        <source>The sketch curves and points to copy</source>
+        <translation>Οι καμπύλες και τα σημεία του σκίτσου που θα αντιγραφούν</translation>
+    </message>
+    <message>
+        <source>The point the copies turn about; none: the sketch origin</source>
+        <translation>Το σημείο γύρω από το οποίο περιστρέφονται τα αντίγραφα· κανένα: η αρχή του σκίτσου</translation>
+    </message>
+    <message>
+        <source>The number of instances around the center, the originals included</source>
+        <translation>Το πλήθος των στιγμιοτύπων γύρω από το κέντρο, συμπεριλαμβανομένων των πρωτοτύπων</translation>
+    </message>
+    <message>
+        <source>The number of instances along the direction, the originals included</source>
+        <translation>Το πλήθος των στιγμιοτύπων κατά την κατεύθυνση, συμπεριλαμβανομένων των πρωτοτύπων</translation>
+    </message>
+    <message>
+        <source>The radius of the arc that rounds each corner</source>
+        <translation>Η ακτίνα του τόξου που στρογγυλεύει κάθε γωνία</translation>
+    </message>
+    <message>
+        <source>Equal Distance: one distance on both lines; or two distances; or a distance and an angle</source>
+        <translation>Ίση απόσταση: μία απόσταση και στις δύο γραμμές· ή δύο αποστάσεις· ή μία απόσταση και μια γωνία</translation>
+    </message>
+    <message>
+        <source>How far the bevel starts from the corner along its line; Equal Distance: along both</source>
+        <translation>Πόσο μακριά από τη γωνία κατά τη γραμμή της ξεκινά η λοξή ακμή· Ίση απόσταση: και στις δύο</translation>
+    </message>
+    <message>
+        <source>How far the bevel starts from the corner, along the other line</source>
+        <translation>Πόσο μακριά από τη γωνία ξεκινά η λοξή ακμή, κατά την άλλη γραμμή</translation>
+    </message>
+    <message>
+        <source>The bevel&apos;s angle from the line that takes Distance</source>
+        <translation>Η γωνία της λοξής ακμής από τη γραμμή που παίρνει την Απόσταση</translation>
+    </message>
+    <message>
+        <source>The sketch curves, points and texts to move or copy</source>
+        <translation>Οι καμπύλες, τα σημεία και τα κείμενα του σκίτσου που θα μετακινηθούν ή θα αντιγραφούν</translation>
+    </message>
+    <message>
+        <source>Translate: by distances; Rotate: about a point; Point to Point: from one point to another</source>
+        <translation>Μετατόπιση: με αποστάσεις· Περιστροφή: γύρω από σημείο· Από σημείο σε σημείο: από ένα σημείο σε άλλο</translation>
+    </message>
+    <message>
+        <source>How far the objects move along the sketch&apos;s x axis</source>
+        <translation>Πόσο μετακινούνται τα αντικείμενα κατά τον άξονα x του σκίτσου</translation>
+    </message>
+    <message>
+        <source>How far the objects move along the sketch&apos;s y axis</source>
+        <translation>Πόσο μετακινούνται τα αντικείμενα κατά τον άξονα y του σκίτσου</translation>
+    </message>
+    <message>
+        <source>How far the objects turn about the pivot; positive: counter-clockwise</source>
+        <translation>Πόσο περιστρέφονται τα αντικείμενα γύρω από τον άξονα περιστροφής· θετικό: αριστερόστροφα</translation>
+    </message>
+    <message>
+        <source>Moves a copy and leaves the objects where they are</source>
+        <translation>Μετακινεί ένα αντίγραφο και αφήνει τα αντικείμενα στη θέση τους</translation>
+    </message>
+    <message>
+        <source>The sketch curves, points and texts to scale</source>
+        <translation>Οι καμπύλες, τα σημεία και τα κείμενα του σκίτσου που θα κλιμακωθούν</translation>
+    </message>
+    <message>
+        <source>Scale with Geometry: the objects&apos; dimensions scale too; Keep Values: they stay</source>
+        <translation>Κλιμάκωση μαζί με τη γεωμετρία: κλιμακώνονται και οι διαστάσεις των αντικειμένων· Διατήρηση τιμών: μένουν ίδιες</translation>
+    </message>
+    <message>
+        <source>Scales a copy and leaves the objects as they are</source>
+        <translation>Κλιμακώνει ένα αντίγραφο και αφήνει τα αντικείμενα όπως είναι</translation>
+    </message>
+    <message>
+        <source>A curve or point of the sketch pattern to change</source>
+        <translation>Μια καμπύλη ή σημείο του μοτίβου σκίτσου που θα αλλάξει</translation>
+    </message>
+    <message>
+        <source>The number of instances, the originals included; a rectangular pattern&apos;s in its first direction</source>
+        <translation>Το πλήθος των στιγμιοτύπων, συμπεριλαμβανομένων των πρωτοτύπων· σε ορθογώνιο μοτίβο, στην πρώτη του κατεύθυνση</translation>
+    </message>
+    <message>
+        <source>A curve the offset made, which picks the offset to change</source>
+        <translation>Μια καμπύλη που δημιούργησε η μετατόπιση, η οποία επιλέγει τη μετατόπιση που θα αλλάξει</translation>
+    </message>
+    <message>
+        <source>The distance of the offset curves from their source</source>
+        <translation>Η απόσταση των καμπυλών μετατόπισης από την πηγή τους</translation>
+    </message>
+    <message>
+        <source>The conic curve whose Rho to change</source>
+        <translation>Η κωνική καμπύλη της οποίας το Rho θα αλλάξει</translation>
+    </message>
+    <message>
+        <source>The text&apos;s font: the bundled one, an installed one or a font file</source>
+        <translation>Η γραμματοσειρά του κειμένου: η ενσωματωμένη, μια εγκατεστημένη ή ένα αρχείο γραμματοσειράς</translation>
+    </message>
+    <message>
+        <source>The text or web address the code reads as</source>
+        <translation>Το κείμενο ή η διεύθυνση ιστού που διαβάζει ο κωδικός</translation>
+    </message>
+    <message>
+        <source>Where the code&apos;s lower left corner is along the sketch&apos;s x axis</source>
+        <translation>Πού βρίσκεται η κάτω αριστερή γωνία του κωδικού κατά τον άξονα x του σκίτσου</translation>
+    </message>
+    <message>
+        <source>Where the code&apos;s lower left corner is along the sketch&apos;s y axis</source>
+        <translation>Πού βρίσκεται η κάτω αριστερή γωνία του κωδικού κατά τον άξονα y του σκίτσου</translation>
+    </message>
+    <message>
+        <source>The QR code of the sketch to change, picked by its outline</source>
+        <translation>Ο κωδικός QR του σκίτσου που θα αλλάξει, επιλεγμένος από το περίγραμμά του</translation>
+    </message>
+    <message>
+        <source>The sketch text to change, picked by a letter&apos;s outline</source>
+        <translation>Το κείμενο του σκίτσου που θα αλλάξει, επιλεγμένο από το περίγραμμα ενός γράμματος</translation>
+    </message>
+    <message>
+        <source>How tall the letters are</source>
+        <translation>Πόσο ψηλά είναι τα γράμματα</translation>
+    </message>
+    <message>
+        <source>How far the text turns about its anchor from the sketch&apos;s x axis</source>
+        <translation>Πόσο περιστρέφεται το κείμενο γύρω από την άγκυρά του ως προς τον άξονα x του σκίτσου</translation>
+    </message>
+    <message>
+        <source>How the lines line up at the anchor or in the frame; on a path, placed from the curve&apos;s start</source>
+        <translation>Πώς ευθυγραμμίζονται οι γραμμές στην άγκυρα ή στο πλαίσιο· σε διαδρομή, τοποθετούνται από την αρχή της καμπύλης</translation>
+    </message>
+    <message>
+        <source>Which height of the text is at the anchor or the frame: baseline, top, middle or bottom</source>
+        <translation>Ποιο ύψος του κειμένου βρίσκεται στην άγκυρα ή στο πλαίσιο: γραμμή βάσης, πάνω, μέσο ή κάτω</translation>
+    </message>
+    <message>
+        <source>Extra space between the characters, in percent of the height; 0: the font&apos;s</source>
+        <translation>Επιπλέον διάστιχο ανάμεσα στους χαρακτήρες, σε ποσοστό του ύψους· 0: αυτό της γραμματοσειράς</translation>
+    </message>
+    <message>
+        <source>Mirrors the text left to right; on a path, along the curve</source>
+        <translation>Κατοπτρίζει το κείμενο από αριστερά προς τα δεξιά· σε διαδρομή, κατά μήκος της καμπύλης</translation>
+    </message>
+    <message>
+        <source>Mirrors the text upside down; on a path, to the curve&apos;s other side</source>
+        <translation>Κατοπτρίζει το κείμενο ανάποδα· σε διαδρομή, προς την άλλη πλευρά της καμπύλης</translation>
+    </message>
+    <message>
+        <source>The baseline on the curve, the text on its left; off: it hangs on the right</source>
+        <translation>Η γραμμή βάσης στην καμπύλη, με το κείμενο στα αριστερά της· απενεργοποιημένο: κρέμεται στα δεξιά</translation>
+    </message>
+    <message>
+        <source>Spreads the text over the whole length of the curve</source>
+        <translation>Απλώνει το κείμενο σε ολόκληρο το μήκος της καμπύλης</translation>
+    </message>
+    <message>
         <source>Draw the Curvature Comb of the previewed curve</source>
         <translation>Σχεδιάζει τη χτένα καμπυλότητας της καμπύλης προεπισκόπησης</translation>
     </message>
@@ -26624,6 +29076,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Όρια προφίλ και ανοιχτές ή κλειστές καμπύλες από ένα σκαρίφημα</translation>
     </message>
     <message>
+        <source>Profiles holds profiles or sketch curves, which body edges do not join: clear Profiles first.</source>
+        <translation>Τα Προφίλ περιέχουν προφίλ ή καμπύλες σκίτσου, με τα οποία οι ακμές σώματος δεν ενώνονται: καθαρίστε πρώτα τα Προφίλ.</translation>
+    </message>
+    <message>
         <source>Also take the curves joined to the selected ones</source>
         <translation>Συμπεριλαμβάνει τις καμπύλες που συνδέονται με τις επιλεγμένες</translation>
     </message>
@@ -26636,6 +29092,26 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Εξωθεί τα όρια προφίλ και τις καμπύλες σκαριφήματος για να δημιουργήσει επιφάνειες χωρίς πώματα στα άκρα</translation>
     </message>
     <message>
+        <source>The way body edges go: a straight edge, an axis or a plane&apos;s normal</source>
+        <translation>Η πορεία των ακμών σώματος: ευθεία ακμή, άξονας ή κάθετος επιπέδου</translation>
+    </message>
+    <message>
+        <source>One Side, Two Sides with a distance each, or Symmetric: Distance each way</source>
+        <translation>Μία πλευρά, Δύο πλευρές με ξεχωριστή απόσταση η καθεμία, ή Συμμετρικά: Απόσταση προς κάθε κατεύθυνση</translation>
+    </message>
+    <message>
+        <source>How far the surfaces reach from the profiles&apos; sketch plane; Symmetric: each way</source>
+        <translation>Πόσο μακριά φτάνουν οι επιφάνειες από το επίπεδο σκίτσου των προφίλ· Συμμετρικά: προς κάθε κατεύθυνση</translation>
+    </message>
+    <message>
+        <source>How far side two reaches against the normal; negative: it ends on the other side</source>
+        <translation>Πόσο μακριά φτάνει η πλευρά δύο αντίθετα προς την κάθετο· αρνητικό: τελειώνει στην άλλη πλευρά</translation>
+    </message>
+    <message>
+        <source>Along takes a straight edge, an axis or a plane.</source>
+        <translation>Το Κατά μήκος δέχεται ευθεία ακμή, άξονα ή επίπεδο.</translation>
+    </message>
+    <message>
         <source>Surface Revolve</source>
         <translation>Επιφάνεια εκ περιστροφής</translation>
     </message>
@@ -26646,6 +29122,18 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>A sketch line, an origin or construction axis, or a straight edge</source>
         <translation>Γραμμή σκαριφήματος, άξονας της αρχής ή της βοηθητικής γεωμετρίας, ή ευθύγραμμη ακμή</translation>
+    </message>
+    <message>
+        <source>Full: a whole turn. Angle: by the angles below</source>
+        <translation>Πλήρες: μια ολόκληρη στροφή. Γωνία: με τις παρακάτω γωνίες</translation>
+    </message>
+    <message>
+        <source>How far the curves turn about the axis</source>
+        <translation>Πόσο περιστρέφονται οι καμπύλες γύρω από τον άξονα</translation>
+    </message>
+    <message>
+        <source>How far side two turns, the other way about the axis</source>
+        <translation>Πόσο περιστρέφεται η πλευρά δύο, προς την αντίθετη φορά γύρω από τον άξονα</translation>
     </message>
     <message>
         <source>Select the axis.</source>
@@ -26690,6 +29178,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Sketch curves or edges, joined end to end</source>
         <translation>Καμπύλες σκαριφήματος ή ακμές, συνδεδεμένες από άκρο σε άκρο</translation>
+    </message>
+    <message>
+        <source>Perpendicular turns the profile with the path; Parallel keeps its direction</source>
+        <translation>Κάθετα περιστρέφει το προφίλ μαζί με τη διαδρομή· Παράλληλα κρατά την κατεύθυνσή του</translation>
     </message>
     <message>
         <source>Surface Loft</source>
@@ -26916,8 +29408,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Για ακμές μεταξύ δύο εδρών, η έδρα από την οποία εκτείνεται η λωρίδα</translation>
     </message>
     <message>
+        <source>How wide the strip is, from the edges out</source>
+        <translation>Πόσο πλατιά είναι η λωρίδα, από τις ακμές προς τα έξω</translation>
+    </message>
+    <message>
         <source>Along the face&apos;s normal, continuing the face, or at an angle from the normal</source>
         <translation>Κατά μήκος της καθέτου της έδρας, ως συνέχεια της έδρας ή υπό γωνία προς την κάθετο</translation>
+    </message>
+    <message>
+        <source>The strip&apos;s angle from the normal of the face beside</source>
+        <translation>Η γωνία της λωρίδας ως προς την κάθετο της διπλανής έδρας</translation>
+    </message>
+    <message>
+        <source>How the strips meet at the chain&apos;s corners: mitered or rounded</source>
+        <translation>Πώς συναντώνται οι λωρίδες στις γωνίες της αλυσίδας: με λοξή ένωση ή στρογγυλεμένα</translation>
     </message>
     <message>
         <source>The face beside must be of the edges&apos; body.</source>
@@ -26976,6 +29480,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Προέκταση εργαλείου περικοπής</translation>
     </message>
     <message>
+        <source>Extends a face or sketch curves of the tool so that they cut across the surface</source>
+        <translation>Επεκτείνει μια έδρα ή καμπύλες σκίτσου του εργαλείου ώστε να κόβουν διαμέσου της επιφάνειας</translation>
+    </message>
+    <message>
         <source>Click the surface on each piece to keep</source>
         <translation>Κάντε κλικ στην επιφάνεια κάθε τμήματος που θέλετε να διατηρήσετε</translation>
     </message>
@@ -26998,6 +29506,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Restores a face towards its surface: holes closed, outline put back</source>
         <translation>Επαναφέρει μια έδρα προς τα όρια της επιφάνειάς της κλείνοντας τις οπές και αποκαθιστώντας το περίγραμμα</translation>
+    </message>
+    <message>
+        <source>The face to restore towards its underlying surface</source>
+        <translation>Η έδρα που θα επαναφερθεί προς την υποκείμενη επιφάνειά της</translation>
     </message>
     <message>
         <source>Close Holes</source>
@@ -27074,6 +29586,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>%1 Continuity</source>
         <translation>Συνέχεια %1</translation>
+    </message>
+    <message>
+        <source>How the blend meets the faces at these edges</source>
+        <translation>Πώς συναντά η μετάβαση τις έδρες σε αυτές τις ακμές</translation>
     </message>
     <message>
         <source>%1 Bulge</source>
@@ -27180,6 +29696,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Εγκάρσιες καμπύλες</translation>
     </message>
     <message>
+        <source>Profiles&apos; boundaries, sketch curves of one sketch or several, or edges of one body</source>
+        <translation>Όρια προφίλ, καμπύλες σκίτσου ενός ή περισσότερων σκίτσων ή ακμές ενός σώματος</translation>
+    </message>
+    <message>
         <source>Select sketch curves and edges as sections, or profiles and faces; not both kinds. A point can be first or last with either.</source>
         <translation>Επιλέξτε καμπύλες σκίτσου και ακμές ως διατομές, ή προφίλ και έδρες, όχι και τα δύο είδη. Ένα σημείο μπορεί να είναι πρώτο ή τελευταίο και στις δύο περιπτώσεις.</translation>
     </message>
@@ -27198,6 +29718,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Pick the face that the curve meets.</source>
         <translation>Επιλέξτε την έδρα που συναντά η καμπύλη.</translation>
+    </message>
+    <message>
+        <source>Fill a Loop: a face inside a closed loop. Network: through curves and curves crossing them</source>
+        <translation>Πλήρωση βρόχου: μια έδρα μέσα σε κλειστό βρόχο. Δίκτυο: διαμέσου καμπυλών και καμπυλών που τις διασταυρώνουν</translation>
     </message>
     <message>
         <source>Sketch curves round the loop, 3D sketches too, or whole curve features such as blend curves</source>
@@ -27332,6 +29856,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Για ακμές μεταξύ δύο εδρών, η έδρα την οποία συνεχίζει η αντιστοίχιση</translation>
     </message>
     <message>
+        <source>How the rebuilt face meets the target at its edges</source>
+        <translation>Πώς συναντά η ανακατασκευασμένη έδρα τον στόχο στις ακμές της</translation>
+    </message>
+    <message>
         <source>Select the face to match.</source>
         <translation>Επιλέξτε την έδρα προς αντιστοίχιση.</translation>
     </message>
@@ -27366,6 +29894,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Iterations</source>
         <translation>Επαναλήψεις</translation>
+    </message>
+    <message>
+        <source>How many smoothing steps are run one after another</source>
+        <translation>Πόσα βήματα εξομάλυνσης εκτελούνται το ένα μετά το άλλο</translation>
     </message>
     <message>
         <source>Keep Tangents at Edges</source>
@@ -27680,6 +30212,94 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Πλήθος στροφών. Επιτρέπονται και κλάσματα στροφής</translation>
     </message>
     <message>
+        <source>Along the path alone, or also turned by a guide rail or by the faces the path lies on</source>
+        <translation>Μόνο κατά μήκος της διαδρομής, ή και περιστροφή από οδηγό ή από τις έδρες στις οποίες βρίσκεται η διαδρομή</translation>
+    </message>
+    <message>
+        <source>Perpendicular: the profile keeps its angle to the path. Parallel: it keeps its direction</source>
+        <translation>Κάθετα: το προφίλ κρατά τη γωνία του ως προς τη διαδρομή. Παράλληλα: κρατά την κατεύθυνσή του</translation>
+    </message>
+    <message>
+        <source>Positive widens the profile as it goes along the path; negative narrows it</source>
+        <translation>Το θετικό διευρύνει το προφίλ καθώς προχωρά κατά μήκος της διαδρομής· το αρνητικό το στενεύει</translation>
+    </message>
+    <message>
+        <source>How far the profile turns about the path over the swept length</source>
+        <translation>Πόσο περιστρέφεται το προφίλ γύρω από τη διαδρομή σε όλο το μήκος σάρωσης</translation>
+    </message>
+    <message>
+        <source>How the rail sizes the profile: Scale evenly, Stretch only toward the rail, or None</source>
+        <translation>Πώς ορίζει ο οδηγός το μέγεθος του προφίλ: Κλιμάκωση ομοιόμορφα, Επιμήκυνση μόνο προς τον οδηγό, ή Κανένα</translation>
+    </message>
+    <message>
+        <source>None, Rails the sections follow, or a Centerline the loft runs along</source>
+        <translation>Κανένα, Οδηγοί που ακολουθούν οι διατομές, ή Κεντρική γραμμή κατά την οποία εκτείνεται η μετάβαση</translation>
+    </message>
+    <message>
+        <source>Symmetric: the wall centered on the curves; Side 1 or Side 2: all of it on that side</source>
+        <translation>Συμμετρικά: το τοίχωμα κεντραρισμένο στις καμπύλες· Πλευρά 1 ή Πλευρά 2: ολόκληρο στη μία πλευρά</translation>
+    </message>
+    <message>
+        <source>How thick the wall is, across its curves</source>
+        <translation>Πόσο παχύ είναι το τοίχωμα, εγκάρσια στις καμπύλες του</translation>
+    </message>
+    <message>
+        <source>To Next: the wall grows up to the faces it reaches. Depth: as far as Depth</source>
+        <translation>Έως το επόμενο: το τοίχωμα αναπτύσσεται έως τις έδρες που συναντά. Βάθος: όσο το Βάθος</translation>
+    </message>
+    <message>
+        <source>How far the wall grows from its curves</source>
+        <translation>Πόσο αναπτύσσεται το τοίχωμα από τις καμπύλες του</translation>
+    </message>
+    <message>
+        <source>Which two of revolutions, height and pitch size the coil; Spiral: a flat spiral</source>
+        <translation>Ποια δύο από τις στροφές, το ύψος και το βήμα ορίζουν το ελατήριο· Σπείρα: επίπεδη σπείρα</translation>
+    </message>
+    <message>
+        <source>The coil&apos;s diameter; Section Position puts the section inside, on or outside it</source>
+        <translation>Η διάμετρος του ελατηρίου· η Θέση διατομής τοποθετεί τη διατομή μέσα, πάνω ή έξω από αυτήν</translation>
+    </message>
+    <message>
+        <source>Which way the coil winds about its axis</source>
+        <translation>Προς ποια κατεύθυνση τυλίγεται το ελατήριο γύρω από τον άξονά του</translation>
+    </message>
+    <message>
+        <source>How high the coil rises along its axis, at the section&apos;s center</source>
+        <translation>Πόσο ψηλά ανεβαίνει το ελατήριο κατά μήκος του άξονά του, στο κέντρο της διατομής</translation>
+    </message>
+    <message>
+        <source>How far the coil rises per turn; a spiral: how much its radius grows per turn</source>
+        <translation>Πόσο ανεβαίνει το ελατήριο ανά στροφή· σε σπείρα: πόσο μεγαλώνει η ακτίνα της ανά στροφή</translation>
+    </message>
+    <message>
+        <source>The coil&apos;s cross section: a circle, a square, or a triangle with a corner pointing out or in</source>
+        <translation>Η διατομή του ελατηρίου: κύκλος, τετράγωνο, ή τρίγωνο με γωνία προς τα έξω ή προς τα μέσα</translation>
+    </message>
+    <message>
+        <source>Where the section lies against Diameter: inside it, centered on it or outside it</source>
+        <translation>Πού βρίσκεται η διατομή ως προς τη Διάμετρο: μέσα σε αυτήν, κεντραρισμένη πάνω της ή έξω από αυτήν</translation>
+    </message>
+    <message>
+        <source>The circle&apos;s diameter, the square&apos;s side or the triangle&apos;s height</source>
+        <translation>Η διάμετρος του κύκλου, η πλευρά του τετραγώνου ή το ύψος του τριγώνου</translation>
+    </message>
+    <message>
+        <source>The pipe&apos;s cross section, square to the path at its start</source>
+        <translation>Η διατομή του σωλήνα, κάθετα στη διαδρομή στην αρχή της</translation>
+    </message>
+    <message>
+        <source>A tube with a wall of Section Thickness; off: a solid bar</source>
+        <translation>Ένας σωλήνας με τοίχωμα Πάχους διατομής· απενεργοποιημένο: μια συμπαγής ράβδος</translation>
+    </message>
+    <message>
+        <source>How thick the hollow pipe&apos;s wall is, inward from the outside</source>
+        <translation>Πόσο παχύ είναι το τοίχωμα του κοίλου σωλήνα, προς τα μέσα από το εξωτερικό</translation>
+    </message>
+    <message>
+        <source>Which two of revolutions, height and pitch you give; the third follows</source>
+        <translation>Ποια δύο από τις στροφές, το ύψος και το βήμα δίνετε· το τρίτο προκύπτει</translation>
+    </message>
+    <message>
         <source>The rise per turn</source>
         <translation>Ανύψωση ανά στροφή</translation>
     </message>
@@ -27710,6 +30330,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Turns sketch profiles about an axis while they rise along it, as a screw moves</source>
         <translation>Περιστρέφει προφίλ σκαριφήματος γύρω από άξονα, ενώ τα προωθεί κατά μήκος του με κίνηση κοχλία</translation>
+    </message>
+    <message>
+        <source>The sketch profiles that turn about the axis as they rise along it</source>
+        <translation>Τα προφίλ σκίτσου που περιστρέφονται γύρω από τον άξονα καθώς ανεβαίνουν κατά μήκος του</translation>
     </message>
     <message>
         <source>How far the profiles rise along the axis</source>
@@ -27754,6 +30378,46 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Select one plane by itself, or faces and bodies.</source>
         <translation>Επιλέξτε ένα επίπεδο μόνο του ή έδρες και σώματα.</translation>
+    </message>
+    <message>
+        <source>Projected Curve</source>
+        <translation>Προβαλλόμενη καμπύλη</translation>
+    </message>
+    <message>
+        <source>A 3D curve where a sketch&apos;s curves fall onto faces, projected along a direction</source>
+        <translation>Μια τρισδιάστατη καμπύλη όπου οι καμπύλες ενός σκίτσου πέφτουν σε έδρες, προβαλλόμενες κατά μήκος μιας διεύθυνσης</translation>
+    </message>
+    <message>
+        <source>Curves of one sketch or 3D sketch, joined end to end</source>
+        <translation>Καμπύλες ενός σκίτσου ή τρισδιάστατου σκίτσου, ενωμένες άκρο με άκρο</translation>
+    </message>
+    <message>
+        <source>The faces or bodies the curves are projected onto</source>
+        <translation>Οι έδρες ή τα σώματα πάνω στα οποία προβάλλονται οι καμπύλες</translation>
+    </message>
+    <message>
+        <source>An axis, a straight edge, a sketch line or a plane&apos;s normal; none: the sketch&apos;s normal</source>
+        <translation>Ένας άξονας, μια ευθεία ακμή, μια γραμμή σκίτσου ή η κάθετος ενός επιπέδου· καμία: η κάθετος του σκίτσου</translation>
+    </message>
+    <message>
+        <source>Both Sides</source>
+        <translation>Και οι δύο πλευρές</translation>
+    </message>
+    <message>
+        <source>Project both ways along the direction</source>
+        <translation>Προβολή και προς τις δύο φορές κατά μήκος της διεύθυνσης</translation>
+    </message>
+    <message>
+        <source>Project against the direction</source>
+        <translation>Προβολή αντίθετα προς τη διεύθυνση</translation>
+    </message>
+    <message>
+        <source>Select the sketch curves to project.</source>
+        <translation>Επιλέξτε τις καμπύλες σκίτσου που θα προβληθούν.</translation>
+    </message>
+    <message>
+        <source>Select the faces or bodies to project onto.</source>
+        <translation>Επιλέξτε τις έδρες ή τα σώματα πάνω στα οποία θα γίνει η προβολή.</translation>
     </message>
     <message>
         <source>Helix Curve</source>
@@ -28289,6 +30953,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Η εικόνα προς ιχνηλάτηση. Κάντε κλικ σε άλλη εικόνα στην προβολή για να την επιλέξετε</translation>
     </message>
     <message>
+        <source>Whole Image: all; Region: an area; Magnetic: an edge by clicks; Brush Corridor: a brushed edge</source>
+        <translation>Ολόκληρη η εικόνα: όλη. Περιοχή: μια περιοχή. Μαγνητική επιλογή: μια ακμή με κλικ. Ζώνη πινέλου: μια ακμή με πινέλο</translation>
+    </message>
+    <message>
         <source>Box: drag over the part to trace. Paint: brush over it</source>
         <translation>Πλαίσιο: σύρετε πάνω στο τμήμα προς ιχνηλάτηση. Πινέλο: περάστε το πινέλο από πάνω του</translation>
     </message>
@@ -28395,6 +31063,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>A fillet, groove, spot or stake weld between two parts, its bead in the model</source>
         <translation>Γωνιακή συγκόλληση, συγκόλληση αυλάκωσης, σημειακή ή διαμπερής συγκόλληση μεταξύ δύο τεμαχίων, με τη ραφή της στο μοντέλο</translation>
+    </message>
+    <message>
+        <source>Fillet: in the corner. Groove: a butt joint&apos;s V. Spot: nuggets on a lap. Stake: through the other</source>
+        <translation>Γωνιακή συγκόλληση: στη γωνία. Αυλάκωση: το V μιας συγκόλλησης με μετωπική σύνδεση. Σημειακή: ροζέτες σε επικάλυψη. Διείσδυση: διαμέσου του άλλου</translation>
     </message>
     <message>
         <source>The part whose edges are welded: a member&apos;s end, a plate&apos;s edge</source>
@@ -28509,6 +31181,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Διάμετρος καβίλιας</translation>
     </message>
     <message>
+        <source>Each round dowel&apos;s diameter, and its holes&apos; in both parts</source>
+        <translation>Η διάμετρος κάθε στρογγυλής καβίλιας, και των οπών της και στα δύο τεμάχια</translation>
+    </message>
+    <message>
         <source>Fingers</source>
         <translation>Προεξοχές</translation>
     </message>
@@ -28565,8 +31241,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Ο δίσκος της φρέζας που καθορίζει την καμπυλότητα του μπισκότου σύνδεσης</translation>
     </message>
     <message>
+        <source>The wide bore for the screw&apos;s head, out of the part&apos;s side</source>
+        <translation>Η πλατιά οπή για την κεφαλή του κοχλία, από την πλευρά του τεμαχίου</translation>
+    </message>
+    <message>
         <source>Pilot Diameter</source>
         <translation>Διάμετρος οπής οδηγού</translation>
+    </message>
+    <message>
+        <source>The narrow hole for the screw, from the end face on into the other part</source>
+        <translation>Η στενή οπή για τον κοχλία, από την τελική έδρα προς το άλλο τεμάχιο</translation>
     </message>
     <message>
         <source>Pilot Length</source>
@@ -28599,6 +31283,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>A woodworking joint between two parts, both cut to fit</source>
         <translation>Ξυλοσύνδεση μεταξύ δύο τεμαχίων, με κοπή και των δύο ώστε να συναρμόζουν</translation>
+    </message>
+    <message>
+        <source>The kind of joint between the two parts; the rows below change with it</source>
+        <translation>Το είδος της σύνδεσης ανάμεσα στα δύο τεμάχια· οι παρακάτω γραμμές αλλάζουν ανάλογα</translation>
     </message>
     <message>
         <source>Side Face</source>
@@ -28835,6 +31523,34 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>The template&apos;s own property, filled in per sheet</source>
         <translation>Η δική του ιδιότητα του προτύπου, που συμπληρώνεται ανά φύλλο</translation>
+    </message>
+    <message>
+        <source>The mass, with the components below it</source>
+        <translation>Η μάζα, μαζί με τα εξαρτήματα από κάτω</translation>
+    </message>
+    <message>
+        <source>The volume, with the components below it</source>
+        <translation>Ο όγκος, μαζί με τα εξαρτήματα από κάτω</translation>
+    </message>
+    <message>
+        <source>The surface area, with the components below it</source>
+        <translation>Το εμβαδόν επιφάνειας, μαζί με τα εξαρτήματα από κάτω</translation>
+    </message>
+    <message>
+        <source>A sheet metal component&apos;s thickness</source>
+        <translation>Το πάχος ενός εξαρτήματος από λαμαρίνα</translation>
+    </message>
+    <message>
+        <source>A library or BUILD part&apos;s length</source>
+        <translation>Το μήκος ενός τεμαχίου βιβλιοθήκης ή BUILD</translation>
+    </message>
+    <message>
+        <source>What kind of component it is</source>
+        <translation>Το είδος του εξαρτήματος</translation>
+    </message>
+    <message>
+        <source>The property Description</source>
+        <translation>Η ιδιότητα Περιγραφή</translation>
     </message>
     <message>
         <source>Insert Property</source>
@@ -29617,6 +32333,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Να εισαχθεί το %1 ως σύνδεση που ενημερώνεται από το αρχείο ή ως αντίγραφο με δυνατότητα επεξεργασίας εδώ;</translation>
     </message>
     <message>
+        <source>%1 is linked in one of its presets.</source>
+        <translation>Το %1 συνδέεται σε μία από τις προρυθμίσεις του.</translation>
+    </message>
+    <message>
+        <source>%1 is linked in one of its configuration rows.</source>
+        <translation>Το %1 συνδέεται σε μία από τις γραμμές διαμόρφωσής του.</translation>
+    </message>
+    <message>
         <source>The copy of %1 in the project is linked in one of its presets. Changes to the copy come in with Update Link.</source>
         <translation>Το αντίγραφο του %1 στο έργο είναι συνδεδεμένο σε μία από τις προεπιλογές του. Οι αλλαγές του αντιγράφου εισάγονται με την Ενημέρωση σύνδεσης.</translation>
     </message>
@@ -29671,6 +32395,25 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Configuration &amp;row:</source>
         <translation>&amp;Γραμμή διαμόρφωσης:</translation>
+    </message>
+    <message numerus="yes">
+        <source>Insert these %n designs linked, so that they follow their files, or as copies that can be edited here?</source>
+        <translation>
+            <numerusform>Να εισαχθεί αυτό το %n μοντέλο συνδεδεμένο, ώστε να ακολουθεί το αρχείο του, ή ως αντίγραφο που μπορεί να επεξεργαστεί εδώ;</numerusform>
+            <numerusform>Να εισαχθούν αυτά τα %n μοντέλα συνδεδεμένα, ώστε να ακολουθούν τα αρχεία τους, ή ως αντίγραφα που μπορούν να επεξεργαστούν εδώ;</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Each design comes in whole and follows its file</source>
+        <translation>Κάθε μοντέλο εισάγεται ολόκληρο και ακολουθεί το αρχείο του</translation>
+    </message>
+    <message>
+        <source>Each design and its history become a component of this design</source>
+        <translation>Κάθε μοντέλο και το ιστορικό του γίνονται εξάρτημα αυτού του μοντέλου</translation>
+    </message>
+    <message>
+        <source>To bring only chosen parts of a design, insert that design on its own.</source>
+        <translation>Για να φέρετε μόνο επιλεγμένα τμήματα ενός μοντέλου, εισαγάγετε αυτό το μοντέλο ξεχωριστά.</translation>
     </message>
     <message>
         <source>Hidden in the design: it brings no bodies while it is hidden</source>
@@ -29759,6 +32502,36 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Insert as a &amp;Copy</source>
         <translation>Εισαγωγή ως &amp;αντίγραφο</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n designs are outside this design&apos;s project, so links to them are not followed: changes to their files will not come in.</source>
+        <translation>
+            <numerusform>%n μοντέλο βρίσκεται εκτός του έργου αυτού του μοντέλου, επομένως οι συνδέσεις προς αυτό δεν ακολουθούνται: οι αλλαγές στα αρχεία του δεν θα περάσουν.</numerusform>
+            <numerusform>%n μοντέλα βρίσκονται εκτός του έργου αυτού του μοντέλου, επομένως οι συνδέσεις προς αυτά δεν ακολουθούνται: οι αλλαγές στα αρχεία τους δεν θα περάσουν.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n designs are outside this design&apos;s folder, so links to them are not followed: changes to their files will not come in.</source>
+        <translation>
+            <numerusform>%n μοντέλο βρίσκεται εκτός του φακέλου αυτού του μοντέλου, επομένως οι συνδέσεις προς αυτό δεν ακολουθούνται: οι αλλαγές στα αρχεία του δεν θα περάσουν.</numerusform>
+            <numerusform>%n μοντέλα βρίσκονται εκτός του φακέλου αυτού του μοντέλου, επομένως οι συνδέσεις προς αυτά δεν ακολουθούνται: οι αλλαγές στα αρχεία τους δεν θα περάσουν.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Copy them into the project&apos;s parts folder and link the copies, or insert them as copies that can be edited here.</source>
+        <translation>Αντιγράψτε τα στον φάκελο εξαρτημάτων του έργου και συνδέστε τα αντίγραφα, ή εισαγάγετέ τα ως αντίγραφα που μπορούν να επεξεργαστούν εδώ.</translation>
+    </message>
+    <message>
+        <source>Copy them into the parts folder beside this design and link the copies, or insert them as copies that can be edited here.</source>
+        <translation>Αντιγράψτε τα στον φάκελο εξαρτημάτων δίπλα σε αυτό το μοντέλο και συνδέστε τα αντίγραφα, ή εισαγάγετέ τα ως αντίγραφα που μπορούν να επεξεργαστούν εδώ.</translation>
+    </message>
+    <message>
+        <source>The copies in the project are linked and followed when the design opens</source>
+        <translation>Τα αντίγραφα στο έργο συνδέονται και ακολουθούνται όταν ανοίγει το μοντέλο</translation>
+    </message>
+    <message>
+        <source>Insert as &amp;Copies</source>
+        <translation>Εισαγωγή ως &amp;Αντίγραφα</translation>
     </message>
     <message>
         <source>Import STEP Assembly</source>
@@ -30607,6 +33380,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Default design preset on the General page of Tools › Preferences asks again</source>
         <translation>Για να εμφανίζεται ξανά η ερώτηση, αλλάξτε την Προεπιλογή σχεδίου στην ενότητα Γενικά των Εργαλείων › Ρυθμίσεις</translation>
+    </message>
+    <message>
+        <source>This project&apos;s design policy allows only these presets: %1.</source>
+        <translation>Η πολιτική μοντέλου αυτού του έργου επιτρέπει μόνο τις εξής προεπιλογές: %1.</translation>
+    </message>
+    <message>
+        <source>This project&apos;s design policy starts new designs as %1.</source>
+        <translation>Η πολιτική μοντέλου αυτού του έργου ξεκινά τα νέα μοντέλα ως %1.</translation>
     </message>
     <message>
         <source>Ask</source>
@@ -32073,6 +34854,28 @@ Kept together, the components get: %2</source>
     <message>
         <source>Could not start sheet %1 on %2.</source>
         <translation>Δεν ήταν δυνατή η έναρξη εκτύπωσης του φύλλου %1 στο %2.</translation>
+    </message>
+    <message>
+        <source>The paper does not have the sheet&apos;s size: it would print at %1 of its size, not at the drawing&apos;s scale.</source>
+        <translation>Το χαρτί δεν έχει το μέγεθος του φύλλου: θα εκτυπωνόταν στο %1 του μεγέθους του, όχι στην κλίμακα του σχεδίου.</translation>
+    </message>
+    <message numerus="yes">
+        <source>The paper does not have the size of %n sheet(s), which would print scaled, not at the drawing&apos;s scale.</source>
+        <translation>
+            <numerusform>Το χαρτί δεν έχει το μέγεθος για %n φύλλο, που θα εκτυπωνόταν με αλλαγμένη κλίμακα, όχι στην κλίμακα του σχεδίου.</numerusform>
+            <numerusform>Το χαρτί δεν έχει το μέγεθος για %n φύλλα, που θα εκτυπώνονταν με αλλαγμένη κλίμακα, όχι στην κλίμακα του σχεδίου.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Page %1 at %2 of its size</source>
+        <translation>Σελίδα %1 στο %2 του μεγέθους της</translation>
+    </message>
+    <message numerus="yes">
+        <source>and %n more page(s)</source>
+        <translation>
+            <numerusform>και %n ακόμη σελίδα</numerusform>
+            <numerusform>και %n ακόμη σελίδες</numerusform>
+        </translation>
     </message>
     <message>
         <source>Could not read %1.</source>
@@ -34482,6 +37285,22 @@ Kept together, the components get: %2</source>
         <translation>Προσαρμοσμένο βήμα</translation>
     </message>
     <message>
+        <source>A pitch outside the series, across the grooves</source>
+        <translation>Ένα βήμα εκτός σειράς, εγκάρσια στις αυλακώσεις</translation>
+    </message>
+    <message>
+        <source>The knurl covers the whole face; cleared: a band of Length</source>
+        <translation>Η οδόντωση καλύπτει ολόκληρη την έδρα· απενεργοποιημένο: μια ζώνη με Μήκος</translation>
+    </message>
+    <message>
+        <source>How long the knurled band is along the shaft&apos;s axis</source>
+        <translation>Πόσο μακριά είναι η ζώνη οδόντωσης κατά μήκος του άξονα του άξονα</translation>
+    </message>
+    <message>
+        <source>How far the band starts from the face&apos;s end chosen in Measured From</source>
+        <translation>Πόσο μακριά ξεκινά η ζώνη από το άκρο της έδρας που επιλέγεται στη Μέτρηση από</translation>
+    </message>
+    <message>
         <source>Measured From</source>
         <translation>Μέτρηση από</translation>
     </message>
@@ -34536,6 +37355,86 @@ Kept together, the components get: %2</source>
     <message>
         <source>The centerline holds curves or edges the panel cannot show.</source>
         <translation>Η κεντρική γραμμή περιέχει καμπύλες ή ακμές που ο πίνακας δεν μπορεί να εμφανίσει.</translation>
+    </message>
+    <message>
+        <source>The design has no purchased item %1.</source>
+        <translation>Το μοντέλο δεν έχει αγοραζόμενο είδος %1.</translation>
+    </message>
+    <message>
+        <source>Add Purchased Item…</source>
+        <translation>Προσθήκη αγοραζόμενου είδους…</translation>
+    </message>
+    <message>
+        <source>Adds something bought but not modeled, such as grease, to the Bill of Materials</source>
+        <translation>Προσθέτει στη Λίστα υλικών κάτι που αγοράζεται αλλά δεν μοντελοποιείται, όπως γράσο</translation>
+    </message>
+    <message>
+        <source>Support Regions</source>
+        <translation>Περιοχές στηριγμάτων</translation>
+    </message>
+    <message>
+        <source>Marks areas of a body where the slicer adds supports or adds none</source>
+        <translation>Επισημαίνει περιοχές ενός σώματος όπου ο slicer προσθέτει στηρίγματα ή δεν προσθέτει καθόλου</translation>
+    </message>
+    <message>
+        <source>Mark As</source>
+        <translation>Επισήμανση ως</translation>
+    </message>
+    <message>
+        <source>Enforcer: supports are added there. Blocker: none are</source>
+        <translation>Επιβολή: προστίθενται στηρίγματα εκεί. Αποκλεισμός: δεν προστίθενται καθόλου</translation>
+    </message>
+    <message>
+        <source>Whole faces to mark; with profiles, the faces they mark on</source>
+        <translation>Ολόκληρες έδρες προς επισήμανση· με προφίλ, οι έδρες πάνω στις οποίες επισημαίνουν</translation>
+    </message>
+    <message>
+        <source>Sketch profiles projected along their sketch&apos;s normal onto the body</source>
+        <translation>Προφίλ σκίτσου που προβάλλονται στο σώμα κατά την κάθετο του σκίτσου τους</translation>
+    </message>
+    <message>
+        <source>The solid or mesh body the profiles mark, when no face is picked</source>
+        <translation>Το στερεό σώμα ή σώμα πλέγματος που επισημαίνουν τα προφίλ, όταν δεν έχει επιλεγεί έδρα</translation>
+    </message>
+    <message>
+        <source>The faces picked are not on the body picked.</source>
+        <translation>Οι επιλεγμένες έδρες δεν ανήκουν στο επιλεγμένο σώμα.</translation>
+    </message>
+    <message>
+        <source>Pick faces to mark, or sketch profiles and the body they mark.</source>
+        <translation>Επιλέξτε έδρες προς επισήμανση, ή προφίλ σκίτσου και το σώμα που επισημαίνουν.</translation>
+    </message>
+    <message>
+        <source>Pick the body the profiles mark.</source>
+        <translation>Επιλέξτε το σώμα που επισημαίνουν τα προφίλ.</translation>
+    </message>
+    <message>
+        <source>Wrap Body</source>
+        <translation>Περιτύλιξη σώματος</translation>
+    </message>
+    <message>
+        <source>Bends bodies round an axis, keeping the lengths of a neutral face</source>
+        <translation>Κάμπτει σώματα γύρω από άξονα, διατηρώντας τα μήκη μιας ουδέτερης έδρας</translation>
+    </message>
+    <message>
+        <source>Solids and surface bodies to bend</source>
+        <translation>Στερεά και επιφανειακά σώματα προς κάμψη</translation>
+    </message>
+    <message>
+        <source>Neutral Face</source>
+        <translation>Ουδέτερη έδρα</translation>
+    </message>
+    <message>
+        <source>A planar face or a plane whose lengths stay</source>
+        <translation>Μια επίπεδη έδρα ή ένα επίπεδο του οποίου τα μήκη μένουν ίδια</translation>
+    </message>
+    <message>
+        <source>An axis parallel to the neutral face, at the radius to bend round</source>
+        <translation>Άξονας παράλληλος προς την ουδέτερη έδρα, σε απόσταση ίση με την ακτίνα κάμψης</translation>
+    </message>
+    <message>
+        <source>Bend the other way, round the axis mirrored in the neutral face</source>
+        <translation>Κάμψη προς την άλλη κατεύθυνση, γύρω από τον άξονα κατοπτρισμένο στην ουδέτερη έδρα</translation>
     </message>
 </context>
 <context>
@@ -34941,6 +37840,10 @@ Kept together, the components get: %2</source>
         <translation>Περιοχές</translation>
     </message>
     <message>
+        <source>Supports</source>
+        <translation>Στηρίγματα</translation>
+    </message>
+    <message>
         <source>Parameters</source>
         <translation>Παράμετροι</translation>
     </message>
@@ -35127,6 +38030,1154 @@ Kept together, the components get: %2</source>
     <message>
         <source>Intersect</source>
         <translation>Διασταύρωση</translation>
+    </message>
+    <message>
+        <source>2-Point Circle</source>
+        <translation>Κύκλος 2 σημ.</translation>
+    </message>
+    <message>
+        <source>2D Chamfer</source>
+        <translation>Λοξότμηση 2D</translation>
+    </message>
+    <message>
+        <source>3-Point Circle</source>
+        <translation>Κύκλος 3 σημ.</translation>
+    </message>
+    <message>
+        <source>Add Comment</source>
+        <translation>Σχόλιο</translation>
+    </message>
+    <message>
+        <source>Add Revision</source>
+        <translation>Αναθεώρηση</translation>
+    </message>
+    <message>
+        <source>Align Mesh</source>
+        <translation>Ευθυγράμμιση</translation>
+    </message>
+    <message>
+        <source>Back View</source>
+        <translation>Πίσω όψη</translation>
+    </message>
+    <message>
+        <source>Balloon</source>
+        <translation>Δείκτης</translation>
+    </message>
+    <message>
+        <source>Baseline</source>
+        <translation>Κοινή βάση</translation>
+    </message>
+    <message>
+        <source>Belt Drive</source>
+        <translation>Ιμάντας</translation>
+    </message>
+    <message>
+        <source>Bend Order</source>
+        <translation>Σειρά κάμψεων</translation>
+    </message>
+    <message>
+        <source>Blend Curve</source>
+        <translation>Καμπ. μετάβ.</translation>
+    </message>
+    <message>
+        <source>Blend Surface</source>
+        <translation>Επιφ. μετάβ.</translation>
+    </message>
+    <message>
+        <source>Bottom View</source>
+        <translation>Κάτω όψη</translation>
+    </message>
+    <message>
+        <source>Boundary Fill</source>
+        <translation>Πλήρωση</translation>
+    </message>
+    <message>
+        <source>Box</source>
+        <translation>Παραλληλεπ.</translation>
+    </message>
+    <message>
+        <source>Break</source>
+        <translation>Διακοπή όψης</translation>
+    </message>
+    <message>
+        <source>Bridge</source>
+        <translation>Γεφύρωση</translation>
+    </message>
+    <message>
+        <source>Cancel Block</source>
+        <translation>Ακύρ. μπλοκ</translation>
+    </message>
+    <message>
+        <source>Cell Grid</source>
+        <translation>Πλέγμα κελιών</translation>
+    </message>
+    <message>
+        <source>Center of Mass</source>
+        <translation>Κέντρο μάζας</translation>
+    </message>
+    <message>
+        <source>Centerline</source>
+        <translation>Κεντρ. γραμμή</translation>
+    </message>
+    <message>
+        <source>Circular Pattern</source>
+        <translation>Κυκλικό μοτίβο</translation>
+    </message>
+    <message>
+        <source>Clone Body</source>
+        <translation>Κλωνοποίηση</translation>
+    </message>
+    <message>
+        <source>Close Project</source>
+        <translation>Κλείσιμο έργου</translation>
+    </message>
+    <message>
+        <source>Collinear</source>
+        <translation>Συνευθειακά</translation>
+    </message>
+    <message>
+        <source>Comment Pins</source>
+        <translation>Καρφίτσες</translation>
+    </message>
+    <message>
+        <source>Concentric</source>
+        <translation>Ομοκεντρία</translation>
+    </message>
+    <message>
+        <source>Conic Curve</source>
+        <translation>Κωνική</translation>
+    </message>
+    <message>
+        <source>Constraint Set</source>
+        <translation>Περιορισμοί</translation>
+    </message>
+    <message>
+        <source>Construction</source>
+        <translation>Βοηθητική</translation>
+    </message>
+    <message>
+        <source>Contact Set</source>
+        <translation>Επαφές</translation>
+    </message>
+    <message>
+        <source>Contour Flange</source>
+        <translation>Χείλος διατ.</translation>
+    </message>
+    <message>
+        <source>Contour Roll</source>
+        <translation>Κυλ. διαμόρφ.</translation>
+    </message>
+    <message>
+        <source>Convert Mesh</source>
+        <translation>Μετατροπή</translation>
+    </message>
+    <message>
+        <source>Corner Relief</source>
+        <translation>Εγκοπή γωνίας</translation>
+    </message>
+    <message>
+        <source>Corner Round</source>
+        <translation>Στρογγ. γωνίας</translation>
+    </message>
+    <message>
+        <source>Corner Seam</source>
+        <translation>Ραφή γωνίας</translation>
+    </message>
+    <message>
+        <source>Create Block</source>
+        <translation>Δημ. μπλοκ</translation>
+    </message>
+    <message>
+        <source>Create Drawing</source>
+        <translation>Δημ. σχεδίου</translation>
+    </message>
+    <message>
+        <source>Curvature Map</source>
+        <translation>Καμπυλότητα</translation>
+    </message>
+    <message>
+        <source>Cut</source>
+        <translation>Αποκοπή</translation>
+    </message>
+    <message>
+        <source>Cycle Arcs</source>
+        <translation>Εναλλ. τόξων</translation>
+    </message>
+    <message>
+        <source>Cycle Bodies</source>
+        <translation>Διαδ. σωμάτων</translation>
+    </message>
+    <message>
+        <source>Cycle Circles</source>
+        <translation>Εναλλ. κύκλων</translation>
+    </message>
+    <message>
+        <source>Cycle Lines</source>
+        <translation>Εναλλ. γραμμ.</translation>
+    </message>
+    <message>
+        <source>Datum Label</source>
+        <translation>Σήμ. αναφοράς</translation>
+    </message>
+    <message>
+        <source>Decimate Mesh</source>
+        <translation>Απλοποίηση</translation>
+    </message>
+    <message>
+        <source>Delete Face</source>
+        <translation>Διαγρ. έδρας</translation>
+    </message>
+    <message>
+        <source>Design Policy</source>
+        <translation>Πολιτική</translation>
+    </message>
+    <message>
+        <source>Dogbone</source>
+        <translation>Εκτόνωση γων.</translation>
+    </message>
+    <message>
+        <source>Draft</source>
+        <translation>Κλίση</translation>
+    </message>
+    <message>
+        <source>Draft Analysis</source>
+        <translation>Ανάλ. κλίσης</translation>
+    </message>
+    <message>
+        <source>Drawing Book</source>
+        <translation>Βιβλίο σχεδίων</translation>
+    </message>
+    <message>
+        <source>Edge Polygon</source>
+        <translation>Πολύγ. πλευράς</translation>
+    </message>
+    <message>
+        <source>Edit Block</source>
+        <translation>Επεξ. μπλοκ</translation>
+    </message>
+    <message>
+        <source>Edit Form</source>
+        <translation>Επεξ. φόρμας</translation>
+    </message>
+    <message>
+        <source>Edit Offset</source>
+        <translation>Επεξ. μετατόπ.</translation>
+    </message>
+    <message>
+        <source>Edit Options</source>
+        <translation>Επεξ. επιλογών</translation>
+    </message>
+    <message>
+        <source>Edit Parameters</source>
+        <translation>Επεξ. παραμ.</translation>
+    </message>
+    <message>
+        <source>Edit Pattern</source>
+        <translation>Επεξ. μοτίβου</translation>
+    </message>
+    <message>
+        <source>Edit QR Code</source>
+        <translation>Επεξ. QR</translation>
+    </message>
+    <message>
+        <source>Edit Rho</source>
+        <translation>Επεξ. Rho</translation>
+    </message>
+    <message>
+        <source>Edit Sheet Rules</source>
+        <translation>Επεξ. κανόνων</translation>
+    </message>
+    <message>
+        <source>Edit Text</source>
+        <translation>Επεξ. κειμένου</translation>
+    </message>
+    <message>
+        <source>Emboss</source>
+        <translation>Ανάγλυφο</translation>
+    </message>
+    <message>
+        <source>End Cycle</source>
+        <translation>Τερματισμός</translation>
+    </message>
+    <message>
+        <source>Envelope</source>
+        <translation>Περίβλημα</translation>
+    </message>
+    <message>
+        <source>Equal Spacing</source>
+        <translation>Ίσες αποστ.</translation>
+    </message>
+    <message>
+        <source>Equation Curve</source>
+        <translation>Καμπ. εξίσωσης</translation>
+    </message>
+    <message>
+        <source>Explode Block</source>
+        <translation>Διάσπ. μπλοκ</translation>
+    </message>
+    <message>
+        <source>Explode Step</source>
+        <translation>Βήμα ανάπτ.</translation>
+    </message>
+    <message>
+        <source>Explode Text</source>
+        <translation>Διάσπ. κειμ.</translation>
+    </message>
+    <message>
+        <source>Export Die Line</source>
+        <translation>Περίγρ. κοπής</translation>
+    </message>
+    <message>
+        <source>Export Drawing</source>
+        <translation>Εξαγ. σχεδίου</translation>
+    </message>
+    <message>
+        <source>Extend to Meet</source>
+        <translation>Προέκτ. έως</translation>
+    </message>
+    <message>
+        <source>Facing</source>
+        <translation>Μετωπ. φρεζ.</translation>
+    </message>
+    <message>
+        <source>Fade Bodies</source>
+        <translation>Μείωση έντ.</translation>
+    </message>
+    <message>
+        <source>Fair Surface</source>
+        <translation>Εξομάλ. επιφ.</translation>
+    </message>
+    <message>
+        <source>Fill Cavity</source>
+        <translation>Πλήρ. κοιλότ.</translation>
+    </message>
+    <message>
+        <source>Fill Hole</source>
+        <translation>Κάλυψη οπής</translation>
+    </message>
+    <message>
+        <source>Find in Design</source>
+        <translation>Αναζήτηση</translation>
+    </message>
+    <message>
+        <source>Finish Block</source>
+        <translation>Ολοκλ. μπλοκ</translation>
+    </message>
+    <message>
+        <source>Fit</source>
+        <translation>Προσαρμογή</translation>
+    </message>
+    <message>
+        <source>Fit Point Spline</source>
+        <translation>Spline σημείων</translation>
+    </message>
+    <message>
+        <source>Fit Surface</source>
+        <translation>Προσαρμ. επιφ.</translation>
+    </message>
+    <message>
+        <source>Flat Pack</source>
+        <translation>Επίπ. κιβώτιο</translation>
+    </message>
+    <message>
+        <source>Flex</source>
+        <translation>Εύκαμπτο</translation>
+    </message>
+    <message>
+        <source>Front View</source>
+        <translation>Μπροστινή</translation>
+    </message>
+    <message>
+        <source>Full Screen</source>
+        <translation>Πλήρης οθόνη</translation>
+    </message>
+    <message>
+        <source>Gear</source>
+        <translation>Γρανάζι</translation>
+    </message>
+    <message>
+        <source>Gear Pair</source>
+        <translation>Ζεύγος γραν.</translation>
+    </message>
+    <message>
+        <source>Glue Flap</source>
+        <translation>Πτερ. κόλλησης</translation>
+    </message>
+    <message>
+        <source>Grid Settings</source>
+        <translation>Ρυθμ. καννάβ.</translation>
+    </message>
+    <message>
+        <source>Grooving</source>
+        <translation>Αυλάκωση</translation>
+    </message>
+    <message>
+        <source>Helix Curve</source>
+        <translation>Ελικ. καμπύλη</translation>
+    </message>
+    <message>
+        <source>Hem</source>
+        <translation>Δίπλωμα ακμής</translation>
+    </message>
+    <message>
+        <source>Hide/Show</source>
+        <translation>Απόκρ./εμφάν.</translation>
+    </message>
+    <message>
+        <source>Highlight Only</source>
+        <translation>Επισήμανση</translation>
+    </message>
+    <message>
+        <source>Hole Callout</source>
+        <translation>Σήμανση οπής</translation>
+    </message>
+    <message>
+        <source>Hole Table</source>
+        <translation>Πίνακας οπών</translation>
+    </message>
+    <message>
+        <source>Home</source>
+        <translation>Αρχική</translation>
+    </message>
+    <message>
+        <source>Insert Block</source>
+        <translation>Εισ. μπλοκ</translation>
+    </message>
+    <message>
+        <source>Insert Board</source>
+        <translation>Πλακέτα</translation>
+    </message>
+    <message>
+        <source>Insert Points</source>
+        <translation>Εισ. σημείων</translation>
+    </message>
+    <message>
+        <source>Insert SVG</source>
+        <translation>Εισαγωγή SVG</translation>
+    </message>
+    <message>
+        <source>Interference</source>
+        <translation>Παρεμβολή</translation>
+    </message>
+    <message>
+        <source>Invert Selection</source>
+        <translation>Αντιστρ. επιλ.</translation>
+    </message>
+    <message>
+        <source>Invert Visibility</source>
+        <translation>Αντιστρ. ορατ.</translation>
+    </message>
+    <message>
+        <source>Isometric View</source>
+        <translation>Ισομετρική όψη</translation>
+    </message>
+    <message>
+        <source>Kerf Bend</source>
+        <translation>Κάμψη εγκοπ.</translation>
+    </message>
+    <message>
+        <source>Kerf Cuts</source>
+        <translation>Εγκοπές</translation>
+    </message>
+    <message>
+        <source>Layout Grid</source>
+        <translation>Κάνναβος</translation>
+    </message>
+    <message>
+        <source>Leave Tutorial</source>
+        <translation>Έξοδος</translation>
+    </message>
+    <message>
+        <source>Left View</source>
+        <translation>Αριστερή όψη</translation>
+    </message>
+    <message>
+        <source>Let It Hang</source>
+        <translation>Ανάρτηση</translation>
+    </message>
+    <message>
+        <source>Library Sources</source>
+        <translation>Πηγές βιβλ.</translation>
+    </message>
+    <message>
+        <source>Lock Rotation</source>
+        <translation>Κλείδ. περιστρ.</translation>
+    </message>
+    <message>
+        <source>Loft</source>
+        <translation>Μετάβ. διατ.</translation>
+    </message>
+    <message>
+        <source>Lofted Flange</source>
+        <translation>Χείλος μετάβ.</translation>
+    </message>
+    <message>
+        <source>Look At</source>
+        <translation>Κάθετη προβ.</translation>
+    </message>
+    <message>
+        <source>Match Surface</source>
+        <translation>Αντιστοίχιση</translation>
+    </message>
+    <message>
+        <source>Material Library</source>
+        <translation>Βιβλ. υλικών</translation>
+    </message>
+    <message>
+        <source>Material Note</source>
+        <translation>Σημ. υλικού</translation>
+    </message>
+    <message>
+        <source>Mesh Section</source>
+        <translation>Τομή πλέγμ.</translation>
+    </message>
+    <message>
+        <source>Midpoint Line</source>
+        <translation>Γραμμή μέσου</translation>
+    </message>
+    <message>
+        <source>Midsurface</source>
+        <translation>Μέση επιφ.</translation>
+    </message>
+    <message>
+        <source>Mirror</source>
+        <translation>Κατοπτρισμός</translation>
+    </message>
+    <message>
+        <source>Motion Link</source>
+        <translation>Σύνδ. κινήσεων</translation>
+    </message>
+    <message>
+        <source>Motion Study</source>
+        <translation>Μελέτη κίν.</translation>
+    </message>
+    <message>
+        <source>Mount Setup</source>
+        <translation>Ρύθμ. στερ.</translation>
+    </message>
+    <message>
+        <source>Move Face</source>
+        <translation>Μετακ. έδρας</translation>
+    </message>
+    <message>
+        <source>Move/Copy</source>
+        <translation>Μετακ./αντιγρ.</translation>
+    </message>
+    <message>
+        <source>My Reports</source>
+        <translation>Αναφορές</translation>
+    </message>
+    <message>
+        <source>Nest Parts</source>
+        <translation>Διάταξη τεμ.</translation>
+    </message>
+    <message>
+        <source>New Design</source>
+        <translation>Νέο σχέδιο</translation>
+    </message>
+    <message>
+        <source>New Pattern</source>
+        <translation>Νέο μοτίβο</translation>
+    </message>
+    <message>
+        <source>New Project</source>
+        <translation>Νέο έργο</translation>
+    </message>
+    <message>
+        <source>New Window</source>
+        <translation>Νέο παράθυρο</translation>
+    </message>
+    <message>
+        <source>Next Design</source>
+        <translation>Επόμ. σχέδιο</translation>
+    </message>
+    <message>
+        <source>Next Tab</source>
+        <translation>Επόμ. καρτέλα</translation>
+    </message>
+    <message>
+        <source>Offset Face</source>
+        <translation>Μετατ. έδρας</translation>
+    </message>
+    <message>
+        <source>Offset Mesh</source>
+        <translation>Μετατ. πλέγμ.</translation>
+    </message>
+    <message>
+        <source>Offset Surface</source>
+        <translation>Μετατοπ. επιφ.</translation>
+    </message>
+    <message>
+        <source>Open Designs</source>
+        <translation>Ανοιχτά σχέδια</translation>
+    </message>
+    <message>
+        <source>Open Project</source>
+        <translation>Άνοιγμα έργου</translation>
+    </message>
+    <message>
+        <source>Open from Git</source>
+        <translation>Άνοιγμα Git</translation>
+    </message>
+    <message>
+        <source>Ordinate</source>
+        <translation>Διάστ. συντ.</translation>
+    </message>
+    <message>
+        <source>Origins</source>
+        <translation>Αρχές συντ.</translation>
+    </message>
+    <message>
+        <source>Orthographic</source>
+        <translation>Ορθογραφική</translation>
+    </message>
+    <message>
+        <source>Overall Slot</source>
+        <translation>Σχισμή άκρων</translation>
+    </message>
+    <message>
+        <source>Panelize</source>
+        <translation>Πάνελ</translation>
+    </message>
+    <message>
+        <source>Parting Off</source>
+        <translation>Αποκοπή</translation>
+    </message>
+    <message>
+        <source>Pattern on Path</source>
+        <translation>Διάταξη διαδρ.</translation>
+    </message>
+    <message>
+        <source>Perspective</source>
+        <translation>Προοπτική</translation>
+    </message>
+    <message>
+        <source>Placement</source>
+        <translation>Τοποθέτηση</translation>
+    </message>
+    <message>
+        <source>Plane Cut</source>
+        <translation>Κοπή με επίπ.</translation>
+    </message>
+    <message>
+        <source>Plastic Feature</source>
+        <translation>Χαρ. πλαστικού</translation>
+    </message>
+    <message>
+        <source>Pocket</source>
+        <translation>Φρεζ. κοιλότ.</translation>
+    </message>
+    <message>
+        <source>Pocket Insert</source>
+        <translation>Υποδοχή</translation>
+    </message>
+    <message>
+        <source>Point Cloud</source>
+        <translation>Νέφος σημείων</translation>
+    </message>
+    <message>
+        <source>Point at Vertex</source>
+        <translation>Σημείο κορυφ.</translation>
+    </message>
+    <message>
+        <source>Points Profile</source>
+        <translation>Προφίλ σημ.</translation>
+    </message>
+    <message>
+        <source>Post Process</source>
+        <translation>Μετεπεξ.</translation>
+    </message>
+    <message>
+        <source>Previous Tab</source>
+        <translation>Προηγ. καρτέλα</translation>
+    </message>
+    <message>
+        <source>Printable Circle</source>
+        <translation>Εκτυπ. κύκλος</translation>
+    </message>
+    <message>
+        <source>Printer Library</source>
+        <translation>Βιβλ. εκτυπ.</translation>
+    </message>
+    <message>
+        <source>Process Library</source>
+        <translation>Βιβλ. διεργ.</translation>
+    </message>
+    <message>
+        <source>Process Note</source>
+        <translation>Σημ. διεργ.</translation>
+    </message>
+    <message>
+        <source>Project Again</source>
+        <translation>Νέα προβολή</translation>
+    </message>
+    <message>
+        <source>Project Settings</source>
+        <translation>Ρυθμ. έργου</translation>
+    </message>
+    <message>
+        <source>Projection Link</source>
+        <translation>Σύνδ. προβολ.</translation>
+    </message>
+    <message>
+        <source>Property Sets</source>
+        <translation>Σύνολα ιδιοτ.</translation>
+    </message>
+    <message>
+        <source>Pulley</source>
+        <translation>Τροχαλία</translation>
+    </message>
+    <message>
+        <source>Punch</source>
+        <translation>Διαμ. με μήτρα</translation>
+    </message>
+    <message>
+        <source>Quick New</source>
+        <translation>Γρήγορη δημ.</translation>
+    </message>
+    <message>
+        <source>Raster Finishing</source>
+        <translation>Φινίρ. παράλλ.</translation>
+    </message>
+    <message>
+        <source>Record Macro</source>
+        <translation>Καταγραφή</translation>
+    </message>
+    <message>
+        <source>Redo</source>
+        <translation>Επανάληψη</translation>
+    </message>
+    <message>
+        <source>Refold</source>
+        <translation>Επαναδίπλωση</translation>
+    </message>
+    <message>
+        <source>Remove Region</source>
+        <translation>Αφαίρ. περιοχ.</translation>
+    </message>
+    <message>
+        <source>Repair Mesh</source>
+        <translation>Επισκευή</translation>
+    </message>
+    <message>
+        <source>Repeat</source>
+        <translation>Επαν. εντολής</translation>
+    </message>
+    <message>
+        <source>Replace Face</source>
+        <translation>Αντικατ. έδρας</translation>
+    </message>
+    <message>
+        <source>Reset Home</source>
+        <translation>Αρχική όψη</translation>
+    </message>
+    <message>
+        <source>Rest Machining</source>
+        <translation>Υπολειπ. υλικό</translation>
+    </message>
+    <message>
+        <source>Reverse Normal</source>
+        <translation>Αναστρ. καθέτ.</translation>
+    </message>
+    <message>
+        <source>Rib</source>
+        <translation>Νεύρωση</translation>
+    </message>
+    <message>
+        <source>Right View</source>
+        <translation>Δεξιά όψη</translation>
+    </message>
+    <message>
+        <source>Rights</source>
+        <translation>Δικαιώματα</translation>
+    </message>
+    <message>
+        <source>Router Edge</source>
+        <translation>Φρεζ. ακμής</translation>
+    </message>
+    <message>
+        <source>Ruled Surface</source>
+        <translation>Ευθειογενής</translation>
+    </message>
+    <message>
+        <source>Run Script</source>
+        <translation>Εκτέλ. σεναρ.</translation>
+    </message>
+    <message>
+        <source>Save As</source>
+        <translation>Αποθήκευση ως</translation>
+    </message>
+    <message>
+        <source>Save Macro</source>
+        <translation>Αποθ. μακρο.</translation>
+    </message>
+    <message>
+        <source>Save to Project</source>
+        <translation>Αποθ. σε έργο</translation>
+    </message>
+    <message>
+        <source>Search Timeline</source>
+        <translation>Αναζ. ιστορ.</translation>
+    </message>
+    <message>
+        <source>Segment Mesh</source>
+        <translation>Τμηματοπ.</translation>
+    </message>
+    <message>
+        <source>Send Feedback</source>
+        <translation>Αποστ. σχολίων</translation>
+    </message>
+    <message>
+        <source>Shaft Spline</source>
+        <translation>Πολύσφηνο</translation>
+    </message>
+    <message>
+        <source>Sheet Cut</source>
+        <translation>Κοπή ελάσμ.</translation>
+    </message>
+    <message>
+        <source>Show Position</source>
+        <translation>Προβολή θέσης</translation>
+    </message>
+    <message>
+        <source>Sketch Chamfer</source>
+        <translation>Λοξ. σκίτσου</translation>
+    </message>
+    <message>
+        <source>Sketch Scale</source>
+        <translation>Κλιμάκωση</translation>
+    </message>
+    <message>
+        <source>Smooth Mesh</source>
+        <translation>Εξομάλ. πλέγμ.</translation>
+    </message>
+    <message>
+        <source>Snap to Grid</source>
+        <translation>Προσκόλληση</translation>
+    </message>
+    <message>
+        <source>Split Body</source>
+        <translation>Διαίρ. σώματος</translation>
+    </message>
+    <message>
+        <source>Split Face</source>
+        <translation>Διαίρεση έδρας</translation>
+    </message>
+    <message>
+        <source>Split at Point</source>
+        <translation>Διαχ. σε σημείο</translation>
+    </message>
+    <message>
+        <source>Standard Box</source>
+        <translation>Τυπ. κουτί</translation>
+    </message>
+    <message>
+        <source>Stitch</source>
+        <translation>Συρραφή</translation>
+    </message>
+    <message>
+        <source>Stop Recording</source>
+        <translation>Διακοπή</translation>
+    </message>
+    <message>
+        <source>Surface Helix</source>
+        <translation>Ελικ. επιφάνεια</translation>
+    </message>
+    <message>
+        <source>Surface Loft</source>
+        <translation>Επιφ. διατομών</translation>
+    </message>
+    <message>
+        <source>Surface Revolve</source>
+        <translation>Επιφ. περιστρ.</translation>
+    </message>
+    <message>
+        <source>Surface Sweep</source>
+        <translation>Σάρωση επιφ.</translation>
+    </message>
+    <message>
+        <source>Swap Fastener</source>
+        <translation>Αντικατ. συνδ.</translation>
+    </message>
+    <message>
+        <source>Sweep</source>
+        <translation>Σάρωση</translation>
+    </message>
+    <message>
+        <source>Sync</source>
+        <translation>Συγχρονισμός</translation>
+    </message>
+    <message>
+        <source>T-Nut Slot</source>
+        <translation>Σχισμή T</translation>
+    </message>
+    <message>
+        <source>Table Pattern</source>
+        <translation>Διάταξη πίνακα</translation>
+    </message>
+    <message>
+        <source>Tangent Arc</source>
+        <translation>Εφαπτ. τόξο</translation>
+    </message>
+    <message>
+        <source>Tangent Plane</source>
+        <translation>Εφαπτ. επίπεδο</translation>
+    </message>
+    <message>
+        <source>Terrain Volume</source>
+        <translation>Όγκος εδάφους</translation>
+    </message>
+    <message>
+        <source>Thread Library</source>
+        <translation>Βιβλ. σπειρωμ.</translation>
+    </message>
+    <message>
+        <source>Threading</source>
+        <translation>Σπειροτόμηση</translation>
+    </message>
+    <message>
+        <source>Timeline</source>
+        <translation>Ιστορικό</translation>
+    </message>
+    <message>
+        <source>Toolbar Panel</source>
+        <translation>Πίν. εργαλείων</translation>
+    </message>
+    <message>
+        <source>Top View</source>
+        <translation>Άνω όψη</translation>
+    </message>
+    <message>
+        <source>Trace Image</source>
+        <translation>Ιχνηλάτηση</translation>
+    </message>
+    <message>
+        <source>Translucent</source>
+        <translation>Ημιδιαφανές</translation>
+    </message>
+    <message>
+        <source>Turn Facing</source>
+        <translation>Μετωπ. τόρν.</translation>
+    </message>
+    <message>
+        <source>Turn Finishing</source>
+        <translation>Φινίρ. τόρνου</translation>
+    </message>
+    <message>
+        <source>Turn View Left</source>
+        <translation>Περιστρ. αριστ.</translation>
+    </message>
+    <message>
+        <source>Turn View Right</source>
+        <translation>Περιστρ. δεξιά</translation>
+    </message>
+    <message>
+        <source>Turn View Up</source>
+        <translation>Περιστρ. επάνω</translation>
+    </message>
+    <message>
+        <source>Turntable</source>
+        <translation>Περιστρ. βάση</translation>
+    </message>
+    <message>
+        <source>Tutorials</source>
+        <translation>Οδηγοί</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Αναίρεση</translation>
+    </message>
+    <message>
+        <source>Unisolate</source>
+        <translation>Λήξη απομόν.</translation>
+    </message>
+    <message>
+        <source>Unstitch</source>
+        <translation>Κατ. συρραφής</translation>
+    </message>
+    <message>
+        <source>Untrim</source>
+        <translation>Κατ. περικοπής</translation>
+    </message>
+    <message>
+        <source>User Guide</source>
+        <translation>Οδηγός χρήσης</translation>
+    </message>
+    <message>
+        <source>Version History</source>
+        <translation>Εκδόσεις</translation>
+    </message>
+    <message>
+        <source>Web</source>
+        <translation>Νεύρ. καμπ.</translation>
+    </message>
+    <message>
+        <source>Web Viewer</source>
+        <translation>Διαδ. προβολή</translation>
+    </message>
+    <message>
+        <source>Wireframe</source>
+        <translation>Συρμάτινο</translation>
+    </message>
+    <message>
+        <source>Zebra</source>
+        <translation>Ζέβρα</translation>
+    </message>
+    <message>
+        <source>Wrap Body</source>
+        <translation>Τύλιγμα</translation>
+    </message>
+    <message>
+        <source>Preferences: Git</source>
+        <translation>Προτιμ.: Git</translation>
+    </message>
+    <message>
+        <source>Selection Filters</source>
+        <translation>Φίλτρα</translation>
+    </message>
+    <message>
+        <source>Selection Filter</source>
+        <translation>Φίλτρο</translation>
+    </message>
+    <message>
+        <source>Projected Curve</source>
+        <translation>Προβαλ. καμπ.</translation>
+    </message>
+    <message>
+        <source>Capture Position</source>
+        <translation>Καταγρ. θέσης</translation>
+    </message>
+    <message>
+        <source>Reorient Design</source>
+        <translation>Προσανατολ.</translation>
+    </message>
+    <message>
+        <source>Point Along Path</source>
+        <translation>Σημείο διαδρ.</translation>
+    </message>
+    <message>
+        <source>Open Read-Only</source>
+        <translation>Μόνο ανάγν.</translation>
+    </message>
+    <message>
+        <source>Recover Designs</source>
+        <translation>Ανάκτηση</translation>
+    </message>
+    <message>
+        <source>Open in Browser</source>
+        <translation>Σε περιηγητή</translation>
+    </message>
+    <message>
+        <source>Extract Contours</source>
+        <translation>Ισοϋψείς</translation>
+    </message>
+    <message>
+        <source>Image Reference</source>
+        <translation>Εικόνα αναφ.</translation>
+    </message>
+    <message>
+        <source>Check Geometry</source>
+        <translation>Έλεγχ. γεωμ.</translation>
+    </message>
+    <message>
+        <source>Curvature Comb</source>
+        <translation>Χτένα καμπ.</translation>
+    </message>
+    <message>
+        <source>Symmetry Check</source>
+        <translation>Έλεγχ. συμμ.</translation>
+    </message>
+    <message>
+        <source>Export Nest PDF</source>
+        <translation>Διάταξη PDF</translation>
+    </message>
+    <message>
+        <source>Corner Chamfer</source>
+        <translation>Λοξ. γωνίας</translation>
+    </message>
+    <message>
+        <source>Center Point Arc</source>
+        <translation>Τόξο κέντρου</translation>
+    </message>
+    <message>
+        <source>2-Tangent Circle</source>
+        <translation>Κύκλος 2 εφ.</translation>
+    </message>
+    <message>
+        <source>3-Tangent Circle</source>
+        <translation>Κύκλος 3 εφ.</translation>
+    </message>
+    <message>
+        <source>Cycle Rectangles</source>
+        <translation>Εναλλ. ορθογ.</translation>
+    </message>
+    <message>
+        <source>Next Sketch Tool</source>
+        <translation>Επόμ. εργαλείο</translation>
+    </message>
+    <message>
+        <source>Profile Boundary</source>
+        <translation>Όριο προφίλ</translation>
+    </message>
+    <message>
+        <source>Pattern at Points</source>
+        <translation>Διάτ. σε σημ.</translation>
+    </message>
+    <message>
+        <source>Reference Edges</source>
+        <translation>Ακμές αναφ.</translation>
+    </message>
+    <message>
+        <source>Machine Library</source>
+        <translation>Βιβλ. μηχανών</translation>
+    </message>
+    <message>
+        <source>Export Snapshot</source>
+        <translation>Στιγμιότυπο</translation>
+    </message>
+    <message>
+        <source>Export Turntable</source>
+        <translation>Περιστρ. προβ.</translation>
+    </message>
+    <message>
+        <source>Message History</source>
+        <translation>Ιστορ. μηνυμ.</translation>
+    </message>
+    <message>
+        <source>Turn View Down</source>
+        <translation>Περιστρ. κάτω</translation>
+    </message>
+    <message>
+        <source>Previous Design</source>
+        <translation>Προηγ. σχέδιο</translation>
+    </message>
+    <message>
+        <source>Plane Along Path</source>
+        <translation>Επίπ. διαδρ.</translation>
+    </message>
+    <message>
+        <source>Open Log Folder</source>
+        <translation>Φάκελ. καταγρ.</translation>
+    </message>
+    <message>
+        <source>Isocurve Analysis</source>
+        <translation>Ισοκαμπύλες</translation>
+    </message>
+    <message>
+        <source>Minimum Radius</source>
+        <translation>Ελάχ. ακτίνα</translation>
+    </message>
+    <message>
+        <source>Convert to Curve</source>
+        <translation>Σε καμπύλη</translation>
+    </message>
+    <message>
+        <source>Center Rectangle</source>
+        <translation>Ορθ. κέντρου</translation>
+    </message>
+    <message>
+        <source>Center Point Slot</source>
+        <translation>Σχισμή κέντρου</translation>
     </message>
 </context>
 <context>
@@ -37565,6 +41616,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>Shaded with Hidden Edges</source>
         <translation>Σκιασμένο με κρυφές ακμές</translation>
+    </message>
+    <message>
+        <source>Shaded with Hidden Edges on Hover</source>
+        <translation>Σκιασμένο με κρυφές ακμές κατά το πέρασμα του δείκτη</translation>
+    </message>
+    <message>
+        <source>Shows the bodies shaded; the body under the pointer see-through, with its hidden edges</source>
+        <translation>Εμφανίζει τα σώματα σκιασμένα· το σώμα κάτω από τον δείκτη διαφανές, με τις κρυφές ακμές του</translation>
     </message>
     <message>
         <source>Translucent</source>
@@ -40412,6 +44471,10 @@ Kept together, the components get: %2</source>
         <translation>θέση %1</translation>
     </message>
     <message>
+        <source>purchased item %1</source>
+        <translation>αγοραζόμενο είδος %1</translation>
+    </message>
+    <message>
         <source>drawing %1</source>
         <translation>σχέδιο %1</translation>
     </message>
@@ -40746,6 +44809,10 @@ Kept together, the components get: %2</source>
         <translation>Αποθήκευση ως εργαλειοδέτη…</translation>
     </message>
     <message>
+        <source>Save as Fixture…</source>
+        <translation>Αποθήκευση ως σύστημα στερέωσης…</translation>
+    </message>
+    <message>
         <source>Export…</source>
         <translation>Εξαγωγή…</translation>
     </message>
@@ -40963,10 +45030,6 @@ Kept together, the components get: %2</source>
     <message>
         <source>Find Repeated Parts</source>
         <translation>Εύρεση επαναλαμβανόμενων τεμαχίων</translation>
-    </message>
-    <message>
-        <source>Appearance…</source>
-        <translation>Εμφάνιση…</translation>
     </message>
     <message>
         <source>Edit Sheet Rules</source>
@@ -41237,6 +45300,18 @@ Kept together, the components get: %2</source>
         <translation>Νέα καταγραφή</translation>
     </message>
     <message>
+        <source>Add Purchased Item…</source>
+        <translation>Προσθήκη αγοραζόμενου είδους…</translation>
+    </message>
+    <message>
+        <source>Edit Purchased Item…</source>
+        <translation>Επεξεργασία αγοραζόμενου είδους…</translation>
+    </message>
+    <message>
+        <source>Remove Purchased Item</source>
+        <translation>Αφαίρεση αγοραζόμενου είδους</translation>
+    </message>
+    <message>
         <source>Edit Flat Pattern</source>
         <translation>Επεξεργασία αναπτύγματος</translation>
     </message>
@@ -41348,6 +45423,14 @@ Kept together, the components get: %2</source>
         <translation>Νέα ρύθμιση</translation>
     </message>
     <message>
+        <source>Paste Setup</source>
+        <translation>Επικόλληση ρύθμισης</translation>
+    </message>
+    <message>
+        <source>Copy a setup first</source>
+        <translation>Αντιγράψτε πρώτα μια ρύθμιση</translation>
+    </message>
+    <message>
         <source>Generate</source>
         <translation>Δημιουργία</translation>
     </message>
@@ -41364,6 +45447,10 @@ Kept together, the components get: %2</source>
         <translation>Μετεπεξεργασία…</translation>
     </message>
     <message>
+        <source>Setup Sheet…</source>
+        <translation>Φύλλο ρύθμισης…</translation>
+    </message>
+    <message>
         <source>Sort by Tool</source>
         <translation>Ταξινόμηση ανά εργαλείο κοπής</translation>
     </message>
@@ -41372,8 +45459,32 @@ Kept together, the components get: %2</source>
         <translation>Οι λειτουργίες τόρνου διατηρούν την αρχική τους σειρά</translation>
     </message>
     <message>
+        <source>Insert Fixture…</source>
+        <translation>Εισαγωγή συστήματος στερέωσης…</translation>
+    </message>
+    <message>
+        <source>Fixtures are for mill setups</source>
+        <translation>Τα συστήματα στερέωσης αφορούν ρυθμίσεις φρέζας</translation>
+    </message>
+    <message>
         <source>Update Tools from Crib…</source>
         <translation>Ενημέρωση εργαλείων από την εργαλειοθήκη…</translation>
+    </message>
+    <message>
+        <source>New Operation</source>
+        <translation>Νέα κατεργασία</translation>
+    </message>
+    <message>
+        <source>Make Hole Operations…</source>
+        <translation>Δημιουργία κατεργασιών οπών…</translation>
+    </message>
+    <message>
+        <source>Paste Operations</source>
+        <translation>Επικόλληση κατεργασιών</translation>
+    </message>
+    <message>
+        <source>Copy operations first</source>
+        <translation>Αντιγράψτε πρώτα κατεργασίες</translation>
     </message>
     <message>
         <source>It is the first setup</source>
@@ -41426,6 +45537,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>Duplicate</source>
         <translation>Δημιουργία αντιγράφου</translation>
+    </message>
+    <message>
+        <source>Paste After</source>
+        <translation>Επικόλληση μετά</translation>
+    </message>
+    <message>
+        <source>New Operation After</source>
+        <translation>Νέα κατεργασία μετά</translation>
     </message>
     <message>
         <source>The set is empty</source>
@@ -41845,8 +45964,16 @@ Undo takes back the edit and the separation together.</source>
         <translation>Αντιστροφή ορατότητας</translation>
     </message>
     <message>
+        <source>Appearance</source>
+        <translation>Εμφάνιση</translation>
+    </message>
+    <message>
         <source>More…</source>
         <translation>Περισσότερα…</translation>
+    </message>
+    <message>
+        <source>This design</source>
+        <translation>Αυτό το μοντέλο</translation>
     </message>
     <message>
         <source>Default Material…</source>
@@ -41884,6 +46011,10 @@ Undo takes back the edit and the separation together.</source>
         <source>&amp;Choose Bodies…</source>
         <translation>&amp;Επιλογή σωμάτων…</translation>
     </message>
+    <message>
+        <source>Some rows were left as they are: dimmed by Isolate, hidden with a component above them, or following a Show When condition.</source>
+        <translation>Ορισμένες γραμμές αφέθηκαν ως έχουν: αχνές λόγω Απομόνωσης, κρυμμένες από ένα στοιχείο πάνω από αυτές ή υπαγόμενες σε συνθήκη Εμφάνιση όταν.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::BrowserPanel</name>
@@ -41914,6 +46045,10 @@ Undo takes back the edit and the separation together.</source>
     <message>
         <source>Not selectable in the view</source>
         <translation>Μη επιλέξιμο στην προβολή</translation>
+    </message>
+    <message>
+        <source>Something in it is not selectable in the view</source>
+        <translation>Κάτι σε αυτό δεν είναι επιλέξιμο στην προβολή</translation>
     </message>
     <message>
         <source>Hidden by Isolate: click to show it too</source>
@@ -42473,6 +46608,14 @@ Undo takes back the edit and the separation together.</source>
         <source>Its tool T%1 has other values in the machine&apos;s crib: Update Tools from Crib… on its setup.</source>
         <translation>Το εργαλείο T%1 έχει άλλες τιμές στην εργαλειοθήκη της μηχανής: «Ενημέρωση εργαλείων από την εργαλειοθήκη…» στη ρύθμισή του.</translation>
     </message>
+    <message>
+        <source>T%1: not in the setup&apos;s machine&apos;s tools</source>
+        <translation>T%1: δεν ανήκει στα εργαλεία της μηχανής της ρύθμισης</translation>
+    </message>
+    <message>
+        <source>%1: the tool of %2</source>
+        <translation>%1: το εργαλείο του %2</translation>
+    </message>
     <message numerus="yes">
         <source>%1: points profile, %n point(s)</source>
         <translation>
@@ -42543,6 +46686,26 @@ Undo takes back the edit and the separation together.</source>
     <message>
         <source>nothing</source>
         <translation>τίποτα</translation>
+    </message>
+    <message>
+        <source>Purchased Items</source>
+        <translation>Αγοραζόμενα είδη</translation>
+    </message>
+    <message>
+        <source>Bought but not modeled: rows of the Bill of Materials after the components</source>
+        <translation>Αγοράζονται αλλά δεν μοντελοποιούνται: γραμμές της Λίστας υλικών μετά τα εξαρτήματα</translation>
+    </message>
+    <message>
+        <source>%1 × %2</source>
+        <translation>%1 × %2</translation>
+    </message>
+    <message>
+        <source>Quantity %1</source>
+        <translation>Ποσότητα %1</translation>
+    </message>
+    <message>
+        <source>%1, part number %2</source>
+        <translation>%1, κωδικός τεμαχίου %2</translation>
     </message>
     <message>
         <source>Print Analysis</source>
@@ -42849,6 +47012,168 @@ Undo takes back the edit and the separation together.</source>
     </message>
 </context>
 <context>
+    <name>mitcad::CamCuttingDataPage</name>
+    <message>
+        <source>Materials for:</source>
+        <translation>Υλικά για:</translation>
+    </message>
+    <message>
+        <source>Milling</source>
+        <translation>Φρεζάρισμα</translation>
+    </message>
+    <message>
+        <source>Router</source>
+        <translation>Ρούτερ</translation>
+    </message>
+    <message>
+        <source>The materials a mill offers, or a router (a machine whose rigidity is Router)</source>
+        <translation>Τα υλικά που προσφέρει μια φρέζα ή ένα ρούτερ (μηχανή με ακαμψία Ρούτερ)</translation>
+    </message>
+    <message>
+        <source>Add Material…</source>
+        <translation>Προσθήκη υλικού…</translation>
+    </message>
+    <message>
+        <source>Type your shop&apos;s numbers over MitCad&apos;s (gray). An empty cell uses MitCad&apos;s number. Shared by every machine; Calculate… uses them.</source>
+        <translation>Πληκτρολογήστε τους αριθμούς του εργαστηρίου σας πάνω από αυτούς του MitCad (γκρι). Ένα κενό κελί χρησιμοποιεί τον αριθμό του MitCad. Κοινοί για όλες τις μηχανές, τους χρησιμοποιεί ο Υπολογισμός….</translation>
+    </message>
+    <message>
+        <source>Material</source>
+        <translation>Υλικό</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Αποθήκευση</translation>
+    </message>
+    <message>
+        <source>There is no user library folder: the numbers cannot be saved.</source>
+        <translation>Δεν υπάρχει φάκελος βιβλιοθήκης χρήστη: οι αριθμοί δεν μπορούν να αποθηκευτούν.</translation>
+    </message>
+    <message>
+        <source>Saved in %1 (version %2)</source>
+        <translation>Αποθηκεύτηκε στο %1 (έκδοση %2)</translation>
+    </message>
+    <message>
+        <source>Every material is on the list</source>
+        <translation>Όλα τα υλικά βρίσκονται στη λίστα</translation>
+    </message>
+    <message>
+        <source>Reset to MitCad&apos;s Numbers</source>
+        <translation>Επαναφορά στους αριθμούς του MitCad</translation>
+    </message>
+    <message>
+        <source>Remove from List</source>
+        <translation>Αφαίρεση από τη λίστα</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::CamHolePlanDialog</name>
+    <message>
+        <source>Make Hole Operations</source>
+        <translation>Δημιουργία κατεργασιών οπών</translation>
+    </message>
+    <message>
+        <source>The setup&apos;s holes in groups. Tick the ones to drill: one Spot starts every drill, then one Drill a group, each kept to its group as the model changes. Tools not in the machine are put in it.</source>
+        <translation>Οι οπές της ρύθμισης σε ομάδες. Επιλέξτε αυτές που θα τρυπηθούν: ένα Κεντράρισμα ξεκινά κάθε τρύπημα, και μετά ένα Τρύπημα ανά ομάδα, που παραμένει δεμένο με την ομάδα του καθώς αλλάζει το μοντέλο. Τα εργαλεία που δεν υπάρχουν στη μηχανή προστίθενται σε αυτήν.</translation>
+    </message>
+    <message>
+        <source>Holes</source>
+        <translation>Οπές</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Μέγεθος</translation>
+    </message>
+    <message>
+        <source>Depth</source>
+        <translation>Βάθος</translation>
+    </message>
+    <message>
+        <source>Drill</source>
+        <translation>Τρυπάνι</translation>
+    </message>
+    <message>
+        <source>Note</source>
+        <translation>Σημείωση</translation>
+    </message>
+    <message>
+        <source>Spot Drill First</source>
+        <translation>Πρώτα κεντράρισμα</translation>
+    </message>
+    <message>
+        <source>One Spot for all the holes, to start the drills (not a chamfer)</source>
+        <translation>Ένα κεντράρισμα για όλες τις οπές, για να ξεκινήσουν τα τρυπάνια (όχι λοξότμηση)</translation>
+    </message>
+    <message>
+        <source>Spot Diameter</source>
+        <translation>Διάμετρος κεντραρίσματος</translation>
+    </message>
+    <message>
+        <source>Auto (smallest drill)</source>
+        <translation>Αυτόματη (μικρότερο τρυπάνι)</translation>
+    </message>
+    <message>
+        <source>How wide the spot is at the top (mm); empty: the smallest drill&apos;s diameter</source>
+        <translation>Πόσο πλατύ είναι το κεντράρισμα στην κορυφή (mm). Αν είναι κενό: η διάμετρος του μικρότερου τρυπανιού</translation>
+    </message>
+    <message>
+        <source>Spot Tool</source>
+        <translation>Εργαλείο κεντραρίσματος</translation>
+    </message>
+    <message>
+        <source>Make Operations</source>
+        <translation>Δημιουργία κατεργασιών</translation>
+    </message>
+    <message>
+        <source>%1 (tap drill Ø%2)</source>
+        <translation>%1 (τρυπάνι οπής σπειρώματος Ø%2)</translation>
+    </message>
+    <message>
+        <source>Ø%1</source>
+        <translation>Ø%1</translation>
+    </message>
+    <message>
+        <source>through</source>
+        <translation>διαμπερής</translation>
+    </message>
+    <message>
+        <source>drill point</source>
+        <translation>μύτη τρυπανιού</translation>
+    </message>
+    <message>
+        <source>flat</source>
+        <translation>επίπεδη</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>T%1 %2</source>
+        <translation>T%1 %2</translation>
+    </message>
+    <message>
+        <source>%1 (from %2)</source>
+        <translation>%1 (από %2)</translation>
+    </message>
+    <message>
+        <source>Ø%1 drill, made</source>
+        <translation>Τρυπάνι Ø%1, δημιουργημένο</translation>
+    </message>
+    <message>
+        <source>Suggested: %1</source>
+        <translation>Προτεινόμενο: %1</translation>
+    </message>
+    <message>
+        <source>a spot drill, made</source>
+        <translation>κεντραριστήριο, δημιουργημένο</translation>
+    </message>
+    <message>
+        <source>Put in the machine: %1.</source>
+        <translation>Τοποθετήθηκε στη μηχανή: %1.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::CamLibrariesDialog</name>
     <message>
         <source>Libraries</source>
@@ -42899,6 +47224,14 @@ Undo takes back the edit and the separation together.</source>
         <translation>Εργαλειοδέτες</translation>
     </message>
     <message>
+        <source>Fixtures</source>
+        <translation>Συστήματα στερέωσης</translation>
+    </message>
+    <message>
+        <source>Cutting Data</source>
+        <translation>Δεδομένα κοπής</translation>
+    </message>
+    <message>
         <source>The holder library cannot be read.</source>
         <translation>Δεν είναι δυνατή η ανάγνωση της βιβλιοθήκης εργαλειοδετών.</translation>
     </message>
@@ -42937,6 +47270,256 @@ Undo takes back the edit and the separation together.</source>
     <message>
         <source>collet chuck</source>
         <translation>τσοκ ακίδων σύσφιξης</translation>
+    </message>
+    <message>
+        <source>Insert for:</source>
+        <translation>Εισαγωγή για:</translation>
+    </message>
+    <message>
+        <source>The setup whose stock it holds: it is put under it and joins its Fixtures</source>
+        <translation>Η ρύθμιση της οποίας το ακατέργαστο τεμάχιο συγκρατεί: το σύστημα τοποθετείται κάτω από αυτήν και προστίθεται στα συστήματα στερέωσής της</translation>
+    </message>
+    <message>
+        <source>No setup (at the design&apos;s origin)</source>
+        <translation>Καμία ρύθμιση (στην αρχή του μοντέλου)</translation>
+    </message>
+    <message>
+        <source>Insert in Design</source>
+        <translation>Εισαγωγή στο μοντέλο</translation>
+    </message>
+    <message>
+        <source>Copies the fixture into this design, as a component of its own</source>
+        <translation>Αντιγράφει το σύστημα στερέωσης σε αυτό το μοντέλο, ως ξεχωριστό εξάρτημα</translation>
+    </message>
+    <message>
+        <source>To add a fixture of your own, right-click its bodies or its component in a design and choose Save as Fixture…. Its file is an ordinary design: open it to change it.</source>
+        <translation>Για να προσθέσετε δικό σας σύστημα στερέωσης, κάντε δεξί κλικ στα σώματά του ή στο εξάρτημά του σε ένα μοντέλο και επιλέξτε «Αποθήκευση ως σύστημα στερέωσης…». Το αρχείο του είναι ένα συνηθισμένο μοντέλο: ανοίξτε το για να το αλλάξετε.</translation>
+    </message>
+    <message>
+        <source>Open Fixtures Folder</source>
+        <translation>Άνοιγμα φακέλου συστημάτων στερέωσης</translation>
+    </message>
+    <message>
+        <source>Your fixtures&apos; design files, in your library</source>
+        <translation>Τα αρχεία μοντέλου των συστημάτων στερέωσής σας, στη βιβλιοθήκη σας</translation>
+    </message>
+    <message>
+        <source>Your fixture library is empty.</source>
+        <translation>Η βιβλιοθήκη συστημάτων στερέωσης είναι κενή.</translation>
+    </message>
+    <message>
+        <source>Choose a fixture to see it.</source>
+        <translation>Επιλέξτε ένα σύστημα στερέωσης για να το δείτε.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n body(ies)</source>
+        <translation>
+            <numerusform>%n σώμα</numerusform>
+            <numerusform>%n σώματα</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Size: X %1, Y %2, Z %3</source>
+        <translation>Μέγεθος: X %1, Y %2, Z %3</translation>
+    </message>
+    <message>
+        <source>Insert Fixture</source>
+        <translation>Εισαγωγή συστήματος στερέωσης</translation>
+    </message>
+    <message>
+        <source>%1 names no bodies, so it now machines the fixture too. Edit it and pick its Bodies.</source>
+        <translation>Το %1 δεν ονομάζει σώματα, οπότε τώρα κατεργάζεται και το σύστημα στερέωσης. Επεξεργαστείτε το και επιλέξτε τα Σώματά του.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::CamMachineTablePage</name>
+    <message>
+        <source>None</source>
+        <translation>Κανένα</translation>
+    </message>
+    <message>
+        <source>T-Slot Table</source>
+        <translation>Τράπεζα με αυλάκια Τ</translation>
+    </message>
+    <message>
+        <source>Grid Plate</source>
+        <translation>Πλάκα με πλέγμα οπών</translation>
+    </message>
+    <message>
+        <source>Flat Bed</source>
+        <translation>Επίπεδη τράπεζα</translation>
+    </message>
+    <message>
+        <source>From a Part File</source>
+        <translation>Από αρχείο τεμαχίου</translation>
+    </message>
+    <message>
+        <source>What Simulate draws under the stock; toolpaths are not checked against it</source>
+        <translation>Ό,τι σχεδιάζει η Προσομοίωση κάτω από το ακατέργαστο τεμάχιο. Οι διαδρομές εργαλείου δεν ελέγχονται σε σχέση με αυτό</translation>
+    </message>
+    <message>
+        <source>Table</source>
+        <translation>Τράπεζα</translation>
+    </message>
+    <message>
+        <source>Choose File…</source>
+        <translation>Επιλογή αρχείου…</translation>
+    </message>
+    <message>
+        <source>A MitCad design or a STEP, IGES, STL or OBJ file; its shape is kept with the machine</source>
+        <translation>Ένα μοντέλο MitCad ή αρχείο STEP, IGES, STL ή OBJ. Το σχήμα του φυλάσσεται μαζί με τη μηχανή</translation>
+    </message>
+    <message>
+        <source>Part</source>
+        <translation>Τεμάχιο</translation>
+    </message>
+    <message>
+        <source>Z</source>
+        <translation>Z</translation>
+    </message>
+    <message>
+        <source>Y</source>
+        <translation>Y</translation>
+    </message>
+    <message>
+        <source>X</source>
+        <translation>X</translation>
+    </message>
+    <message>
+        <source>The axis that points up from the table in the file</source>
+        <translation>Ο άξονας που δείχνει προς τα πάνω από την τράπεζα στο αρχείο</translation>
+    </message>
+    <message>
+        <source>Up in the File</source>
+        <translation>Πάνω στο αρχείο</translation>
+    </message>
+    <message>
+        <source>Length X</source>
+        <translation>Μήκος X</translation>
+    </message>
+    <message>
+        <source>Width Y</source>
+        <translation>Πλάτος Y</translation>
+    </message>
+    <message>
+        <source>Thickness</source>
+        <translation>Πάχος</translation>
+    </message>
+    <message>
+        <source>T-slots along X, in the middle of the table</source>
+        <translation>Αυλάκια Τ κατά μήκος του X, στη μέση της τράπεζας</translation>
+    </message>
+    <message>
+        <source>Slots</source>
+        <translation>Αυλάκια</translation>
+    </message>
+    <message>
+        <source>Slot Spacing</source>
+        <translation>Απόσταση αυλακιών</translation>
+    </message>
+    <message>
+        <source>From the middle of one slot to the next</source>
+        <translation>Από το μέσο ενός αυλακιού ως το επόμενο</translation>
+    </message>
+    <message>
+        <source>Slot Width</source>
+        <translation>Πλάτος αυλακιού</translation>
+    </message>
+    <message>
+        <source>The slot&apos;s opening at the top of the table</source>
+        <translation>Το άνοιγμα του αυλακιού στην επάνω πλευρά της τράπεζας</translation>
+    </message>
+    <message>
+        <source>Hole Spacing</source>
+        <translation>Απόσταση οπών</translation>
+    </message>
+    <message>
+        <source>From one hole to the next, along X and Y</source>
+        <translation>Από μια οπή ως την επόμενη, κατά X και Y</translation>
+    </message>
+    <message>
+        <source>First Hole X</source>
+        <translation>X πρώτης οπής</translation>
+    </message>
+    <message>
+        <source>The first hole (A1) from the plate&apos;s front left corner</source>
+        <translation>Η πρώτη οπή (A1) από την μπροστινή αριστερή γωνία της πλάκας</translation>
+    </message>
+    <message>
+        <source>First Hole Y</source>
+        <translation>Y πρώτης οπής</translation>
+    </message>
+    <message>
+        <source>Hole Diameter</source>
+        <translation>Διάμετρος οπής</translation>
+    </message>
+    <message>
+        <source>Counterbored holes</source>
+        <translation>Οπές με βύθιση</translation>
+    </message>
+    <message>
+        <source>Each hole has a wider seat at the top, as for a dowel</source>
+        <translation>Κάθε οπή έχει πλατύτερη έδραση στην κορυφή, όπως για πείρο</translation>
+    </message>
+    <message>
+        <source>Counterbore Diameter</source>
+        <translation>Διάμετρος βύθισης</translation>
+    </message>
+    <message>
+        <source>Counterbore Depth</source>
+        <translation>Βάθος βύθισης</translation>
+    </message>
+    <message>
+        <source>Position on the machine is known</source>
+        <translation>Η θέση στη μηχανή είναι γνωστή</translation>
+    </message>
+    <message>
+        <source>Off: Simulate draws the table centered under the stock</source>
+        <translation>Ανενεργό: η Προσομοίωση σχεδιάζει την τράπεζα κεντραρισμένη κάτω από το ακατέργαστο τεμάχιο</translation>
+    </message>
+    <message>
+        <source>Machine coordinates of the top&apos;s front left corner, read with no tool</source>
+        <translation>Συντεταγμένες μηχανής της μπροστινής αριστερής γωνίας της επάνω πλευράς, όπως διαβάζονται χωρίς εργαλείο</translation>
+    </message>
+    <message>
+        <source>Corner X</source>
+        <translation>X γωνίας</translation>
+    </message>
+    <message>
+        <source>Corner Y</source>
+        <translation>Y γωνίας</translation>
+    </message>
+    <message>
+        <source>Corner Z</source>
+        <translation>Z γωνίας</translation>
+    </message>
+    <message>
+        <source>Table from a Part File</source>
+        <translation>Τράπεζα από αρχείο τεμαχίου</translation>
+    </message>
+    <message>
+        <source>Parts (*.mitcad *.step *.stp *.iges *.igs *.brep *.stl *.obj)</source>
+        <translation>Τεμάχια (*.mitcad *.step *.stp *.iges *.igs *.brep *.stl *.obj)</translation>
+    </message>
+    <message>
+        <source>No file chosen</source>
+        <translation>Δεν επιλέχθηκε αρχείο</translation>
+    </message>
+    <message>
+        <source>%1: top %2 × %3 mm, %4 mm thick</source>
+        <translation>%1: επάνω πλευρά %2 × %3 mm, πάχος %4 mm</translation>
+    </message>
+    <message>
+        <source>%1: a length.</source>
+        <translation>%1: ένα μήκος.</translation>
+    </message>
+    <message>
+        <source>%1: a length above zero.</source>
+        <translation>%1: ένα μήκος μεγαλύτερο από το μηδέν.</translation>
+    </message>
+    <message>
+        <source>Choose the table&apos;s part file.</source>
+        <translation>Επιλέξτε το αρχείο τεμαχίου της τράπεζας.</translation>
     </message>
 </context>
 <context>
@@ -43797,6 +48380,18 @@ Undo takes back the edit and the separation together.</source>
         <translation>Μηχανισμός αλλαγής εργαλείων</translation>
     </message>
     <message>
+        <source>Machine Z (G53) the spindle rises to before each tool change and at the end; empty: zero</source>
+        <translation>Z μηχανής (G53) στο οποίο ανεβαίνει η άτρακτος πριν από κάθε αλλαγή εργαλείου και στο τέλος. Αν είναι κενό: μηδέν</translation>
+    </message>
+    <message>
+        <source>0 (machine zero)</source>
+        <translation>0 (μηδέν μηχανής)</translation>
+    </message>
+    <message>
+        <source>Tool Change Height (machine Z)</source>
+        <translation>Ύψος αλλαγής εργαλείου (Z μηχανής)</translation>
+    </message>
+    <message>
         <source>The turret&apos;s stations: a lathe tool&apos;s number is its station</source>
         <translation>Οι θέσεις του εργαλειοφόρου πύργου. Ο αριθμός εργαλείου του τόρνου είναι ο αριθμός της θέσης του</translation>
     </message>
@@ -44141,6 +48736,10 @@ Undo takes back the edit and the separation together.</source>
         <translation>Ζώνες αποκλεισμού</translation>
     </message>
     <message>
+        <source>Table</source>
+        <translation>Τράπεζα</translation>
+    </message>
+    <message>
         <source>Sub-Spindle</source>
         <translation>Δευτερεύουσα άτρακτος</translation>
     </message>
@@ -44203,6 +48802,10 @@ Undo takes back the edit and the separation together.</source>
     <message>
         <source>The Spindle Power must be a number of kW above zero, or empty.</source>
         <translation>Η Ισχύς ατράκτου πρέπει να είναι αριθμός kW μεγαλύτερος από μηδέν ή να μένει κενή.</translation>
+    </message>
+    <message>
+        <source>The Tool Change Height must be a machine Z at or under zero (as -2 mm), or empty.</source>
+        <translation>Το Ύψος αλλαγής εργαλείου πρέπει να είναι Z μηχανής ίσο με ή κάτω από το μηδέν (π.χ. -2 mm) ή κενό.</translation>
     </message>
     <message>
         <source>Could not change the machine</source>
@@ -44935,6 +49538,30 @@ Undo takes back the edit and the separation together.</source>
         <translation>Ένας σταυρός στο σημείο που κινεί το πρόγραμμα: η μύτη του εργαλείου, το σημείο ελέγχου ενός εργαλείου τόρνου</translation>
     </message>
     <message>
+        <source>Show Table</source>
+        <translation>Εμφάνιση τράπεζας</translation>
+    </message>
+    <message>
+        <source>The machine&apos;s table under the stock, when Edit Machine has one</source>
+        <translation>Η τράπεζα της μηχανής κάτω από το ακατέργαστο τεμάχιο, όταν η Επεξεργασία μηχανής έχει μία</translation>
+    </message>
+    <message>
+        <source>Show Fixtures</source>
+        <translation>Εμφάνιση συστημάτων στερέωσης</translation>
+    </message>
+    <message>
+        <source>The setup&apos;s fixtures: the vise, clamps or plate that hold the stock</source>
+        <translation>Τα συστήματα στερέωσης της ρύθμισης: η μέγγενη, οι σφιγκτήρες ή η πλάκα που συγκρατούν το ακατέργαστο τεμάχιο</translation>
+    </message>
+    <message>
+        <source>See-Through Fixtures</source>
+        <translation>Διαφανή συστήματα στερέωσης</translation>
+    </message>
+    <message>
+        <source>See the stock behind the jaws and clamps</source>
+        <translation>Δείτε το ακατέργαστο τεμάχιο πίσω από τα σαγόνια και τους σφιγκτήρες</translation>
+    </message>
+    <message>
         <source>Stock Detail</source>
         <translation>Λεπτομέρεια ακατέργαστου τεμαχίου</translation>
     </message>
@@ -45097,6 +49724,10 @@ Undo takes back the edit and the separation together.</source>
     <message>
         <source>✓ No problems: no cut into the part, no rapid into the stock, the holder and spindle clear of it, within the machine&apos;s limits.</source>
         <translation>✓ Κανένα πρόβλημα: καμία περικοπή στο τελικό εξάρτημα, καμία γρήγορη μετακίνηση στο κενό, ο υποδοχέας και ο άξονας είναι καθαροί από το κενό και τα όρια του μηχανήματος γίνονται σεβαστά.</translation>
+    </message>
+    <message>
+        <source>The whole tool is clear of the fixtures.</source>
+        <translation>Ολόκληρο το εργαλείο απέχει από τα συστήματα στερέωσης.</translation>
     </message>
     <message>
         <source>Not shown yet for lathe setups</source>
@@ -52433,6 +57064,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Αποδέσμευση μοτίβου</translation>
     </message>
     <message>
+        <source>Edit Pattern</source>
+        <translation>Επεξεργασία μοτίβου</translation>
+    </message>
+    <message>
         <source>Edit Decal</source>
         <translation>Επεξεργασία χαλκομανίας</translation>
     </message>
@@ -53089,8 +57724,8 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Προβολή κάθετα</translation>
     </message>
     <message>
-        <source>Appearance…</source>
-        <translation>Εμφάνιση…</translation>
+        <source>Appearance</source>
+        <translation>Εμφάνιση</translation>
     </message>
     <message>
         <source>Material</source>
@@ -53233,6 +57868,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Αποθήκευση ως εργαλειοδέτη…</translation>
     </message>
     <message>
+        <source>Save as Fixture…</source>
+        <translation>Αποθήκευση ως σύστημα στερέωσης…</translation>
+    </message>
+    <message>
         <source>Export…</source>
         <translation>Εξαγωγή…</translation>
     </message>
@@ -53285,6 +57924,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Εικόνα</translation>
     </message>
     <message>
+        <source>The image file&apos;s path: PNG, JPEG, BMP, WebP or HEIF</source>
+        <translation>Η διαδρομή του αρχείου εικόνας: PNG, JPEG, BMP, WebP ή HEIF</translation>
+    </message>
+    <message>
         <source>Choose Image…</source>
         <translation>Επιλογή εικόνας…</translation>
     </message>
@@ -53295,6 +57938,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Face</source>
         <translation>Έδρα</translation>
+    </message>
+    <message>
+        <source>A planar, cylindrical or conical face; the decal is centered where you click it</source>
+        <translation>Μια επίπεδη, κυλινδρική ή κωνική έδρα· το αυτοκόλλητο κεντράρεται εκεί όπου κάνετε κλικ</translation>
     </message>
     <message>
         <source>X</source>
@@ -53353,6 +58000,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Γωνία</translation>
     </message>
     <message>
+        <source>Turns the decal on the face about its center</source>
+        <translation>Περιστρέφει το αυτοκόλλητο στην έδρα γύρω από το κέντρο του</translation>
+    </message>
+    <message>
         <source>Flip</source>
         <translation>Αναστροφή</translation>
     </message>
@@ -53363,6 +58014,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Opacity %</source>
         <translation>Αδιαφάνεια %</translation>
+    </message>
+    <message>
+        <source>How solid the decal is: 100 solid, 0 invisible</source>
+        <translation>Πόσο συμπαγές είναι το αυτοκόλλητο: 100 συμπαγές, 0 αόρατο</translation>
     </message>
     <message>
         <source>Opacity: a percentage from 0 to 100.</source>
@@ -53457,6 +58112,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Τοποθετεί εικόνα σε επίπεδο ή έδρα ως οδηγό μοντελοποίησης</translation>
     </message>
     <message>
+        <source>The image file to place; Choose Image… picks one</source>
+        <translation>Το αρχείο εικόνας που θα τοποθετηθεί· η Επιλογή εικόνας… επιλέγει ένα</translation>
+    </message>
+    <message>
         <source>Insert Image Reference</source>
         <translation>Εισαγωγή εικόνας αναφοράς</translation>
     </message>
@@ -53465,8 +58124,28 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Επίπεδο</translation>
     </message>
     <message>
+        <source>The plane or planar face the image lies on, centered on it at first</source>
+        <translation>Το επίπεδο ή η επίπεδη έδρα στην οποία βρίσκεται η εικόνα, αρχικά κεντραρισμένη πάνω της</translation>
+    </message>
+    <message>
+        <source>Where the image&apos;s center is along the plane&apos;s x axis</source>
+        <translation>Πού βρίσκεται το κέντρο της εικόνας κατά τον άξονα x του επιπέδου</translation>
+    </message>
+    <message>
+        <source>Where the image&apos;s center is along the plane&apos;s y axis</source>
+        <translation>Πού βρίσκεται το κέντρο της εικόνας κατά τον άξονα y του επιπέδου</translation>
+    </message>
+    <message>
+        <source>Turns the image about its center, counter-clockwise seen from the plane&apos;s normal</source>
+        <translation>Περιστρέφει την εικόνα γύρω από το κέντρο της, αριστερόστροφα όπως φαίνεται από την κάθετο του επιπέδου</translation>
+    </message>
+    <message>
         <source>The image&apos;s width; calibrate it by two points afterwards</source>
         <translation>Το πλάτος της εικόνας. Στη συνέχεια μπορείτε να το βαθμονομήσετε με δύο σημεία</translation>
+    </message>
+    <message>
+        <source>How solid the image is drawn; 0: invisible, 100: fully opaque</source>
+        <translation>Πόσο συμπαγής σχεδιάζεται η εικόνα· 0: αόρατη, 100: εντελώς αδιαφανής</translation>
     </message>
     <message>
         <source>Through Bodies</source>
@@ -53677,8 +58356,16 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Επιλογή 1</translation>
     </message>
     <message>
+        <source>A face, edge, vertex or construction item; alone, a round face gives its diameter</source>
+        <translation>Μια έδρα, ακμή, κορυφή ή βοηθητικό στοιχείο· μόνη της, μια στρογγυλή έδρα δίνει τη διάμετρό της</translation>
+    </message>
+    <message>
         <source>Selection 2</source>
         <translation>Επιλογή 2</translation>
+    </message>
+    <message>
+        <source>The second pick: the distance, offset or angle between the two; empty: the first alone</source>
+        <translation>Η δεύτερη επιλογή: η απόσταση, η μετατόπιση ή η γωνία μεταξύ των δύο· κενό: μόνο η πρώτη</translation>
     </message>
     <message>
         <source>Note</source>
@@ -53693,8 +58380,16 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Επιλογή</translation>
     </message>
     <message>
+        <source>The face, edge or vertex the note&apos;s arrow points at, or a body where clicked</source>
+        <translation>Η έδρα, ακμή ή κορυφή στην οποία δείχνει το βέλος της σημείωσης, ή ένα σώμα όπου γίνεται κλικ</translation>
+    </message>
+    <message>
         <source>Text</source>
         <translation>Κείμενο</translation>
+    </message>
+    <message>
+        <source>What the note says, at the end of its leader</source>
+        <translation>Τι λέει η σημείωση, στο άκρο της γραμμής οδηγού της</translation>
     </message>
     <message>
         <source>Pick where the note points: a face, edge or vertex, or a body where clicked.</source>
@@ -53711,6 +58406,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Adds a datum label on the face, edge, axis or plane picked</source>
         <translation>Προσθέτει σήμανση αναφοράς στην επιλεγμένη έδρα, ακμή, άξονα ή επίπεδο</translation>
+    </message>
+    <message>
+        <source>The face, edge, axis or plane the datum label marks</source>
+        <translation>Η έδρα, ακμή, άξονας ή επίπεδο που επισημαίνει η ετικέτα αναφοράς</translation>
     </message>
     <message>
         <source>Letter</source>
@@ -53731,6 +58430,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Adds a geometric tolerance with an arrow to the face or edge picked</source>
         <translation>Προσθέτει γεωμετρική ανοχή με βέλος προς την επιλεγμένη έδρα ή ακμή</translation>
+    </message>
+    <message>
+        <source>The face or edge the frame&apos;s arrow points at</source>
+        <translation>Η έδρα ή ακμή στην οποία δείχνει το βέλος του πλαισίου</translation>
     </message>
     <message>
         <source>No tolerance chosen</source>
@@ -53770,6 +58473,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Οπή</translation>
     </message>
     <message>
+        <source>The hole&apos;s round face or edge; the callout is written from the hole</source>
+        <translation>Η στρογγυλή έδρα ή ακμή της οπής· η περιγραφή γράφεται από την οπή</translation>
+    </message>
+    <message>
         <source>Pick the hole: its round face or edge.</source>
         <translation>Επιλέξτε την κυλινδρική έδρα ή την κυκλική ακμή της οπής.</translation>
     </message>
@@ -53786,6 +58493,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Σώμα</translation>
     </message>
     <message>
+        <source>The body whose material the note shows: the body, or a face, edge or vertex of it</source>
+        <translation>Το σώμα του οποίου το υλικό δείχνει η σημείωση: το σώμα, ή μια έδρα, ακμή ή κορυφή του</translation>
+    </message>
+    <message>
         <source>Pick the body: a face, edge or vertex of it, or the body where clicked.</source>
         <translation>Επιλέξτε μια έδρα, ακμή ή κορυφή του σώματος ή κάντε κλικ πάνω στο σώμα.</translation>
     </message>
@@ -53796,6 +58507,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Adds a note of the body&apos;s printer, process and own print settings</source>
         <translation>Προσθέτει σημείωση με τον εκτυπωτή, τη διεργασία και τις ειδικές ρυθμίσεις εκτύπωσης του σώματος</translation>
+    </message>
+    <message>
+        <source>The body whose printer and print settings the note shows</source>
+        <translation>Το σώμα του οποίου τον εκτυπωτή και τις ρυθμίσεις εκτύπωσης δείχνει η σημείωση</translation>
     </message>
     <message>
         <source>Add Dimension</source>
@@ -54055,6 +58770,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Αρχείο</translation>
     </message>
     <message>
+        <source>The point cloud file&apos;s path: PLY, XYZ, PTS, CSV or TXT</source>
+        <translation>Η διαδρομή του αρχείου νέφους σημείων: PLY, XYZ, PTS, CSV ή TXT</translation>
+    </message>
+    <message>
         <source>Choose File…</source>
         <translation>Επιλογή αρχείου…</translation>
     </message>
@@ -54107,20 +58826,40 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Μετακινεί νέφος σημείων πάνω στο σχέδιο, πρώτα με περιστροφή γύρω από Z και μετά με μετατόπιση κατά X, Y και Z</translation>
     </message>
     <message>
+        <source>The point cloud that moves, of those inserted in the design</source>
+        <translation>Το νέφος σημείων που μετακινείται, από αυτά που έχουν εισαχθεί στο μοντέλο</translation>
+    </message>
+    <message>
         <source>Turn About Z</source>
         <translation>Περιστροφή γύρω από Z</translation>
+    </message>
+    <message>
+        <source>Turns the cloud about the Z axis through its component&apos;s origin, before the move</source>
+        <translation>Περιστρέφει το νέφος γύρω από τον άξονα Z που περνά από την αρχή του εξαρτήματός του, πριν από τη μετακίνηση</translation>
     </message>
     <message>
         <source>X Distance</source>
         <translation>Απόσταση X</translation>
     </message>
     <message>
+        <source>How far the cloud moves along X, after the turn</source>
+        <translation>Πόσο μετακινείται το νέφος κατά τον X, μετά την περιστροφή</translation>
+    </message>
+    <message>
         <source>Y Distance</source>
         <translation>Απόσταση Y</translation>
     </message>
     <message>
+        <source>How far the cloud moves along Y, after the turn</source>
+        <translation>Πόσο μετακινείται το νέφος κατά τον Y, μετά την περιστροφή</translation>
+    </message>
+    <message>
         <source>Z Distance</source>
         <translation>Απόσταση Z</translation>
+    </message>
+    <message>
+        <source>How far the cloud moves along Z, after the turn</source>
+        <translation>Πόσο μετακινείται το νέφος κατά τον Z, μετά την περιστροφή</translation>
     </message>
     <message>
         <source>Insert a point cloud first (Insert › Point Cloud).</source>
@@ -55024,6 +59763,34 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Επιλέξτε το σώμα που αποτελεί το ακατέργαστο τεμάχιο.</translation>
     </message>
     <message>
+        <source>Size X</source>
+        <translation>Μέγεθος X</translation>
+    </message>
+    <message>
+        <source>Size Y</source>
+        <translation>Μέγεθος Y</translation>
+    </message>
+    <message>
+        <source>Size Z</source>
+        <translation>Μέγεθος Z</translation>
+    </message>
+    <message>
+        <source>Top Offset</source>
+        <translation>Μετατόπιση κορυφής</translation>
+    </message>
+    <message>
+        <source>X Offset</source>
+        <translation>Μετατόπιση X</translation>
+    </message>
+    <message>
+        <source>Y Offset</source>
+        <translation>Μετατόπιση Y</translation>
+    </message>
+    <message>
+        <source>Give the stock&apos;s %1.</source>
+        <translation>Ορίστε για το ακατέργαστο τεμάχιο: %1.</translation>
+    </message>
+    <message>
         <source>Side Margin</source>
         <translation>Πλευρικό περιθώριο</translation>
     </message>
@@ -55382,6 +60149,50 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>, power %1 kW</source>
         <translation>, ισχύς %1 kW</translation>
+    </message>
+    <message>
+        <source> (shop numbers)</source>
+        <translation> (αριθμοί εργαστηρίου)</translation>
+    </message>
+    <message>
+        <source>The Retract Height is below the Top.</source>
+        <translation>Το Ύψος ανάσυρσης είναι κάτω από το επίπεδο Επάνω.</translation>
+    </message>
+    <message>
+        <source>Use Retract %1</source>
+        <translation>Χρήση ανάσυρσης %1</translation>
+    </message>
+    <message>
+        <source>The Clearance Height is below the Retract Height.</source>
+        <translation>Το Ύψος προσέγγισης είναι κάτω από το Ύψος ανάσυρσης.</translation>
+    </message>
+    <message>
+        <source>Use Clearance %1</source>
+        <translation>Χρήση προσέγγισης %1</translation>
+    </message>
+    <message>
+        <source>The Feed Height is above the Retract Height.</source>
+        <translation>Το Ύψος πρόωσης είναι πάνω από το Ύψος ανάσυρσης.</translation>
+    </message>
+    <message>
+        <source>Clear Feed Height (follows Retract)</source>
+        <translation>Εκκαθάριση ύψους πρόωσης (ακολουθεί την ανάσυρση)</translation>
+    </message>
+    <message>
+        <source>The Feed Height is below the Top.</source>
+        <translation>Το Ύψος πρόωσης είναι κάτω από το επίπεδο Επάνω.</translation>
+    </message>
+    <message>
+        <source>Use Feed Height %1</source>
+        <translation>Χρήση ύψους πρόωσης %1</translation>
+    </message>
+    <message>
+        <source>The chamfer must be wider than the tool&apos;s tip (%1 mm).</source>
+        <translation>Η λοξότμηση πρέπει να είναι πλατύτερη από τη μύτη του εργαλείου (%1 mm).</translation>
+    </message>
+    <message>
+        <source>The chamfer is wider than the tool&apos;s cone (%1 mm): pick a bigger tool.</source>
+        <translation>Η λοξότμηση είναι πλατύτερη από τον κώνο του εργαλείου (%1 mm): επιλέξτε μεγαλύτερο εργαλείο.</translation>
     </message>
     <message>
         <source>%1 to %2 by region</source>
@@ -55941,6 +60752,36 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <source>Write Anyway…</source>
         <translation>Εγγραφή ούτως ή άλλως…</translation>
     </message>
+    <message numerus="yes">
+        <source>Did not write the program of %1: Simulate finds %n problem(s) in it. Fix them, or write it anyway with the problems listed at its start.</source>
+        <translation>
+            <numerusform>Το πρόγραμμα του %1 δεν γράφτηκε: η Προσομοίωση βρίσκει %n πρόβλημα σε αυτό. Διορθώστε το ή γράψτε το ούτως ή άλλως με το πρόβλημα καταγεγραμμένο στην αρχή του.</numerusform>
+            <numerusform>Το πρόγραμμα του %1 δεν γράφτηκε: η Προσομοίωση βρίσκει %n προβλήματα σε αυτό. Διορθώστε τα ή γράψτε το ούτως ή άλλως με τα προβλήματα καταγεγραμμένα στην αρχή του.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Show in Simulate</source>
+        <translation>Εμφάνιση στην Προσομοίωση</translation>
+    </message>
+    <message>
+        <source>Simulate the program at its first problem</source>
+        <translation>Προσομοίωση του προγράμματος στο πρώτο του πρόβλημα</translation>
+    </message>
+    <message>
+        <source>Write the program with its problems listed at its start</source>
+        <translation>Εγγραφή του προγράμματος με τα προβλήματα καταγεγραμμένα στην αρχή του</translation>
+    </message>
+    <message>
+        <source>Write Anyway</source>
+        <translation>Εγγραφή παρ&apos; όλα αυτά</translation>
+    </message>
+    <message numerus="yes">
+        <source>Write the program of %1 with %n problem(s)? Check each in Simulate before it runs.</source>
+        <translation>
+            <numerusform>Να γραφτεί το πρόγραμμα του %1 με %n πρόβλημα; Ελέγξτε το στην Προσομοίωση πριν εκτελεστεί.</numerusform>
+            <numerusform>Να γραφτεί το πρόγραμμα του %1 με %n προβλήματα; Ελέγξτε το καθένα στην Προσομοίωση πριν εκτελεστεί.</numerusform>
+        </translation>
+    </message>
     <message>
         <source>Could not copy the post of %1:
 %2</source>
@@ -55966,6 +60807,26 @@ Name:</source>
     <message>
         <source>Holder %1 saved in your CAM library.</source>
         <translation>Ο εργαλειοδέτης %1 αποθηκεύτηκε στη βιβλιοθήκη CAM σας.</translation>
+    </message>
+    <message>
+        <source>Save as Fixture</source>
+        <translation>Αποθήκευση ως σύστημα στερέωσης</translation>
+    </message>
+    <message>
+        <source>Saved in your fixture library as a design of its own: insert it into a job from a setup&apos;s Insert Fixture…, or from Libraries › Fixtures.
+
+Name:</source>
+        <translation>Αποθηκεύτηκε στη βιβλιοθήκη συστημάτων στερέωσης ως ξεχωριστό μοντέλο: εισαγάγετέ το σε μια εργασία από το Εισαγωγή συστήματος στερέωσης… μιας ρύθμισης ή από Βιβλιοθήκες › Συστήματα στερέωσης.
+
+Όνομα:</translation>
+    </message>
+    <message>
+        <source>Your library has a fixture named %1. Replace it?</source>
+        <translation>Η βιβλιοθήκη σας έχει ήδη σύστημα στερέωσης με όνομα %1. Να αντικατασταθεί;</translation>
+    </message>
+    <message>
+        <source>Fixture %1 saved in your fixture library.</source>
+        <translation>Το σύστημα στερέωσης %1 αποθηκεύτηκε στη βιβλιοθήκη συστημάτων στερέωσης.</translation>
     </message>
     <message>
         <source>Generate</source>
@@ -56012,8 +60873,123 @@ Name:</source>
         <translation>Βιβλιοθήκη εργαλείων…</translation>
     </message>
     <message>
-        <source>The Libraries window: tool libraries and cribs, machines and holders</source>
-        <translation>Το παράθυρο Βιβλιοθήκες: βιβλιοθήκες εργαλείων και εργαλειοθήκες, μηχανές και εργαλειοδέτες</translation>
+        <source>Around the bodies: their box and margins. Fixed size: a box sized below. A body: a design body</source>
+        <translation>Γύρω από τα σώματα: το πλαίσιό τους και τα περιθώρια. Σταθερό μέγεθος: ένα πλαίσιο με μέγεθος που ορίζεται παρακάτω. Ένα σώμα: ένα σώμα του σχεδίου</translation>
+    </message>
+    <message>
+        <source>Which way the spindle turns while the operation cuts</source>
+        <translation>Προς ποια κατεύθυνση περιστρέφεται η άτρακτος ενώ η εργασία κόβει</translation>
+    </message>
+    <message>
+        <source>What the machine sprays on the cut: nothing, flood coolant, mist or air</source>
+        <translation>Τι ψεκάζει το μηχάνημα στην κοπή: τίποτα, καταιονισμό ψυκτικού, νέφος ή αέρα</translation>
+    </message>
+    <message>
+        <source>How steeply the tool goes down along the ramp</source>
+        <translation>Πόσο απότομα κατεβαίνει το εργαλείο κατά μήκος της ράμπας</translation>
+    </message>
+    <message>
+        <source>How steeply the tool goes down along the helix</source>
+        <translation>Πόσο απότομα κατεβαίνει το εργαλείο κατά μήκος της έλικας</translation>
+    </message>
+    <message>
+        <source>The radius of the lead&apos;s arc into the wall</source>
+        <translation>Η ακτίνα του τόξου εισόδου στο τοίχωμα</translation>
+    </message>
+    <message>
+        <source>Arc: an arc out of the wall. Perpendicular: a line square to it. Straight: a line along it</source>
+        <translation>Τόξο: τόξο από το τοίχωμα. Κάθετα: ευθεία κάθετη σε αυτό. Ευθεία: ευθεία κατά μήκος του</translation>
+    </message>
+    <message>
+        <source>The radius of the lead out&apos;s arc away from the wall</source>
+        <translation>Η ακτίνα του τόξου εξόδου μακριά από το τοίχωμα</translation>
+    </message>
+    <message>
+        <source>The lead out&apos;s straight line: after the arc, or all of a Perpendicular or Straight lead</source>
+        <translation>Η ευθεία γραμμή εξόδου: μετά το τόξο, ή ολόκληρη σε είσοδο Κάθετα ή Ευθεία</translation>
+    </message>
+    <message>
+        <source>How many tabs each outline gets, evenly spaced along it</source>
+        <translation>Πόσες γέφυρες παίρνει κάθε περίγραμμα, ισαπέχουσες κατά μήκος του</translation>
+    </message>
+    <message>
+        <source>How long each tab is along the outline</source>
+        <translation>Πόσο μακριά είναι κάθε γέφυρα κατά μήκος του περιγράμματος</translation>
+    </message>
+    <message>
+        <source>How high the tabs stand above the bottom of the cut</source>
+        <translation>Πόσο ψηλά στέκονται οι γέφυρες πάνω από τον πυθμένα της κοπής</translation>
+    </message>
+    <message>
+        <source>Paste CAM Operations</source>
+        <translation>Επικόλληση κατεργασιών CAM</translation>
+    </message>
+    <message>
+        <source>Paste: give the setup a machine first; the operations&apos; tools go into it.</source>
+        <translation>Επικόλληση: δώστε πρώτα μηχανή στη ρύθμιση. Τα εργαλεία των κατεργασιών τοποθετούνται σε αυτήν.</translation>
+    </message>
+    <message>
+        <source>Pick the geometry of the pasted operations.</source>
+        <translation>Επιλέξτε τη γεωμετρία των επικολλημένων κατεργασιών.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Pasted %n operation(s) from another design. </source>
+        <translation>
+            <numerusform>Επικολλήθηκε %n κατεργασία από άλλο μοντέλο. </numerusform>
+            <numerusform>Επικολλήθηκαν %n κατεργασίες από άλλο μοντέλο. </numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 (copy)</source>
+        <translation>%1 (αντίγραφο)</translation>
+    </message>
+    <message>
+        <source>%1 (copy %2)</source>
+        <translation>%1 (αντίγραφο %2)</translation>
+    </message>
+    <message>
+        <source>Its patterns and manual code are not copied.</source>
+        <translation>Τα μοτίβα και ο χειροκίνητος κώδικάς της δεν αντιγράφονται.</translation>
+    </message>
+    <message>
+        <source>Machine %1 added with its tools.</source>
+        <translation>Η μηχανή %1 προστέθηκε με τα εργαλεία της.</translation>
+    </message>
+    <message>
+        <source>Paste CAM Setup</source>
+        <translation>Επικόλληση ρύθμισης CAM</translation>
+    </message>
+    <message>
+        <source>Pasted setup %1. </source>
+        <translation>Επικολλήθηκε η ρύθμιση %1. </translation>
+    </message>
+    <message>
+        <source>Choose its bodies and work zero, then pick the operations&apos; geometry.</source>
+        <translation>Επιλέξτε τα σώματά της και το μηδέν εργασίας, και μετά τη γεωμετρία των κατεργασιών.</translation>
+    </message>
+    <message>
+        <source>Pasted setup %1 from another design. </source>
+        <translation>Επικολλήθηκε η ρύθμιση %1 από άλλο μοντέλο. </translation>
+    </message>
+    <message>
+        <source>The setup has no machine to add the tool to.</source>
+        <translation>Η ρύθμιση δεν έχει μηχανή για να προστεθεί το εργαλείο.</translation>
+    </message>
+    <message>
+        <source>Could not add the tool: %1</source>
+        <translation>Δεν ήταν δυνατή η προσθήκη του εργαλείου: %1</translation>
+    </message>
+    <message>
+        <source>Added the crib&apos;s %1 as T%2.</source>
+        <translation>Το %1 της εργαλειοθήκης προστέθηκε ως T%2.</translation>
+    </message>
+    <message>
+        <source>%1 mm drill</source>
+        <translation>Τρυπάνι %1 mm</translation>
+    </message>
+    <message>
+        <source>Made T%1, a %2 mm drill with %3 mm of flute and a 118° point: check its lengths and holder in the Libraries window.</source>
+        <translation>Δημιουργήθηκε το T%1, τρυπάνι %2 mm με %3 mm αυλάκωσης και μύτη 118°: ελέγξτε τα μήκη και τον εργαλειοδέτη του στο παράθυρο Βιβλιοθήκες.</translation>
     </message>
     <message>
         <source>New Setup</source>
@@ -56094,10 +61070,6 @@ Name:</source>
     <message>
         <source>Work zero</source>
         <translation>Μηδέν εργασίας</translation>
-    </message>
-    <message>
-        <source>Where the program&apos;s coordinates are zero in the design</source>
-        <translation>Το σημείο του σχεδίου όπου μηδενίζονται οι συντεταγμένες του προγράμματος</translation>
     </message>
     <message>
         <source>Where Z is zero along the spindle axis; X is zero on the axis</source>
@@ -56224,10 +61196,6 @@ Name:</source>
         <translation>Λειτουργία επιλογής</translation>
     </message>
     <message>
-        <source>Selected Holes: the picks; Same Diameter: as wide as a picked hole; Diameter Range: Min to Max</source>
-        <translation>Επιλεγμένες τρύπες: χρησιμοποιήστε την επιλογή. Ίδια διάμετρος: χρησιμοποιήσετε τη διάμετρο μιας επιλεγμένης οπής. Εύρος διαμέτρου: χρησιμοποιήσατε το ελάχιστο και το μέγιστο</translation>
-    </message>
-    <message>
         <source>The smallest hole taken (its narrowest step); empty: no smallest</source>
         <translation>Ελάχιστη διάμετρος τρυπών, που μετράται στο στενότερο βήμα του. Αφήστε κενό για κανένα χαμηλότερο όριο</translation>
     </message>
@@ -56346,6 +61314,66 @@ Name:</source>
     <message>
         <source>Set the Work Zero&apos;s Machine Position</source>
         <translation>Ορισμός του μηδενός εργασίας στις συντεταγμένες μηχανής</translation>
+    </message>
+    <message>
+        <source>The Libraries window: tools and cribs, machines, holders and fixtures</source>
+        <translation>Το παράθυρο Βιβλιοθήκες: εργαλεία και εργαλειοθήκες, μηχανές, εργαλειοδέτες και συστήματα στερέωσης</translation>
+    </message>
+    <message>
+        <source>Fixtures</source>
+        <translation>Συστήματα στερέωσης</translation>
+    </message>
+    <message>
+        <source>Bodies that hold the stock: a vise, clamps, a plate; never cut, checked for crashes</source>
+        <translation>Σώματα που συγκρατούν το ακατέργαστο τεμάχιο: μέγγενη, σφιγκτήρες, πλάκα. Δεν κόβονται ποτέ και ελέγχονται για συγκρούσεις</translation>
+    </message>
+    <message>
+        <source>The stock&apos;s size along the work X</source>
+        <translation>Το μέγεθος του ακατέργαστου τεμαχίου κατά το X εργασίας</translation>
+    </message>
+    <message>
+        <source>The stock&apos;s size along the work Y</source>
+        <translation>Το μέγεθος του ακατέργαστου τεμαχίου κατά το Y εργασίας</translation>
+    </message>
+    <message>
+        <source>The stock&apos;s thickness along the work Z</source>
+        <translation>Το πάχος του ακατέργαστου τεμαχίου κατά το Z εργασίας</translation>
+    </message>
+    <message>
+        <source>How far the bodies&apos; top is under the stock&apos;s top</source>
+        <translation>Πόσο χαμηλότερα από την επάνω πλευρά του ακατέργαστου τεμαχίου βρίσκεται η επάνω πλευρά των σωμάτων</translation>
+    </message>
+    <message>
+        <source>How far the stock&apos;s center is from the bodies&apos; center along X</source>
+        <translation>Πόσο απέχει το κέντρο του ακατέργαστου τεμαχίου από το κέντρο των σωμάτων κατά το X</translation>
+    </message>
+    <message>
+        <source>How far the stock&apos;s center is from the bodies&apos; center along Y</source>
+        <translation>Πόσο απέχει το κέντρο του ακατέργαστου τεμαχίου από το κέντρο των σωμάτων κατά το Y</translation>
+    </message>
+    <message>
+        <source>Where the program&apos;s zero is: click a dot on the stock&apos;s or the model&apos;s box, or pick a point</source>
+        <translation>Πού βρίσκεται το μηδέν του προγράμματος: κάντε κλικ σε μια κουκκίδα στο πλαίσιο του ακατέργαστου τεμαχίου ή του μοντέλου, ή επιλέξτε ένα σημείο</translation>
+    </message>
+    <message>
+        <source>Show Points</source>
+        <translation>Εμφάνιση σημείων</translation>
+    </message>
+    <message>
+        <source>The dots shown: the stock&apos;s box (with its margins), the model&apos;s own box, or both</source>
+        <translation>Οι κουκκίδες που εμφανίζονται: το πλαίσιο του ακατέργαστου τεμαχίου (με τα περιθώριά του), το πλαίσιο του ίδιου του μοντέλου ή και τα δύο</translation>
+    </message>
+    <message>
+        <source>Box Point</source>
+        <translation>Σημείο πλαισίου</translation>
+    </message>
+    <message>
+        <source>Model box: %1</source>
+        <translation>Πλαίσιο μοντέλου: %1</translation>
+    </message>
+    <message>
+        <source>Stock box: %1</source>
+        <translation>Πλαίσιο ακατέργαστου τεμαχίου: %1</translation>
     </message>
     <message>
         <source>Uses the work zero&apos;s machine coordinates to check travel and keep-out zones</source>
@@ -56568,6 +61596,38 @@ Name:</source>
         <translation>Στην κύρια άτρακτο μετά τις κατεργασίες της δευτερεύουσας ατράκτου. Η εντολή Υπολογισμός θα το απορρίψει.</translation>
     </message>
     <message>
+        <source>Which holes: the picks, or like a picked hole by diameter, a diameter range or thread</source>
+        <translation>Ποιες οπές: οι επιλεγμένες ή όπως μια επιλεγμένη οπή, με βάση τη διάμετρο, ένα εύρος διαμέτρων ή το σπείρωμα</translation>
+    </message>
+    <message>
+        <source>Use Bottom %1 mm</source>
+        <translation>Χρήση του Κάτω %1 mm</translation>
+    </message>
+    <message>
+        <source>Suggest Tool from Holes</source>
+        <translation>Πρόταση εργαλείου από οπές</translation>
+    </message>
+    <message>
+        <source>Which drill the holes call for, from the setup, the machine&apos;s crib and your libraries</source>
+        <translation>Ποιο τρυπάνι χρειάζονται οι οπές, με βάση τη ρύθμιση, την εργαλειοθήκη της μηχανής και τις βιβλιοθήκες σας</translation>
+    </message>
+    <message>
+        <source>Smaller by up to</source>
+        <translation>Μικρότερο έως</translation>
+    </message>
+    <message>
+        <source>A drill this much smaller than the holes still fits</source>
+        <translation>Ένα τρυπάνι τόσο μικρότερο από τις οπές χωράει ακόμα</translation>
+    </message>
+    <message>
+        <source>Larger by up to</source>
+        <translation>Μεγαλύτερο έως</translation>
+    </message>
+    <message>
+        <source>Without a drill that fits, one this much larger is suggested and flagged (never for tapped holes)</source>
+        <translation>Αν δεν υπάρχει τρυπάνι που να ταιριάζει, προτείνεται και επισημαίνεται ένα τόσο μεγαλύτερο (ποτέ για οπές με σπείρωμα)</translation>
+    </message>
+    <message>
         <source>Stock Contours</source>
         <translation>Περιγράμματα ακατέργαστου τεμαχίου</translation>
     </message>
@@ -56618,6 +61678,14 @@ Name:</source>
     <message>
         <source>A tool of the setup&apos;s machine that this operation cuts with</source>
         <translation>Εργαλείο της μηχανής της ρύθμισης που εκτελεί αυτήν την κατεργασία</translation>
+    </message>
+    <message>
+        <source>Accept Oversize</source>
+        <translation>Αποδοχή υπερμεγέθους</translation>
+    </message>
+    <message>
+        <source>The drill larger than the holes is meant (clearance holes): Post Process no longer warns of it</source>
+        <translation>Το τρυπάνι μεγαλύτερο από τις οπές είναι σκόπιμο (οπές διέλευσης): η Μετεπεξεργασία δεν προειδοποιεί πια γι&apos; αυτό</translation>
     </message>
     <message>
         <source>Rest From</source>
@@ -56776,12 +61844,52 @@ Name:</source>
         <translation>Μήκος ανά λεπτό, π.χ. 1200 mm ή 40 in. Αν μείνει κενό, χρησιμοποιείται η τιμή του εργαλείου</translation>
     </message>
     <message>
+        <source>A length per minute the drill goes in at; empty: the tool&apos;s</source>
+        <translation>Μήκος ανά λεπτό με το οποίο μπαίνει το τρυπάνι. Αν είναι κενό: του εργαλείου</translation>
+    </message>
+    <message>
         <source>A length per minute for going down; empty: the tool&apos;s</source>
         <translation>Μήκος καθόδου ανά λεπτό. Αν μείνει κενό, χρησιμοποιείται η τιμή του εργαλείου</translation>
     </message>
     <message>
+        <source>Feed per Rev</source>
+        <translation>Πρόωση ανά στροφή</translation>
+    </message>
+    <message>
+        <source>How far the drill goes in one turn: typed, it sets the Plunge Feed per Minute from the spindle speed</source>
+        <translation>Πόσο προχωρά το τρυπάνι σε μία στροφή: αν πληκτρολογηθεί, ορίζει την Πρόωση βύθισης ανά λεπτό από την ταχύτητα της ατράκτου</translation>
+    </message>
+    <message>
+        <source>Chamfer Diameter</source>
+        <translation>Διάμετρος λοξότμησης</translation>
+    </message>
+    <message>
+        <source>How wide the chamfer is at the top: sets the Bottom from the tool&apos;s angle and tip</source>
+        <translation>Πόσο πλατιά είναι η λοξότμηση στην κορυφή: ορίζει το Κάτω από τη γωνία και τη μύτη του εργαλείου</translation>
+    </message>
+    <message>
+        <source>From Bottom</source>
+        <translation>Από το Κάτω</translation>
+    </message>
+    <message>
         <source>The distance between rows or loops; empty: a share of the diameter</source>
         <translation>Η απόσταση μεταξύ σειρών ή βρόχων. Αν μείνει κενό, χρησιμοποιείται ένα κλάσμα της διαμέτρου</translation>
+    </message>
+    <message>
+        <source>Rows</source>
+        <translation>Γραμμές</translation>
+    </message>
+    <message>
+        <source>Which way the rows run; along the long side: fewer turns</source>
+        <translation>Προς ποια κατεύθυνση τρέχουν οι γραμμές. Κατά τη μεγάλη πλευρά: λιγότερες στροφές</translation>
+    </message>
+    <message>
+        <source>One Way</source>
+        <translation>Μία κατεύθυνση</translation>
+    </message>
+    <message>
+        <source>Every row cut the same way: the tool goes back above the retract height</source>
+        <translation>Κάθε γραμμή κόβεται με την ίδια φορά: το εργαλείο επιστρέφει πάνω από το ύψος ανάσυρσης</translation>
     </message>
     <message>
         <source>from Maximum Engagement</source>
@@ -57004,6 +62112,14 @@ Name:</source>
         <translation>Διάτρηση</translation>
     </message>
     <message>
+        <source>Hole Order</source>
+        <translation>Σειρά οπών</translation>
+    </message>
+    <message>
+        <source>Nearest hole next; rows along X, each the other way; or the order picked</source>
+        <translation>Επόμενη η πλησιέστερη οπή. Γραμμές κατά το X, η καθεμία αντίθετα. Ή η σειρά επιλογής</translation>
+    </message>
+    <message>
         <source>Canned Cycle</source>
         <translation>Τυποποιημένος κύκλος</translation>
     </message>
@@ -57012,12 +62128,153 @@ Name:</source>
         <translation>Εξάγει τον κύκλο διάτρησης του ελεγκτή εφόσον υποστηρίζεται από τη διάλεκτο G-code του</translation>
     </message>
     <message>
+        <source>Tick, then click a point, a level edge or a flat face in the view for this height</source>
+        <translation>Επιλέξτε και μετά κάντε κλικ σε ένα σημείο, μια οριζόντια ακμή ή μια επίπεδη έδρα στην προβολή για αυτό το ύψος</translation>
+    </message>
+    <message>
+        <source>Height from Model</source>
+        <translation>Ύψος από το μοντέλο</translation>
+    </message>
+    <message>
+        <source>A point, a level edge or a flat face: the ticked height takes its Z</source>
+        <translation>Ένα σημείο, μια οριζόντια ακμή ή μια επίπεδη έδρα: το επιλεγμένο ύψος παίρνει το Z της</translation>
+    </message>
+    <message>
+        <source>Tip: tick Pick beside a height, then click a point, a level edge or a flat face in the model. Its Z from the work zero goes in the field.</source>
+        <translation>Συμβουλή: επιλέξτε το Επιλογή δίπλα σε ένα ύψος και μετά κάντε κλικ σε ένα σημείο, μια οριζόντια ακμή ή μια επίπεδη έδρα στο μοντέλο. Το Z της από το μηδέν εργασίας μπαίνει στο πεδίο.</translation>
+    </message>
+    <message>
+        <source>Copy Settings From</source>
+        <translation>Αντιγραφή ρυθμίσεων από</translation>
+    </message>
+    <message>
+        <source>Takes another operation&apos;s feeds and speeds, heights, spindle direction and coolant</source>
+        <translation>Παίρνει τις προώσεις και ταχύτητες, τα ύψη, τη φορά της ατράκτου και το ψυκτικό μιας άλλης κατεργασίας</translation>
+    </message>
+    <message>
+        <source>Copies the chosen operation&apos;s settings into this one</source>
+        <translation>Αντιγράφει τις ρυθμίσεις της επιλεγμένης κατεργασίας σε αυτήν</translation>
+    </message>
+    <message>
+        <source>Generate in Background</source>
+        <translation>Δημιουργία στο παρασκήνιο</translation>
+    </message>
+    <message>
+        <source>Finish leaves the toolpath to compute later (Generate) instead of at once</source>
+        <translation>Η Ολοκλήρωση αφήνει τη διαδρομή εργαλείου να υπολογιστεί αργότερα (Δημιουργία) αντί αμέσως</translation>
+    </message>
+    <message>
+        <source>Notes</source>
+        <translation>Σημειώσεις</translation>
+    </message>
+    <message>
+        <source>Your notes: written in the program as comments after the operation&apos;s name</source>
+        <translation>Οι σημειώσεις σας: γράφονται στο πρόγραμμα ως σχόλια μετά το όνομα της κατεργασίας</translation>
+    </message>
+    <message>
+        <source>%1/rev (%2/min)</source>
+        <translation>%1/στρ. (%2/min)</translation>
+    </message>
+    <message>
+        <source>plunge %1/min</source>
+        <translation>βύθιση %1/min</translation>
+    </message>
+    <message>
+        <source>%1/min</source>
+        <translation>%1/min</translation>
+    </message>
+    <message>
+        <source> (from the tool)</source>
+        <translation> (από το εργαλείο)</translation>
+    </message>
+    <message>
+        <source>%1 tabs %2 %3 × %4</source>
+        <translation>%1 γλωσσίδες %2 %3 × %4</translation>
+    </message>
+    <message>
+        <source>%1 lead</source>
+        <translation>%1 είσοδος</translation>
+    </message>
+    <message>
+        <source>Feed</source>
+        <translation>Πρόωση</translation>
+    </message>
+    <message>
+        <source>lift %1</source>
+        <translation>ανύψωση %1</translation>
+    </message>
+    <message>
+        <source>Background on</source>
+        <translation>Παρασκήνιο: ενεργό</translation>
+    </message>
+    <message>
+        <source>Notes: %1</source>
+        <translation>Σημειώσεις: %1</translation>
+    </message>
+    <message>
         <source>Add a setup first: New Setup.</source>
         <translation>Προσθέστε πρώτα μια ρύθμιση με την εντολή Νέα ρύθμιση.</translation>
     </message>
     <message>
         <source>Edit CAM Operation</source>
         <translation>Επεξεργασία κατεργασίας CAM</translation>
+    </message>
+    <message>
+        <source>Make Hole Operations: no holes ticked, nothing made.</source>
+        <translation>Δημιουργία κατεργασιών οπών: δεν επιλέχθηκαν οπές, δεν δημιουργήθηκε τίποτα.</translation>
+    </message>
+    <message>
+        <source>Make Hole Operations</source>
+        <translation>Δημιουργία κατεργασιών οπών</translation>
+    </message>
+    <message>
+        <source>Make Hole Operations: %1</source>
+        <translation>Δημιουργία κατεργασιών οπών: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>Made %n hole operation(s), in tool order.</source>
+        <translation>
+            <numerusform>Δημιουργήθηκε %n κατεργασία οπής, με σειρά εργαλείων.</numerusform>
+            <numerusform>Δημιουργήθηκαν %n κατεργασίες οπών, με σειρά εργαλείων.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n tool(s) put in the machine</source>
+        <translation>
+            <numerusform>%n εργαλείο τοποθετήθηκε στη μηχανή</numerusform>
+            <numerusform>%n εργαλεία τοποθετήθηκαν στη μηχανή</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>, %n made to the holes (speeds from the calculator when the setup has a material): check them before posting.</source>
+        <translation>
+            <numerusform>, %n δημιουργήθηκε ειδικά για τις οπές (ταχύτητες από τον υπολογιστή όταν η ρύθμιση έχει υλικό): ελέγξτε το πριν από τη μετεπεξεργασία.</numerusform>
+            <numerusform>, %n δημιουργήθηκαν ειδικά για τις οπές (ταχύτητες από τον υπολογιστή όταν η ρύθμιση έχει υλικό): ελέγξτε τα πριν από τη μετεπεξεργασία.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No setup sheet: %1</source>
+        <translation>Χωρίς φύλλο ρύθμισης: %1</translation>
+    </message>
+    <message>
+        <source> - setup sheet</source>
+        <translation> - φύλλο ρύθμισης</translation>
+    </message>
+    <message>
+        <source>Save Setup Sheet</source>
+        <translation>Αποθήκευση φύλλου ρύθμισης</translation>
+    </message>
+    <message>
+        <source>Web page (*.html)</source>
+        <translation>Ιστοσελίδα (*.html)</translation>
+    </message>
+    <message>
+        <source>Setup Sheet</source>
+        <translation>Φύλλο ρύθμισης</translation>
+    </message>
+    <message>
+        <source>Wrote the setup sheet to %1; it opens in your browser to print.</source>
+        <translation>Το φύλλο ρύθμισης γράφτηκε στο %1. Ανοίγει στο πρόγραμμα περιήγησης για εκτύπωση.</translation>
     </message>
     <message>
         <source>Could not generate every toolpath.</source>
@@ -57177,6 +62434,18 @@ Name:</source>
         <translation>Μονάδες</translation>
     </message>
     <message>
+        <source>All</source>
+        <translation>Όλα</translation>
+    </message>
+    <message>
+        <source>Only these copies of the patterns, as Skipped Copies counts them (like 3, or 3, 4); empty: all</source>
+        <translation>Μόνο αυτά τα αντίγραφα των μοτίβων, όπως τα μετρά το Παραλειφθέντα αντίγραφα (π.χ. 3 ή 3, 4). Αν είναι κενό: όλα</translation>
+    </message>
+    <message>
+        <source>Pattern Copies</source>
+        <translation>Αντίγραφα μοτίβου</translation>
+    </message>
+    <message>
         <source>%1 (not available)</source>
         <translation>%1 (μη διαθέσιμο)</translation>
     </message>
@@ -57202,6 +62471,18 @@ Name:</source>
     <message>
         <source>%1 of %2</source>
         <translation>%1 από %2</translation>
+    </message>
+    <message>
+        <source>Post Process: Pattern Copies: %1</source>
+        <translation>Μετεπεξεργασία: Αντίγραφα μοτίβου: %1</translation>
+    </message>
+    <message>
+        <source>Checking the program of %1</source>
+        <translation>Έλεγχος του προγράμματος του %1</translation>
+    </message>
+    <message>
+        <source>Post Process was canceled.</source>
+        <translation>Η Μετεπεξεργασία ακυρώθηκε.</translation>
     </message>
     <message>
         <source>Could not write the program of %1:
@@ -57233,6 +62514,17 @@ Name:</source>
 %2</source>
         <translation>Δεν ήταν δυνατή η εγγραφή του %1:
 %2</translation>
+    </message>
+    <message>
+        <source>Wrote the program of %1 to %2. Check: %3</source>
+        <translation>Το πρόγραμμα του %1 γράφτηκε στο %2. Έλεγχος: %3</translation>
+    </message>
+    <message numerus="yes">
+        <source>Wrote the program of %1 to %2 with %n problem(s) listed at its start. Check each in Simulate before it runs.</source>
+        <translation>
+            <numerusform>Το πρόγραμμα του %1 γράφτηκε στο %2 με %n πρόβλημα καταγεγραμμένο στην αρχή του. Ελέγξτε το στην Προσομοίωση πριν εκτελεστεί.</numerusform>
+            <numerusform>Το πρόγραμμα του %1 γράφτηκε στο %2 με %n προβλήματα καταγεγραμμένα στην αρχή του. Ελέγξτε το καθένα στην Προσομοίωση πριν εκτελεστεί.</numerusform>
+        </translation>
     </message>
     <message>
         <source>Wrote the program of %1 to %2. Its manual G-code is neither simulated nor read back.</source>
@@ -57369,6 +62661,10 @@ Name:</source>
     <message>
         <source>Empty: the tool&apos;s</source>
         <translation>Κενό πεδίο: χρησιμοποιείται η τιμή του εργαλείου</translation>
+    </message>
+    <message>
+        <source>Flood: coolant on the cut while it cuts. Off: none</source>
+        <translation>Καταιονισμός ψυκτικού: ψυκτικό στην κοπή ενώ κόβει. Ανενεργό: κανένα</translation>
     </message>
     <message>
         <source>They cut into the part.</source>
@@ -59388,6 +64684,32 @@ Choose its file to repair the projections?</source>
         <translation>Το %1 αντιγράφεται στο έργο και συνδέεται. Οι αλλαγές του αντιγράφου εισάγονται με την Ενημέρωση σύνδεσης.</translation>
     </message>
     <message>
+        <source>Reading the designs</source>
+        <translation>Ανάγνωση των μοντέλων</translation>
+    </message>
+    <message>
+        <source>Inserting %1 (%2 of %3)</source>
+        <translation>Εισαγωγή του %1 (%2 από %3)</translation>
+    </message>
+    <message numerus="yes">
+        <source>Insert %n components</source>
+        <translation>
+            <numerusform>Εισαγωγή %n εξαρτήματος</numerusform>
+            <numerusform>Εισαγωγή %n εξαρτημάτων</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n designs are copied into the project and linked; changes to the copies come in with Update Link.</source>
+        <translation>
+            <numerusform>%n μοντέλο αντιγράφεται στο έργο και συνδέεται. Οι αλλαγές στα αντίγραφα περνούν με την Ενημέρωση σύνδεσης.</numerusform>
+            <numerusform>%n μοντέλα αντιγράφονται στο έργο και συνδέονται. Οι αλλαγές στα αντίγραφα περνούν με την Ενημέρωση σύνδεσης.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Insert Component stopped: the designs after the canceled one were not inserted.</source>
+        <translation>Η Εισαγωγή εξαρτήματος διακόπηκε: τα μοντέλα μετά το ακυρωμένο δεν εισήχθησαν.</translation>
+    </message>
+    <message>
         <source>An import is running.</source>
         <translation>Μια εισαγωγή βρίσκεται σε εξέλιξη.</translation>
     </message>
@@ -60006,6 +65328,10 @@ Inserts the saved design.</source>
         <translation>Πλάκα εκτύπωσης</translation>
     </message>
     <message>
+        <source>The plate drawn beside the design: the bodies picked go on it</source>
+        <translation>Η πλάκα που σχεδιάζεται δίπλα στο μοντέλο: τα σώματα που επιλέγονται τοποθετούνται σε αυτήν</translation>
+    </message>
+    <message>
         <source>Add Plate</source>
         <translation>Προσθήκη πλάκας</translation>
     </message>
@@ -60030,8 +65356,16 @@ Inserts the saved design.</source>
         <translation>%1 (δεν υπάρχει στο σχέδιο)</translation>
     </message>
     <message>
+        <source>A body or component on the plate: the Count below is its own</source>
+        <translation>Ένα σώμα ή εξάρτημα στην πλάκα: το Πλήθος παρακάτω είναι δικό του</translation>
+    </message>
+    <message>
         <source>Count</source>
         <translation>Πλήθος</translation>
+    </message>
+    <message>
+        <source>How many of the item the plate prints</source>
+        <translation>Πόσα από το στοιχείο εκτυπώνει η πλάκα</translation>
     </message>
     <message>
         <source>Take Off Plate</source>
@@ -60233,8 +65567,20 @@ Inserts the saved design.</source>
         <translation>Έργο εκτύπωσης: για όσα δεν επιλέξετε εδώ χρησιμοποιούνται οι προεπιλογές του τεμαχιστή.</translation>
     </message>
     <message>
+        <source>The bodies sent: a click on a body adds or removes it</source>
+        <translation>Τα σώματα που αποστέλλονται: ένα κλικ σε σώμα το προσθέτει ή το αφαιρεί</translation>
+    </message>
+    <message>
         <source>Send the Design&apos;s Plates</source>
         <translation>Αποστολή των πλακών του σχεδίου</translation>
+    </message>
+    <message>
+        <source>Sends the bodies on the design&apos;s print plates instead of the bodies picked</source>
+        <translation>Αποστέλλει τα σώματα στις πλάκες εκτύπωσης του μοντέλου αντί για τα επιλεγμένα σώματα</translation>
+    </message>
+    <message>
+        <source>The face of the piece that lies on the bed: one of those highlighted in green</source>
+        <translation>Η έδρα του τεμαχίου που ακουμπά στην πλατφόρμα: μία από αυτές που επισημαίνονται με πράσινο</translation>
     </message>
     <message>
         <source>Send as assembled</source>
@@ -60245,12 +65591,24 @@ Inserts the saved design.</source>
         <translation>Κεντράρισμα στην πλάκα</translation>
     </message>
     <message>
+        <source>Puts the middle of the piece over the middle of the plate</source>
+        <translation>Τοποθετεί το μέσο του τεμαχίου πάνω από το μέσο της πλάκας</translation>
+    </message>
+    <message>
         <source>Drop to Bed</source>
         <translation>Τοποθέτηση στην πλατφόρμα</translation>
     </message>
     <message>
+        <source>Puts the piece&apos;s lowest point on the bed</source>
+        <translation>Τοποθετεί το χαμηλότερο σημείο του τεμαχίου στην πλατφόρμα</translation>
+    </message>
+    <message>
         <source>Format</source>
         <translation>Μορφή</translation>
+    </message>
+    <message>
+        <source>3MF: one file with the parts, colors and print settings. STL: a file per body</source>
+        <translation>3MF: ένα αρχείο με τα τεμάχια, τα χρώματα και τις ρυθμίσεις εκτύπωσης. STL: ένα αρχείο ανά σώμα</translation>
     </message>
     <message>
         <source>Import from Slicer…</source>
@@ -60296,12 +65654,28 @@ Inserts the saved design.</source>
         <translation>Βελτίωση ανάλυσης</translation>
     </message>
     <message>
+        <source>How finely curved faces are divided into triangles; Custom: by the values below</source>
+        <translation>Πόσο λεπτομερώς χωρίζονται οι καμπύλες έδρες σε τρίγωνα· Προσαρμοσμένο: με τις παρακάτω τιμές</translation>
+    </message>
+    <message>
         <source>Deviation</source>
         <translation>Απόκλιση</translation>
     </message>
     <message>
+        <source>How far the triangles may lie from the surface</source>
+        <translation>Πόσο μακριά από την επιφάνεια μπορούν να βρίσκονται τα τρίγωνα</translation>
+    </message>
+    <message>
+        <source>The largest angle between neighboring triangles</source>
+        <translation>Η μεγαλύτερη γωνία ανάμεσα σε γειτονικά τρίγωνα</translation>
+    </message>
+    <message>
         <source>Open in</source>
         <translation>Άνοιγμα με</translation>
+    </message>
+    <message>
+        <source>The slicer or other program that opens the files, or Folder only</source>
+        <translation>Ο τεμαχιστής ή άλλο πρόγραμμα που ανοίγει τα αρχεία, ή Μόνο στον φάκελο</translation>
     </message>
     <message>
         <source>Slicer Program</source>
@@ -60310,6 +65684,10 @@ Inserts the saved design.</source>
     <message>
         <source>Use the Open Slicer Window</source>
         <translation>Χρήση ανοιχτού παραθύρου του τεμαχιστή</translation>
+    </message>
+    <message>
+        <source>Sends to the slicer window MitCad opened for this design, not a new one</source>
+        <translation>Αποστέλλει στο παράθυρο του τεμαχιστή που άνοιξε το MitCad για αυτό το μοντέλο, όχι σε νέο</translation>
     </message>
     <message>
         <source>%1 (a surface body)</source>
@@ -61176,6 +66554,22 @@ Inserts the saved design.</source>
         <translation>Εκτύπωση σκίτσου</translation>
     </message>
     <message>
+        <source>Print</source>
+        <translation>Εκτύπωση</translation>
+    </message>
+    <message>
+        <source>Change Paper… goes back to the print dialog to choose paper of the sheet&apos;s size, in either orientation. Fit to Paper prints the sheets scaled to fit.</source>
+        <translation>Η εντολή «Αλλαγή χαρτιού…» επιστρέφει στο παράθυρο εκτύπωσης για να επιλέξετε χαρτί με το μέγεθος του φύλλου, σε οποιονδήποτε προσανατολισμό. Η «Προσαρμογή στο χαρτί» εκτυπώνει τα φύλλα με κλίμακα που τα χωρά.</translation>
+    </message>
+    <message>
+        <source>&amp;Change Paper…</source>
+        <translation>&amp;Αλλαγή χαρτιού…</translation>
+    </message>
+    <message>
+        <source>&amp;Fit to Paper</source>
+        <translation>&amp;Προσαρμογή στο χαρτί</translation>
+    </message>
+    <message>
         <source>Projects</source>
         <translation>Έργα</translation>
     </message>
@@ -61702,6 +67096,30 @@ Delete all the same? Those changes are lost.</source>
         <translation>Διεύθυνση 2</translation>
     </message>
     <message>
+        <source>The second direction: along the setup&apos;s work X or Y</source>
+        <translation>Η δεύτερη κατεύθυνση: κατά τον X ή Y εργασίας της ρύθμισης</translation>
+    </message>
+    <message>
+        <source>How many rows along the second direction, the first row counted</source>
+        <translation>Πόσες σειρές κατά τη δεύτερη κατεύθυνση, μετρώντας την πρώτη σειρά</translation>
+    </message>
+    <message>
+        <source>From one row to the next; empty: the stock&apos;s size along it plus 10 mm</source>
+        <translation>Από μια σειρά στην επόμενη· κενό: το μέγεθος του ακατέργαστου τεμαχίου κατά αυτήν συν 10 mm</translation>
+    </message>
+    <message>
+        <source>The copies are closer than the stock is wide: their stock overlaps.</source>
+        <translation>Τα αντίγραφα απέχουν λιγότερο από το πλάτος του ακατέργαστου τεμαχίου: τα ακατέργαστα τεμάχιά τους επικαλύπτονται.</translation>
+    </message>
+    <message>
+        <source>Use Automatic Spacing 2</source>
+        <translation>Χρήση αυτόματης απόστασης 2</translation>
+    </message>
+    <message>
+        <source>Use Automatic Spacing</source>
+        <translation>Χρήση αυτόματης απόστασης</translation>
+    </message>
+    <message>
         <source>Operation Order</source>
         <translation>Ακολουθία των διαδικασιών κατεργασίας</translation>
     </message>
@@ -61853,6 +67271,22 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>Starts the previous tool of the family of the tool that runs</source>
         <translation>Ξεκινά το προηγούμενο εργαλείο της οικογένειας του εργαλείου που εκτελείται</translation>
+    </message>
+    <message>
+        <source>Sketch</source>
+        <translation>Σκίτσο</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>Βοήθεια</translation>
+    </message>
+    <message>
+        <source>Opens the User Guide in the web browser</source>
+        <translation>Ανοίγει τον Οδηγό χρήσης στο πρόγραμμα περιήγησης</translation>
+    </message>
+    <message>
+        <source>Opens the User Guide at %1 in the web browser</source>
+        <translation>Ανοίγει τον Οδηγό χρήσης στο %1 στο πρόγραμμα περιήγησης</translation>
     </message>
 </context>
 <context>
@@ -62790,6 +68224,10 @@ Click for this session&apos;s messages.</source>
         <translation>Ο βαθμός ελευθερίας του συνδέσμου για τον οποίο θα προστεθεί κλειδί στο τρέχον βήμα</translation>
     </message>
     <message>
+        <source>&amp;Joint</source>
+        <translation>&amp;Σύνδεσμος</translation>
+    </message>
+    <message>
         <source>where the joint is</source>
         <translation>τρέχουσα θέση συνδέσμου</translation>
     </message>
@@ -62820,6 +68258,14 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>There is no motion study %1.</source>
         <translation>Η μελέτη κίνησης %1 δεν υπάρχει.</translation>
+    </message>
+    <message>
+        <source>%1 %2 in %3</source>
+        <translation>%1 %2 σε %3</translation>
+    </message>
+    <message>
+        <source>%1 in %2</source>
+        <translation>%1 σε %2</translation>
     </message>
     <message>
         <source>the design is busy</source>
@@ -63188,6 +68634,14 @@ Click for this session&apos;s messages.</source>
         <translation>Κέντρο περιστροφής:</translation>
     </message>
     <message>
+        <source>Roll near the edge</source>
+        <translation>Περιστροφή στο επίπεδο κοντά στην άκρη</translation>
+    </message>
+    <message>
+        <source>An orbit begun in the view&apos;s outer fifth rolls it about its center; needs Constrained orbit off</source>
+        <translation>Μια περιστροφή που ξεκινά στο εξωτερικό πέμπτο της προβολής περιστρέφει την προβολή στο επίπεδό της γύρω από το κέντρο της· απαιτεί απενεργοποιημένη την Περιορισμένη περιστροφή</translation>
+    </message>
+    <message>
         <source>°/s</source>
         <translation>°/s</translation>
     </message>
@@ -63356,6 +68810,10 @@ Click for this session&apos;s messages.</source>
         <translation>Το πρόγραμμα οδήγησης του ποντικιού 3D εκτελείται. Στις ρυθμίσεις του για το MitCad, απενεργοποιήστε το Tilt ή ορίστε το να μη στέλνει είσοδο, ώστε να μην αλλάζει το ζουμ της προβολής.</translation>
     </message>
     <message>
+        <source>The 3D mouse driver may send only the axis moved most: in its settings for MitCad, turn off Dominant, so the view can move along several axes at once.</source>
+        <translation>Το πρόγραμμα οδήγησης του ποντικιού 3D μπορεί να στέλνει μόνο τον άξονα που κινήθηκε περισσότερο: στις ρυθμίσεις του για το MitCad, απενεργοποιήστε το «Κυρίαρχος», ώστε η προβολή να μπορεί να κινείται ταυτόχρονα σε περισσότερους άξονες.</translation>
+    </message>
+    <message>
         <source>Use a 3D mouse</source>
         <translation>Χρήση ποντικιού 3D</translation>
     </message>
@@ -63442,6 +68900,14 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Lock rotation</source>
         <translation>Κλείδωμα περιστροφής</translation>
+    </message>
+    <message>
+        <source>Lock rotation in sketches</source>
+        <translation>Κλείδωμα περιστροφής στα σκίτσα</translation>
+    </message>
+    <message>
+        <source>Each new sketch starts with the rotation locked; Lock Rotation frees it for that sketch</source>
+        <translation>Κάθε νέο σκίτσο ξεκινά με κλειδωμένη περιστροφή. Το Κλείδωμα περιστροφής την ελευθερώνει για αυτό το σκίτσο</translation>
     </message>
     <message>
         <source>Lock translation</source>
@@ -63560,6 +69026,10 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Roll the view 90 degrees counter-clockwise</source>
         <translation>Αριστερόστροφη περιστροφή της προβολής κατά 90 μοίρες</translation>
+    </message>
+    <message>
+        <source>Closing another design left this 3D view unable to draw; MitCad drew it again.</source>
+        <translation>Το κλείσιμο ενός άλλου μοντέλου άφησε αυτήν την τρισδιάστατη προβολή ανίκανη να σχεδιάσει. Το MitCad την σχεδίασε ξανά.</translation>
     </message>
     <message>
         <source>The graphics driver restarted; MitCad redrew its window.</source>
@@ -63809,6 +69279,14 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Suppli&amp;er:</source>
         <translation>Προ&amp;μηθευτής:</translation>
+    </message>
+    <message>
+        <source>The options of this component cannot be read, so none are offered.</source>
+        <translation>Οι επιλογές αυτού του εξαρτήματος δεν μπορούν να διαβαστούν, γι&apos; αυτό δεν προσφέρονται καθόλου.</translation>
+    </message>
+    <message>
+        <source>The options of this component cannot be read, so none are offered: %1</source>
+        <translation>Οι επιλογές αυτού του εξαρτήματος δεν μπορούν να διαβαστούν, γι&apos; αυτό δεν προσφέρονται καθόλου: %1</translation>
     </message>
     <message>
         <source>All</source>
@@ -64977,12 +70455,48 @@ Click for this session&apos;s messages.</source>
         <translation>&amp;Συναρμολόγηση</translation>
     </message>
     <message>
+        <source>Not available: the project&apos;s design policy does not allow it</source>
+        <translation>Μη διαθέσιμο: η πολιτική μοντέλου του έργου δεν το επιτρέπει</translation>
+    </message>
+    <message>
         <source>Not available: it does not fit the present contents</source>
         <translation>Μη διαθέσιμο, επειδή δεν είναι συμβατό με το τρέχον περιεχόμενο</translation>
     </message>
     <message>
         <source>Hybrid (the defaults): everything allowed. Component: sketches and features, no components, with outgoing references and first-sketch attachment disabled. Assembly: components, with construction geometry and patterns of components to lay them out; assembly-level modeling available on request.</source>
         <translation>Υβριδικό (προεπιλογή): επιτρέπονται όλα. Εξάρτημα: σκαριφήματα και χαρακτηριστικά, χωρίς εξαρτήματα, με απενεργοποιημένες τις εξερχόμενες αναφορές και την προσάρτηση του πρώτου σκαριφήματος. Συναρμολόγηση: εξαρτήματα, με βοηθητική γεωμετρία και διατάξεις για την τοποθέτησή τους. Η μοντελοποίηση σε επίπεδο συναρμολόγησης διατίθεται κατόπιν επιλογής.</translation>
+    </message>
+    <message>
+        <source>Applies one of your own presets or one the project&apos;s design policy stores</source>
+        <translation>Εφαρμόζει μία από τις δικές σας προεπιλογές ή μία που αποθηκεύει η πολιτική μοντέλου του έργου</translation>
+    </message>
+    <message>
+        <source>O&amp;wn preset:</source>
+        <translation>Δ&amp;ική προεπιλογή:</translation>
+    </message>
+    <message>
+        <source>Sa&amp;ve as Preset…</source>
+        <translation>Απο&amp;θήκευση ως προεπιλογής…</translation>
+    </message>
+    <message>
+        <source>Keeps these settings under a name of your own, to use in other components and designs</source>
+        <translation>Κρατά αυτές τις ρυθμίσεις με δικό σας όνομα, για χρήση σε άλλα εξαρτήματα και μοντέλα</translation>
+    </message>
+    <message>
+        <source>Rena&amp;me…</source>
+        <translation>Μετο&amp;νομασία…</translation>
+    </message>
+    <message>
+        <source>Renames the chosen preset of your own</source>
+        <translation>Μετονομάζει την επιλεγμένη δική σας προεπιλογή</translation>
+    </message>
+    <message>
+        <source>&amp;Delete</source>
+        <translation>&amp;Διαγραφή</translation>
+    </message>
+    <message>
+        <source>Deletes the chosen preset of your own; designs keep their settings</source>
+        <translation>Διαγράφει την επιλεγμένη δική σας προεπιλογή· τα μοντέλα διατηρούν τις ρυθμίσεις τους</translation>
     </message>
     <message>
         <source>Contents</source>
@@ -65071,6 +70585,54 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>A policy governs new work only: changing it removes, moves or detaches nothing. Objects that break a blocked setting are counted next to it and stay editable.</source>
         <translation>Η πολιτική εφαρμόζεται μόνο σε νέες ενέργειες. Με την αλλαγή της δεν αφαιρείται, δεν μετακινείται και δεν αποσυνδέεται τίποτα. Τα αντικείμενα που δεν συμμορφώνονται με μια απαγορευτική ρύθμιση καταμετρώνται δίπλα της και παραμένουν επεξεργάσιμα.</translation>
+    </message>
+    <message>
+        <source>Choose a preset</source>
+        <translation>Επιλέξτε προεπιλογή</translation>
+    </message>
+    <message>
+        <source>Save as Preset</source>
+        <translation>Αποθήκευση ως προεπιλογής</translation>
+    </message>
+    <message>
+        <source>The preset&apos;s name:</source>
+        <translation>Όνομα προεπιλογής:</translation>
+    </message>
+    <message>
+        <source>A preset of your own is named %1. Replace its settings with these?</source>
+        <translation>Υπάρχει δική σας προεπιλογή με όνομα %1. Να αντικατασταθούν οι ρυθμίσεις της με αυτές;</translation>
+    </message>
+    <message>
+        <source>The preset was not saved: %1</source>
+        <translation>Η προεπιλογή δεν αποθηκεύτηκε: %1</translation>
+    </message>
+    <message>
+        <source>Rename Preset</source>
+        <translation>Μετονομασία προεπιλογής</translation>
+    </message>
+    <message>
+        <source>The preset&apos;s new name:</source>
+        <translation>Νέο όνομα προεπιλογής:</translation>
+    </message>
+    <message>
+        <source>The preset was not renamed: %1</source>
+        <translation>Η προεπιλογή δεν μετονομάστηκε: %1</translation>
+    </message>
+    <message>
+        <source>Delete Preset</source>
+        <translation>Διαγραφή προεπιλογής</translation>
+    </message>
+    <message>
+        <source>Delete the preset %1? Components and designs that use its settings keep them.</source>
+        <translation>Να διαγραφεί η προεπιλογή %1; Τα εξαρτήματα και τα μοντέλα που χρησιμοποιούν τις ρυθμίσεις της τις διατηρούν.</translation>
+    </message>
+    <message>
+        <source>The preset was not deleted: %1</source>
+        <translation>Η προεπιλογή δεν διαγράφηκε: %1</translation>
+    </message>
+    <message>
+        <source>The project&apos;s design policy does not allow these settings</source>
+        <translation>Η πολιτική μοντέλου του έργου δεν επιτρέπει αυτές τις ρυθμίσεις</translation>
     </message>
     <message>
         <source>Lists the objects that break this setting</source>
@@ -73966,6 +79528,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Χρώμα γεμίσματος προφίλ</translation>
     </message>
     <message>
+        <source>Look at the sketch plane when a sketch opens</source>
+        <translation>Προβολή του επιπέδου του σκίτσου όταν ανοίγει ένα σκίτσο</translation>
+    </message>
+    <message>
+        <source>Off, a new or edited sketch opens in the view you had; Look At still turns</source>
+        <translation>Απενεργοποιημένο: ένα νέο ή επεξεργαζόμενο σκίτσο ανοίγει στην προβολή που είχατε· η Κάθετη προβολή εξακολουθεί να περιστρέφει</translation>
+    </message>
+    <message>
         <source>100 % is Fit&apos;s view; less shows more around the sketch, more zooms in</source>
         <translation>Στο 100 % εμφανίζεται η όψη της προσαρμογής. Με μικρότερη τιμή φαίνεται περισσότερος χώρος γύρω από το σκίτσο, ενώ μεγαλύτερη τιμή μεγεθύνει το σκίτσο</translation>
     </message>
@@ -77380,6 +82950,14 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Αντιστοιχίζει σε κάθε τεμάχιο της λίστας χωρίς αριθμό τον επόμενο αριθμό στην αρίθμηση του έργου</translation>
     </message>
     <message>
+        <source>Add Pu&amp;rchased Item…</source>
+        <translation>Προσθήκη αγοραζόμενου &amp;είδους…</translation>
+    </message>
+    <message>
+        <source>Adds something bought but not modeled, such as grease or paint, as a row</source>
+        <translation>Προσθέτει ως γραμμή κάτι που αγοράζεται αλλά δεν μοντελοποιείται, όπως γράσο ή χρώμα</translation>
+    </message>
+    <message>
         <source>The cut sheet the Flat Patterns go onto: a new one or one of the design&apos;s</source>
         <translation>Το φύλλο κοπής στο οποίο τοποθετούνται τα αναπτύγματα. Μπορεί να είναι νέο ή υπάρχον στο μοντέλο</translation>
     </message>
@@ -77503,6 +83081,38 @@ Signing out also signs out the other Codex programs on this computer that use th
             <numerusform>Αντιστοιχίστηκε %n αριθμός τεμαχίου.</numerusform>
             <numerusform>Αντιστοιχίστηκαν %n αριθμοί τεμαχίων.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>A purchased item of the design %1: open that design to change it</source>
+        <translation>Αγοραζόμενο είδος του μοντέλου %1: ανοίξτε εκείνο το μοντέλο για να το αλλάξετε</translation>
+    </message>
+    <message>
+        <source>A purchased item of %1, from the design it was inserted from: change it there</source>
+        <translation>Αγοραζόμενο είδος του %1, από το μοντέλο από το οποίο εισήχθη: αλλάξτε το εκεί</translation>
+    </message>
+    <message>
+        <source>A purchased item of an inserted design: change it in that design</source>
+        <translation>Αγοραζόμενο είδος ενός εισαγμένου μοντέλου: αλλάξτε το σε εκείνο το μοντέλο</translation>
+    </message>
+    <message>
+        <source>An item cut to a length: rename it with Edit Purchased Item… in its menu</source>
+        <translation>Είδος κομμένο σε μήκος: μετονομάστε το με την εντολή Επεξεργασία αγοραζόμενου είδους… στο μενού του</translation>
+    </message>
+    <message>
+        <source>Quantity as written: %1</source>
+        <translation>Ποσότητα όπως γράφτηκε: %1</translation>
+    </message>
+    <message>
+        <source>Edit Purchased Item…</source>
+        <translation>Επεξεργασία αγοραζόμενου είδους…</translation>
+    </message>
+    <message>
+        <source>Remove Purchased Item</source>
+        <translation>Αφαίρεση αγοραζόμενου είδους</translation>
+    </message>
+    <message>
+        <source>Add Purchased Item…</source>
+        <translation>Προσθήκη αγοραζόμενου είδους…</translation>
     </message>
     <message>
         <source>Weld</source>
@@ -77647,6 +83257,105 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Save as PDF</source>
         <translation>Αποθήκευση ως PDF</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::build::PurchasedItemDialog</name>
+    <message>
+        <source>Edit Purchased Item</source>
+        <translation>Επεξεργασία αγοραζόμενου είδους</translation>
+    </message>
+    <message>
+        <source>Add Purchased Item</source>
+        <translation>Προσθήκη αγοραζόμενου είδους</translation>
+    </message>
+    <message>
+        <source>Something bought that the design does not model, such as grease, paint or a fluid: a row of the Bill of Materials after the components.</source>
+        <translation>Κάτι που αγοράζεται και το μοντέλο δεν μοντελοποιεί, όπως γράσο, χρώμα ή ρευστό: μια γραμμή της Λίστας υλικών μετά τα εξαρτήματα.</translation>
+    </message>
+    <message>
+        <source>&amp;Designation:</source>
+        <translation>&amp;Ονομασία:</translation>
+    </message>
+    <message>
+        <source>What the row of the Bill of Materials names; a mass or volume goes here too</source>
+        <translation>Αυτό που ονομάζει η γραμμή της Λίστας υλικών· εδώ μπορεί να μπει και μάζα ή όγκος</translation>
+    </message>
+    <message>
+        <source>Grease EP2, 400 g cartridge</source>
+        <translation>Γράσο EP2, φυσίγγιο 400 g</translation>
+    </message>
+    <message>
+        <source>&amp;Quantity:</source>
+        <translation>&amp;Ποσότητα:</translation>
+    </message>
+    <message>
+        <source>How many, a count without a unit: a number or an expression of parameters</source>
+        <translation>Πόσα, ένας αριθμός χωρίς μονάδα: αριθμός ή έκφραση με παραμέτρους</translation>
+    </message>
+    <message>
+        <source>1, or an expression such as Cells * 4</source>
+        <translation>1 ή μια έκφραση όπως Cells * 4</translation>
+    </message>
+    <message>
+        <source>&amp;Length:</source>
+        <translation>&amp;Μήκος:</translation>
+    </message>
+    <message>
+        <source>Optional: the length each is cut to, as a length or an expression</source>
+        <translation>Προαιρετικό: το μήκος στο οποίο κόβεται το καθένα, ως μήκος ή έκφραση</translation>
+    </message>
+    <message>
+        <source>Optional</source>
+        <translation>Προαιρετικό</translation>
+    </message>
+    <message>
+        <source>&amp;Supplier:</source>
+        <translation>&amp;Προμηθευτής:</translation>
+    </message>
+    <message>
+        <source>Where it is bought</source>
+        <translation>Πού αγοράζεται</translation>
+    </message>
+    <message>
+        <source>Part &amp;Number:</source>
+        <translation>Κωδικός &amp;τεμαχίου:</translation>
+    </message>
+    <message>
+        <source>The number it is ordered by</source>
+        <translation>Ο αριθμός με τον οποίο παραγγέλνεται</translation>
+    </message>
+    <message>
+        <source>Product &amp;Page:</source>
+        <translation>&amp;Σελίδα προϊόντος:</translation>
+    </message>
+    <message>
+        <source>A web page of the product, opened from the Bill of Materials</source>
+        <translation>Ιστοσελίδα του προϊόντος, που ανοίγει από τη Λίστα υλικών</translation>
+    </message>
+    <message>
+        <source>https://</source>
+        <translation>https://</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Προσθήκη</translation>
+    </message>
+    <message>
+        <source>it was canceled</source>
+        <translation>ακυρώθηκε</translation>
+    </message>
+    <message>
+        <source>Could not change the purchased item: %1</source>
+        <translation>Δεν ήταν δυνατή η αλλαγή του αγοραζόμενου είδους: %1</translation>
+    </message>
+    <message>
+        <source>Could not add the purchased item: %1</source>
+        <translation>Δεν ήταν δυνατή η προσθήκη του αγοραζόμενου είδους: %1</translation>
     </message>
 </context>
 <context>
@@ -77810,6 +83519,22 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Sorted by tool: %1, was %2.</source>
         <translation>Ταξινόμηση κατά εργαλείο: %1, ήταν %2.</translation>
+    </message>
+    <message>
+        <source>%1 s</source>
+        <translation>%1 s</translation>
+    </message>
+    <message>
+        <source>%1 min %2 s</source>
+        <translation>%1 min %2 s</translation>
+    </message>
+    <message>
+        <source>About %1 less per run (moves only, tool change time not counted).</source>
+        <translation>Περίπου %1 λιγότερο ανά εκτέλεση (μόνο κινήσεις, ο χρόνος αλλαγής εργαλείου δεν υπολογίζεται).</translation>
+    </message>
+    <message>
+        <source>The moves take about %1 more (tool change time not counted).</source>
+        <translation>Οι κινήσεις διαρκούν περίπου %1 περισσότερο (ο χρόνος αλλαγής εργαλείου δεν υπολογίζεται).</translation>
     </message>
     <message>
         <source>The operations are in tool order already: %1.</source>
@@ -78710,6 +84435,26 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Δεκαδικά ψηφία</translation>
     </message>
     <message>
+        <source>How lengths read on inch and foot sheets; metric sheets show decimals</source>
+        <translation>Πώς εμφανίζονται τα μήκη σε φύλλα με ίντσες και πόδια. Τα μετρικά φύλλα δείχνουν δεκαδικά</translation>
+    </message>
+    <message>
+        <source>Length Display</source>
+        <translation>Εμφάνιση μήκους</translation>
+    </message>
+    <message>
+        <source>The smallest fraction of an inch fractional lengths are rounded to</source>
+        <translation>Το μικρότερο κλάσμα της ίντσας στο οποίο στρογγυλοποιούνται τα κλασματικά μήκη</translation>
+    </message>
+    <message>
+        <source>Fraction Precision</source>
+        <translation>Ακρίβεια κλάσματος</translation>
+    </message>
+    <message>
+        <source>A scale is a ratio such as 2:3 or 1:1.5, or inches to feet such as 3/4&quot; = 1&apos;, not %1.</source>
+        <translation>Μια κλίμακα είναι λόγος όπως 2:3 ή 1:1.5, ή ίντσες προς πόδια όπως 3/4&quot; = 1&apos;, όχι %1.</translation>
+    </message>
+    <message>
         <source>The step of the grid that views and annotations snap to: one of the list or any typed</source>
         <translation>Το βήμα του πλέγματος στο οποίο προσκολλώνται οι όψεις και οι σχολιασμοί: ένα από τη λίστα ή οποιοδήποτε πληκτρολογημένο</translation>
     </message>
@@ -78756,6 +84501,14 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Intersection of circle of %1 and circle of %2</source>
         <translation>Τομή κύκλου του %1 και κύκλου του %2</translation>
+    </message>
+    <message>
+        <source>End of Line in View</source>
+        <translation>Άκρο γραμμής στην προβολή</translation>
+    </message>
+    <message>
+        <source>Finding what can be picked on the views…</source>
+        <translation>Αναζήτηση όσων μπορούν να επιλεγούν στις όψεις…</translation>
     </message>
     <message>
         <source>ASME</source>
@@ -78816,10 +84569,6 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>%1 is not a size.</source>
         <translation>Η τιμή %1 δεν είναι έγκυρο μέγεθος.</translation>
-    </message>
-    <message>
-        <source>A scale is a ratio of two positive numbers, such as 2:3 or 1:1.5, not %1.</source>
-        <translation>Η κλίμακα είναι λόγος δύο θετικών αριθμών, όπως 2:3 ή 1:1.5. Η τιμή %1 δεν είναι έγκυρη.</translation>
     </message>
     <message>
         <source>Auto</source>
@@ -79476,6 +85225,34 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Tolerance</source>
         <translation>Ανοχή</translation>
+    </message>
+    <message>
+        <source>This dimension&apos;s own length display or unit, over the drawing&apos;s</source>
+        <translation>Η δική της εμφάνιση μήκους ή μονάδα αυτής της διάστασης, αντί για αυτή του σχεδίου</translation>
+    </message>
+    <message>
+        <source>Drawing&apos;s</source>
+        <translation>Του σχεδίου</translation>
+    </message>
+    <message>
+        <source>The smallest fraction of an inch this dimension is rounded to</source>
+        <translation>Το μικρότερο κλάσμα της ίντσας στο οποίο στρογγυλοποιείται αυτή η διάσταση</translation>
+    </message>
+    <message>
+        <source>Display alternate units</source>
+        <translation>Εμφάνιση εναλλακτικών μονάδων</translation>
+    </message>
+    <message>
+        <source>Writes the length again in another unit after its own, 12 mm / .47 in</source>
+        <translation>Γράφει ξανά το μήκος σε άλλη μονάδα μετά τη δική του, 12 mm / .47 in</translation>
+    </message>
+    <message>
+        <source>The unit or fractional display of the alternate value</source>
+        <translation>Η μονάδα ή η κλασματική εμφάνιση της εναλλακτικής τιμής</translation>
+    </message>
+    <message>
+        <source>Alternate Units</source>
+        <translation>Εναλλακτικές μονάδες</translation>
     </message>
     <message>
         <source>Text Before</source>
@@ -80213,6 +85990,46 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Το %1 δεν είναι εικόνα PNG, JPEG ή SVG.</translation>
     </message>
     <message>
+        <source>Revision Table Columns</source>
+        <translation>Στήλες του πίνακα αναθεωρήσεων</translation>
+    </message>
+    <message>
+        <source>&amp;Letter column</source>
+        <translation>Στήλη &amp;γράμματος</translation>
+    </message>
+    <message>
+        <source>&amp;Description column</source>
+        <translation>Στήλη &amp;περιγραφής</translation>
+    </message>
+    <message>
+        <source>Da&amp;te column</source>
+        <translation>Στήλη &amp;ημερομηνίας</translation>
+    </message>
+    <message>
+        <source>&amp;Author column</source>
+        <translation>Στήλη &amp;συντάκτη</translation>
+    </message>
+    <message>
+        <source>No heading</source>
+        <translation>Χωρίς επικεφαλίδα</translation>
+    </message>
+    <message>
+        <source>The column&apos;s heading in the table&apos;s header row</source>
+        <translation>Η επικεφαλίδα της στήλης στη γραμμή επικεφαλίδας του πίνακα</translation>
+    </message>
+    <message>
+        <source>Rest</source>
+        <translation>Υπόλοιπο</translation>
+    </message>
+    <message>
+        <source>The column&apos;s width; Rest fills the title block&apos;s width</source>
+        <translation>Το πλάτος της στήλης· το Υπόλοιπο γεμίζει το πλάτος του πλαισίου τίτλου</translation>
+    </message>
+    <message>
+        <source>The column&apos;s width</source>
+        <translation>Το πλάτος της στήλης</translation>
+    </message>
+    <message>
         <source>Title Block</source>
         <translation>Πλαίσιο τίτλου</translation>
     </message>
@@ -80279,6 +86096,30 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Draws the title block, its fields and the revision table</source>
         <translation>Σχεδιάζει το πλαίσιο τίτλου, τα πεδία του και τον πίνακα αναθεωρήσεων</translation>
+    </message>
+    <message>
+        <source>Revision table</source>
+        <translation>Πίνακας αναθεωρήσεων</translation>
+    </message>
+    <message>
+        <source>Draws a table of the drawing&apos;s revisions above the title block</source>
+        <translation>Σχεδιάζει πάνω από το πλαίσιο τίτλου έναν πίνακα με τις αναθεωρήσεις του σχεδίου</translation>
+    </message>
+    <message>
+        <source>Revision Rows</source>
+        <translation>Γραμμές αναθεωρήσεων</translation>
+    </message>
+    <message>
+        <source>How many of the latest revisions the revision table shows</source>
+        <translation>Πόσες από τις τελευταίες αναθεωρήσεις εμφανίζει ο πίνακας αναθεωρήσεων</translation>
+    </message>
+    <message>
+        <source>Columns…</source>
+        <translation>Στήλες…</translation>
+    </message>
+    <message>
+        <source>Sets the headings and widths of the revision table&apos;s columns</source>
+        <translation>Ορίζει τις επικεφαλίδες και τα πλάτη των στηλών του πίνακα αναθεωρήσεων</translation>
     </message>
     <message>
         <source>From the block&apos;s lower left corner</source>
@@ -80463,6 +86304,10 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Add Revision</source>
         <translation>Προσθήκη αναθεώρησης</translation>
+    </message>
+    <message>
+        <source>This sheet&apos;s template draws no revision table: add one in Edit Title Block.</source>
+        <translation>Το πρότυπο αυτού του φύλλου δεν σχεδιάζει πίνακα αναθεωρήσεων: προσθέστε έναν στην Επεξεργασία πλαισίου τίτλου.</translation>
     </message>
     <message>
         <source>Export Cut Sheet</source>

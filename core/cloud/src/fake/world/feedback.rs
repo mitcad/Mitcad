@@ -27,7 +27,8 @@ use super::{World, now};
 use crate::fake::http::{Request, Response};
 use crate::workcopy::sha256_hex;
 
-const MAX_REPORT_BYTES: u64 = 200_000_000;
+/// The service's default `feedback.max_report_bytes`, 200 MiB (mitcad#5149).
+const MAX_REPORT_BYTES: u64 = 200 << 20;
 
 pub struct AttachmentRow {
     pub id: String,
@@ -92,7 +93,7 @@ pub struct FeedbackWorld {
     pub organisation: Option<String>,
     /// Its policy forces private reports.
     pub forced_private: bool,
-    /// 0: the service's 200 MB.
+    /// 0: the service's 200 MiB.
     pub max_report_bytes: u64,
     /// The next chunk breaks off after this many of its bytes (a test's
     /// broken connection): they arrive, the answer does not.

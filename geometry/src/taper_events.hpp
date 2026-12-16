@@ -73,4 +73,11 @@ std::string taper_closes_part(const std::string& detail, const std::vector<Error
 // (the top's collapse naming the region, how far the profile reaches).
 std::string taper_closes_emboss(const std::string& detail, const std::vector<ErrorPlace>& places);
 
+// With MITCAD_TAPER_TRACE set, a line `taper-trace: <seconds> s: <what>`
+// on stderr, as the tapered extrusion's own trace writes them (sweep.cpp,
+// mitcad#4778), the seconds since the first such line: the parts of a
+// failed taper's explanation (taper_closure) and of resolved_taper, so that
+// a slow one's log says which part took its time (mitcad#5043).
+void taper_trace(const std::string& what);
+
 } // namespace mitcad::geometry::detail

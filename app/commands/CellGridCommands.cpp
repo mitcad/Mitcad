@@ -101,7 +101,8 @@ CommandDef cellGridCommand(const CommandContext& context) {
       // field's plane.
       selectionInput(QStringLiteral("keepouts"), QObject::tr("Keep-Out Profiles"), SelectKind::Profile, 0, 0)
           .withTooltip(QObject::tr("Profiles in the field's plane kept clear as drawn")),
-      choiceInput(QStringLiteral("shape"),QObject::tr("Shape"), kShapes, QStringLiteral("hexagon")),
+      choiceInput(QStringLiteral("shape"),QObject::tr("Shape"), kShapes, QStringLiteral("hexagon"))
+          .withTooltip(QObject::tr("The shape of every cell; Polygon: as many sides as Sides")),
       valueInput(QStringLiteral("sides"), QObject::tr("Sides"), ValueKind::Unitless, QStringLiteral("8"))
           .withTooltip(QObject::tr("A polygon cell's sides, 3 to 64"))
           .withVisible([](const CommandState& s) { return s.choice(QStringLiteral("shape")) == kPolygon; }),
@@ -120,11 +121,14 @@ CommandDef cellGridCommand(const CommandContext& context) {
                  ValueKind::Length, QStringLiteral("1.5 mm"))
           .withTooltip(QObject::tr("The wall between neighboring cells"))
           .withStepMinimum(0.0, true),
-      choiceInput(QStringLiteral("extent"), QObject::tr("Extent"), kExtents, QStringLiteral("distance")),
+      choiceInput(QStringLiteral("extent"), QObject::tr("Extent"), kExtents, QStringLiteral("distance"))
+          .withTooltip(QObject::tr("Distance: the cells cut as deep as Depth. Through All: through the bodies")),
       valueInput(QStringLiteral("depth"), QObject::tr("Depth"), ValueKind::Length, QStringLiteral("2 mm"))
+          .withTooltip(QObject::tr("How deep the cells cut from the sketch plane; Symmetric: to each side"))
           .withStepMinimum(0.0, true)
           .withVisible([](const CommandState& s) { return !throughAll(s); }),
-      choiceInput(QStringLiteral("direction"), QObject::tr("Direction"), kDirections, QStringLiteral("one_side")),
+      choiceInput(QStringLiteral("direction"), QObject::tr("Direction"), kDirections, QStringLiteral("one_side"))
+          .withTooltip(QObject::tr("One Side: into the face the sketch lies on, or flipped. Symmetric: both sides")),
       flipInput(QStringLiteral("flip"), QObject::tr("Flip"))
           .withTooltip(QObject::tr("Cut along the sketch normal instead of into the face"))
           .withVisible([](const CommandState& s) { return !symmetric(s); }),

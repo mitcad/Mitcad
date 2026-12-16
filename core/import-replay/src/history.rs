@@ -370,6 +370,13 @@ pub(crate) const DIFFERENT: f64 = 10.0 * CHANGE;
 /// measures' noise: [`Change`] does not compare changes that small.
 pub(crate) const CHANGE_NOISE: f64 = 1e-6;
 
+/// Volume differences below this part of the bodies' volume are the
+/// rounding of their measures: two states of the same stored faces, whose
+/// integrals take fixed rules per face (`geometry/analysis`), measure apart
+/// by less. A tapped hole's widening below [`CHANGE_NOISE`] counts above it
+/// where its volume and area agree with the bores' (mitcad#4898).
+pub(crate) const WIDENING_NOISE: f64 = 1e-9;
+
 /// The volume an item adds or removes against the change of the file's
 /// history for it (mitcad#121). The bodies' measures are compared with a
 /// tolerance relative to the bodies ([`RELATIVE`]), within which a wrong

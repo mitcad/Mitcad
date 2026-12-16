@@ -1,0 +1,657 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a concave chain that ends in an arc of a concave corner tighter
+than the ball runs on straight through that corner, cut by the corner's
+cylinder (mitcad#5029, after mitcad#1371).
+
+The case: a cap in a pocket's corner (a quarter disc of the corner's
+radius 2 and a strip 2 by 1 along one wall), its top edges along the wall
+(a line) and along the corner's concave cylinder K (the arc) one tangent
+chain, rounded with 2.5. No ball of 2.5 touches K (its centre would run
+round K's axis at a radius of 2 - 2.5 < 0), and along the line the ball
+rides on the cap's far edge (port patch 0011's edge overflow: the contact
+on the cap's top would lie past it). The chain ends at the arc's far end.
+OCCT walked the blend round the arc and failed at the corner there
+(PerformMoreThreeCorner). The bodies stored in the file have the line's
+cylinder run on straight past the line's end over the corner, cut by K,
+up to the arc's far end, where the cut meets the cap's edge.
+
+- ChFi3d_Builder::SplitAtTightConcaveArcs (port patch 1380): also an open
+  chain's end edge that is such an arc (ChFi3d_TightConcaveEndArc: between
+  the chain's common face U and a concave cylinder K of a radius below the
+  rounding's, K tangent at the arc's vertex to the face beyond the next
+  edge along a line along its axis) is left out of the contour, the end of
+  the run before it marked ChFiDS_Tangent; ExtendAtTightConcaveArcs lets
+  that end run on past its vertex as the ends at the corners of 1380 do
+  (ChFi3d_TightConcaveArcPastEnd).
+- ChFi3d_Builder::RolledCutByTightFaceAtEnd (new, among the ends of
+  PerformSetOfSurf after RolledEndCutByEndFace): at such an end, where the
+  stripe's last piece rolls on an edge Er and its contact on the other
+  face N leaves N across an edge E onto K, tangent to N there, and K holds
+  the vertex A of Er ahead, the blend is walked on from the piece's end
+  section with N's surface unbounded, still rolling on Er, up to A (as
+  RolledCutToEnd walks), and that piece is cut by K section by section
+  (ChFi3d_KPartCutPiece, the cut starting tangentially at E) up to A; the
+  stripe ends in the point A, with no corner at the spine's end.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 5029.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+index 5cac0fa7..c0f64a3c 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+@@ -1399,6 +1399,16 @@ private:
+   //! piece is cut by the face beyond; the stripe ends in a point there.
+   Standard_EXPORT bool RolledCutToEnd(const occ::handle<ChFiDS_Stripe>& Stripe, const bool isFirst);
+ 
++  //! A blend rolling on an edge Er (mitcad#5029) at an end SplitAtTightConcaveArcs
++  //! made before an arc tighter than the ball that ends the chain: where the
++  //! contact on its other face N leaves N across an edge E onto the arc's
++  //! concave cylinder K, tangent to N there, and K holds the vertex A of Er
++  //! ahead, the blend is walked on from the stripe's end section with N's
++  //! surface unbounded, still rolling on Er, up to A; that piece is cut by K
++  //! from E up to A, and the stripe ends in the point A. Returns true when
++  //! the stripe was changed.
++  Standard_EXPORT bool RolledCutByTightFaceAtEnd(const occ::handle<ChFiDS_Stripe>& Stripe, const bool isFirst);
++
+   //! An end of a stripe whose last piece rolls on an edge Er of a face B and
+   //! whose contact on the other side, on face N, runs off N across an edge A
+   //! into a face Fa near the spine's end vertex V (of N, the face across Er
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+index 896f94b8..930bd664 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+@@ -910,4 +910,30 @@ bool ChFi3d_JointPCurve(const occ::handle<Geom_Curve>&   C,
+                         occ::handle<Geom2d_Curve>&       PC,
+                         double&                          tolreached);
+ 
++//! Whether edge Ek, beyond edge Ea of a concave chain of radius R, lies
++//! between their common face U and a concave cylinder K of a radius below
++//! R, K tangent at their common vertex along a line along its axis to Ea's
++//! face beyond U: no ball of the radius touches K (mitcad#5029). U and K
++//! are given back.
++bool ChFi3d_TightConcaveEndArc(const TopoDS_Edge& Ek,
++                               const TopoDS_Edge& Ea,
++                               const ChFiDS_Map&  EFMap,
++                               const double       R,
++                               const double       tol,
++                               TopoDS_Face&       U,
++                               TopoDS_Face&       K);
++
++//! Whether an end of a constant concave spine (its first with isFirst) is
++//! one SplitAtTightConcaveArcs made before such an arc Ek beyond the
++//! spine's end edge, at the spine's end vertex (ChFiDS_Tangent; mitcad#5029).
++//! Ek, U and K are given back.
++bool ChFi3d_TightConcaveArcPastEnd(const occ::handle<ChFiDS_Spine>& Spine,
++                                   const bool                       isFirst,
++                                   const ChFiDS_Map&                VEMap,
++                                   const ChFiDS_Map&                EFMap,
++                                   const double                     tol,
++                                   TopoDS_Edge&                     Ek,
++                                   TopoDS_Face&                     U,
++                                   TopoDS_Face&                     K);
++
+ #endif
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 2dcfb118..c91c3f96 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -22375,6 +22375,340 @@ bool ChFi3d_Builder::RolledCutToEnd(const occ::handle<ChFiDS_Stripe>& Stripe, co
+   return true;
+ }
+ 
++//=======================================================================
++// function : RolledCutByTightFaceAtEnd
++// purpose  : See the header (mitcad#5029).
++//=======================================================================
++
++bool ChFi3d_Builder::RolledCutByTightFaceAtEnd(const occ::handle<ChFiDS_Stripe>& Stripe, const bool isFirst)
++{
++  const occ::handle<ChFiDS_Spine>& Spine = Stripe->Spine();
++  if (Spine.IsNull() || Spine->IsPeriodic() || Stripe->SetOfSurfData().IsNull()
++      || Stripe->SetOfSurfData()->IsEmpty() || Spine->ChangeElSpines().IsEmpty())
++  {
++    return false;
++  }
++  const double tol = std::max(10. * tolapp3d, 1.e-5);
++  TopoDS_Edge  Ek;
++  TopoDS_Face  U, K;
++  if (!ChFi3d_TightConcaveArcPastEnd(Spine, isFirst, myVEMap, myEFMap, tol, Ek, U, K))
++  {
++    return false;
++  }
++  TopOpeBRepDS_DataStructure&        DStr = myDS->ChangeDS();
++  const occ::handle<ChFiDS_SurfData> P    = isFirst ? Stripe->SetOfSurfData()->Sequence().First()
++                                                    : Stripe->SetOfSurfData()->Sequence().Last();
++  const double                       WP   = isFirst ? P->FirstSpineParam() : P->LastSpineParam();
++  // The side rolling on Er (opp) and the side on N (ons).
++  int ons = 0;
++  for (int s = 1; s <= 2 && ons == 0; s++)
++  {
++    if (P->IsOnCurve(3 - s) && !P->IsOnCurve(s))
++    {
++      ons = s;
++    }
++  }
++  if (ons == 0 || P->Index(ons) <= 0 || P->Index(3 - ons) <= 0 || P->IndexOfC(3 - ons) <= 0)
++  {
++    return false;
++  }
++  const int                 opp = 3 - ons;
++  const ChFiDS_CommonPoint& CPn = P->Vertex(isFirst, ons);
++  const ChFiDS_CommonPoint& CPr = P->Vertex(isFirst, opp);
++  const TopoDS_Face         N   = TopoDS::Face(DStr.Shape(P->Index(ons)));
++  const TopoDS_Face         B   = TopoDS::Face(DStr.Shape(P->Index(opp)));
++  const TopoDS_Edge         Er  = TopoDS::Edge(DStr.Shape(P->IndexOfC(opp)));
++  // The contact on N ends on N's edge E with K (tangent there), the ball on
++  // Er; K holds Er's vertex A ahead.
++  if (!CPn.IsOnArc() || CPn.IsVertex() || !CPr.IsOnArc() || !CPr.Arc().IsSame(Er) || N.IsSame(K)
++      || !myEFMap.Contains(CPn.Arc()) || !myEFMap.Contains(Er))
++  {
++    return false;
++  }
++  const TopoDS_Edge E = TopoDS::Edge(CPn.Arc());
++  if (!otherFace(myEFMap, E, N).IsSame(K) || !ChFi3d::IsTangentFaces(E, N, K))
++  {
++    return false;
++  }
++  TopoDS_Vertex A;
++  {
++    double       best = RealLast();
++    const gp_Pnt Pr   = CPr.Point();
++    for (TopExp_Explorer ex(Er, TopAbs_VERTEX); ex.More(); ex.Next())
++    {
++      const TopoDS_Vertex& aV = TopoDS::Vertex(ex.Current());
++      if (!myVFMap.Contains(aV) || !containsSameShape(myVFMap(aV), K))
++      {
++        continue;
++      }
++      const double d = BRep_Tool::Pnt(aV).Distance(Pr);
++      if (d > tol && d < best)
++      {
++        best = d;
++        A    = aV;
++      }
++    }
++  }
++  if (A.IsNull())
++  {
++    return false;
++  }
++  occ::handle<ChFiDS_ElSpine> HGuide =
++    isFirst ? Spine->ChangeElSpines().First() : Spine->ChangeElSpines().Last();
++  if (HGuide.IsNull() || WP < HGuide->FirstParameter() || WP > HGuide->LastParameter())
++  {
++    return false;
++  }
++  const ChFiDS_FaceInterference& FIn = P->Interference(ons);
++  if (FIn.PCurveOnFace().IsNull())
++  {
++    return false;
++  }
++  // The face across Er from B (the face the ball rolls over), for the side of the blend.
++  TopoDS_Face Fref;
++  for (NCollection_List<TopoDS_Shape>::Iterator it(myEFMap(Er)); it.More() && Fref.IsNull(); it.Next())
++  {
++    if (!it.Value().IsSame(B))
++    {
++      Fref = TopoDS::Face(it.Value());
++    }
++  }
++  if (Fref.IsNull())
++  {
++    return false;
++  }
++  // The walk on from P's end section, N's surface unbounded, the ball still
++  // rolling on Er, up to A.
++  const occ::handle<Geom_Surface> SN = BRep_Tool::Surface(N);
++  if (SN.IsNull())
++  {
++    return false;
++  }
++  TopoDS_Face NF = BRepLib_MakeFace(SN, Precision::Confusion());
++  if (NF.IsNull())
++  {
++    return false;
++  }
++  NF.Orientation(N.Orientation());
++  TopoDS_Face BF = B;
++  BF.Orientation(TopAbs_FORWARD);
++  const TopoDS_Edge ErB = edgeInFace(Er, BF);
++  if (ErB.IsNull())
++  {
++    return false;
++  }
++  occ::handle<BRepAdaptor_Surface>      HSN = new BRepAdaptor_Surface(NF);
++  occ::handle<BRepAdaptor_Surface>      HSB = new BRepAdaptor_Surface(B);
++  occ::handle<BRepAdaptor_Curve2d>      PCB = new BRepAdaptor_Curve2d(ErB, B);
++  occ::handle<BRepTopAdaptor_TopolTool> ItN = new BRepTopAdaptor_TopolTool(HSN);
++  occ::handle<BRepTopAdaptor_TopolTool> ItB = new BRepTopAdaptor_TopolTool(HSB);
++  // (As for the blends on an edge of PerformSetOfSurfOnElSpine.)
++  TopAbs_Orientation OrN = NF.Orientation();
++  TopAbs_Orientation OrR = Fref.Orientation();
++  int                Choix;
++  if (ons == 1)
++  {
++    Choix = ChFi3d::NextSide(OrN, OrR, Stripe->OrientationOnFace1(), Stripe->OrientationOnFace2(), Stripe->Choix());
++  }
++  else
++  {
++    Choix = ChFi3d::NextSide(OrR, OrN, Stripe->OrientationOnFace1(), Stripe->OrientationOnFace2(), -Stripe->Choix());
++    Choix = Choix % 2 == 1 ? Choix + 1 : Choix - 1;
++  }
++  math_Vector Soldep(1, 3);
++  {
++    // (The point where the contact leaves N, on N's surface.)
++    GeomAPI_ProjectPointOnSurf aPr(CPn.Point(), SN);
++    if (aPr.NbPoints() == 0)
++    {
++      return false;
++    }
++    double u = 0., v = 0.;
++    aPr.LowerDistanceParameters(u, v);
++    Soldep(1) = u;
++    Soldep(2) = v;
++  }
++  Soldep(3) = CPr.ParameterOnArc();
++  NCollection_Sequence<occ::handle<ChFiDS_SurfData>> SeqSD;
++  SeqSD.Append(new ChFiDS_SurfData());
++  double                   First = WP, Last = isFirst ? HGuide->FirstParameter() : HGuide->LastParameter();
++  const int                nbed     = Spine->NbEdges();
++  const double             MaxStep  = 0.05 * (Spine->LastParameter(nbed) - Spine->FirstParameter(1)) / nbed;
++  const double             Fleche   = (HGuide->LastParameter() - HGuide->FirstParameter()) * fleche;
++  bool                     decroch  = false;
++  bool                     walked   = true;
++  const bool               doneSave = done;
++  const ChFiDS_ErrorStatus stSave   = Spine->ErrorStatus();
++  // (A walk towards the first end is completed up to the guide's last
++  // parameter: only from P's end on.)
++  const double aGuideLast = HGuide->LastParameter();
++  if (isFirst)
++  {
++    HGuide->LastParameter(WP);
++  }
++  try
++  {
++    OCC_CATCH_SIGNALS
++    if (ons == 1)
++    {
++      PerformSurf(SeqSD, HGuide, Spine, Choix, HSN, ItN, OrN, HSB, ItB, PCB, HSB, PCB, decroch, MaxStep, Fleche,
++                  tolesp, First, Last, false, false, !isFirst, false, false, false, Soldep);
++    }
++    else
++    {
++      PerformSurf(SeqSD, HGuide, Spine, Choix, HSB, ItB, PCB, HSB, PCB, decroch, HSN, ItN, OrN, MaxStep, Fleche,
++                  tolesp, First, Last, false, false, !isFirst, false, false, false, Soldep);
++    }
++  }
++  catch (Standard_Failure const& anException)
++  {
++    // (OCCT reports that this cannot be computed: this step fails, as reported below.)
++    if (!ChFi3d_IsComputationFailure(anException))
++    {
++      throw;
++    }
++    walked = false;
++  }
++  // (The stripe's state is that of its own walk.)
++  done = doneSave;
++  Spine->SetErrorStatus(stSave);
++  HGuide->LastParameter(aGuideLast);
++  if (!walked || SeqSD.Length() != 1)
++  {
++    return false;
++  }
++  occ::handle<ChFiDS_SurfData> X = SeqSD.First();
++  X->ChangeIndexOfS1(DStr.AddShape(ons == 1 ? N : B));
++  X->ChangeIndexOfS2(DStr.AddShape(ons == 1 ? B : N));
++  if (opp == 1)
++  {
++    X->SetIndexOfC1(DStr.AddShape(Er));
++  }
++  else
++  {
++    X->SetIndexOfC2(DStr.AddShape(Er));
++  }
++  // The walk ends at A, where Er ends.
++  const ChFiDS_CommonPoint& CPq = X->Vertex(isFirst, opp);
++  const gp_Pnt              PA  = BRep_Tool::Pnt(A);
++  if (CPq.Point().Distance(PA) > std::max(tol, BRep_Tool::Tolerance(A)))
++  {
++    return false;
++  }
++  const double WQ = isFirst ? X->FirstSpineParam() : X->LastSpineParam();
++  const double WX = isFirst ? X->LastSpineParam() : X->FirstSpineParam();
++  if (std::abs(WX - WP) > 10. * tolesp || (isFirst ? WP - WQ : WQ - WP) <= 10. * tolesp)
++  {
++    return false;
++  }
++  const ChFiDS_FaceInterference& XO = X->Interference(opp);
++  const ChFiDS_FaceInterference& XN = X->Interference(ons);
++  if (XO.PCurveOnSurf().IsNull() || XN.PCurveOnSurf().IsNull() || XO.LineIndex() <= 0 || XN.LineIndex() <= 0)
++  {
++    return false;
++  }
++  TopoDS_Face KF = K;
++  KF.Orientation(TopAbs_FORWARD);
++  double                          f = 0., l = 0.;
++  const occ::handle<Geom2d_Curve> pcKE = BRep_Tool::CurveOnSurface(E, KF, f, l);
++  if (pcKE.IsNull())
++  {
++    return false;
++  }
++  // The end in the point A, on both sides: Er's vertex on K.
++  const double       tQ = XO.Parameter(isFirst);
++  ChFi3d_KPartCutEnd anEnd;
++  anEnd.P   = PA;
++  anEnd.uvS = XO.PCurveOnSurf()->Value(tQ);
++  anEnd.uvB = BRep_Tool::Parameters(A, KF);
++  anEnd.tO  = tQ;
++  anEnd.V   = A;
++  anEnd.CPN = CPq;
++  anEnd.CPN.SetPoint(PA);
++  anEnd.CPN.SetVertex(A);
++  anEnd.CPN.SetArc(CPq.Tolerance(), Er, BRep_Tool::Parameter(A, Er), TopAbs_EXTERNAL);
++  anEnd.CPO = anEnd.CPN;
++  // The other end: P's end section, where the contact on N crosses onto K.
++  ChFi3d_KPartCutEnd aJunction;
++  aJunction.P   = CPn.Point();
++  aJunction.uvS = XN.PCurveOnSurf()->Value(XN.Parameter(!isFirst));
++  aJunction.uvB = pcKE->Value(CPn.ParameterOnArc());
++  aJunction.tO  = XO.Parameter(!isFirst);
++  aJunction.CPN = CPn;
++  aJunction.CPO = CPr;
++  // (The vertex of E at the spine's end lies on the cut's start section.)
++  aJunction.V = isFirst ? Spine->FirstVertex() : Spine->LastVertex();
++  const occ::handle<ChFiDS_SurfData> aNone;
++  occ::handle<ChFiDS_SurfData>       G;
++  try
++  {
++    OCC_CATCH_SIGNALS
++    G = ChFi3d_KPartCutPiece(DStr,
++                             Spine,
++                             X,
++                             ons,
++                             N,
++                             K,
++                             isFirst ? WQ : WP,
++                             isFirst ? WP : WQ,
++                             aNone,
++                             aNone,
++                             tolapp3d,
++                             isFirst ? &anEnd : &aJunction,
++                             isFirst ? &aJunction : &anEnd,
++                             nullptr,
++                             false,
++                             false,
++                             true);
++  }
++  catch (Standard_Failure const& anException)
++  {
++    // (OCCT reports that this cannot be computed: this step fails, as reported below.)
++    if (!ChFi3d_IsComputationFailure(anException))
++    {
++      throw;
++    }
++    G.Nullify();
++  }
++  if (G.IsNull())
++  {
++    return false;
++  }
++  // P ends at the junction: its contacts no longer run on past it.
++  for (int s = 1; s <= 2; s++)
++  {
++    ChFiDS_FaceInterference& FI = P->ChangeInterference(s);
++    if (isFirst)
++    {
++      FI.SetFirstParameter(P->Vertex(true, s).Parameter());
++    }
++    else
++    {
++      FI.SetLastParameter(P->Vertex(false, s).Parameter());
++    }
++  }
++  // The piece rolls on Er on its other side.
++  if (opp == 1)
++  {
++    G->SetIndexOfC1(DStr.AddShape(Er));
++  }
++  else
++  {
++    G->SetIndexOfC2(DStr.AddShape(Er));
++  }
++  if (isFirst)
++  {
++    Stripe->ChangeSetOfSurfData()->Prepend(G);
++    Spine->SetFirstStatus(ChFiDS_FreeBoundary);
++  }
++  else
++  {
++    Stripe->ChangeSetOfSurfData()->Append(G);
++    Spine->SetLastStatus(ChFiDS_FreeBoundary);
++  }
++  return true;
++}
++
+ // The curve of surfaces S1 and S2 from P1 to P2: the branch of their
+ // intersection lines that passes within Tol of both, from P1 to P2, with its
+ // p-curves on both, and the largest gap found between the curve, its
+@@ -31805,7 +32139,8 @@ void ChFi3d_Builder::PerformSetOfSurf(occ::handle<ChFiDS_Stripe>& Stripe, const
+       // (A try that fails leaves the stripe as it was.)
+       const bool aDone = done;
+       if (!aPointEnd(isFirst) && !WalkedCutToEnd(Stripe, isFirst) && !RolledCutToEnd(Stripe, isFirst)
+-          && !WalkedOnSameToEndFace(Stripe, isFirst) && !RolledEndCutByEndFace(Stripe, isFirst))
++          && !WalkedOnSameToEndFace(Stripe, isFirst) && !RolledEndCutByEndFace(Stripe, isFirst)
++          && !RolledCutByTightFaceAtEnd(Stripe, isFirst))
+       {
+         done = aDone;
+       }
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_TightConcave.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_TightConcave.cxx
+index bdf60bc7..f6e64ab0 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_TightConcave.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_TightConcave.cxx
+@@ -1047,6 +1047,147 @@ struct TCEnd
+ 
+ } // namespace
+ 
++//=======================================================================
++// function : ChFi3d_TightConcaveEndArc
++// purpose  : See ChFi3d_Builder_0.hxx (mitcad#5029).
++//=======================================================================
++
++bool ChFi3d_TightConcaveEndArc(const TopoDS_Edge& Ek,
++                               const TopoDS_Edge& Ea,
++                               const ChFiDS_Map&  EFMap,
++                               const double       R,
++                               const double       tol,
++                               TopoDS_Face&       U,
++                               TopoDS_Face&       K)
++{
++  const double angTol = 1.e-6;
++  if (Ek.IsNull() || Ea.IsNull() || BRep_Tool::Degenerated(Ek) || BRep_Tool::Degenerated(Ea) || Ek.IsSame(Ea)
++      || !EFMap.Contains(Ek) || EFMap(Ek).Extent() != 2)
++  {
++    return false;
++  }
++  const TopoDS_Face F1 = TopoDS::Face(EFMap(Ek).First());
++  const TopoDS_Face F2 = TopoDS::Face(EFMap(Ek).Last());
++  if (F1.IsSame(F2))
++  {
++    return false;
++  }
++  if (tcHasFace(EFMap, Ea, F1))
++  {
++    U = F1;
++    K = F2;
++  }
++  else if (tcHasFace(EFMap, Ea, F2))
++  {
++    U = F2;
++    K = F1;
++  }
++  else
++  {
++    return false;
++  }
++  const BRepAdaptor_Surface aK(K, false);
++  if (aK.GetType() != GeomAbs_Cylinder)
++  {
++    return false;
++  }
++  const gp_Cylinder aCyl = aK.Cylinder();
++  const double      rk   = aCyl.Radius();
++  if (!(rk > 10. * tol && rk < R - 10. * tol))
++  {
++    return false;
++  }
++  const TopoDS_Face Fa = tcFaceBeyond(EFMap, Ea, U);
++  if (Fa.IsNull() || Fa.IsSame(K))
++  {
++    return false;
++  }
++  TopoDS_Vertex Va;
++  if (!TopExp::CommonVertex(Ea, Ek, Va))
++  {
++    return false;
++  }
++  // K's edge with Fa from Va: a line along K's axis, along which K is
++  // tangent to Fa, K's outward normal towards its axis (concave).
++  const gp_Dir& ax = aCyl.Axis().Direction();
++  const gp_Lin  aAxisLine(aCyl.Axis());
++  for (TopExp_Explorer ex(K, TopAbs_EDGE); ex.More(); ex.Next())
++  {
++    const TopoDS_Edge& E = TopoDS::Edge(ex.Current());
++    if (BRep_Tool::Degenerated(E) || !tcHasFace(EFMap, E, Fa))
++    {
++      continue;
++    }
++    TopoDS_Vertex v1, v2;
++    TopExp::Vertices(E, v1, v2);
++    if (!v1.IsSame(Va) && !v2.IsSame(Va))
++    {
++      continue;
++    }
++    const BRepAdaptor_Curve aC(E);
++    if (aC.GetType() != GeomAbs_Line || std::abs(std::abs(aC.Line().Direction().Dot(ax)) - 1.) > angTol)
++    {
++      continue;
++    }
++    const gp_Pnt M = aC.Value(0.5 * (aC.FirstParameter() + aC.LastParameter()));
++    gp_Dir       nK, nF;
++    if (!tcOutwardAt(K, M, nK) || !tcOutwardAt(Fa, M, nF) || nK.Dot(nF) < 1. - angTol)
++    {
++      continue;
++    }
++    const gp_Vec aToAxis(M, ElCLib::Value(ElCLib::Parameter(aAxisLine, M), aAxisLine));
++    if (aToAxis.Dot(gp_Vec(nK)) > 0.)
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
++//=======================================================================
++// function : ChFi3d_TightConcaveArcPastEnd
++// purpose  : See ChFi3d_Builder_0.hxx (mitcad#5029).
++//=======================================================================
++
++bool ChFi3d_TightConcaveArcPastEnd(const occ::handle<ChFiDS_Spine>& Spine,
++                                   const bool                       isFirst,
++                                   const ChFiDS_Map&                VEMap,
++                                   const ChFiDS_Map&                EFMap,
++                                   const double                     tol,
++                                   TopoDS_Edge&                     Ek,
++                                   TopoDS_Face&                     U,
++                                   TopoDS_Face&                     K)
++{
++  const occ::handle<ChFiDS_FilSpine> sp = occ::down_cast<ChFiDS_FilSpine>(Spine);
++  if (sp.IsNull() || !sp->IsConstant() || sp->IsPeriodic() || sp->IsClosed() || sp->NbEdges() < 1
++      || sp->GetTypeOfConcavity() != ChFiDS_Concave
++      || (isFirst ? sp->FirstStatus() : sp->LastStatus()) != ChFiDS_Tangent)
++  {
++    return false;
++  }
++  const TopoDS_Vertex Vx = isFirst ? sp->FirstVertex() : sp->LastVertex();
++  const TopoDS_Edge   Ex = sp->Edges(isFirst ? 1 : sp->NbEdges());
++  if (Vx.IsNull() || !VEMap.Contains(Vx))
++  {
++    return false;
++  }
++  for (NCollection_List<TopoDS_Shape>::Iterator itE(VEMap.FindFromKey(Vx)); itE.More(); itE.Next())
++  {
++    const TopoDS_Edge& E    = TopoDS::Edge(itE.Value());
++    bool               inSp = false;
++    for (int i = 1; i <= sp->NbEdges() && !inSp; i++)
++    {
++      inSp = sp->Edges(i).IsSame(E);
++    }
++    if (!inSp && !BRep_Tool::Degenerated(E) && ChFi3d_TightConcaveEndArc(E, Ex, EFMap, sp->Radius(), tol, U, K))
++    {
++      Ek = E;
++      return true;
++    }
++  }
++  return false;
++}
++
+ static bool tcBuildCorner(
+   TopOpeBRepDS_DataStructure&                                                        DStr,
+   const double                                                                       tolapp3d,
+@@ -1206,7 +1347,7 @@ void ChFi3d_Builder::SplitAtTightConcaveArcs()
+     const occ::handle<ChFiDS_FilSpine> sp = S.IsNull() ? occ::handle<ChFiDS_FilSpine>()
+                                                         : occ::down_cast<ChFiDS_FilSpine>(S->Spine());
+     const int n = sp.IsNull() ? 0 : sp->NbEdges();
+-    if (sp.IsNull() || !sp->IsConstant() || n < 3 || sp->GetTypeOfConcavity() != ChFiDS_Concave)
++    if (sp.IsNull() || !sp->IsConstant() || n < 2 || sp->GetTypeOfConcavity() != ChFiDS_Concave)
+     {
+       aNew.Append(S);
+       continue;
+@@ -1238,6 +1379,31 @@ void ChFi3d_Builder::SplitAtTightConcaveArcs()
+         nTight++;
+       }
+     }
++    // An open chain's end edge that is such an arc, the chain ending at its
++    // far vertex (mitcad#5029): left out, the run before it ending at it
++    // (RolledCutByTightFaceAtEnd runs the rounding on through it).
++    if (!aClosed)
++    {
++      for (const bool aFirstEnd : {true, false})
++      {
++        const int   i  = aFirstEnd ? 1 : n;
++        const int   ia = aFirstEnd ? 2 : n - 1;
++        TopoDS_Face aU, aK;
++        if (!aTight(i) && !aTight(ia)
++            && ChFi3d_Computed(
++              [&]() { return ChFi3d_TightConcaveEndArc(sp->Edges(i), sp->Edges(ia), myEFMap, R, tol, aU, aK); },
++              false))
++        {
++          aTight(i) = true;
++          nTight++;
++        }
++      }
++      if (nTight == n || (n == 2 && aTight(1) && aTight(2)))
++      {
++        aNew.Append(S);
++        continue;
++      }
++    }
+     if (nTight == 0)
+     {
+       aNew.Append(S);
+@@ -1326,6 +1492,12 @@ void ChFi3d_Builder::ExtendAtTightConcaveArcs()
+               return tcArcAtEnd(myListStripe, it.Value(), isfirst, myVEMap, myEFMap, tol, nullptr, aDoneHere, S2,
+                                 isfirst2, Ek, D);
+             },
++            false)
++          && !ChFi3d_Computed(
++            [&]() {
++              TopoDS_Face aU, aK;
++              return ChFi3d_TightConcaveArcPastEnd(fsp, isfirst, myVEMap, myEFMap, tol, Ek, aU, aK);
++            },
+             false))
+       {
+         continue;

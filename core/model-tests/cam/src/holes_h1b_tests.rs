@@ -118,6 +118,8 @@ fn a_diameter_range_needs_no_pick_and_partial_holes_only_when_asked() {
     // Bottom -11 would drill it deeper; -7.5 is the drill's own point.
     let refusal = drilled(&doc)["error"].as_str().unwrap().to_owned();
     assert!(refusal.contains("a hole 6 mm deep at X45 Y30"), "{refusal}");
+    // Its fix (idea A1): the deepest Bottom the hole takes, -7.5.
+    assert_eq!(drilled(&doc)["fix"], json!({"bottom": -7.5}));
     edit(&mut doc, json!({"depths": {"bottom": -7.5}}));
     assert_eq!(drilled(&doc), json!({"picked": [], "added": [4]}));
     edit(&mut doc, json!({"depths": {"bottom": -7.6}}));

@@ -382,9 +382,9 @@ CommandDef MainWindow::decalCommand() {
   // An edit logs "Editing decal Decal1 with Decal".
   def.editedKind = QStringLiteral("decal");
   def.inputs = {
-      textInput(QStringLiteral("file"), tr("Image")).withVisible([](const CommandState& state) {
-        return !editingDecal(state);
-      }),
+      textInput(QStringLiteral("file"), tr("Image"))
+          .withTooltip(tr("The image file's path: PNG, JPEG, BMP, WebP or HEIF"))
+          .withVisible([](const CommandState& state) { return !editingDecal(state); }),
       noteInput(
           QStringLiteral("choose"),
           [](const CommandState&) { return InputNote{QString(), {tr("Choose Image…")}, {}}; },
@@ -406,7 +406,9 @@ CommandDef MainWindow::decalCommand() {
           .withVisible([](const CommandState& state) { return !editingDecal(state); }),
       // A new decal starts centred on the face picked (X and Y follow the
       // pick); X and Y then move it on the face.
-      selectionInput(QStringLiteral("face"), tr("Face"), SelectKind::Face, 0, 1).withOnChange(centreOnFace),
+      selectionInput(QStringLiteral("face"), tr("Face"), SelectKind::Face, 0, 1)
+          .withTooltip(tr("A planar, cylindrical or conical face; the decal is centered where you click it"))
+          .withOnChange(centreOnFace),
       // Handles in the view: arrows along the face at the decal's centre,
       // a ring round it, an arrow to each corner.
       valueInput(QStringLiteral("x"), tr("X"), ValueKind::Length, QStringLiteral("0 mm"))
@@ -462,6 +464,7 @@ CommandDef MainWindow::decalCommand() {
       checkInput(QStringLiteral("lock"), tr("Lock Aspect"), true)
           .withTooltip(tr("Keep the image's proportions: the width sets the height")),
       valueInput(QStringLiteral("angle"), tr("Angle"), ValueKind::Angle, QStringLiteral("0 deg"))
+          .withTooltip(tr("Turns the decal on the face about its center"))
           .withManipulator([](const CommandState& state, const CommandContext& context) -> std::optional<Manipulator> {
             const std::optional<DecalPlaced> placed = decalPlaced(state, context);
             if (!placed) {
@@ -477,7 +480,8 @@ CommandDef MainWindow::decalCommand() {
             return handle;
           }),
       flipInput(QStringLiteral("flip"), tr("Flip")).withTooltip(tr("Mirror the image left to right")),
-      valueInput(QStringLiteral("opacity"), tr("Opacity %"), ValueKind::Unitless, QStringLiteral("100")),
+      valueInput(QStringLiteral("opacity"), tr("Opacity %"), ValueKind::Unitless, QStringLiteral("100"))
+          .withTooltip(tr("How solid the decal is: 100 solid, 0 invisible")),
   };
   // Whether a panel is open: the decal it puts is drawn only then.
   auto open = std::make_shared<bool>(false);

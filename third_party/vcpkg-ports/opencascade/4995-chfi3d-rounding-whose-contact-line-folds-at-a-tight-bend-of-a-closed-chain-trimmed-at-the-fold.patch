@@ -1,0 +1,733 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a rounding of constant radius round a closed chain whose contact
+line folds over itself on a face at a tight bend of the chain is trimmed at
+the fold (mitcad#4995): each rolling-ball piece beside the fold runs until
+its contact on that face meets the other's, and a three-sided piece fills
+the space below them, between their sections through that point and the
+contact on the other face. Patch 2228 does so for an open chain that fails;
+a closed chain was left out.
+
+The case: a planar end face (a lens 37 long and 21 wide) whose sides lean
+25 degrees from it, its rim (a closed chain of eight tangent edges)
+rounded with 25. The ball touches the face 25 tan(12.5 degrees) = 5.5 from
+the rim; two of the rim's edges bend in the face with 0.94 at their tips,
+so the contact line there folds over itself (fold ratio 5.8). The walk
+built the stripe: on one side it went straight through the fold, the face
+folding over itself (one face of 316.95 mm2), on the other it stopped
+before it and walked the rest of the edge as one twisted piece, filled
+whole (139.38 + 160.21 mm2): 60722.99 mm3, 110.24 mm2 of the end face left,
+not the same on the two sides of the body's plane of symmetry. The
+design's own result keeps 113.03 mm2 and has two rolling-ball pieces
+(85.36, 85.50 mm2) and a three-sided patch (136.12) on each side.
+
+- ChFi3d_Builder::Compute: a closed chain of constant radius that builds
+  although its contact line on a face folds (ChFi3d_ContactLineFolds), or
+  that fails with a twisted piece without neighbours (ChFiDS_TwistedSurface),
+  is computed again with the fold stripes' mode on (patch 2228); where that
+  does not build, the stripe is computed as before. A closed chain failing
+  otherwise stays as it was, and 2228's second pass for failing stripes
+  stays with open chains (a cut rim's rounding whose tiny folds lie beside
+  a junction, failing with "Path failed!", came out invalid instead).
+- PerformSetOfKGen (OCCT's twisted piece without a neighbour on its
+  second side): sets ChFiDS_TwistedSurface, as for the first side.
+- ChFi3d_FoldCuts / ChFi3d_FoldCutsOf: a closed spine is taken; none of its
+  folds reaches an end, and the last fold's margin running past the period
+  onto the first fold's makes them one. ChFi3d_IsFoldCut compares a whole
+  number of periods apart.
+- ChFi3d_SplitGuidesAtFolds: the closed guide of a closed spine without
+  particular pieces becomes open guides from cut to cut round the period,
+  the first from the end of the first fold, the last across the first fold
+  up to where the first starts (a period on). PerformSetOfKGen starts each
+  guide after the first from the last piece walked (2228's rule, the cut
+  compared a period apart); PerformSetOfSurfOnElSpine does not extend a
+  guide's end at such a cut.
+- StartSol: the first guide of such a split looks for its start along that
+  guide alone (the start found along the whole spine lay off the guide,
+  and its walk dragged).
+- ChFi3d_FoldWalkOf: on a closed spine one side of which folds nowhere
+  (every edge's fold ratio there told and below 0.9) and the other
+  somewhere, every walk holds its sections on that side's contact
+  (BlendFunc_ConstRad::SetSectionOnContact), also the walks before and
+  after a fold and on the other edges: each walk starts from the last
+  section of the one before (the twisted walk from its neighbour's, a walk
+  on the next edge's faces where the one before left its face), which are
+  solutions of the same equations only so; where the faces do not meet
+  square, the mid-point's ball is another one and the start was refused
+  (TestArret: StepTooLarge). The stretches a period before and after count
+  for a guide running past the period. On an open spine only the walk
+  across a fold, as before.
+- PerformSetOfKGen, for a twisted piece of a closed chain split at its
+  folds whose neighbours' contacts on the twisted side meet
+  (ChFi3d_IntTraces): the neighbours end at their sections through that
+  point (their contacts on the other side cut at the same parameters), and
+  the filled piece's side on the other face is the neighbours' contacts and
+  its own joined between those sections (Geom2dConvert_CompCurveToBSplineCurve;
+  a curve approximated through their points wiggled 0.1 mm and the face
+  below, 0.055 mm wide, came out with a self-intersecting wire). Before,
+  the neighbours' sides on the other face ran on to the guides' cuts and
+  their ends were straight lines from the meeting point to there.
+- With the walk traced (MITCAD_TRACE_FILLET_WALK): a closed chain whose
+  computation at its folds fails and is computed as before.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4995.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index 78aea75..5185d7a 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -10496,11 +10496,79 @@ void ChFi3d_Builder::Compute()
+   // functions, for the stripes computed again below.)
+   NCollection_List<occ::handle<ChFiDS_Stripe>> aRollingInverseStripes;
+   myOcctInverseStripes.Clear();
++  // (A constant rounding along a closed chain whose contact line folds over
++  // itself on a face, computed: again with its guides split around the folds
++  // and the walk across each twisted (ChFi3d_SetFoldStripes). 0 where its
++  // contact lines do not fold (the stripe as it was), 1 where the folds'
++  // computation builds (kept), 2 where it fails: the stripe is then reset,
++  // to be computed as before, mitcad#4995.)
++  const auto aComputedAtFoldsOfClosedChain = [&](occ::handle<ChFiDS_Stripe>& theStripe) {
++    const occ::handle<ChFiDS_Spine>&    aSpine = theStripe->Spine();
++    const occ::handle<ChFiDS_FilSpine> aFil   = occ::down_cast<ChFiDS_FilSpine>(aSpine);
++    if (aFil.IsNull() || !aFil->IsConstant() || !aSpine->IsPeriodic())
++    {
++      return 0;
++    }
++    const auto aFaces = [&](const int theEdge, TopoDS_Face& theF1, TopoDS_Face& theF2) {
++      occ::handle<BRepAdaptor_Surface> aHS1, aHS2;
++      ConexFaces(aSpine, theEdge, aHS1, aHS2);
++      theF1 = aHS1->Face();
++      theF2 = aHS2->Face();
++    };
++    bool aFolds = false;
++    try
++    {
++      OCC_CATCH_SIGNALS
++      aFolds = ChFi3d_ContactLineFolds(aSpine, aFaces, tolesp);
++    }
++    catch (Standard_Failure const&)
++    {
++      aFolds = false;
++    }
++    if (!aFolds)
++    {
++      return 0;
++    }
++    theStripe->Reset();
++    aSpine->SetErrorStatus(ChFiDS_Ok);
++    const bool aFoldStripesBefore = ChFi3d_SetFoldStripes(true);
++    bool       aComputed          = true;
++    try
++    {
++      OCC_CATCH_SIGNALS
++      done = true;
++      PerformSetOfSurf(theStripe);
++      aComputed = done;
++    }
++    catch (Standard_Failure const& anException)
++    {
++      ChFi3d_SetFoldStripes(aFoldStripesBefore);
++      if (!ChFi3d_IsComputationFailure(anException))
++      {
++        throw;
++      }
++      aComputed = false;
++    }
++    ChFi3d_SetFoldStripes(aFoldStripesBefore);
++    if (aComputed && aSpine->ErrorStatus() == ChFiDS_Ok)
++    {
++      return 1;
++    }
++    if (!OSD_Environment("MITCAD_TRACE_FILLET_WALK").Value().IsEmpty())
++    {
++      std::fprintf(stderr, "fillet walk: the closed chain split at its folds fails: computed as before\n");
++    }
++    theStripe->Reset();
++    aSpine->SetErrorStatus(ChFiDS_Ok);
++    done = true;
++    return 2;
++  };
+   for (itel.Initialize(myListStripe); itel.More(); itel.Next())
+   {
+     itel.Value()->Spine()->SetErrorStatus(ChFiDS_Ok);
+     myWalkOnEdge = false;
+     const int aRollingInverseWalks = myRollingInverseWalks;
++    const int aBadBefore           = badstripes.Extent();
+     try
+     {
+       OCC_CATCH_SIGNALS
+@@ -10540,6 +10608,61 @@ void ChFi3d_Builder::Compute()
+       badstripes.Append(itel.Value());
+       noteFailure(itel.Value(), blendFailure(itel.Value()));
+     }
++    // A closed chain that builds although its contact line folds over itself
++    // on a face at a tight bend passes the fold untrimmed (its face folding
++    // over itself, or the rest of the edge filled whole), and one that fails
++    // with a twisted piece without neighbours walked across it: computed
++    // again with its guides split around the folds and the walk across each
++    // twisted, filled between its neighbours trimmed where their contacts
++    // meet (mitcad#4995); as before where that fails. One that fails
++    // otherwise stays as it was.
++    const bool aBuilt   = badstripes.Extent() == aBadBefore;
++    const bool aTwisted = !aBuilt && itel.Value()->Spine()->IsPeriodic()
++                          && itel.Value()->Spine()->ErrorStatus() == ChFiDS_TwistedSurface;
++    const int  aAtFolds = aBuilt || aTwisted ? aComputedAtFoldsOfClosedChain(itel.ChangeValue()) : 0;
++    if (aTwisted && aAtFolds == 1)
++    {
++      for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itB(badstripes); itB.More(); itB.Next())
++      {
++        if (itB.Value() == itel.Value())
++        {
++          badstripes.Remove(itB);
++          break;
++        }
++      }
++    }
++    else if (aTwisted && aAtFolds == 2)
++    {
++      itel.Value()->Spine()->SetErrorStatus(ChFiDS_TwistedSurface);
++    }
++    if (aBuilt && aAtFolds == 2)
++    {
++      bool aAgain = true;
++      try
++      {
++        OCC_CATCH_SIGNALS
++        done = true;
++        PerformSetOfSurf(itel.ChangeValue());
++        aAgain = done;
++      }
++      catch (Standard_Failure const& anException)
++      {
++        if (!ChFi3d_IsComputationFailure(anException))
++        {
++          throw;
++        }
++        aAgain = false;
++      }
++      if (!aAgain || itel.Value()->Spine()->ErrorStatus() != ChFiDS_Ok)
++      {
++        if (itel.Value()->Spine()->ErrorStatus() == ChFiDS_Ok)
++        {
++          itel.Value()->Spine()->SetErrorStatus(ChFiDS_Error);
++        }
++        badstripes.Append(itel.Value());
++        noteFailure(itel.Value(), blendFailure(itel.Value()));
++      }
++    }
+     if (myRollingInverseWalks != aRollingInverseWalks)
+     {
+       aRollingInverseStripes.Append(itel.Value());
+@@ -10678,7 +10801,7 @@ void ChFi3d_Builder::Compute()
+   // crests): computed again with their guides split around each fold and
+   // the walk across it twisted (ChFi3d_SetFoldStripes, mitcad#2228); as
+   // they were where that fails too. Only those: a stripe that builds is
+-  // never computed so, whatever its contact lines do.
++  // never computed so, whatever its contact lines do (but see mitcad#4995).
+   for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itBad(badstripes); itBad.More();)
+   {
+     occ::handle<ChFiDS_Stripe> st      = itBad.Value();
+@@ -10693,7 +10816,9 @@ void ChFi3d_Builder::Compute()
+     try
+     {
+       OCC_CATCH_SIGNALS
+-      aFolds = ChFi3d_ContactLineFolds(st->Spine(), aFaces, tolesp);
++      // (Open chains only: a closed one that fails stays as it was; one that
++      // builds is computed again so above, mitcad#4995.)
++      aFolds = !st->Spine()->IsPeriodic() && ChFi3d_ContactLineFolds(st->Spine(), aFaces, tolesp);
+     }
+     catch (Standard_Failure const&)
+     {
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 0574815..a6881ee 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -105,6 +105,8 @@
+ #include <Geom2d_BSplineCurve.hxx>
+ #include <Geom2d_Line.hxx>
+ #include <Geom2d_TrimmedCurve.hxx>
++#include <Geom2dConvert.hxx>
++#include <Geom2dConvert_CompCurveToBSplineCurve.hxx>
+ #include <Geom2dAdaptor_Curve.hxx>
+ #include <TopOpeBRepDS_Curve.hxx>
+ #include <TopOpeBRepDS_Surface.hxx>
+@@ -197,10 +199,16 @@ static std::vector<double> ChFi3d_FoldCutsOf(
+   const occ::handle<ChFiDS_Spine>&                                  Spine,
+   const std::function<void(const int, TopoDS_Face&, TopoDS_Face&)>& Faces,
+   const double                                                      Tol);
+-static bool ChFi3d_IsFoldCut(const std::vector<double>& Cuts, const double W, const double Tol);
++static bool ChFi3d_IsFoldCut(const std::vector<double>& Cuts,
++                             const double               W,
++                             const double               Tol,
++                             const double               Period = 0.);
+ 
+ namespace
+ {
++// (Whether the stripe under way has its guides split around the folds,
++// defined below with ChFi3d_FoldedEdges, mitcad#2228.)
++bool& ChFi3d_FoldStripesFlag();
+ 
+ // Simple wrapper over BRep_Tool::CurveOnSurface to get the 2d curve of an edge on a face
+ // without caring about the first and last parameters of the curve.
+@@ -1643,6 +1651,23 @@ void ChFi3d_Builder::StartSol(const occ::handle<ChFiDS_Stripe>&      Stripe,
+     }
+   }
+ 
++  // A guide of a closed spine split at the folds of its contact lines
++  // (ChFi3d_SplitGuidesAtFolds), the first walked: the start is looked for
++  // along that guide alone, not along the whole spine (a start found
++  // elsewhere lies off the guide, mitcad#4995); the places a period on are
++  // the spine's own.
++  const bool   aGuideOfClosed = Spine->IsPeriodic() && !els.IsPeriodic() && ChFi3d_FoldStripesFlag();
++  const double aSpineStart    = Spine->FirstParameter(1);
++  const auto   anOnSpine      = [&](const double theW) {
++    return aGuideOfClosed ? ElCLib::InPeriod(theW, aSpineStart, aSpineStart + Spine->Period()) : theW;
++  };
++  if (aGuideOfClosed)
++  {
++    const double aLength = els.LastParameter() - els.FirstParameter();
++    wf                   = els.FirstParameter() + 0.0019 * aLength;
++    wl                   = els.LastParameter() - 0.0027 * aLength;
++  }
++
+   double              TolE = 1.0e-7;
+   BRepAdaptor_Surface AS;
+ 
+@@ -1659,8 +1684,8 @@ void ChFi3d_Builder::StartSol(const occ::handle<ChFiDS_Stripe>&      Stripe,
+   occ::handle<Geom2d_Curve> PC;
+   Extrema_ExtPC             PExt;
+   PExt.Initialize(els,
+-                  Spine->FirstParameter(1),
+-                  Spine->LastParameter(nbed),
++                  aGuideOfClosed ? els.FirstParameter() : Spine->FirstParameter(1),
++                  aGuideOfClosed ? els.LastParameter() : Spine->LastParameter(nbed),
+                   Precision::Confusion());
+   TopAbs_State Pos1 = TopAbs_UNKNOWN, Pos2 = TopAbs_UNKNOWN;
+   // The first section found narrower than a vanishing end (below).
+@@ -1688,7 +1713,7 @@ void ChFi3d_Builder::StartSol(const occ::handle<ChFiDS_Stripe>&      Stripe,
+     }
+ 
+     double woned, ResU, ResV;
+-    Spine->Parameter(iedge, w, woned, true);
++    Spine->Parameter(iedge, anOnSpine(w), woned, true);
+     cured.Orientation(TopAbs_FORWARD);
+     TopoDS_Face f1forward = f1, f2forward = f2;
+     f1forward.Orientation(TopAbs_FORWARD);
+@@ -1835,7 +1860,7 @@ void ChFi3d_Builder::StartSol(const occ::handle<ChFiDS_Stripe>&      Stripe,
+     Choix =
+       ChFi3d::NextSide(Or1, Or2, Stripe->OrientationOnFace1(), Stripe->OrientationOnFace2(), RC);
+     double woned;
+-    Spine->Parameter(iedge, w, woned, true);
++    Spine->Parameter(iedge, anOnSpine(w), woned, true);
+     TopoDS_Face f1forward = f1, f2forward = f2;
+     f1forward.Orientation(TopAbs_FORWARD);
+     f2forward.Orientation(TopAbs_FORWARD);
+@@ -7577,12 +7602,13 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+         theF1 = aHS1->Face();
+         theF2 = aHS2->Face();
+       };
+-      const std::vector<double> aCuts = ChFi3d_FoldCutsOf(Spine, aFaces, tolesp);
+-      if (aInnerFirst && ChFi3d_IsFoldCut(aCuts, wf, tolesp))
++      const std::vector<double> aCuts   = ChFi3d_FoldCutsOf(Spine, aFaces, tolesp);
++      const double              aPeriod = Spine->IsPeriodic() ? Spine->Period() : 0.;
++      if (aInnerFirst && ChFi3d_IsFoldCut(aCuts, wf, tolesp, aPeriod))
+       {
+         aExtFirst = 0.;
+       }
+-      if (aInnerLast && ChFi3d_IsFoldCut(aCuts, wl, tolesp))
++      if (aInnerLast && ChFi3d_IsFoldCut(aCuts, wl, tolesp, aPeriod))
+       {
+         aExtLast = 0.;
+       }
+@@ -27326,6 +27352,28 @@ static std::vector<double> ChFi3d_FoldCuts(const occ::handle<ChFiDS_Spine>&    S
+   }
+   const double        aW0 = Spine->FirstParameter(1), aW1 = Spine->LastParameter(Spine->NbEdges());
+   std::vector<double> aCuts;
++  // On a closed spine every fold has neighbours: none reaches an end; the
++  // last fold's margin running past the period onto the first fold's makes
++  // them one (mitcad#4995).
++  if (Spine->IsPeriodic())
++  {
++    const double aPeriod = Spine->Period();
++    if (aMerged.size() > 1 && aMerged.back().second - aPeriod >= aMerged.front().first)
++    {
++      aMerged.front().first  = aMerged.back().first - aPeriod;
++      aMerged.front().second = std::max(aMerged.front().second, aMerged.back().second - aPeriod);
++      aMerged.pop_back();
++    }
++    if (!aMerged.empty() && aMerged.front().second - aMerged.front().first < aPeriod - 20. * Tol)
++    {
++      for (const std::pair<double, double>& aFold : aMerged)
++      {
++        aCuts.push_back(aFold.first);
++        aCuts.push_back(aFold.second);
++      }
++    }
++    return aCuts;
++  }
+   for (const std::pair<double, double>& aFold : aMerged)
+   {
+     if (aFold.first > aW0 + 10. * Tol && aFold.second < aW1 - 10. * Tol)
+@@ -27375,6 +27423,26 @@ struct ChFi3d_FoldedEdge
+   std::vector<std::pair<double, double>> Stretches;
+ };
+ 
++//! The side of a spine whose contact line folds nowhere along it where the
++//! other side's folds somewhere (Side 1 or 2, as the first or second face
++//! of each edge's pair), with each edge's two faces: every walk of that
++//! spine in the fold stripes' mode holds its sections on that side's
++//! contact, so that each walk's last section is a solution of the next
++//! walk's equations, at a reframe from one edge's faces to the next too
++//! (mitcad#4995).
++struct ChFi3d_FoldSide
++{
++  const ChFiDS_Spine*                                Spine;
++  int                                                Side;
++  std::vector<std::pair<TopoDS_Face, TopoDS_Face>>   Faces;
++};
++
++std::vector<ChFi3d_FoldSide>& ChFi3d_FoldSides()
++{
++  static thread_local std::vector<ChFi3d_FoldSide> aSides;
++  return aSides;
++}
++
+ std::vector<ChFi3d_FoldedEdge>& ChFi3d_FoldedEdges()
+ {
+   static thread_local std::vector<ChFi3d_FoldedEdge> anEdges;
+@@ -27405,6 +27473,33 @@ bool ChFi3d_FoldWalkOf(const occ::handle<ChFiDS_Spine>& Spine,
+     return false;
+   }
+   const double aLow = std::min(First, Last), aHigh = std::max(First, Last);
++  // Every walk of a spine one side of which folds nowhere holds its sections
++  // on that side's contact, also the walks before and after a fold and on
++  // the other edges: the twisted walk starts from the last section of the
++  // walk before it, the one after from its last and a walk on the next
++  // edge's faces from the section where the walk before left its face,
++  // which are solutions of the same equations only so (where the faces do
++  // not meet square, the mid-point's ball is another one; mitcad#4995).
++  for (const ChFi3d_FoldSide& aSide : ChFi3d_FoldSides())
++  {
++    if (aSide.Spine != Spine.get())
++    {
++      continue;
++    }
++    for (const std::pair<TopoDS_Face, TopoDS_Face>& aPair : aSide.Faces)
++    {
++      if (aPair.first.IsSame(F1) && aPair.second.IsSame(F2))
++      {
++        OnContact = aSide.Side;
++        break;
++      }
++      if (aPair.first.IsSame(F2) && aPair.second.IsSame(F1))
++      {
++        OnContact = 3 - aSide.Side;
++        break;
++      }
++    }
++  }
+   for (const ChFi3d_FoldedEdge& anEdge : ChFi3d_FoldedEdges())
+   {
+     if (anEdge.Spine != Spine.get())
+@@ -27417,14 +27512,32 @@ bool ChFi3d_FoldWalkOf(const occ::handle<ChFiDS_Spine>& Spine,
+     {
+       continue;
+     }
++    // (On a closed spine every walk between the edge's faces holds its
++    // sections on the contact that does not fold, above; on an open one
++    // only the walk across a fold, as before, mitcad#2228.)
++    const int aFree = anEdge.FoldFree == 0 ? 0 : (aSame ? anEdge.FoldFree : 3 - anEdge.FoldFree);
++    if (Spine->IsPeriodic() && aFree != 0)
++    {
++      OnContact = aFree;
++    }
++    // (On a closed spine a guide may run past the period: the stretches a
++    // period before and after count too, mitcad#4995.)
++    const double aPeriod = Spine->IsPeriodic() ? Spine->Period() : 0.;
+     for (const std::pair<double, double>& aStretch : anEdge.Stretches)
+     {
+-      if (aStretch.first < aHigh && aStretch.second > aLow)
++      for (int aShift = aPeriod > 0. ? -1 : 0; aShift <= (aPeriod > 0. ? 1 : 0); aShift++)
+       {
+-        OnContact = anEdge.FoldFree == 0 ? 0 : (aSame ? anEdge.FoldFree : 3 - anEdge.FoldFree);
+-        return true;
++        if (aStretch.first + aShift * aPeriod < aHigh && aStretch.second + aShift * aPeriod > aLow)
++        {
++          if (!Spine->IsPeriodic())
++          {
++            OnContact = aFree;
++          }
++          return true;
++        }
+       }
+     }
++    return false;
+   }
+   return false;
+ }
+@@ -27450,11 +27563,22 @@ static std::vector<double> ChFi3d_FoldCutsOf(
+                                [&](const ChFi3d_FoldedEdge& anEdge) { return anEdge.Spine == Spine.get(); }),
+                 aFolded.end());
+   const occ::handle<ChFiDS_FilSpine> aFil = occ::down_cast<ChFiDS_FilSpine>(Spine);
+-  if (!ChFi3d_FoldStripesFlag() || aFil.IsNull() || !aFil->IsConstant() || Spine->IsPeriodic())
++  std::vector<ChFi3d_FoldSide>& aSides = ChFi3d_FoldSides();
++  aSides.erase(std::remove_if(aSides.begin(),
++                              aSides.end(),
++                              [&](const ChFi3d_FoldSide& aSide) { return aSide.Spine == Spine.get(); }),
++               aSides.end());
++  if (!ChFi3d_FoldStripesFlag() || aFil.IsNull() || !aFil->IsConstant())
+   {
+     return {};
+   }
+   NCollection_Sequence<double> aStarts, aEnds;
++  // (Per side: whether its contact line folds nowhere along the spine, its
++  // fold ratio told and below 0.9 on every edge; and whether it folds
++  // somewhere. ChFi3d_FoldSides, mitcad#4995.)
++  bool            aFree[2]    = {true, true};
++  bool            aFoldsAt[2] = {false, false};
++  ChFi3d_FoldSide aSideOf{Spine.get(), 0, {}};
+   for (int iedge = 1; iedge <= Spine->NbEdges(); iedge++)
+   {
+     TopoDS_Face aF1, aF2;
+@@ -27463,6 +27587,12 @@ static std::vector<double> ChFi3d_FoldCutsOf(
+     int       aFolds[2];
+     const int aBefore = aStarts.Length();
+     ChFi3d_FoldsOfContact(Spine, iedge, aF1, aF2, aFil->Radius(), aStarts, aEnds, aMost, aFolds);
++    aSideOf.Faces.emplace_back(aF1, aF2);
++    for (int aSide = 0; aSide < 2; aSide++)
++    {
++      aFree[aSide]    = aFree[aSide] && aFolds[aSide] == 0 && aMost[aSide] > -RealLast() && aMost[aSide] < 0.9;
++      aFoldsAt[aSide] = aFoldsAt[aSide] || aFolds[aSide] > 0;
++    }
+     if (aStarts.Length() == aBefore)
+     {
+       continue;
+@@ -27489,6 +27619,22 @@ static std::vector<double> ChFi3d_FoldCutsOf(
+     }
+     aFolded.push_back(anEdge);
+   }
++  for (int aSide = 0; aSide < 2 && Spine->IsPeriodic(); aSide++)
++  {
++    if (aFree[aSide] && aFoldsAt[1 - aSide])
++    {
++      aSideOf.Side = aSide + 1;
++      aSides.push_back(aSideOf);
++      if (ChFi3d_TracingWalkOnSpine())
++      {
++        std::fprintf(stderr,
++                     "fillet walk: the contacts on side %d fold nowhere along the spine: every walk holds the "
++                     "sections there\n",
++                     aSide + 1);
++      }
++      break;
++    }
++  }
+   if (aStarts.IsEmpty())
+   {
+     return {};
+@@ -27500,11 +27646,21 @@ static std::vector<double> ChFi3d_FoldCutsOf(
+ // function : ChFi3d_IsFoldCut
+ // purpose  : Whether W is one of Cuts (ChFi3d_FoldCuts) within Tol.
+ //=======================================================================
+-static bool ChFi3d_IsFoldCut(const std::vector<double>& Cuts, const double W, const double Tol)
++static bool ChFi3d_IsFoldCut(const std::vector<double>& Cuts,
++                             const double               W,
++                             const double               Tol,
++                             const double               Period)
+ {
+   for (const double aCut : Cuts)
+   {
+-    if (std::abs(aCut - W) <= Tol)
++    double aD = std::abs(aCut - W);
++    // (On a closed spine, a whole number of periods apart: mitcad#4995.)
++    if (Period > 0.)
++    {
++      aD = std::fmod(aD, Period);
++      aD = std::min(aD, Period - aD);
++    }
++    if (aD <= Tol)
+     {
+       return true;
+     }
+@@ -27930,7 +28086,39 @@ static void ChFi3d_SplitGuidesAtFolds(const occ::handle<ChFiDS_Spine>& Spine,
+     occ::handle<ChFiDS_ElSpine> aCurrent = anIt.Value();
+     if (aCurrent->IsPeriodic())
+     {
+-      aSplit.Append(aCurrent);
++      // The closed guide of a closed spine with no particular piece: open
++      // guides from cut to cut round the period, the first from the end of
++      // the first fold, the last across the first fold up to where the
++      // first starts (its walk ends at the first piece: PerformSetOfKGen),
++      // mitcad#4995.
++      if (!Spine->IsPeriodic() || aCuts.size() < 2)
++      {
++        aSplit.Append(aCurrent);
++        continue;
++      }
++      const double        aPeriod = Spine->Period();
++      std::vector<double> aRound(aCuts.begin() + 1, aCuts.end());
++      aRound.push_back(aCuts.front() + aPeriod);
++      aRound.push_back(aCuts[1] + aPeriod);
++      for (size_t k = 0; k + 1 < aRound.size(); k++)
++      {
++        gp_Pnt aP0, aP1;
++        gp_Vec aT0, aT1;
++        Spine->D1(aRound[k], aP0, aT0);
++        Spine->D1(aRound[k + 1], aP1, aT1);
++        occ::handle<ChFiDS_ElSpine> aPiece = new ChFiDS_ElSpine();
++        aPiece->FirstParameter(aRound[k]);
++        aPiece->SetFirstPointAndTgt(aP0, aT0);
++        aPiece->LastParameter(aRound[k + 1]);
++        aPiece->SetLastPointAndTgt(aP1, aT1);
++        if (ChFi3d_TracingWalkOnSpine())
++        {
++          std::fprintf(stderr,
++                       "fillet walk: closed guide's piece from %.9g to %.9g between the folds' cuts\n",
++                       aRound[k], aRound[k + 1]);
++        }
++        aSplit.Append(aPiece);
++      }
+       continue;
+     }
+     for (const double aCut : aCuts)
+@@ -29612,7 +29800,8 @@ void ChFi3d_Builder::PerformSetOfKGen(occ::handle<ChFiDS_Stripe>& Stripe, const
+         aFoldCuts      = ChFi3d_FoldCutsOf(Spine, aFaces, tolesp);
+         aFoldCutsKnown = true;
+       }
+-      if (ChFi3d_IsFoldCut(aFoldCuts, ES->FirstParameter(), tolesp))
++      const double aPeriod = Spine->IsPeriodic() ? Spine->Period() : 0.;
++      if (ChFi3d_IsFoldCut(aFoldCuts, ES->FirstParameter(), tolesp, aPeriod))
+       {
+         ES->ChangePrevious() = Stripe->SetOfSurfData()->Last();
+       }
+@@ -29785,6 +29974,10 @@ void ChFi3d_Builder::PerformSetOfKGen(occ::handle<ChFiDS_Stripe>& Stripe, const
+       occ::handle<GeomFill_Boundary> Bdeb, Bfin, Bon1, Bon2;
+       bool                           pointuon1 = false, pointuon2 = false;
+       gp_Pnt2d                       aSharpUV; // where the traces cross, on the sharp side
++      // (Where the neighbours' contacts on the twisted side meet: their
++      // parameters there, for the sections through that point below,
++      // mitcad#4995.)
++      double aMeetPrev = 0., aMeetNext = 0.;
+       if (tw1)
+       {
+         if (!yaprevon1 || !yanexton1)
+@@ -29823,6 +30016,8 @@ void ChFi3d_Builder::PerformSetOfKGen(occ::handle<ChFiDS_Stripe>& Stripe, const
+           {
+             //  Modified by Sergey KHROMOV - Wed Feb  5 12:03:17 2003 End
+             previntf1.SetLastParameter(nprevpar1);
++            aMeetPrev = nprevpar1;
++            aMeetNext = nnextpar1;
+             nextintf1.SetFirstParameter(nnextpar1);
+             pointuon1 = true;
+             aSharpUV  = pcprev1->Value(nprevpar1);
+@@ -29862,6 +30057,10 @@ void ChFi3d_Builder::PerformSetOfKGen(occ::handle<ChFiDS_Stripe>& Stripe, const
+       {
+         if (!yaprevon2 || !yanexton2)
+         {
++          // (The same status as a twisted first side without a neighbour:
++          // ChFi3d_Builder::Compute computes a closed chain failing so with
++          // its guides split around the folds, mitcad#4995.)
++          Spine->SetErrorStatus(ChFiDS_TwistedSurface);
+           throw Standard_Failure("adjustment by reprocessing the non-written points: no neighbor");
+         }
+         ChFiDS_FaceInterference& previntf2 = prevsd->ChangeInterferenceOnS2();
+@@ -29895,6 +30094,8 @@ void ChFi3d_Builder::PerformSetOfKGen(occ::handle<ChFiDS_Stripe>& Stripe, const
+           {
+             //  Modified by Sergey KHROMOV - Wed Feb  5 12:03:17 2003 End
+             previntf2.SetLastParameter(nprevpar2);
++            aMeetPrev = nprevpar2;
++            aMeetNext = nnextpar2;
+             nextintf2.SetFirstParameter(nnextpar2);
+             pointuon2 = true;
+             aSharpUV  = pcprev2->Value(nprevpar2);
+@@ -29930,6 +30131,88 @@ void ChFi3d_Builder::PerformSetOfKGen(occ::handle<ChFiDS_Stripe>& Stripe, const
+       {
+         Bon2 = ChFi3d_mkbound(S2, PC2, tolapp3d, 2.e-4);
+       }
++      // A closed chain split at the folds of a contact line (ChFi3d_SplitGuidesAtFolds):
++      // the neighbours end at their sections through the point where their contacts on
++      // the twisted side meet, not on a slant from there to the cut on the other side
++      // (the rounding trimmed at the fold: each rolling-ball piece runs until its contact
++      // meets the other's, and the piece filled between them spans from section to
++      // section along the other side's contact, mitcad#4995). Their contacts on the other
++      // side end at those sections too, and the filled piece's side there runs along the
++      // neighbours' contacts and its own from one section to the other.
++      if ((pointuon1 != pointuon2) && periodic && ChFi3d_FoldStripesFlag())
++      {
++        const int                k        = pointuon2 ? 1 : 2;
++        ChFiDS_FaceInterference& aPrevI   = k == 1 ? prevsd->ChangeInterferenceOnS1() : prevsd->ChangeInterferenceOnS2();
++        ChFiDS_FaceInterference& aNextI   = k == 1 ? nextsd->ChangeInterferenceOnS1() : nextsd->ChangeInterferenceOnS2();
++        ChFiDS_FaceInterference& aCurI    = k == 1 ? intf1 : intf2;
++        const double             aPrevEnd = aPrevI.LastParameter(), aNextStart = aNextI.FirstParameter();
++        const occ::handle<Geom2d_Curve>& aPrevPC = aPrevI.PCurveOnFace();
++        const occ::handle<Geom2d_Curve>& aNextPC = aNextI.PCurveOnFace();
++        const occ::handle<Geom2d_Curve>& aCurPC  = aCurI.PCurveOnFace();
++        if (!aPrevPC.IsNull() && !aNextPC.IsNull() && !aCurPC.IsNull() && aMeetPrev > aPrevI.FirstParameter()
++            && aMeetPrev < aPrevEnd && aMeetNext > aNextStart && aMeetNext < aNextI.LastParameter())
++        {
++          // The side along the three contacts, joined as they are (each one's own curve,
++          // the joins where each walk started from the last section of the one before).
++          bool aSide = true;
++          try
++          {
++            OCC_CATCH_SIGNALS
++            const auto aPiece = [](const occ::handle<Geom2d_Curve>& theC, const double theA, const double theB) {
++              return Geom2dConvert::CurveToBSplineCurve(new Geom2d_TrimmedCurve(theC, theA, theB));
++            };
++            Geom2dConvert_CompCurveToBSplineCurve aJoin(aPiece(aPrevPC, aMeetPrev, aPrevEnd));
++            const double aJoinTol = 1.e-5;
++            if (!aJoin.Add(aPiece(aCurPC, aCurI.FirstParameter(), aCurI.LastParameter()), aJoinTol)
++                || !aJoin.Add(aPiece(aNextPC, aNextStart, aMeetNext), aJoinTol))
++            {
++              aSide = false;
++            }
++            else
++            {
++              occ::handle<Geom2d_Curve> aMerged = aJoin.BSplineCurve();
++              const occ::handle<BRepAdaptor_Surface>& aS = k == 1 ? S1 : S2;
++              occ::handle<GeomFill_Boundary>          aBound = ChFi3d_mkbound(aS, aMerged, tolapp3d, 2.e-4);
++              aPrevI.SetLastParameter(aMeetPrev);
++              aNextI.SetFirstParameter(aMeetNext);
++              const gp_Pnt2d aP0 = aMerged->Value(aMerged->FirstParameter());
++              const gp_Pnt2d aP1 = aMerged->Value(aMerged->LastParameter());
++              const gp_Pnt   aQ0 = aS->Value(aP0.X(), aP0.Y());
++              const gp_Pnt   aQ1 = aS->Value(aP1.X(), aP1.Y());
++              ChFiDS_CommonPoint& aCurFirst  = k == 1 ? cpd1 : cpd2;
++              ChFiDS_CommonPoint& aCurLast   = k == 1 ? cpf1 : cpf2;
++              ChFiDS_CommonPoint& aPrevLast  = k == 1 ? prevsd->ChangeVertexLastOnS1() : prevsd->ChangeVertexLastOnS2();
++              ChFiDS_CommonPoint& aNextFirst = k == 1 ? nextsd->ChangeVertexFirstOnS1() : nextsd->ChangeVertexFirstOnS2();
++              aCurFirst.SetPoint(aQ0);
++              aCurLast.SetPoint(aQ1);
++              aPrevLast.SetPoint(aQ0);
++              aNextFirst.SetPoint(aQ1);
++              if (k == 1)
++              {
++                PC1  = aMerged;
++                Bon1 = aBound;
++              }
++              else
++              {
++                PC2  = aMerged;
++                Bon2 = aBound;
++              }
++              if (ChFi3d_TracingWalkOnSpine())
++              {
++                std::fprintf(stderr,
++                             "fillet walk: twisted piece %d's neighbours end at their sections through the "
++                             "meeting of their contacts (w %.9g and %.9g)\n",
++                             i, aMeetPrev, aMeetNext);
++              }
++            }
++          }
++          catch (Standard_Failure const&)
++          {
++            aSide = false;
++          }
++          (void)aSide;
++        }
++      }
+       // The parameters of neighbor traces are updated, so
+       // straight lines uv are pulled.
+       const occ::handle<Geom_Surface>& sprev     = DStr.Surface(prevsd->Surf()).Surface();

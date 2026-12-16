@@ -49,7 +49,10 @@
 #      current: the picker's Another Folder...
 #   6. Insert Component (mitcad#176): a design of the current project (the
 #      open design not offered) linked, another project's as a copy, and a
-#      file through Another File...
+#      file through Another File...; two designs of the project chosen at
+#      once with Ctrl+click (mitcad#5090), the picker showing the projects
+#      of the earlier reads at once: one question, one undo step, both in
+#      the Browser.
 #
 # git's configuration and HOME are the test's own. Runs headless on Xvfb
 # (see ui-test-lib.sh); Qt's own file dialogs (--no-native-dialogs), so
@@ -143,6 +146,14 @@ picker_listed() {
 # listed projects have the same name).
 picked_project() {
   grep "^Project picker project .*: $2, $1\$" "$UI_LOG" | tail -1 | sed 's/^Project picker project \(.*\): [a-z ]*, .*$/\1/'
+}
+
+# ctrl_click_logged "text": a Ctrl+click at the last "<text> at x,y" (more
+# designs chosen in the project picker, mitcad#5090).
+ctrl_click_logged() {
+  local at
+  at=$(ui_logged_at "$1") || ui_failed_within "$at"
+  xdotool mousemove $at keydown ctrl click 1 keyup ctrl
 }
 
 # save_as_elsewhere path: Save As while a project is current: the project
@@ -836,6 +847,42 @@ ui_focus_dialog '^Insert Component$'
 ui_step "linked (Enter)"                 ui_key Return
 ui_focus_main
 ui_expect_new "(linked) from block.mitcad" "inserted from the file dialog"
+# Several designs at once (mitcad#5090): the picker shows the projects the
+# earlier openings read at once and reads them again behind them (the two
+# designs committed now come with that read); Ctrl+click chooses a second
+# design; one Linked or Copy question for both; one undo step; both
+# components in the Browser.
+cp "$WORK/block.mitcad" "$ROBOT/bracket.mitcad"
+cp "$WORK/block.mitcad" "$ROBOT/washer.mitcad"
+in_git "$ROBOT" add bracket.mitcad washer.mitcad
+in_git "$ROBOT" commit -qm "Add bracket.mitcad and washer.mitcad"
+ui_mark
+ui_step "insert component (search)"      ui_command "Insert Component"
+ui_expect_new "Project picker Insert from a Project: shown from earlier reads, " "the projects shown at once"
+ui_expect_new "Project picker Insert from a Project: projects read in " "read again behind them" 20
+ui_focus_dialog '^Insert from a Project$'
+ui_expect_new "Project picker row $robot/washer.mitcad at " "the designs committed meanwhile listed" 20
+ui_step "a design of the project"        ui_click_logged "Project picker row $robot/bracket.mitcad"
+ui_expect_new "Project picker chosen 1: $robot/bracket.mitcad" "one design chosen"
+ui_step "another one (Ctrl+click)"       ctrl_click_logged "Project picker row $robot/washer.mitcad"
+ui_expect_new "Project picker chosen 2: $robot/bracket.mitcad | $robot/washer.mitcad" "two designs chosen"
+ui_step "insert (Enter)"                 ui_key Return
+ui_expect_new "Project picker Insert from a Project: chose 2 designs: $ROBOT/bracket.mitcad | $ROBOT/washer.mitcad" \
+  "both chosen in the picker"
+ui_expect_new "Insert Component asked: 2 designs: bracket.mitcad, washer.mitcad" "one question for both"
+ui_focus_dialog '^Insert Component$'
+ui_step "linked (Enter)"                 ui_key Return
+ui_focus_main
+ui_expect_new "Insert Component: 2 of 2 designs in: bracket.mitcad, washer.mitcad" "both inserted" 30
+ui_expect_new "(linked) from washer.mitcad" "linked"
+ui_expect_new "Insert Component: one undo step: Insert 2 components" "one undo step"
+asked=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -c "^Insert Component asked: ")
+[ "$asked" = 1 ] || ui_fail "Linked or Copy asked $asked times for two designs"
+echo "ok   Linked or Copy asked once"
+for part in bracket washer; do
+  at=$(ui_logged_at "Browser Root/Component1:1/$part:1") || ui_failed_within "$at"
+  echo "ok   $part:1 in the Browser"
+done
 ui_key ctrl+q
 ui_focus_dialog '^MitCad$'
 # Don't Save ends the app: no ui_step, whose sync key may come after the

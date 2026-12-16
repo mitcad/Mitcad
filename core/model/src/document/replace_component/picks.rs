@@ -354,6 +354,12 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         D::MeasuredParameter(_) => Links::Origins,
         // A Knurl's faces are its component's (mitcad#4614).
         D::Knurl(_) => Links::None,
+        // Support Regions' body, faces and sketches are its component's
+        // (mitcad#4406).
+        D::SupportRegions(_) => Links::None,
+        // Wrap Body's bodies, neutral face and axis are its component's
+        // (mitcad#5024).
+        D::WrapBody(_) => Links::None,
     }
 }
 

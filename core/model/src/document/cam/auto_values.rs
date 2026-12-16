@@ -350,7 +350,9 @@ impl<K: Kernel> Document<K> {
         let outlines = || -> Option<Outlines> { areas().map(|(outlines, _)| outlines) };
         let resolved = |r: ResolvedBottom| json!({"value": r.z, "source": r.source()});
         match &op.kind {
-            OperationKind::Facing => facing_auto_bottom(sf, top).map(|z| entry(z, "bodies_top")),
+            OperationKind::Facing { .. } => {
+                facing_auto_bottom(sf, top).map(|z| entry(z, "bodies_top"))
+            }
             OperationKind::Contour { side } => {
                 let outlines = outlines()?;
                 let source = contour_outlines(&outlines, *side);

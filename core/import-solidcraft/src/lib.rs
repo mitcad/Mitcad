@@ -165,6 +165,10 @@ pub fn import_solidcraft_file<K: Kernel>(
         member_body: None,
         member_lines: HashMap::new(),
         helpers: HashSet::new(),
+        cross_picks: std::cell::RefCell::new(BTreeMap::new()),
+        cross_linked: std::cell::Cell::new(false),
+        cross_datums: std::cell::RefCell::new(BTreeMap::new()),
+        cross_datum_linked: std::cell::Cell::new(false),
     };
     importer.run(options)?;
     let Importer {
@@ -240,7 +244,29 @@ pub(crate) struct Importer<'d, 'f, K: Kernel> {
     /// placed on): a pattern or mirror of a feature copies its tool, not
     /// the plane it stands on (mitcad#3220).
     pub helpers: HashSet<FeatureUid>,
+    /// The picks of the feature being mapped that were taken from bodies
+    /// of other components, by body (mitcad#4893, [`refs`]): the features
+    /// it adds link those bodies.
+    pub cross_picks: std::cell::RefCell<BTreeMap<BodyUid, refs::CrossPick>>,
+    /// A feature added for the feature being mapped links such a body.
+    pub cross_linked: std::cell::Cell<bool>,
+    /// The construction planes, axes and points of other components the
+    /// feature being mapped uses (mitcad#5088, [`refs`]): MitCad's feature
+    /// uid (`F12`) and the occurrence link to the datum's component.
+    pub cross_datums: std::cell::RefCell<BTreeMap<String, Value>>,
+    /// A feature added for the feature being mapped links such a datum.
+    pub cross_datum_linked: std::cell::Cell<bool>,
 }
+
+/// The Import Report's note on a feature that has a pick taken from
+/// another component's body (mitcad#4893).
+pub(crate) const CROSS_PICK_NOTE: &str = "a face, edge or vertex it picks is on a body of \
+     another component, linked there so it follows that body's changes and its placement";
+
+/// The Import Report's note on a feature that uses a construction plane,
+/// axis or point of another component (mitcad#5088).
+pub(crate) const CROSS_DATUM_NOTE: &str = "a construction plane, axis or point it uses is in \
+     another component, linked there so it follows that datum and its component's placement";
 
 /// The result of mapping one feature.
 pub(crate) struct Mapped {
@@ -391,7 +417,17 @@ impl<K: Kernel> Importer<'_, '_, K> {
     fn feature(&mut self, f: &Feature, rolled_back: bool) {
         let component = self.component_of(f.component);
         let before = self.doc.features().count();
+        self.cross_picks.borrow_mut().clear();
+        self.cross_linked.set(false);
+        self.cross_datums.borrow_mut().clear();
+        self.cross_datum_linked.set(false);
         let result = features::map(self, f, component);
+        // Picks taken from other components' bodies, linked (mitcad#4893),
+        // and other components' datums (mitcad#5088).
+        self.cross_picks.borrow_mut().clear();
+        let cross = self.cross_linked.replace(false);
+        self.cross_datums.borrow_mut().clear();
+        let cross_datum = self.cross_datum_linked.replace(false);
         let after: Vec<FeatureUid> = self.doc.features().skip(before).map(|e| e.uid).collect();
         let mut entry = FeatureReport {
             id: f.id,
@@ -407,6 +443,12 @@ impl<K: Kernel> Importer<'_, '_, K> {
             Ok(mapped) => {
                 entry.outcome = mapped.outcome;
                 entry.notes = mapped.notes;
+                if cross {
+                    entry.notes.push(CROSS_PICK_NOTE.to_owned());
+                }
+                if cross_datum {
+                    entry.notes.push(CROSS_DATUM_NOTE.to_owned());
+                }
                 if f.suppressed
                     && let Some(&last) = after.last()
                 {
@@ -500,6 +542,14 @@ impl<K: Kernel> Importer<'_, '_, K> {
         name: Option<&str>,
         component: ComponentUid,
     ) -> Result<FeatureUid, String> {
+        // Bodies of other components its picks are on are linked
+        // (mitcad#4893).
+        let linked = self.with_cross_links(def);
+        let def = linked.as_ref().unwrap_or(def);
+        // Construction planes, axes and points of other components it
+        // uses, likewise (mitcad#5088).
+        let datum_linked = self.with_datum_links(def);
+        let def = datum_linked.as_ref().unwrap_or(def);
         let typed: FeatureDef<ValueInput> =
             serde_json::from_value(def.clone()).map_err(|e| format!("definition: {e}"))?;
         let name = name.map(str::trim).filter(|n| !n.is_empty());
@@ -519,6 +569,12 @@ impl<K: Kernel> Importer<'_, '_, K> {
         }
         self.params.adopt(self.doc, &added);
         self.track_bodies(&before, added.uid);
+        if linked.is_some() {
+            self.cross_linked.set(true);
+        }
+        if datum_linked.is_some() {
+            self.cross_datum_linked.set(true);
+        }
         Ok(added.uid)
     }
 

@@ -30,9 +30,10 @@ use gix::ObjectId;
 use mitcad_model::Project;
 use mitcad_model::file::settings::ProjectSettings;
 use mitcad_model::file::{
-    brep_references, empty_design, empty_design_from_preset, empty_design_in, empty_design_with,
+    brep_references, empty_design, empty_design_for, empty_design_from_preset, empty_design_in,
     parse_length_unit, rename_retrying, write_atomically,
 };
+use mitcad_model::project_policy::StartPreset;
 use serde_json::{Value, json};
 
 use super::inspect::{last_design, remember, remotes_of, valid_relative};
@@ -452,16 +453,52 @@ impl ProjectRepo {
                 ));
             }
         };
+        // `preset`: a built-in preset's id or an own preset's name
+        // (mitcad#4973); an enforced design policy of the project refuses
+        // one whose root it does not allow. Without one an empty design
+        // starts with the policy's default preset.
+        let project_policy = ProjectSettings::read(self.root()).0.shared.design_policy;
         let preset = match command.get("preset") {
             None | Some(Value::Null) => None,
-            Some(value) => Some(
-                value
-                    .as_str()
-                    .and_then(mitcad_model::policy::DesignPreset::from_id)
-                    .ok_or_else(|| {
-                        VcsError::Command("preset must be hybrid, assembly or part".to_owned())
-                    })?,
-            ),
+            Some(value) => {
+                let name = value.as_str().ok_or_else(|| {
+                    VcsError::Command(
+                        "preset is hybrid, assembly, part or an own preset's name".to_owned(),
+                    )
+                })?;
+                let start = mitcad_model::project_policy::start_preset(
+                    name,
+                    project_policy.as_ref(),
+                )
+                .ok_or_else(|| {
+                    VcsError::Command(format!(
+                        "preset must be hybrid, assembly, part or an own preset's name; there is \
+                         no preset {name}"
+                    ))
+                })?;
+                if let Some(policy) = &project_policy
+                    && !policy.allows_start(name)
+                {
+                    return Err(VcsError::Command(format!(
+                        "The project's design policy allows only designs of the {} {}: a new \
+                         design cannot start as {}.",
+                        policy.allowed_text(),
+                        if policy.allowed.len() == 1 {
+                            "preset"
+                        } else {
+                            "presets"
+                        },
+                        mitcad_model::project_policy::preset_label(name)
+                    )));
+                }
+                Some(start)
+            }
+        };
+        let preset = match (preset, &project_policy) {
+            (None, Some(policy)) if command.get("text").and_then(Value::as_str).is_none() => {
+                Some(policy.default_start())
+            }
+            (preset, _) => preset,
         };
         // `sketch_display`: the empty design's sketch display (mitcad#3618,
         // the application's preferences for new designs), an object of the
@@ -479,7 +516,7 @@ impl ProjectRepo {
                     "\"sketch_display\" is for an empty design, not with \"text\"".to_owned(),
                 ));
             }
-            Some(_) if preset.is_some() => {
+            Some(_) if command.get("preset").is_some_and(|p| !p.is_null()) => {
                 return Err(VcsError::Command(
                     "\"preset\" is for an empty design, not with \"text\"".to_owned(),
                 ));
@@ -494,19 +531,21 @@ impl ProjectRepo {
                     .map_err(|e| VcsError::Command(format!("\"text\" is not a design: {e}")))?;
                 design.to_owned()
             }
-            None if display.is_some() => empty_design_with(
-                units.unwrap_or(mitcad_model::expr::LengthUnit::Millimetre),
-                preset.unwrap_or(mitcad_model::policy::DesignPreset::Hybrid),
-                display
-                    .as_ref()
-                    .unwrap_or(&mitcad_model::SketchDisplay::default()),
-            ),
+            None if display.is_some() || matches!(preset, Some(StartPreset::Own(_))) => {
+                empty_design_for(
+                    units.unwrap_or(mitcad_model::expr::LengthUnit::Millimetre),
+                    preset.unwrap_or(StartPreset::BuiltIn(
+                        mitcad_model::policy::DesignPreset::Hybrid,
+                    )),
+                    display.as_ref(),
+                )
+            }
             None => match preset {
-                Some(preset) => empty_design_from_preset(
+                Some(StartPreset::BuiltIn(preset)) => empty_design_from_preset(
                     units.unwrap_or(mitcad_model::expr::LengthUnit::Millimetre),
                     preset,
                 ),
-                None => units.map_or_else(empty_design, empty_design_in),
+                _ => units.map_or_else(empty_design, empty_design_in),
             },
         };
         let author = self.ready(command)?;

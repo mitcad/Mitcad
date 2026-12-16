@@ -46,7 +46,7 @@ Set-Content -Encoding ascii $modelScript (@'
   {"expect": {"feature": "F4", "status": "ok"}}
 ]
 '@ -creplace 'RECT', $region)
-$made = & $cli run $modelScript --save $design 2>&1
+$made = Ui-Run $cli run $modelScript --save $design
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $design)) { Ui-Fail "mitcad-cli: $($made -join ' / ')" }
 $ini = Join-Path $script:UiSettings 'Mitcad\Mitcad.ini'
 

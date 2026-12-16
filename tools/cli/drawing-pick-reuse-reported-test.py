@@ -29,8 +29,10 @@ With `mitcad-cli mcp` on a copy of the design and the drawing trace on:
   shows).
 
 Each answer's time and the trace's pick lines are printed, so that the log
-shows where a slow pick's time went. Skipped when the folder or the design
-is not there.
+shows where a slow pick's time went; and where the time of the view's
+candidates went when `drawing_corners` worked them out (mitcad#5041: each
+kind of work over all bodies and the slowest bodies). Skipped when the
+folder or the design is not there.
 
   python3 drawing-pick-reuse-reported-test.py --cli <mitcad-cli> --work <folder>
 """
@@ -62,6 +64,9 @@ FIRST_LIMIT = 5.0
 PICK_LIMIT = 1.0
 
 PROJECT = re.compile(r"drawing-trace: project (\d+) bodies")
+# A view's candidates worked out, and where that time went (mitcad#5041):
+# its phases, and the kernel's silhouettes of each slow body by kind.
+BUILD = re.compile(r"drawing-trace: (picks(' build| of a view)|silhouettes of a body)")
 
 
 def fail(message):
@@ -201,7 +206,11 @@ def main():
     views = sheet["sheets"][0]["views"]
     view = next((v for v in views if v.get("id") == VIEW), None)
     check(view is not None, f"no view {VIEW} on {DRAWING}'s sheet: {[v.get('id') for v in views]}")
-    corners, _ = query({"query": "drawing_corners", "drawing": DRAWING})
+    corners, seconds = query({"query": "drawing_corners", "drawing": DRAWING})
+    print(f"time the corners found: {seconds:.1f} s")
+    # The views' candidates are worked out here, as a click finds them: where
+    # that time went (mitcad#5041), each kind of work and the slowest bodies.
+    print("\n".join(line for line in session.trace().splitlines() if BUILD.match(line)))
     points = next((v["points"] for v in corners["views"] if v["view"] == VIEW), [])
     check(len(points) > 0, f"view {VIEW} shows no corners: {json.dumps(corners)[:600]}")
     # Spread over the view: every so many of its corners.

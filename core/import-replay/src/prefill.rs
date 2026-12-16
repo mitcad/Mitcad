@@ -71,6 +71,19 @@ impl<K: ImportKernel> Importer<'_, K> {
         // nothing makes differ stays shared, its features evaluated once
         // (mitcad#4905).
         linker.share_below(Named::of_items(self.dump.timeline_items()), &variants);
+        // Where the file has the design's own occurrences above the
+        // positions inside after each item of the timeline, where it
+        // records them, and where its joints are (mitcad#4025): the
+        // positions inside are read relative to them at their captured
+        // position's point, and come in there while the file leaves them
+        // where they are and no joint comes. Read before the fills, whose
+        // copies share the components the positions place alike on every
+        // path, read so too (mitcad#5174).
+        if !self.report.components.positions_inside.is_empty() {
+            let outer = self.outer_steps();
+            linker.set_outer(outer);
+            trace!("the placements above the positions inside read");
+        }
         let mut documents: Vec<String> = Vec::new();
         for i in &self.report.components.inserted {
             if !documents.contains(&i.document) {
@@ -94,40 +107,6 @@ impl<K: ImportKernel> Importer<'_, K> {
             self.linker = Some(linker);
             return;
         }
-        // Where the file has the design's own occurrences above the
-        // positions inside after each item of the timeline, where it
-        // records them, and where its joints are (mitcad#4025): the
-        // positions inside are read relative to them at their captured
-        // position's point, and come in there while the file leaves them
-        // where they are and no joint comes.
-        let items = self.dump.timeline_items();
-        let indices: Vec<i64> = items.iter().filter_map(|i| i.index).collect();
-        let mut outer = crate::references::Outer {
-            joints: items
-                .iter()
-                .filter(|i| i.object_type() == Some("Joint"))
-                .filter_map(|i| i.index)
-                .collect(),
-            ..Default::default()
-        };
-        let a = self.doc.assembly();
-        for p in &self.report.components.positions_inside {
-            if p.index == crate::references::INSIDE_PLACEMENTS_INDEX {
-                continue;
-            }
-            for o in &p.outer {
-                if outer.placements.contains_key(o) {
-                    continue;
-                }
-                let steps = indices
-                    .iter()
-                    .filter_map(|&i| Some((i, self.captures.placement_after(a, *o, i)?)))
-                    .collect();
-                outer.placements.insert(*o, steps);
-            }
-        }
-        linker.set_outer(outer);
-        trace!("the placements above the positions inside read");
         // Components placed several times inside a copy, whose occurrences
         // the design arranges differently, get a copy each.
         let separated = linker.separate(self.doc, &mut self.report);
@@ -227,6 +206,39 @@ impl<K: ImportKernel> Importer<'_, K> {
             }
         }
         self.linker = Some(linker);
+    }
+
+    /// Where the file has the design's own occurrences on the paths of the
+    /// positions inside after each item of the timeline, and where its
+    /// joints are ([`Linker::set_outer`]).
+    fn outer_steps(&self) -> crate::references::Outer {
+        let items = self.dump.timeline_items();
+        let indices: Vec<i64> = items.iter().filter_map(|i| i.index).collect();
+        let mut outer = crate::references::Outer {
+            joints: items
+                .iter()
+                .filter(|i| i.object_type() == Some("Joint"))
+                .filter_map(|i| i.index)
+                .collect(),
+            ..Default::default()
+        };
+        let a = self.doc.assembly();
+        for p in &self.report.components.positions_inside {
+            if p.index == crate::references::INSIDE_PLACEMENTS_INDEX {
+                continue;
+            }
+            for o in &p.outer {
+                if outer.placements.contains_key(o) {
+                    continue;
+                }
+                let steps = indices
+                    .iter()
+                    .filter_map(|&i| Some((i, self.captures.placement_after(a, *o, i)?)))
+                    .collect();
+                outer.placements.insert(*o, steps);
+            }
+        }
+        outer
     }
 
     /// The positions inside the filled components of the design's captured

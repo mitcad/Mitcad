@@ -49,7 +49,7 @@ endif()
 include(cmake/VcpkgCompilerCache.cmake)
 
 project(Mitcad
-  VERSION 0.90.0
+  VERSION 0.91.0
   DESCRIPTION "Open source parametric desktop CAD"
   LANGUAGES CXX)
 mitcad_vcpkg_compiler_cache_done()
@@ -479,6 +479,9 @@ if(BUILD_TESTING)
   # Every Rust test file is a module of a test binary
   # (tools/rust-test-groups, mitcad#2496).
   add_subdirectory(tools/rust-test-groups)
+  # Every command panel row has its tooltip, and each panel's Help finds
+  # its User Guide section (tools/panel-help, mitcad#4943).
+  add_subdirectory(tools/panel-help)
   # Every widget of the app that paints itself names its AppKit
   # presentation (tools/native-coverage). Not in this branch: the AppKit
   # frontend is not built, macOS uses the shared Qt UI
@@ -559,6 +562,12 @@ if(BUILD_TESTING)
     add_test(NAME repo.port-prebuild
       COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-port-prebuild.sh"
         "${CMAKE_CURRENT_BINARY_DIR}/port-prebuild-self-test")
+    # The check script's corpus step prints each f3d designs part's header
+    # line from its own log (tools/corpus-part-headers.sh), with fixtures
+    # from tools/corpus-part-headers-fixtures.txt.
+    add_test(NAME repo.corpus-part-headers
+      COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/corpus-part-headers.sh" --self-test
+        "${CMAKE_CURRENT_BINARY_DIR}/corpus-part-headers-self-test")
   endif()
 endif()
 

@@ -224,6 +224,14 @@ def other_program(cli, work, f3d):
     fillets = [i for i in design.get("items", []) if i.get("type") == "FilletFeature"]
     if not fillets:
         fail("the .f3d design has no fillet item")
+    # How long each fillet took on the import's clock, which leaves the
+    # machine's load out (its item has 60 s of it): every run, the bundle
+    # checks' included, leaves it in the log (mitcad#4965).
+    for item in fillets:
+        seconds = item.get("seconds")
+        if isinstance(seconds, (int, float)):
+            print(f"time the .f3d's {item.get('name')}: {item.get('outcome')} in {seconds:.2f} s "
+                  f"on the import's clock")
     for item in fillets:
         if item.get("outcome") == "parametric":
             continue

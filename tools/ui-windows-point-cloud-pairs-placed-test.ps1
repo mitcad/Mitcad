@@ -25,7 +25,7 @@ New-Item -ItemType Directory -Force $work | Out-Null
 $design = Join-Path $work 'point-cloud-pairs-placed.mitcad'
 Push-Location $work
 try {
-  $output = & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/point-cloud-pairs-placed.json') --save $design 2>&1
+  $output = Ui-Run $Cli run (Join-Path $PSScriptRoot 'ui-scripts/point-cloud-pairs-placed.json') --save $design
   $made = $LASTEXITCODE
 } finally {
   Pop-Location

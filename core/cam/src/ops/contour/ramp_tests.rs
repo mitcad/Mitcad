@@ -446,6 +446,7 @@ fn the_program_has_helices_and_the_simulation_no_gouge_and_no_rapid_cut() {
         spindle: SpindleDirection::Cw,
         coolant: Coolant::Off,
         toolpath: path,
+        notes: String::new(),
     });
     // The program read back: G2/G3 with Z going down, Z never rising while
     // it cuts, down to Z-10.

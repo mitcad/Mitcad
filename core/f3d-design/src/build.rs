@@ -3461,7 +3461,27 @@ impl Builder<'_> {
                 let s = patterns::circular(seg, seg.data_of(it.id));
                 x.is_symmetric = s.symmetric;
                 x.pattern_compute_option = s.compute.map(str::to_owned);
-                x.suppressed_elements_ids = s.suppressed;
+                // Over a symmetric partial turn the stored numbers
+                // alternate on both sides of the original: read into the
+                // model's order with the quantity (mitcad#5014). The
+                // model's full turn runs one way, symmetric or not.
+                let value = |r: &Option<Reference>| {
+                    r.as_ref()
+                        .and_then(|r| r.parameter()?.value)
+                        .filter(|v| v.is_finite())
+                };
+                let full_turn = value(&x.total_angle)
+                    .is_some_and(|a| (a.abs() - std::f64::consts::TAU).abs() <= 1e-9);
+                let quantity = value(&x.quantity)
+                    .filter(|v| *v >= 1.0 && *v <= 10_000.0)
+                    .map(|v| v.round() as u32);
+                x.suppressed_elements_ids = s.suppressed.and_then(|ids| {
+                    patterns::circular_suppressed(
+                        ids,
+                        quantity,
+                        s.symmetric == Some(true) && !full_turn,
+                    )
+                });
                 Detail::CircularPattern(Box::new(x))
             }
             Some("RectangularPatternFeature") => {

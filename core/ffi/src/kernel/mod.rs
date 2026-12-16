@@ -159,6 +159,8 @@ pub mod offset_carried;
 pub mod knurl;
 // Faces narrower than a tolerance taken out of stored bodies (mitcad#4822).
 pub mod sliver_faces;
+// Wrap Body: bodies bent round an axis (mitcad#5024).
+pub mod wrap_body;
 
 use std::sync::Arc;
 
@@ -4557,6 +4559,43 @@ impl Kernel for OcctKernel {
             analysis::ffi::analysis_changed_volume(&*shape_list(before)?, &*shape_list(after)?)
                 .map_err(failed)?;
         Ok((values[0], values[1], values[2]))
+    }
+
+    // Sketch section reads that go on past a cancel (mitcad#4163;
+    // abandon.rs): the section of a detached copy, on a thread of its own.
+
+    fn continued_section_curves(
+        &self,
+        shape: &Self::Shape,
+        plane: &DatumPlane,
+        key: mitcad_model::abandon::ContinuedKey,
+    ) -> Result<Vec<mitcad_model::SectionCurve>, KernelError> {
+        occt(shape)?;
+        abandon::continued_section(key, || {
+            // Copied here, on the thread that owns the body: the section's
+            // thread reads no sub-shape the view or a model job meshes.
+            let detached = self
+                .detach_all(&[(shape, *plane)])
+                .pop()
+                .unwrap_or(Ok(None))?;
+            let plane = *plane;
+            let call: mitcad_model::abandon::ContinuedCall<Vec<mitcad_model::SectionCurve>> =
+                match detached {
+                    // The plane passes the body: no section.
+                    None => Box::new(|| Ok(Vec::new())),
+                    Some(copy) => Box::new(move || OcctKernel.section_curves(&copy, None, &plane)),
+                };
+            Ok(call)
+        })
+    }
+
+    // Wrap Body (mitcad#5024; wrap_body.rs).
+    fn wrap_body(
+        &self,
+        body: &Self::Shape,
+        spec: &mitcad_model::kernel::WrapBodySpec,
+    ) -> Result<Self::Shape, KernelError> {
+        wrap_body::wrap_body(body, spec)
     }
 }
 

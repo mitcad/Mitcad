@@ -54,9 +54,9 @@ def cancel():
 
 if native:
     add("expect-ever 'Native UI: AppKit shell with embedded OCCT viewport'", "native-appearance light",
-        "native-context-menu native.model.body:F1.b0@ 'Appearance…'")
+        "native-context-menu native.model.body:F1.b0@ 'Appearance/More…'")
 else:
-    add("context-menu-logged '^Browser Root/Bodies/Body1 at ' 'Appearance…'")
+    add("context-menu-logged '^Browser Root/Bodies/Body1 at ' 'Appearance/More…'")
 add(log("Appearance tool for F1.b0"), "capture-undo-depth beforeOption", "mark")
 
 # Without options the fx offers None only; its note says how to add one.

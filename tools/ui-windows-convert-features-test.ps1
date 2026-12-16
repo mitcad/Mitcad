@@ -27,7 +27,7 @@ if (-not $git) {
   exit 0
 }
 function Run-Cli([string]$What, [string[]]$Arguments) {
-  $output = & $Cli @Arguments 2>&1
+  $output = Ui-Run $Cli @Arguments
   if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli ${What}: $($output -join ' / ')" }
 }
 # The library: the member's design and the manifest, committed and fetched.

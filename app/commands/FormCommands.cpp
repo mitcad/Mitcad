@@ -163,15 +163,19 @@ CommandDef formCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("0 makes a surface on the face; more makes a solid standing on it")),
       valueInput(QStringLiteral("length"), QObject::tr("Length"), ValueKind::Length, QStringLiteral("40 mm"))
           .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The cage's size along X"))
           .withVisible(boxOrPlane),
       valueInput(QStringLiteral("width"), QObject::tr("Width"), ValueKind::Length, QStringLiteral("40 mm"))
           .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The cage's size along Y"))
           .withVisible(boxOrPlane),
       valueInput(QStringLiteral("height"), QObject::tr("Height"), ValueKind::Length, QStringLiteral("40 mm"))
           .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The cage's size along Z, a cylinder's axis"))
           .withVisible(tall),
       valueInput(QStringLiteral("diameter"), QObject::tr("Diameter"), ValueKind::Length, QStringLiteral("40 mm"))
           .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The cylinder's or sphere's diameter"))
           .withVisible(rounded),
       valueInput(QStringLiteral("divisions"), QObject::tr("Divisions"), ValueKind::Unitless, QStringLiteral("2"))
           .withStepMinimum(1.0)
@@ -182,10 +186,13 @@ CommandDef formCommand(const CommandContext& context) {
           .withVisible([](const CommandState& state) { return startsFrom(state, {"cylinder"}); })
           .withTooltip(QObject::tr("How many cage faces round the cylinder")),
       valueInput(QStringLiteral("center_x"), QObject::tr("Center X"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withTooltip(QObject::tr("Where the cage's center is along X from the origin"))
           .withVisible(placed),
       valueInput(QStringLiteral("center_y"), QObject::tr("Center Y"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withTooltip(QObject::tr("Where the cage's center is along Y from the origin"))
           .withVisible(placed),
       valueInput(QStringLiteral("center_z"), QObject::tr("Center Z"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withTooltip(QObject::tr("Where the cage's center is along Z from the origin"))
           .withVisible(placed),
       choiceInput(QStringLiteral("symmetry"), QObject::tr("Symmetry"),
                   {{QStringLiteral("none"), QStringLiteral("None")},
@@ -679,12 +686,15 @@ CommandDef formEditCommand(DocumentHost& host, const FormEditHooks& hooks) {
             host.chooseInCommand(QString::fromLatin1(kFormEditCommand), kPicked, forms::pickedText(forms::Picked()));
           }),
       valueInput(QStringLiteral("move_x"), QObject::tr("X Distance"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withTooltip(QObject::tr("How far the picks move along X"))
           .withVisible(is(forms::Action::Move))
           .withManipulator(moveHandle(0)),
       valueInput(QStringLiteral("move_y"), QObject::tr("Y Distance"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withTooltip(QObject::tr("How far the picks move along Y"))
           .withVisible(is(forms::Action::Move))
           .withManipulator(moveHandle(1)),
       valueInput(QStringLiteral("move_z"), QObject::tr("Z Distance"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withTooltip(QObject::tr("How far the picks move along Z"))
           .withVisible(is(forms::Action::Move))
           .withManipulator(moveHandle(2)),
       choiceInput(kAxis, QObject::tr("Axis"),
@@ -695,6 +705,7 @@ CommandDef formEditCommand(DocumentHost& host, const FormEditHooks& hooks) {
           .withVisible(is(forms::Action::Rotate))
           .withTooltip(QObject::tr("The axis through the picks' middle they turn about")),
       valueInput(QStringLiteral("angle"), QObject::tr("Angle"), ValueKind::Angle, QStringLiteral("0 deg"))
+          .withTooltip(QObject::tr("How far the picks turn about the axis"))
           .withVisible(is(forms::Action::Rotate))
           .withManipulator([](const CommandState& state, const CommandContext&) -> std::optional<Manipulator> {
             const forms::Cage cage = cageIn(state);
@@ -712,6 +723,7 @@ CommandDef formEditCommand(DocumentHost& host, const FormEditHooks& hooks) {
           }),
       valueInput(QStringLiteral("factor"), QObject::tr("Scale Factor"), ValueKind::Unitless, QStringLiteral("1"))
           .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("How much the picks grow about their middle; 1: no change"))
           .withVisible(is(forms::Action::Scale))
           .withManipulator([](const CommandState& state, const CommandContext&) -> std::optional<Manipulator> {
             std::optional<Manipulator> handle = pickArrow(state, gp_Dir(1, 0, 0));

@@ -84,7 +84,7 @@ done
 # set_walnut: Wood - Walnut on Body1 with the Appearance tool.
 set_walnut() {
   ui_step "right-click Body1"             ui_click_logged "Browser Root/Bodies/Body1" 3
-  ui_step "choose Appearance..."          ui_menu_choose "Appearance..."
+  ui_step "Appearance > More..."          ui_menu_choose "Appearance" "More..."
   ui_expect_new "Appearance tool for F1.b0" "the Appearance tool for the box"
   ui_step "the picker: Wood - Walnut"     ui_picker_choose "Panel Appearance input value" "Appearance picker" "Wood - Walnut"
   ui_step "OK (Enter)"                    ui_key Return

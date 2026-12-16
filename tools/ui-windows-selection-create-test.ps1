@@ -71,7 +71,7 @@ Set-Content -Encoding ascii $modelJson @'
     "name": "Fine detail 0.12 mm layers with extra walls and a slow outer wall", "values": {"layer_height": 0.12}}
 ]
 '@
-$output = & $cli run $modelJson --save $design 2>&1
+$output = Ui-Run $cli run $modelJson --save $design
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: $($output -join ' / ')" }
 
 # Expect-Create "A | B" "description": the row's log line is exactly that,

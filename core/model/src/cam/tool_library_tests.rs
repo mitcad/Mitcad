@@ -245,3 +245,50 @@ fn the_same_tool_in_two_cribs_makes_one_library_tool() {
     assert_eq!(linked.length, 40.0);
     assert_eq!(linked.source.as_ref().map(|s| s.tool.as_str()), Some("t-1"));
 }
+
+/// MitCad's default tool libraries (user 2026-12-14): each file reads as a
+/// standard library, every tool checked, ids `t-` fixed; copied into a
+/// library folder once, never again once deleted, never over the user's.
+#[test]
+fn the_default_libraries_are_copied_once() {
+    for (id, text) in DEFAULT_TOOL_LIBRARIES {
+        let (_, name, tools) = parse_tool_library(text).unwrap_or_else(|e| panic!("{id}: {e}"));
+        assert!(!name.is_empty() && tools.len() > 40, "{id}");
+    }
+    let folder = unique_temp_dir("default-libraries");
+    let copied = install_default_tool_libraries(&folder).unwrap();
+    assert_eq!(copied, ["mitcad-milling-metric", "mitcad-drills-metric"]);
+    let (found, problems) = read_tool_libraries(CamLibrary::User, &folder);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(found.len(), 2);
+    // Changed and one deleted: neither copied again.
+    let milling = folder
+        .join(TOOL_LIBRARIES_DIR)
+        .join("mitcad-milling-metric.json");
+    std::fs::write(&milling, tool_library_text("Mine", 3, &[])).unwrap();
+    std::fs::remove_file(
+        folder
+            .join(TOOL_LIBRARIES_DIR)
+            .join("mitcad-drills-metric.json"),
+    )
+    .unwrap();
+    assert!(install_default_tool_libraries(&folder).unwrap().is_empty());
+    assert_eq!(read_tool_libraries(CamLibrary::User, &folder).0.len(), 1);
+    assert!(std::fs::read_to_string(&milling).unwrap().contains("Mine"));
+    remove_temp(&folder);
+    // A folder with a file of the same id: kept, listed.
+    let folder = unique_temp_dir("default-libraries-own");
+    std::fs::create_dir_all(folder.join(TOOL_LIBRARIES_DIR)).unwrap();
+    std::fs::write(
+        folder
+            .join(TOOL_LIBRARIES_DIR)
+            .join("mitcad-drills-metric.json"),
+        tool_library_text("My drills", 1, &[]),
+    )
+    .unwrap();
+    assert_eq!(
+        install_default_tool_libraries(&folder).unwrap(),
+        ["mitcad-milling-metric"]
+    );
+    remove_temp(&folder);
+}

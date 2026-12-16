@@ -480,7 +480,8 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "description": "Moves the timeline marker: the features from position on are rolled back.",
             "properties": {
                 "position": {"type": "integer", "minimum": 0, "description": "The number of features before the marker"},
-                "temporary": flag(false, "For a command's preview only: no undo step, no new revision; the marker must be put back before anything is committed or saved")
+                "temporary": flag(false, "For a command's preview only: no undo step, no new revision; the marker must be put back before anything is committed or saved"),
+                "hold_results": flag(false, "For a sketch edit: the results of the features rolled back stay in memory until the marker is back where it was, so moving it back evaluates none of them again")
             },
             "required": ["position"],
             "examples": [{"cmd": "set_marker", "position": 2}]

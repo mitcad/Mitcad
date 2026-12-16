@@ -3,7 +3,9 @@
 # relationship (mitcad#4511; f3d-relationship-slides-inside-copy-test.cmake),
 # a design of MITCAD_F3D_BACKUP found by its content id with its documents in
 # the reference folder beside it: every relationship row comes in, no item
-# partial; skipped without the design.
+# partial, the documents named without a context share their copies'
+# components and each feature evaluated more than once is named with its rule
+# (mitcad#5053); skipped without the design.
 add_test(NAME cli.f3d_relationship_slides_inside_copy
   COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
           -P "${CMAKE_CURRENT_SOURCE_DIR}/f3d-relationship-slides-inside-copy-test.cmake")

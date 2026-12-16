@@ -25,10 +25,10 @@ $design = Join-Path $work 'move-imported-assembly.mitcad'
 # Both scripts name their files relative to the work folder.
 Push-Location $work
 try {
-  $output = & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/move-imported-assembly-source.json') 2>&1
+  $output = Ui-Run $Cli run (Join-Path $PSScriptRoot 'ui-scripts/move-imported-assembly-source.json')
   $status = $LASTEXITCODE
   if ($status -eq 0) {
-    $output = & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/move-imported-assembly.json') --save $design 2>&1
+    $output = Ui-Run $Cli run (Join-Path $PSScriptRoot 'ui-scripts/move-imported-assembly.json') --save $design
     $status = $LASTEXITCODE
   }
 } finally {

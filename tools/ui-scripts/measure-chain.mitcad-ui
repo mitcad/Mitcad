@@ -1,0 +1,236 @@
+# SPDX-License-Identifier: MIT
+# Measure's reset by a click on empty space and its chain by Ctrl + click
+# (Cmd + click on macOS) (mitcad#5069, MitCad Cloud report 1951) on the
+# design of tools/ui-scripts/measure-edge-total.json: the box F1
+# (40 x 20 x 10 from the origin, its top corners (0, 0, 10), (40, 0, 10),
+# (40, 20, 10) and (0, 20, 10)), the half cylinder F2 (its straight top
+# edge at x = 70), the spline body F5 and the sketch F6. The point
+# (90, -20, 0) is empty space in any view from above. Run by
+# tools/ui-measure-chain-test.sh, tools/ui-windows-measure-chain-test.ps1
+# and tools/ui-macos-measure-chain-test.sh. From the top:
+#   1. Faces, Edges and Vertices: the corners A = (0, 0, 10) and
+#      B = (40, 0, 10), Distance 40 mm; Ctrl + click on C = (40, 20, 10):
+#      Selection 1 = B, Selection 2 = C, Distance 20 mm with Δy 20 mm (from
+#      B to C), a second History row; Ctrl + click on D = (0, 20, 10): C to
+#      D, Δx -40 mm, a third row;
+#   2. a click on empty space clears both selections, the panel's result
+#      goes, the History keeps its rows, and Selection 1 takes the next
+#      click; a click on empty space with only Selection 1 clears it;
+#   3. edges: two top edges of the box, Ctrl + click on the half
+#      cylinder's straight edge chains them (Minimum distance 30 mm); after
+#      a click on empty space, one edge and a Ctrl + click on another add
+#      up as before (mitcad#4419: Selection 1: 2 edges, no chain);
+#   4. faces: the tops of F1 and F2, Ctrl + click on F5's top chains them;
+#   5. Bodies: F1 and F2, Ctrl + click on F5 chains them; a click on empty
+#      space clears Body 1 and Body 2;
+#   6. Points on Faces: two points, Ctrl + click on a third chains them
+#      (Point 1 is where Point 2 was clicked); a plain click after the pair
+#      still starts a new pair; a click on empty space clears Point 1;
+#   7. Measure over Fillet, which waits set aside: the chain and the clear
+#      the same; Close (Esc) brings Fillet back.
+wait-idle
+command view.fit
+wait-idle
+# Zoomed in about the middle by two notches (about 1.3 times): Docked on
+# the Windows VM's 1024 x 768 screen the fitted view is 460 x 483 px,
+# about 2.5 px a mm, and the middles of F2's top, the cut face F3:side3
+# and the box's sides lay within an edge's pick distance, so no place of
+# them was logged (0.91.0-rc3). Everything picked stays in the view. The
+# wheel's glide (or, with reduced motion, its one step) ends well within
+# the pause.
+wheel 50 50 2
+wait-idle
+sleep 500
+
+# 1. Vertices: A and B, then C and D by Ctrl + click.
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-pick 'vertex F1[.]b0/V[{](?=[^ ]*F1:side3[|}])(?=[^ ]*F1:side0[|}])(?=[^ ]*F1:top[|}])[^ ]*[}] at '
+wait-log '^Measure Selection 1: 1 vertex'
+mark
+click-pick 'vertex F1[.]b0/V[{](?=[^ ]*F1:side0[|}])(?=[^ ]*F1:side1[|}])(?=[^ ]*F1:top[|}])[^ ]*[}] at '
+wait-log '^Measure Selection 2: 1 vertex'
+wait-log '^Panel Measure result values: Distance = 40 mm, .x = 40 mm, .y = -?0 mm, .z = -?0 mm' 30
+wait-log '^Measure history: 1 rows$' 30
+mark
+click-pick 'vertex F1[.]b0/V[{](?=[^ ]*F1:side1[|}])(?=[^ ]*F1:side2[|}])(?=[^ ]*F1:top[|}])[^ ]*[}] at ' ctrl
+wait-log '^Measure: Ctrl[+]click chains: Selection 2 into Selection 1, vertex V[{][^ ]*[}] of F1[.]b0 into Selection 2$'
+wait-log '^Measure Selection 1: 1 vertex [[]vertex V[{](?=[^ ]*F1:side0[|}])(?=[^ ]*F1:side1[|}])(?=[^ ]*F1:top[|}])[^ ]*[}] of F1[.]b0[]]$'
+wait-log '^Measure Selection 2: 1 vertex [[]vertex V[{](?=[^ ]*F1:side1[|}])(?=[^ ]*F1:side2[|}])(?=[^ ]*F1:top[|}])[^ ]*[}] of F1[.]b0[]]$'
+wait-log '^Panel Measure result values: Distance = 20 mm, .x = -?0 mm, .y = 20 mm, .z = -?0 mm' 30
+wait-log '^Measure history: 2 rows$' 30
+expect-no-log '^Measure Selection 1: Ctrl[+]click adds or takes out'
+mark
+click-pick 'vertex F1[.]b0/V[{](?=[^ ]*F1:side2[|}])(?=[^ ]*F1:side3[|}])(?=[^ ]*F1:top[|}])[^ ]*[}] at ' ctrl
+wait-log '^Measure: Ctrl[+]click chains: Selection 2 into Selection 1, '
+wait-log '^Panel Measure result values: Distance = 40 mm, .x = -40 mm, .y = -?0 mm, .z = -?0 mm' 30
+wait-log '^Measure history: 3 rows$' 30
+wait-log '^Measure history row 3: .*: Distance 40 mm' 30
+wait-idle
+
+# 2. A click on empty space clears both; the History keeps the rows.
+mark
+click-view-point 90,-20,0
+wait-log '^Measure: a click on empty space clears Selection 1, Selection 2$'
+wait-log '^Measure Selection 1: nothing$'
+wait-log '^Measure Selection 2: nothing$'
+wait-log '^Panel Measure result none$' 30
+wait-idle
+expect-no-log '^Measure history: '
+expect-no-log '^Panel Measure result values: '
+mark
+click-pick 'vertex F1[.]b0/V[{](?=[^ ]*F1:side3[|}])(?=[^ ]*F1:side0[|}])(?=[^ ]*F1:top[|}])[^ ]*[}] at '
+wait-log '^Measure Selection 1: 1 vertex'
+wait-log '^Measure history: 4 rows$' 30
+wait-log '^Measure history row 3: .*: Distance 40 mm' 30
+expect-no-log '^Measure Selection 2: 1'
+wait-idle
+mark
+click-view-point 90,-20,0
+wait-log '^Measure: a click on empty space clears Selection 1$'
+wait-log '^Measure Selection 1: nothing$'
+wait-idle
+
+# 3. Edges: the chain, then Ctrl + click adding to Selection 1 as before.
+mark
+click-pick 'edge F1[.]b0/E[{]F1:side0[|]F1:top[}] at'
+wait-log '^Measure Selection 1: 1 edge'
+mark
+click-pick 'edge F1[.]b0/E[{]F1:side2[|]F1:top[}] at'
+wait-log '^Measure Selection 2: 1 edge'
+wait-log '^Panel Measure result values: ' 30
+mark
+click-pick 'edge F2[.]b0/E[{]F2:top[|]F3:side3[}] at' ctrl
+wait-log '^Measure: Ctrl[+]click chains: Selection 2 into Selection 1, edge E[{]F2:top[|]F3:side3[}] of F2[.]b0 into Selection 2$'
+wait-log '^Measure Selection 1: 1 edge [[]edge E[{]F1:side2[|]F1:top[}] of F1[.]b0[]]$'
+wait-log '^Measure Selection 2: 1 edge [[]edge E[{]F2:top[|]F3:side3[}] of F2[.]b0[]]$'
+wait-log '^Panel Measure result values: Minimum distance = 30 mm' 30
+wait-idle
+mark
+click-view-point 90,-20,0
+wait-log '^Measure: a click on empty space clears Selection 1, Selection 2$'
+wait-idle
+mark
+click-pick 'edge F1[.]b0/E[{]F1:side0[|]F1:top[}] at'
+wait-log '^Measure Selection 1: 1 edge'
+mark
+click-pick 'edge F1[.]b0/E[{]F1:side1[|]F1:top[}] at' ctrl
+wait-log '^Measure Selection 1: Ctrl[+]click adds or takes out edge'
+wait-log '^Measure Selection 1: 2 edges'
+wait-log '^Panel Measure result Selection 1: 2 edges: Total length = 60 mm$' 30
+expect-no-log '^Measure: Ctrl[+]click chains'
+key Escape
+expect-log '^Command Measure cancelled$'
+
+# 4. Faces: the tops of F1 and F2, then F5's top by Ctrl + click.
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-pick 'face F1[.]b0/F1:top at '
+wait-log '^Measure Selection 1: 1 face'
+mark
+click-pick 'face F2[.]b0/F2:top at '
+wait-log '^Measure Selection 2: 1 face [[]face F2:top of F2[.]b0[]]$'
+wait-log '^Panel Measure result values: ' 30
+mark
+click-pick 'face F5[.]b0/F5:end' ctrl
+wait-log '^Measure: Ctrl[+]click chains: Selection 2 into Selection 1, face F5:end'
+wait-log '^Measure Selection 1: 1 face [[]face F2:top of F2[.]b0[]]$'
+wait-log '^Measure Selection 2: 1 face [[]face F5:end'
+wait-log '^Panel Measure result values: ' 30
+key Escape
+expect-log '^Command Measure cancelled$'
+
+# 5. Bodies: F1 and F2, then F5 by Ctrl + click; empty space clears both.
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+qt-choice input_filter 'Bodies'
+wait-idle
+click-pick 'body F1[.]b0/ at '
+wait-log '^Measure Body 1: 1 body'
+mark
+click-pick 'body F2[.]b0/ at '
+wait-log '^Measure Body 2: 1 body'
+wait-log '^Panel Measure result values: ' 30
+mark
+click-pick 'body F5[.]b0/ at ' ctrl
+wait-log '^Measure: Ctrl[+]click chains: Body 2 into Body 1, body '
+wait-log '^Measure Body 1: 1 body [[][^]]*F2[.]b0'
+wait-log '^Measure Body 2: 1 body [[][^]]*F5[.]b0'
+wait-log '^Panel Measure result values: ' 30
+wait-idle
+mark
+click-view-point 90,-20,0
+wait-log '^Measure: a click on empty space clears Body 1, Body 2$'
+wait-log '^Panel Measure result none$' 30
+key Escape
+expect-log '^Command Measure cancelled$'
+
+# 6. Points on Faces: the chain, a new pair, the clear.
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+qt-choice input_filter 'Points on Faces'
+wait-log '^View hover highlight: hidden$' 10
+wait-idle
+click-pick 'face F1[.]b0/F1:top at '
+wait-log '^Measure Point 1: 1 face' 10
+mark
+click-pick 'face F2[.]b0/F2:top at '
+wait-log '^Measure Point 2: 1 face' 10
+wait-log '^Inspect Measure: point 1 [(].*, point 2 [(].*, distance ' 10
+capture p2x '^Inspect Measure: .*, point 2 [(]([-0-9.]+), [-0-9.]+, [-0-9.]+[)], distance '
+capture p2y '^Inspect Measure: .*, point 2 [(][-0-9.]+, ([-0-9.]+), [-0-9.]+[)], distance '
+mark
+click-pick 'face F5[.]b0/F5:end' ctrl
+wait-log '^Measure: Ctrl[+]click chains: Point 2 into Point 1, face F5:end'
+wait-log '^Inspect Measure: point 1 [(].*, point 2 [(].*, distance ' 10
+capture q1x '^Inspect Measure: point 1 [(]([-0-9.]+), [-0-9.]+, [-0-9.]+[)], point 2 '
+capture q1y '^Inspect Measure: point 1 [(][-0-9.]+, ([-0-9.]+), [-0-9.]+[)], point 2 '
+expect-near ${q1x} ${p2x} 0 0.001
+expect-near ${q1y} ${p2y} 0 0.001
+wait-log '^Measure readout: .*, marks 1 and 2, ' 10
+mark
+click-pick 'face F1[.]b0/F1:top at '
+wait-log '^Inspect Measure: point 1 [(][-0-9.]+, [-0-9.]+, [-0-9.]+[)]$' 10
+expect-no-log '^Measure: Ctrl[+]click chains'
+wait-idle
+mark
+click-view-point 90,-20,0
+wait-log '^Measure: a click on empty space clears Point 1$'
+wait-log '^Measure Point 1: nothing$'
+key Escape
+expect-log '^Command Measure cancelled$'
+
+# 7. Measure over Fillet: the same rules; Close brings Fillet back.
+mark
+command solid.fillet
+wait-log '^Command Fillet started' 30
+wait-idle
+mark
+command inspect.measure
+wait-log '^Measure opens over Fillet, which waits set aside$' 30
+click-pick 'vertex F1[.]b0/V[{](?=[^ ]*F1:side3[|}])(?=[^ ]*F1:side0[|}])(?=[^ ]*F1:top[|}])[^ ]*[}] at '
+wait-log '^Measure Selection 1: 1 vertex'
+mark
+click-pick 'vertex F1[.]b0/V[{](?=[^ ]*F1:side0[|}])(?=[^ ]*F1:side1[|}])(?=[^ ]*F1:top[|}])[^ ]*[}] at '
+wait-log '^Measure Selection 2: 1 vertex'
+mark
+click-pick 'vertex F1[.]b0/V[{](?=[^ ]*F1:side1[|}])(?=[^ ]*F1:side2[|}])(?=[^ ]*F1:top[|}])[^ ]*[}] at ' ctrl
+wait-log '^Measure: Ctrl[+]click chains: Selection 2 into Selection 1, '
+wait-log '^Panel Measure result values: Distance = 20 mm, .x = -?0 mm, .y = 20 mm, .z = -?0 mm' 30
+wait-idle
+mark
+click-view-point 90,-20,0
+wait-log '^Measure: a click on empty space clears Selection 1, Selection 2$'
+wait-log '^Panel Measure result none$' 30
+wait-idle
+mark
+key Escape
+wait-log '^Fillet back after Measure, with its inputs$' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Fillet cancelled$' 30

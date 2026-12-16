@@ -15,6 +15,7 @@ use super::dispatch::named_enum;
 use mitcad_model::Document;
 use mitcad_model::cam::engine::{self, Units};
 use mitcad_model::cam::library::{CamLibrary, EXAMPLES};
+use mitcad_model::cam::simulate::PostGate;
 use mitcad_model::cam::tool_files::ToolRenumber;
 use mitcad_model::cam::tool_library::{CribToolRef, LibraryToolRef};
 use mitcad_model::cam::{
@@ -68,6 +69,13 @@ named_enum! {
         // A copy of an operation right after it (mitcad#3019).
         "cam_operation_duplicate" => OperationDuplicate {
             operation: u32,
+            /// Into another setup (idea C2: Paste); its own when left out.
+            #[serde(default)]
+            setup: Option<SetupRef>,
+            /// Its place there (past the end: last); right after the
+            /// operation when left out.
+            #[serde(default)]
+            index: Option<usize>,
         },
         // A mill setup's operations sorted by tool (PT3).
         "cam_setup_sort_by_tool" => SetupSortByTool {
@@ -91,6 +99,11 @@ named_enum! {
             /// Every setup when left out.
             #[serde(default)]
             setup: Option<SetupRef>,
+            /// Only these operations of the setup (idea C3): with every
+            /// earlier operation of it, which they may follow; the later ones
+            /// are not computed. The whole setup when left out.
+            #[serde(default)]
+            operations: Option<Vec<u32>>,
         },
         "cam_machine_from_library" => FromLibrary {
             /// `user` or `project`, or `examples`: one of MitCad's example
@@ -141,6 +154,27 @@ named_enum! {
             deviation: Option<f64>,
             #[serde(default)]
             replace: bool,
+        },
+        // Bodies saved as a fixture of the user's library (FX2); the design
+        // is unchanged.
+        "cam_fixture_save" => FixtureSave {
+            /// The bodies, as a setup names them.
+            #[serde(default)]
+            bodies: Vec<mitcad_model::cam::CamBody>,
+            /// With every visible body of components placed: their paths
+            /// from the root (uids `O1/O4` or names `Vise:1`).
+            #[serde(default)]
+            occurrences: Vec<String>,
+            name: String,
+            #[serde(default)]
+            replace: bool,
+        },
+        // A fixture of the user's library copied into the design and added
+        // to a setup's fixtures (FX2).
+        "cam_fixture_insert" => FixtureInsert {
+            name: String,
+            #[serde(default)]
+            setup: Option<SetupRef>,
         },
         "cam_my_post_to_library" => MyPostToLibrary {
             id: String,
@@ -204,6 +238,14 @@ named_enum! {
             /// rename.
             #[serde(default)]
             new: bool,
+            #[serde(default)]
+            expected_version: Option<u32>,
+        },
+        // The shop's cutting data (calculator C1): the user library's
+        // file written, the design not changed; refused when another save
+        // came in since `expected_version` was read.
+        "cam_cutting_data_put" => CuttingDataPut {
+            data: Box<mitcad_model::cam::cutting_data_file::CuttingData>,
             #[serde(default)]
             expected_version: Option<u32>,
         },
@@ -328,6 +370,25 @@ pub(super) struct SetupWorkQuery {
     changes: Box<CamSetupInput>,
 }
 
+/// The `cam_height_of` query: the work Z of a point, a level edge or a
+/// flat level face picked for an operation's height.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct HeightOfQuery {
+    setup: SetupRef,
+    at: mitcad_model::features::geom_ref::GeomRef,
+    #[serde(default)]
+    occurrence: mitcad_model::features::OccurrencePath,
+}
+
+/// The `cam_height_of` query.
+pub(super) fn height_of<K: Kernel>(
+    doc: &Document<K>,
+    query: HeightOfQuery,
+) -> Result<Value, ApiError> {
+    Ok(doc.cam_height_of_json(&query.setup, &query.at, &query.occurrence)?)
+}
+
 /// The `cam_operation_auto` query (mitcad#2813).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -391,6 +452,9 @@ pub(super) struct HolesQuery {
     operation: Option<u32>,
     #[serde(default)]
     changes: Option<Box<mitcad_model::cam::CamOperationInput>>,
+    /// The drill for the holes (HR1): `tool` in the answer.
+    #[serde(default)]
+    tool_search: Option<mitcad_model::cam::hole_tools::ToolSearch>,
 }
 
 /// The `cam_points_path` query.
@@ -417,6 +481,61 @@ pub(super) struct PostQuery {
     /// setup when left out.
     #[serde(default)]
     operations: Option<Vec<u32>>,
+    /// Only these copies of the setup's toolpath patterns, by number as
+    /// Skipped Copies counts them (idea B3: cut one part again after a
+    /// broken tool); every copy when left out.
+    #[serde(default)]
+    copies: Option<Vec<u32>>,
+    /// Checked first as Simulate checks it (the post gate, H8): with
+    /// problems, not written (`blocked`, `checks`). Post Process asks.
+    #[serde(default)]
+    check: bool,
+    /// Written although Simulate finds problems in it (checked too): they
+    /// are listed at the program's start. Never the default.
+    #[serde(default)]
+    write_anyway: bool,
+    /// The grid it is checked on (mm), as `cam_playback`'s.
+    #[serde(default)]
+    resolution: Option<f64>,
+    /// The most nodes of that grid, as `cam_playback`'s.
+    #[serde(default)]
+    max_nodes: Option<usize>,
+}
+
+/// The `cam_hole_plan` query (Make Hole Operations…, HR2).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct HolePlanQuery {
+    setup: SetupRef,
+    #[serde(flatten)]
+    ask: mitcad_model::cam::hole_tools::HolePlanAsk,
+}
+
+/// The `cam_hole_plan` query.
+pub(super) fn hole_plan<K: Kernel>(
+    doc: &Document<K>,
+    query: &HolePlanQuery,
+) -> Result<Value, ApiError> {
+    Ok(doc.cam_hole_plan_json(&query.setup, &query.ask)?)
+}
+
+/// The `cam_setup_sheet` query (idea A9): a setup's sheet for the
+/// operator as an HTML page.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SetupSheetQuery {
+    setup: SetupRef,
+    /// The design's name, to head the page.
+    #[serde(default)]
+    design: Option<String>,
+}
+
+/// The `cam_setup_sheet` query.
+pub(super) fn setup_sheet<K: Kernel>(
+    doc: &Document<K>,
+    query: &SetupSheetQuery,
+) -> Result<Value, ApiError> {
+    Ok(doc.cam_setup_sheet_json(&query.setup, query.design.as_deref())?)
 }
 
 /// The `cam_timeline` query: a milling setup's moves with their times.
@@ -514,8 +633,12 @@ pub(super) fn run_cam_command<K: Kernel>(
             doc.move_cam_operation(operation, setup.as_ref(), index)?;
             json!({})
         }
-        CamCommand::OperationDuplicate { operation } => {
-            json!({"operation": doc.duplicate_cam_operation(operation)?})
+        CamCommand::OperationDuplicate {
+            operation,
+            setup,
+            index,
+        } => {
+            json!({"operation": doc.duplicate_cam_operation_to(operation, setup.as_ref(), index)?})
         }
         CamCommand::SetupSortByTool { setup } => doc.sort_cam_setup_by_tool(&setup)?,
         CamCommand::MachinePut { machine } => {
@@ -534,7 +657,9 @@ pub(super) fn run_cam_command<K: Kernel>(
             doc.delete_cam_tool(&machine, number)?;
             json!({})
         }
-        CamCommand::Generate { setup } => doc.generate_cam(setup.as_ref())?,
+        CamCommand::Generate { setup, operations } => {
+            doc.generate_cam_operations(setup.as_ref(), operations.as_deref())?
+        }
         CamCommand::FromLibrary {
             library: from,
             id,
@@ -593,6 +718,25 @@ pub(super) fn run_cam_command<K: Kernel>(
             deviation,
             replace,
         } => doc.save_cam_holder(body, &name, deviation, replace)?,
+        CamCommand::FixtureSave {
+            bodies,
+            occurrences,
+            name,
+            replace,
+        } => {
+            let components = occurrences
+                .iter()
+                .map(|o| {
+                    doc.assembly()
+                        .find_path(o.trim())
+                        .ok_or_else(|| ApiError(format!("no occurrence path {o}")))
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            doc.save_cam_fixture(&bodies, &components, &name, replace)?
+        }
+        CamCommand::FixtureInsert { name, setup } => {
+            doc.insert_cam_fixture(&name, setup.as_ref())?
+        }
         CamCommand::MyPostToLibrary {
             id,
             library: to,
@@ -681,6 +825,10 @@ pub(super) fn run_cam_command<K: Kernel>(
             )?;
             json!({"path": path.display().to_string(), "version": version})
         }
+        CamCommand::CuttingDataPut {
+            data,
+            expected_version,
+        } => doc.put_cam_cutting_data(&data, expected_version)?,
         CamCommand::ToolLibraryDelete {
             library: from,
             project,
@@ -837,6 +985,11 @@ pub(super) fn library_machine<K: Kernel>(
         &query.id,
         query.project.as_deref().map(Path::new),
     )?)
+}
+
+/// The `cam_cutting_data` query: the shop's cutting data (calculator C1).
+pub(super) fn cutting_data<K: Kernel>(doc: &Document<K>) -> Result<Value, ApiError> {
+    Ok(doc.cam_cutting_data_json()?)
 }
 
 /// The `cam_tool_libraries` query.
@@ -1054,6 +1207,7 @@ pub(super) fn holes<K: Kernel>(doc: &Document<K>, query: &HolesQuery) -> Result<
         &query.setup,
         query.operation,
         query.changes.as_deref().cloned(),
+        query.tool_search.as_ref(),
     )?)
 }
 
@@ -1094,6 +1248,13 @@ pub(super) fn post<K: Kernel>(doc: &Document<K>, query: &PostQuery) -> Result<Va
         query.dialect.as_deref(),
         query.units,
         query.operations.as_deref(),
+        query.copies.as_deref(),
+        &PostGate {
+            check: query.check,
+            write_anyway: query.write_anyway,
+            resolution: query.resolution,
+            max_nodes: query.max_nodes,
+        },
     )?)
 }
 
@@ -1254,6 +1415,42 @@ pub(super) fn tool_shape<K: Kernel>(
 #[serde(deny_unknown_fields)]
 pub(super) struct ToolBodiesQuery {
     pub(super) setup: SetupRef,
+}
+
+/// The `cam_table` query (FX1): the table of a setup's machine where
+/// Simulate draws it.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct TableQuery {
+    pub(super) setup: SetupRef,
+}
+
+/// The `cam_table_from_file` query (FX2): the machine's table a part file
+/// makes.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct TableFromFileQuery {
+    pub(super) path: String,
+    /// The way that is up in the file: `z`, `y` or `x`.
+    #[serde(default)]
+    pub(super) up: engine::table::PartUp,
+}
+
+/// The `cam_fixtures` query (FX2): a setup's fixtures as Simulate draws
+/// them.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct FixturesQuery {
+    pub(super) setup: SetupRef,
+}
+
+/// The `cam_fixture_library` query (FX2): the user's fixtures, and with
+/// `name` that one's size and bodies.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct FixtureLibraryQuery {
+    #[serde(default)]
+    pub(super) name: Option<String>,
 }
 
 /// The `cam_holders` query (TL6a): the holder library's common holders,

@@ -21,7 +21,9 @@
 # (mitcad#4831), and the base 0.18 mm off from the rounding #56 on, taken
 # within 2.0e-5 by volume (mitcad#4830). #56's end now rolls on past the
 # narrow step down to the bottom as the file's does (mitcad#4931): its
-# faces there lie on the file's. What stays is 0.026 mm at #56's two top
+# faces there lie on the file's (the fillet's check of a rounding run on
+# past a chain's end no longer ends it on the step's plane again,
+# mitcad#5102). What stays is 0.026 mm at #56's two top
 # corners, where the end face's top arcs (radius 0.5) are tighter than the
 # rounding's ball (radius 1) and both sides close the corner with a spline
 # patch of their own (mitcad#4997; port patch 4997, which built them as the

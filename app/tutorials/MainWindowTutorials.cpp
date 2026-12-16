@@ -161,7 +161,7 @@ void MainWindow::showTutorials() {
   createStartPage();
   m_startPage->showTutorials();
   if (!startPageShown()) {
-    m_ribbon->showTab(QStringLiteral("START"));
+    showStartTab();
   }
   qInfo().noquote() << QStringLiteral("Start page tutorials shown");
 }

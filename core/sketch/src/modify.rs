@@ -1831,14 +1831,15 @@ impl SketchEdit<'_> {
                 .map(ToString::to_string)
                 .collect::<Vec<_>>()
                 .join(" ");
-            let what = format!("{} {named}", kind.type_name());
+            // The hold named by what it holds, its kind no value
+            // (mitcad#5071).
             let leave_out = |reason: &str| {
                 crate::said(
                     format!(
                         "not held where it was dropped: {}",
                         mitcad_model_base::notice::user_message(reason)
                     ),
-                    format!("the hold {what} was left out: {reason}"),
+                    format!("the hold on {named} was left out: {reason}"),
                 )
             };
             let before = match self.solved() {

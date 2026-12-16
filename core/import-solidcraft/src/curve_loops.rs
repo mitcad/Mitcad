@@ -20,6 +20,10 @@
 //! step 1 only; one with the curve of an offset of a spline, an ellipse or
 //! a conic, or another loop that names a curve twice, keeps its exact
 //! meaning.
+//!
+//! A profile picked as the whole faces the sketch projects
+//! (`linked_faces`, format 76, mitcad#4893) is found here too
+//! ([`linked_faces`]).
 
 use std::collections::BTreeSet;
 
@@ -168,4 +172,104 @@ pub(super) fn fallback(
         return None;
     }
     Some(vec![index])
+}
+
+/// The most face projections one selection may name (SolidCraft's
+/// `MAX_SELECTIONS` bounds it too).
+const MAX_LINKED_FACES: usize = 512;
+
+/// Whether `link` (one of the file's sketch links) projects a model face's
+/// outline: `kind` `project` with a `face` source.
+fn is_face_link(link: &serde_json::Value) -> bool {
+    link.get("kind").and_then(serde_json::Value::as_str) == Some("project")
+        && link
+            .pointer("/source/type")
+            .and_then(serde_json::Value::as_str)
+            == Some("face")
+}
+
+/// The profiles (indices into `all`, the sketch's regions) of a
+/// `linked_faces` selection (format 76, mitcad#4893): every profile inside
+/// the faces the sketch's face projections `links` outline, found as
+/// SolidCraft finds them (`linked_face_indices` and `linked_face_regions`
+/// in its `crates/doc/src/profile_refs.rs`). A projection's curves alone
+/// make regions; those inside no other of them are the face, its holes
+/// kept. A profile is taken when a point inside it lies inside one of the
+/// faces: a curve drawn across a face splits it into profiles that are all
+/// taken, as together they are the face.
+pub(super) fn linked_faces(
+    made: &SketchMade,
+    solved: &Solved,
+    all: &[&Region],
+    links: &[String],
+) -> Result<Vec<usize>, String> {
+    let distinct: BTreeSet<&String> = links.iter().collect();
+    if links.is_empty() || links.len() > MAX_LINKED_FACES || distinct.len() != links.len() {
+        return Err(
+            "a face profile selection needs a bounded list of different projected faces".to_owned(),
+        );
+    }
+    let s = &made.sketch;
+    let mut faces: Vec<Region> = Vec::new();
+    for id in links {
+        let projects_a_face = s.links.iter().any(|l| {
+            l.get("id").and_then(serde_json::Value::as_str) == Some(id.as_str()) && is_face_link(l)
+        });
+        if !projects_a_face {
+            return Err(
+                "the sketch has no projection of the face the profile was picked on".to_owned(),
+            );
+        }
+        // The projection's curves by MitCad's ids.
+        let mut want: Vec<String> = s
+            .curves
+            .iter()
+            .filter(|c| c.link.as_deref() == Some(id.as_str()))
+            .filter_map(|c| made.curves.get(&c.id).cloned())
+            .collect();
+        want.sort();
+        want.dedup();
+        if want.is_empty() {
+            return Err("the outline of the face the sketch projects did not come in".to_owned());
+        }
+        let alone: Vec<RegionCurve> = solved
+            .curves
+            .iter()
+            .map(|(id, c)| RegionCurve::new(*id, c.clone()))
+            .filter(|c| want.contains(&c.uid.to_string()))
+            .collect();
+        let found = regions(&alone);
+        let outer: Vec<Region> = found
+            .iter()
+            .enumerate()
+            .filter(|(k, r)| {
+                interior_point(&r.outline, &r.holes, r.centroid).is_some_and(|p| {
+                    !found
+                        .iter()
+                        .enumerate()
+                        .any(|(j, other)| j != *k && inside(&other.outline, p))
+                })
+            })
+            .map(|(_, r)| r.clone())
+            .collect();
+        if outer.is_empty() {
+            return Err("the outline of the face the sketch projects makes no profile".to_owned());
+        }
+        faces.extend(outer);
+    }
+    let in_face = |p: [f64; 2]| {
+        faces
+            .iter()
+            .any(|f| inside(&f.outline, p) && !f.holes.iter().any(|h| inside(h, p)))
+    };
+    let picked: Vec<usize> = all
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| interior_point(&r.outline, &r.holes, r.centroid).is_some_and(in_face))
+        .map(|(i, _)| i)
+        .collect();
+    if picked.is_empty() {
+        return Err("no profile of the sketch lies inside the face it projects".to_owned());
+    }
+    Ok(picked)
 }

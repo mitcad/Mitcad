@@ -164,6 +164,11 @@ pub struct Reading {
     /// its busy threads are booked against this, not against its threads.
     /// Its threads while its processor is not known (`Agent::reading`).
     pub cores: f64,
+    /// What it runs with one thread on each core, in threads' worth
+    /// (mitcad#4906, `processor::Processor::whole_cores`): its CPU gate
+    /// while a long entry runs there (`schedule::whole_cores`). `cores`
+    /// while its processor is not known.
+    pub full_cores: f64,
 }
 
 impl Reading {
@@ -202,6 +207,7 @@ pub fn parse_reading(json: &str) -> Result<Reading, String> {
         threads,
         load: load.clamp(0.0, 1.0),
         cores: threads as f64,
+        full_cores: threads as f64,
     })
 }
 
@@ -214,11 +220,15 @@ pub fn with_processor(
     processor: Option<&Processor>,
     shares: processor::Shares,
 ) -> Reading {
-    let cores = match processor {
-        Some(p) if p.threads == reading.threads => p.capacity(shares),
-        _ => reading.threads as f64,
+    let (cores, full_cores) = match processor {
+        Some(p) if p.threads == reading.threads => (p.capacity(shares), p.whole_cores(shares)),
+        _ => (reading.threads as f64, reading.threads as f64),
     };
-    Reading { cores, ..reading }
+    Reading {
+        cores,
+        full_cores,
+        ..reading
+    }
 }
 
 /// The body of an HTTP response.
@@ -470,11 +480,12 @@ pub struct Movable {
     /// other checks' entries kept every node busy, and the run slept with
     /// its last test waiting and nothing running.
     pub node_lost: bool,
-    /// A long entry that waits for a node (`for_a_node`, mitcad#3963,
-    /// mitcad#4067): a node that takes it does so before anything else but
-    /// the reruns, a node is held for it while none does (`place`), and it
-    /// does not start on the machine of the run while a node could take it
-    /// (`here_first`).
+    /// An entry of `NODE_WALL` or more that waits for a node (`for_a_node`,
+    /// mitcad#3963, mitcad#4067, mitcad#4906): it does not start on the
+    /// machine of the run while a node could take it (`here_first`). A long
+    /// entry among them (`schedule::long_entry`) also goes to a node that
+    /// takes it before anything else but the reruns, and a node is held for
+    /// it while none does (`place`).
     pub for_a_node: bool,
 }
 
@@ -497,8 +508,38 @@ pub struct Movable {
 /// take it, now or once that node's tests have ended; when none will (no
 /// node, none whose memory ever holds it, an idle one that refuses it) it
 /// starts on the machine of the run as before.
-pub fn for_a_node(wall: f64, load: f64, cpu_gate: f64, node_will_take: bool) -> bool {
-    wall >= schedule::LONG_WALL && (load >= cpu_gate || node_will_take)
+///
+/// mitcad#4906: since mitcad#4946 the long fillet and flex tests are
+/// predicted at 87 to 200 s from their calm runs, below `LONG_WALL`, and
+/// started on the machine of the run whenever no node took them at that
+/// moment. That machine also compiles the next bundle and the agents'
+/// builds (a load average of about 100 on its 32 threads), so both threads
+/// of its cores are busy: `geometry.fillet_web_pocket_cusps` took 209 to
+/// 211 s of CPU there in bundle-dev-963 and -964 against 123 to 141 s on
+/// the nodes, `geometry.flex_route` 305 s against 183 to 196 s, and the
+/// tests of 60 to 240 s that started there took 1.2 to 1.4 times their
+/// CPU time on the nodes. So an entry predicted at least `NODE_WALL` waits
+/// for a node in the same way (`node_wall`); only the long entries go
+/// ahead of the rest and have a node held for them (`place`). A UI entry
+/// (`ui`) keeps `schedule::LONG_WALL`: its room among the UI entries is
+/// learnt mostly on the machine of the run, and each host has its own cap
+/// of them.
+pub fn for_a_node(wall: f64, ui: bool, load: f64, cpu_gate: f64, node_will_take: bool) -> bool {
+    wall >= node_wall(ui) && (load >= cpu_gate || node_will_take)
+}
+
+/// An entry that is not a UI entry and is predicted at least this, seconds,
+/// waits for a node rather than starting on the machine of the run while a
+/// node will take it (`for_a_node`, mitcad#4906); a long entry
+/// (`schedule::LONG_WALL`) also goes ahead of the rest and has a node held
+/// for it. Above the guess of a test with no history (`--default-wall`,
+/// 60 s), so that such tests still start here while the nodes are full.
+pub const NODE_WALL: f64 = 75.0;
+
+/// From what predicted wall time an entry waits for a node (`for_a_node`):
+/// `schedule::LONG_WALL` for a UI entry, else `NODE_WALL`.
+pub fn node_wall(ui: bool) -> f64 {
+    if ui { schedule::LONG_WALL } else { NODE_WALL }
 }
 
 /// Whether the node `host` (with its `cap`, `node_cap`) will take the
@@ -556,13 +597,15 @@ pub struct Host {
 /// gate and the tests' booked cores apply to that) and, rounded, as its
 /// tests at once (mitcad#4946: tests predicted at less than a core each
 /// filled a node's 20 threads past what it runs at full speed), at most its
-/// threads.
+/// threads; and its whole cores (`Reading::full_cores`, mitcad#4906), which
+/// the gate counts while a long entry runs there (`schedule::whole_cores`).
 pub fn node_limits(base: &Limits, budget: u64, reading: &Reading) -> Limits {
     let threads = reading.threads.max(1);
     Limits {
         budget,
         cores: reading.cores.max(1.0),
         max_parallel: (reading.cores.round().max(1.0) as usize).min(threads),
+        full_cores: reading.full_cores,
         ..*base
     }
 }
@@ -596,7 +639,8 @@ pub fn takes(c: &Candidate, m: &Movable, host: &Host, cap: u64) -> bool {
 ///    be idle).
 /// 3. The long entries (`schedule::long_entry`, mitcad#3963, mitcad#4038;
 ///    those kept from the busy machine of the run, `Movable::for_a_node`,
-///    among them), the highest rank first: each on a node not held that
+///    among them; a shorter entry kept from it, mitcad#4906, waits for
+///    step 4), the highest rank first: each on a node not held that
 ///    takes it; for each that none takes, a node is held for it as for a
 ///    rerun (`drain_for`: one with tests running whose budget holds it once
 ///    they end, the most memory free first), until it admits it; at most
@@ -661,9 +705,7 @@ pub fn place(
     order.retain(|(h, _)| !held.contains(h));
     // 3. The long entries.
     let mut long: Vec<usize> = (0..candidates.len())
-        .filter(|&k| {
-            (schedule::long_entry(&candidates[k]) || movable[k].for_a_node) && !movable[k].rerun
-        })
+        .filter(|&k| schedule::long_entry(&candidates[k]) && !movable[k].rerun)
         .collect();
     long.sort_by(|&a, &b| candidates[b].rank.total_cmp(&candidates[a].rank));
     let most = long_holds(order.len());
@@ -1087,6 +1129,7 @@ mod tests {
         pair_window: 0.6,
         pair_weight: 0.5,
         memory_floor: 1536 << 20,
+        full_cores: 0.0,
     };
 
     fn gib(n: f64) -> u64 {
@@ -1128,6 +1171,7 @@ mod tests {
             threads: 20,
             load: 0.1,
             cores: 20.0,
+            full_cores: 20.0,
         };
         node_of(&reading, running)
     }
@@ -1169,8 +1213,111 @@ mod tests {
             threads: 20,
             load: busy / 20.0,
             cores: 20.0,
+            full_cores: 20.0,
         };
         with_processor(reading, Some(&processor), processor::Shares::default())
+    }
+
+    /// The cluster's node of mitcad#4906: 16 equal cores with two threads
+    /// each, 16 GiB with 14 available, idle.
+    fn two_thread_node() -> Reading {
+        let processor = Processor {
+            threads: 32,
+            performance_cores: 16,
+            performance_seconds: 16,
+            ..Processor::default()
+        };
+        let reading = Reading {
+            total: gib(16.0),
+            available: gib(14.0),
+            threads: 32,
+            load: 0.0,
+            cores: 32.0,
+            full_cores: 32.0,
+        };
+        with_processor(reading, Some(&processor), processor::Shares::default())
+    }
+
+    /// How many one-core tests of a quarter of a GiB a node of the reading
+    /// takes beside the tests `first` (each through `place`, as the runner
+    /// and the queue place them; their memory never the limit here).
+    fn filled_beside(reading: &Reading, first: &[Candidate]) -> usize {
+        let small = test(30.0, 1.0, 0.25);
+        let mut on_node: Vec<Candidate> = first.to_vec();
+        loop {
+            let (host, cap) = node_of(reading, &on_node);
+            match place(
+                std::slice::from_ref(&small),
+                &[movable_of(&small)],
+                &[host],
+                &[cap],
+            ) {
+                Some((0, 0)) => on_node.push(small.clone()),
+                Some(other) => panic!("placed {other:?}"),
+                None => break,
+            }
+        }
+        on_node.len() - first.len()
+    }
+
+    #[test]
+    fn a_long_entry_keeps_a_core_of_its_own_on_a_node() {
+        // mitcad#4906: `geometry.fillet_web_pocket_cusps` and
+        // `geometry.fillet_pocket_rims` (one thread each, 240 s or more)
+        // took up to twice their CPU time on nodes of 16 cores with two
+        // threads each filled up to 0.9 of their capacity (20 with a second
+        // thread at a quarter): 18 busy threads on 16 cores, so some cores
+        // ran two tests and the long entries, which start first and run
+        // beside the most tests, lost the most. While a long entry runs on
+        // the node, its gate counts its 16 whole cores: 0.9 of 16 is 14.4
+        // threads, the long entry and 13 one-core tests.
+        let reading = two_thread_node();
+        assert!((reading.cores - 20.0).abs() < 1e-9);
+        assert!((reading.full_cores - 16.0).abs() < 1e-9);
+        let long = test(300.0, 1.0, 1.0);
+        assert!(schedule::long_entry(&long));
+        assert_eq!(filled_beside(&reading, std::slice::from_ref(&long)), 13);
+        // Beside a test that is not a long entry the node still fills up
+        // to its capacity: 17 one-core tests beside it, 18 busy threads.
+        let shorter = test(200.0, 1.0, 1.0);
+        assert_eq!(filled_beside(&reading, &[shorter]), 17);
+        // A node whose processor is not known counts its threads, as
+        // before: up to 0.9 of 32, the long entry and 27 more.
+        let unknown = Reading {
+            cores: 32.0,
+            full_cores: 32.0,
+            ..reading
+        };
+        assert_eq!(filled_beside(&unknown, std::slice::from_ref(&long)), 27);
+        // A node of 6 performance cores with two threads each and 8
+        // efficiency cores: its whole cores are 6 + 8 x 0.5 = 10, so 8
+        // one-core tests beside a long entry (9 busy threads) instead of 9.
+        let hybrid = hybrid_node(0.0);
+        assert!((hybrid.full_cores - 10.0).abs() < 1e-9);
+        assert_eq!(filled_beside(&hybrid, std::slice::from_ref(&long)), 8);
+        assert_eq!(filled_beside(&hybrid, &[test(200.0, 1.0, 1.0)]), 9);
+    }
+
+    #[test]
+    fn a_long_entry_waits_for_a_node_whose_busy_threads_leave_it_a_core() {
+        // mitcad#4906: 15 busy threads of other work on the node of 16
+        // cores (0.75 of its capacity of 20): a one-core test still starts,
+        // a long entry does not (15 of 16 whole cores are 0.94, above the
+        // gate); with 12 busy threads it does.
+        let busy = |threads: f64| Reading {
+            load: threads / 32.0,
+            ..two_thread_node()
+        };
+        let beside = [test(30.0, 1.0, 0.5)];
+        let takes = |reading: &Reading, c: &Candidate| {
+            let (host, cap) = node_of(reading, &beside);
+            place(std::slice::from_ref(c), &[movable_of(c)], &[host], &[cap]).is_some()
+        };
+        let long = test(300.0, 1.0, 1.0);
+        let small = test(30.0, 1.0, 0.5);
+        assert!(takes(&busy(15.0), &small));
+        assert!(!takes(&busy(15.0), &long));
+        assert!(takes(&busy(12.0), &long));
     }
 
     #[test]
@@ -1378,6 +1525,7 @@ mod tests {
             threads,
             load: 0.5,
             cores: threads as f64,
+            full_cores: threads as f64,
         };
         let readings = [reading(16.0, 20), reading(32.0, 12)];
         let room = smallest_room(&readings, gib(4.0)).unwrap();
@@ -1397,6 +1545,7 @@ mod tests {
             threads: 20,
             load: 0.0,
             cores: 20.0,
+            full_cores: 20.0,
         };
         // 16 GiB: at most 13.6 GiB of tests, 2 GiB kept.
         assert_eq!(node_cap(gib(16.0), DEFAULT_RESERVE), gib(13.6));
@@ -1804,14 +1953,23 @@ mod tests {
         // mitcad#3963: a long entry found the nodes full and started here
         // while this machine compiled the next bundle (1095 s against 650
         // to 710 s on a node).
-        assert!(for_a_node(650.0, 0.95, 0.9, false));
-        assert!(for_a_node(300.0, 0.9, 0.9, false));
-        assert!(!for_a_node(650.0, 0.5, 0.9, false));
-        assert!(!for_a_node(120.0, 0.95, 0.9, false));
+        assert!(for_a_node(650.0, false, 0.95, 0.9, false));
+        assert!(for_a_node(300.0, false, 0.9, 0.9, false));
+        assert!(!for_a_node(650.0, false, 0.5, 0.9, false));
+        // A UI entry from `schedule::LONG_WALL` only, as before mitcad#4906.
+        assert!(!for_a_node(120.0, true, 0.95, 0.9, false));
+        assert!(for_a_node(300.0, true, 0.95, 0.9, false));
         // mitcad#4067: calm here, it still waits while a node will take it.
-        assert!(for_a_node(650.0, 0.1, 0.9, true));
-        assert!(for_a_node(240.0, 0.1, 0.9, true));
-        assert!(!for_a_node(120.0, 0.1, 0.9, true));
+        assert!(for_a_node(650.0, false, 0.1, 0.9, true));
+        assert!(for_a_node(240.0, false, 0.1, 0.9, true));
+        assert!(!for_a_node(120.0, true, 0.1, 0.9, true));
+        // mitcad#4906: an entry of `NODE_WALL` or more that is not a UI
+        // entry waits too; a test with no history (guessed at 60 s) or a
+        // shorter one does not.
+        assert!(for_a_node(120.0, false, 0.95, 0.9, false));
+        assert!(for_a_node(NODE_WALL, false, 0.1, 0.9, true));
+        assert!(!for_a_node(60.0, false, 0.1, 0.9, true));
+        assert!(!for_a_node(60.0, false, 0.95, 0.9, false));
         let cap = node_cap(gib(16.0), DEFAULT_RESERVE);
         let long = Movable {
             memory: gib(2.0),
@@ -2019,12 +2177,12 @@ mod tests {
         // So with this machine calm it waits for that node (not here), and
         // starts here when no node will take it.
         let waits = Movable {
-            for_a_node: for_a_node(long.prediction.wall, 0.1, 0.9, true),
+            for_a_node: for_a_node(long.prediction.wall, false, 0.1, 0.9, true),
             ..m
         };
         assert_eq!(here_first(&[waits], &[cap]), Vec::<usize>::new());
         let alone = Movable {
-            for_a_node: for_a_node(long.prediction.wall, 0.1, 0.9, false),
+            for_a_node: for_a_node(long.prediction.wall, false, 0.1, 0.9, false),
             ..m
         };
         assert_eq!(here_first(&[alone], &[cap]), vec![0]);
@@ -2036,6 +2194,71 @@ mod tests {
                 &[short.clone(), long.clone()],
                 &[movable_of(&short), waits],
                 &[drained],
+                &[cap]
+            ),
+            Some((1, 0))
+        );
+    }
+
+    #[test]
+    fn an_entry_of_a_few_minutes_waits_for_a_node_but_holds_none() {
+        // mitcad#4906: `geometry.fillet_web_pocket_cusps`, predicted 140 s
+        // (not a long entry), started on the machine of the run while no
+        // node took it at that moment, and took 209 to 211 s of CPU there
+        // beside the next bundle's build against 123 to 141 s on the nodes.
+        // It now waits for a node that will take it, as a long entry does,
+        // but a node is not held for it: the node takes shorter tests
+        // meanwhile and it once it has room.
+        let five: Vec<Candidate> = (0..5).map(|_| test(100.0, 0.5, 1.0)).collect();
+        let (busy, cap) = node(6.0, &five);
+        let busy_host = busy.as_ref().unwrap();
+        let fillet = test(140.0, 1.0, 4.2);
+        assert!(!schedule::long_entry(&fillet));
+        let plain = movable_of(&fillet);
+        assert!(!takes(&fillet, &plain, busy_host, cap));
+        let node_will_take = will_take(&fillet, &plain, busy_host, cap);
+        assert!(node_will_take);
+        let waits = Movable {
+            for_a_node: for_a_node(fillet.prediction.wall, false, 0.1, 0.9, node_will_take),
+            ..plain
+        };
+        assert!(waits.for_a_node);
+        assert!(here_first(&[waits], &[cap]).is_empty());
+        // With no node that will take it, it starts here as before.
+        let alone = Movable {
+            for_a_node: for_a_node(fillet.prediction.wall, false, 0.1, 0.9, false),
+            ..plain
+        };
+        assert_eq!(here_first(&[alone], &[cap]), vec![0]);
+        // The busy node is not held for it: a shorter test starts there.
+        let short = test(30.0, 1.0, 1.0);
+        assert_eq!(
+            place(
+                &[fillet.clone(), short.clone()],
+                &[waits, movable_of(&short)],
+                std::slice::from_ref(&busy),
+                &[cap]
+            ),
+            Some((1, 0))
+        );
+        // A long entry in its place holds the node (mitcad#4038).
+        let long = test(544.0, 1.0, 4.2);
+        assert_eq!(
+            place(
+                &[long.clone(), short.clone()],
+                &[movable_of(&long), movable_of(&short)],
+                std::slice::from_ref(&busy),
+                &[cap]
+            ),
+            None
+        );
+        // Once the node has room, it goes there before the shorter test.
+        let (roomy, _) = node(7.0, &five[..4]);
+        assert_eq!(
+            place(
+                &[short.clone(), fillet.clone()],
+                &[movable_of(&short), waits],
+                &[roomy],
                 &[cap]
             ),
             Some((1, 0))

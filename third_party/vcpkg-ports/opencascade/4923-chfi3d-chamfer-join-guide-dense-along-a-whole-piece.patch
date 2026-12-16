@@ -1,0 +1,60 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A chamfer's join over a notch: the guide of a try that walks a whole piece
+again sampled as densely as the far piece's (mitcad#4923, follow-up of
+mitcad#4077, after port patches 3739, 4066 and 4292).
+
+A notched spline plate (its side a clamped closed B-spline extruded, the
+seam at the outline's closing point) with the notch's top edge 1.76e-5
+along the rim from the seam, the top's outline alone chamfered 0.4 across
+the top and 0.2 down the side. The walk ends on the side's seam a sliver
+short of the notch's wall and is carried on to the wall's edge (patch
+3739); the stripe's two ends are then joined over the notch (port patch
+2970, for chamfers 3426). ChFi3d_Builder::JoinOverNarrowFace tries a start
+four and twelve widths before the end, then the whole of the end's piece.
+From the outline's far end the whole piece runs 2100 mm round the loop:
+the walk restarts at its near end, and a chamfer's guide (A's spine from
+that start to A's vertex, the notch line, B's spine forty sizes along B's
+piece) took 48 intervals of A's spine whatever its length, 43.8 mm apart.
+Where the outline turns tightly beside the closing point the interpolated
+guide strayed 0.2 mm into the top, and the walk came to a section whose
+contact on the side touches the side tangentially at the rim: the
+section's equations have no tangent there and BlendFunc_Corde::TangentOnS
+threw, an error the join rethrows (mitcad#1986), so the whole chamfer
+failed. With the notch 9.8e-5 from the seam the same try failed without
+throwing and the join from the other end built.
+
+Now A's spine is sampled at least as densely as B's forty sizes are (48
+intervals per forty sizes of the blend, at most 20000). The whole-piece
+try still fails there (its walk over the piece's far end, past the notch,
+finds no orientation), and the join from the other end builds as at 9.8e-5:
+one valid solid, in boxes about the notch above its floor the plate's
+chamfer less the notch to 1e-6 mm3.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4923.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
+index a65945ff..9040c1e0 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
+@@ -2247,9 +2247,16 @@ bool ChFi3d_Builder::JoinOverNarrowFaceFrom(const occ::handle<ChFiDS_Stripe>& SA
+         return false;
+       }
+       const int nbs = 48;
+-      for (int i = 0; i <= nbs; i++)
++      // (A's spine sampled as densely as B's forty sizes are, at least: from
++      // the start of a whole piece, which may run round the whole loop, 48
++      // samples lie far apart, the guide strays from the spine where it
++      // turns tightly, and the walk reaches sections whose contact touches
++      // its face tangentially, mitcad#4923.)
++      const double aDense = R > Precision::Confusion() ? std::abs(wA - W0) * nbs / (40. * R) : 0.;
++      const int    nbA    = std::max(nbs, static_cast<int>(std::ceil(std::min(20000., aDense))));
++      for (int i = 0; i <= nbA; i++)
+       {
+-        aPA.Append(spA->Value(W0 + (wA - W0) * i / nbs));
++        aPA.Append(spA->Value(W0 + (wA - W0) * i / nbA));
+       }
+       NCollection_Sequence<gp_Pnt> aNotch;
+       if (!notchLinePoints(N, Fo, spA->Value(wA), spB->Value(wB), spA, spB, aTolMeet, 24, aNotch))

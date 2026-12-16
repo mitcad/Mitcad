@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: MIT
+# The script's policies set (while(TRUE) and if() of constants need them;
+# unset, the loop that empties the bodies' data never runs).
+cmake_minimum_required(VERSION 3.24)
 # Items replayed on a body that carries a swept thread's difference from the
 # file's (mitcad#2921, mitcad#3056; never committed): a design of
 # MITCAD_F3D_BACKUP or MITCAD_F3D_CORPUS found by its content id (the first
@@ -24,6 +27,15 @@
 #   is wider than the fin's top, and the geometry kernel's search for where
 #   it starts passes over the thread's groove beside an exact inner wall
 #   tilted 9e-8 rad from the fin's side (port patch 3056).
+# - #143, Fillet6, a rounding of radius 0.5 round the five edges of the
+#   plug's thread's chamfer cone (mitcad#4993), its inputs read: parametric
+#   since port patch 0910 (core/import/docs/f3d-rounds-3.md), a fallback
+#   from the import's whole thread faces (mitcad#4833) to port patch 4993:
+#   the root's edge with the cone, a circle stored as a trimmed curve, is
+#   crossed by the rounding's contact past its end, where patch 0910 found
+#   no point, and the cap crossed the edge (core/import/docs/f3d-rounds-4.md,
+#   the section of mitcad#4993). A failing run leaves the inputs in the
+#   work folder (below).
 #
 # A base feature there that the import's report names as bringing the bodies
 # to the file's state before the next item is that item's start, not this
@@ -37,9 +49,13 @@
 # geometry kernel does not build yet, mitcad#3375,
 # core/import/docs/f3d-rounds-4.md.)
 #
+# The whole timeline is replayed: #143 is the report's last item (#144,
+# Revolve3, comes earlier in its order), so no item can be left out after
+# it (--last-item, mitcad#4951).
+#
 # Skipped when the design is not there.
 #
-# cmake -DCLI=<mitcad-cli> -DWORK=<dir> [-DITEMS=<indices>] -P f3d-sweep-carried-test.cmake
+# cmake -DCLI=<mitcad-cli> -DWORK=<dir> [-DITEMS=<indices>] [-DLAST_ITEM=<index>] -P f3d-sweep-carried-test.cmake
 
 foreach(var CLI WORK)
   if(NOT DEFINED ${var})
@@ -49,10 +65,22 @@ endforeach()
 
 set(design_id "db73863f")
 # The items checked, by their timeline indices (-DITEMS=<list> for others).
-set(items 19 137)
+set(items 19 137 143)
+# The last item replayed (mitcad#4951; empty: the whole timeline). #143
+# (Fillet6, mitcad#4993) is the report's last item, so nothing follows it
+# to leave out. -DLAST_ITEM=<index> stops after another item: the items
+# after it take the file's bodies without being replayed (--last-item).
+set(replay_to "")
 if(DEFINED ITEMS)
   set(items ${ITEMS})
+  set(replay_to "")
 endif()
+if(DEFINED LAST_ITEM)
+  set(replay_to "${LAST_ITEM}")
+endif()
+# The items whose inputs must be read, not inferred: #143's five edges are
+# found by their names in the file (mitcad#4993).
+set(read_items 143)
 
 # The design under the folders of MITCAD_F3D_BACKUP and MITCAD_F3D_CORPUS
 # (each one folder or several separated by ':' or ';').
@@ -85,14 +113,62 @@ file(MAKE_DIRECTORY "${WORK}")
 # mitcad#4857): the test checks the items named above, which are verified
 # against the file's history states as they are replayed; the deviations of
 # the final bodies, up to a minute of sampling, are not looked at here.
+# The inputs of #143's rounding kept for the geometry kernel's own tools
+# (mitcad#4993; none of these changes a result, docs/development.md):
+# - dump/ has the rounding's input body and a DRAW script that rounds its
+#   edges with the kernel's own fillet (MITCAD_DRESSUP_DUMP, for its
+#   feature F152 and F153, the retry on the file's state).
+# - dressups/ has each failing definition's body and the file's states
+#   before and after the item, but only where a definition fails
+#   (MITCAD_IMPORT_DRESSUPS).
+# - steps.log has the import's standard error: the fillet's tries and
+#   the kernel's errors (MITCAD_DRESSUP_TRACE, MITCAD_DRESSUP_TRIES).
+file(MAKE_DIRECTORY "${WORK}/dump" "${WORK}/dressups")
+set(replay_args "")
+if(NOT replay_to STREQUAL "")
+  set(replay_args --last-item "${replay_to}")
+endif()
 execute_process(
-  COMMAND "${CLI}" import-f3d "${design}" --no-compare --save "${WORK}/design.mitcad" --report "${WORK}/report.json"
+  COMMAND "${CMAKE_COMMAND}" -E env "MITCAD_DRESSUP_DUMP=${WORK}/dump" "MITCAD_DRESSUP_DUMP_ONLY=F152,F153"
+          "MITCAD_IMPORT_DRESSUPS=${WORK}/dressups" MITCAD_DRESSUP_TRACE=1 MITCAD_DRESSUP_TRIES=1
+          "${CLI}" import-f3d "${design}" --no-compare ${replay_args}
+          --save "${WORK}/design.mitcad" --report "${WORK}/report.json"
   RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+file(WRITE "${WORK}/steps.log" "${err}")
 if(NOT rc EQUAL 0)
   message(FATAL_ERROR "f3d sweep carried: the import of ${design_id} failed (${rc}):\n${out}\n${err}")
 endif()
 file(READ "${WORK}/report.json" report)
-file(READ "${WORK}/design.mitcad" saved)
+file(READ "${WORK}/design.mitcad" design_text)
+
+# The saved design without the data of the bodies its base features store
+# (mitcad#4951): they are nearly all of its 3.8 MB, and every string(JSON)
+# call below parses the whole text it is given, some 160 times. Each
+# body's data is one string of base64 (no quote in it), emptied here.
+set(saved "")
+set(rest "${design_text}")
+set(data_key "\"data\": \"")
+string(LENGTH "${data_key}" data_key_length)
+while(TRUE)
+  string(FIND "${rest}" "${data_key}" at)
+  if(at LESS 0)
+    string(APPEND saved "${rest}")
+    break()
+  endif()
+  math(EXPR open "${at} + ${data_key_length}")
+  string(SUBSTRING "${rest}" 0 ${open} head)
+  string(APPEND saved "${head}")
+  string(SUBSTRING "${rest}" ${open} -1 rest)
+  string(FIND "${rest}" "\"" close)
+  if(close LESS 0)
+    message(FATAL_ERROR "f3d sweep carried: ${WORK}/design.mitcad: a body's data does not end")
+  endif()
+  string(SUBSTRING "${rest}" ${close} -1 rest)
+endwhile()
+string(JSON feature_count ERROR_VARIABLE unreadable LENGTH "${saved}" features)
+if(unreadable)
+  message(FATAL_ERROR "f3d sweep carried: ${WORK}/design.mitcad without its bodies' data is not JSON: ${unreadable}")
+endif()
 
 # The report's items, by timeline index: their place in the list.
 string(JSON item_count LENGTH "${report}" designs 0 items)
@@ -103,8 +179,8 @@ foreach(i RANGE ${last_item})
   list(APPEND indices "${index}")
 endforeach()
 
-# The saved features in order: uid, type and component of each.
-string(JSON feature_count LENGTH "${saved}" features)
+# The saved features in order: uid, type and component of each
+# (feature_count above).
 math(EXPR last_feature "${feature_count} - 1")
 set(uids "")
 foreach(k RANGE ${last_feature})
@@ -156,6 +232,8 @@ foreach(index IN LISTS items)
   endif()
   if(NOT provenance MATCHES "^(read|inferred)$")
     string(APPEND failed "\n  #${index} ${name}: its inputs ${provenance}, neither read nor inferred")
+  elseif(index IN_LIST read_items AND NOT provenance STREQUAL "read")
+    string(APPEND failed "\n  #${index} ${name}: its inputs ${provenance}, not read")
   endif()
   if(NOT no_retry AND NOT retry STREQUAL "" AND NOT retry STREQUAL "null")
     string(APPEND failed "\n  #${index} ${name}: parametric only after a retry on the file's exact state")
@@ -172,14 +250,30 @@ foreach(index IN LISTS items)
   set(next "")
   set(next_name "")
   math(EXPR after "${at} + 1")
+  set(next_index "")
   if(after LESS_EQUAL last_item)
     foreach(j RANGE ${after} ${last_item})
       first_feature(${j} next)
       if(NOT next STREQUAL "")
         string(JSON next_name GET "${report}" designs 0 items ${j} name)
+        string(JSON next_index GET "${report}" designs 0 items ${j} index)
         break()
       endif()
     endforeach()
+  endif()
+  # The item and its next one replayed, not past the last item replayed
+  # (--last-item): their features are the replay's, not a stop's. An item
+  # with no item with a feature after it (#143, the report's last item) has
+  # no next one to be past the last item replayed (mitcad#4993).
+  if(NOT replay_to STREQUAL "")
+    if(index GREATER replay_to)
+      string(APPEND failed "\n  #${index} ${name}: past the last item replayed, #${replay_to}")
+      continue()
+    endif()
+    if(NOT next_index STREQUAL "" AND next_index GREATER replay_to)
+      string(APPEND failed "\n  #${index} ${name}: its next item with a feature is past the last item replayed, #${replay_to}")
+      continue()
+    endif()
   endif()
   if(next STREQUAL "")
     set(to ${feature_count})
@@ -203,6 +297,16 @@ foreach(index IN LISTS items)
   endwhile()
 endforeach()
 if(NOT failed STREQUAL "")
+  # Where #143's inputs were kept (mitcad#4993), and the kernel's errors.
+  file(GLOB dumped LIST_DIRECTORIES false "${WORK}/dump/*.tcl")
+  string(REGEX MATCHALL "dressup-trace: fillet F15[23]: [^\n]*" kernel "${err}")
+  list(LENGTH dumped dumped_count)
+  list(REMOVE_DUPLICATES kernel)
+  string(REPLACE ";" "\n  " kernel "${kernel}")
+  string(APPEND failed "\n  (inputs kept in ${WORK}: ${dumped_count} DRAW scripts in dump/, dressups/, steps.log)")
+  if(NOT kernel STREQUAL "")
+    string(APPEND failed "\n  ${kernel}")
+  endif()
   message(FATAL_ERROR "f3d sweep carried: ${design_id}:${failed}")
 endif()
 message("f3d sweep carried: ${design_id}: items ${items} parametric on the replay's bodies")

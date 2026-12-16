@@ -8,6 +8,8 @@
 # comes (12.7 mm) and a Depth of 5: OK bevels the edge 5 x 5 along its 60
 # (750 mm3; tools/cli/tests/router_edge.json works the chamfer out on a
 # longer board), and RouterEdge1 is in the timeline, one undo step.
+# Between the face and the edge (mitcad#4890): the edges still to pick
+# are a grey hint, not an error, and Edges reads "Select" when not active.
 set top 'F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})'
 set front 'F2:side(c1[c4,c2])'
 expect-ever 'View area'
@@ -24,6 +26,23 @@ wait-log '^Pick places:'
 mark
 click-pick 'face F2\.b0/${top:re} at '
 wait-log '^Router Edge Face: 1 face'
+# The face picked, the edges still to come (mitcad#4890, GitHub
+# mitcad/Mitcad#1648): the panel says so as a grey hint in Router Edge's
+# words, no error box, no "Failed:"; Edges takes the picks, and with
+# another input active it reads "Select", not "None (all)".
+wait-log '^Panel Router Edge message: hint: Select edges of the face\.$'
+wait-log '^Panel Router Edge selecting edges: Selecting…$'
+wait-idle
+expect-no-log '^Panel Router Edge (error|message box): '
+click-logged '^Panel Router Edge input face at '
+wait-idle
+expect-widget-property select_face selecting true
+expect-widget-property select_edges selecting false
+expect-widget-property select_edges text 'Select'
+click-logged '^Panel Router Edge input edges at '
+wait-idle
+expect-widget-property select_edges selecting true
+expect-no-log '^Panel Router Edge (error|message box): '
 wait-log '^Pick edge F2\.b0/E\{${top:re}\|${front:re}\} at '
 click-pick 'edge F2\.b0/E\{${top:re}\|${front:re}\} at '
 wait-log '^Router Edge Edges: 1 edge'

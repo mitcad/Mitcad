@@ -652,6 +652,35 @@ echo "     released where it was pressed: $back; $turned degrees from isometric"
 awk -v a="$turned" 'BEGIN { exit !(a >= 10) }' || ui_fail "a cube drag over the edge counted as a click: $back"
 grep -q "Selected: " <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "a cube drag over the edge selected something"
 echo "ok   a cube drag over the edge is not a click"
+# A short drag on the cube hides the pointer, and the release puts it back
+# where the press was on the cube, not where the drag went (mitcad#4234,
+# GitHub mitcad/Mitcad#1434).
+ui_mark
+ui_step "isometric view (search)"          ui_command "Isometric View"
+expect_camera "-0.577 0.577 -0.577" "isometric, for the cube"
+ui_expect_new "Orientation cube front-right-top at" "the cube's corner, to drag"
+ui_focus_main
+read -r cube_x cube_y <<< "$(ui_logged_at "Orientation cube front-right-top")"
+ui_mark
+ui_apart "$cube_x" "$cube_y"
+xdotool mousemove "$cube_x" "$cube_y" mousedown 1
+sleep 0.1
+orbit_steps -20 10 6
+ui_sync
+ui_expect_new "Orbit pointer hidden: a drag on the orientation cube" "a cube drag hides the pointer" 8
+ui_mark
+xdotool mouseup 1
+ui_expect_new "Orbit pointer back on the orientation cube at" "the release puts the pointer back on the cube" 8
+ui_expect_new "Camera direction" "the view rests after the short cube drag" 15
+read -r back_x back_y <<< "$(xdotool getmouselocation | sed 's/x:\([0-9-]*\) y:\([0-9-]*\).*/\1 \2/')"
+echo "     pressed at $cube_x,$cube_y, pointer after the release at $back_x,$back_y"
+[ $((back_x - cube_x)) -ge -2 ] && [ $((back_x - cube_x)) -le 2 ] &&
+  [ $((back_y - cube_y)) -ge -2 ] && [ $((back_y - cube_y)) -le 2 ] ||
+  ui_fail "the pointer is not back on the cube after its drag: $back_x,$back_y, pressed at $cube_x,$cube_y"
+turned=$(orbit_degrees "$orbit_iso" "$(orbit_camera)")
+awk -v a="$turned" 'BEGIN { exit !(a >= 5) }' || ui_fail "the short cube drag did not turn the view: $turned degrees"
+grep -q "Selected: " <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "a short cube drag selected something"
+echo "ok   a cube drag hides the pointer and puts it back on the cube"
 
 ui_mark
 ui_step "overview (search)"                ui_command "Keyboard and Mouse Overview"

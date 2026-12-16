@@ -107,6 +107,19 @@ constexpr int kDefaultFitZoom = 100;
 int fitZoom();
 void saveFitZoom(int percent);
 
+// "Look at the sketch plane when a sketch opens" (mitcad#5163, GitHub
+// mitcad/Mitcad#1687, settings "sketch/lookAtOnOpen"), on by default:
+// Create Sketch and Edit Sketch of a 2D sketch turn the view to the
+// sketch's plane (OcctViewer::beginSketchView). Off, they keep the view the
+// user had, unless the plane is seen nearly edge-on; Finish Sketch and
+// Cancel Sketch put back the view the sketch was opened from either way,
+// Apply Fit on sketch edit still fits along the kept view, and the Sketch
+// Palette's Look At still turns. 3D sketches never turn.
+bool lookAtOnOpen();
+void saveLookAtOnOpen(bool on);
+// No saved value (Restore Defaults): the default above applies again.
+void resetLookAtOnOpen();
+
 // "Circle and arc dimensions" (mitcad#3213, GitHub mitcad/Mitcad#792,
 // settings "sketch/circleDimension": "auto", "radius" or "diameter"), Auto
 // by default: what Sketch Dimension makes of one circle or arc picked by

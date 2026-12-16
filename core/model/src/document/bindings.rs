@@ -19,7 +19,9 @@
 //!   edit (`Document::apply`), so undo, the design file and every reader
 //!   see the value as if it were set by hand. A changed suppression
 //!   recomputes from that feature on, as `suppress_feature` does;
-//!   appearance, material and visibility recompute nothing.
+//!   appearance, material and visibility recompute nothing: an edit whose
+//!   parameters no feature's evaluation reads keeps the results and
+//!   evaluates no feature (mitcad#5094, `history_reuse.rs`).
 //! - A material that follows an expression gives the body the new
 //!   material's appearance by the rule of mitcad#640 (`materials.rs`):
 //!   unless the body's appearance was set by hand or follows an expression

@@ -5,10 +5,17 @@
 #   1. Old, a Section Analysis saved without an occurrence on the top face
 #      of a deleted box, edited from its Browser row: the plane is left to
 #      pick again, the refusal logged; Escape closes the panel.
-#   2. Box:1's Browser menu open, the component deleted under it, then its
+#   2. Box:1's Browser menu open, a job of the test's own holding the
+#      model (hold-model-job, which does not give way to a read), then its
+#      Save Component as Design… chosen (mitcad#5106): the entry waits for
+#      the job instead of reading the document while the job computes it;
+#      once the job has ended its dialog asks, and Cancel closes it.
+#   3. Box:1's Browser menu open, the component deleted under it, then its
 #      Save Component as Design… chosen: the refusal logged, a warning
 #      says the component is no longer in the design; nothing is saved
-#      and the application goes on.
+#      and the application goes on. The delete's job may still compute
+#      when the entry is chosen in the menu's loop: the entry then waits
+#      for it, as in 2 (mitcad#5106).
 # Run by tools/ui-stale-item-queries-test.sh.
 expect-ever 'View area'
 wait-idle
@@ -30,7 +37,30 @@ key Escape
 wait-log '^Command Section Analysis cancelled'
 wait-idle
 
-# 2. The component deleted while its menu is open.
+# 2. The entry chosen while a job holds the model.
+mark
+context-menu-logged '^Browser Root/Box:1 at ' keep-open
+wait-log '^Context menu: .*Save Component as Design…'
+hold-model-job true
+wait-log '^Computing test hold started$'
+expect-model-busy true
+popup-now 'Save Component as Design…'
+wait-log '^Menu entry Save Component as Design… waits until the model is idle$'
+expect-model-busy true
+# Nothing asked meanwhile: the lines below come after this mark, once the
+# job is released.
+mark
+hold-model-job false
+wait-log '^Computing test hold done in ' 30
+wait-log '^Menu entry Save Component as Design… goes on: the model is idle$' 30
+wait-log '^Save Component as Design dialog opened: Box; ' 30
+focus-dialog '^Save Component as Design$'
+button '^Cancel$'
+focus-main
+wait-log '^Save Component as Design cancelled$'
+wait-idle
+
+# 3. The component deleted while its menu is open.
 capture-undo-depth baseline
 expect-model-text '{"query":"components"}' 'components.name=Box.uid' '^C[0-9]+$'
 mark
@@ -45,4 +75,5 @@ expect-no-log '^Save Component as Design blocked: '
 expect-no-log '^Saved component '
 expect-model-text '{"query":"components"}' 'components.name=Box.uid' '^null$'
 expect-undo-depth ${baseline} 1
+expect-never '^The document was read while a job computes it'
 expect-never 'TestDriver: FAIL'

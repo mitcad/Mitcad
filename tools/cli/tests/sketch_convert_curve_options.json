@@ -19,7 +19,7 @@
     {"id":"c8","type":"line","start":"p3","end":"p4"}]}}},
   {"expect":{"command":{"cmd":"sketch.convert_to_curve","sketch":"F1","curves":["c5","c6"],
     "endpoint_conditions":[{"point":"p3","condition":"position"}]},
-    "error_contains":"tangent constraint ties the path"}},
+    "error_contains":"a Tangent constraint at an end of the path ties it"}},
   {"expect":{"command":{"cmd":"sketch.convert_to_curve","sketch":"F1","curves":["c5","c6","c8"],"max_control_points":3},
     "error_contains":"from 4 to 60"}},
   {"expect":{"command":{"cmd":"sketch.convert_to_curve","sketch":"F1","curves":["c5","c6","c8"],"keep_corners":true,"corner_angle":200},

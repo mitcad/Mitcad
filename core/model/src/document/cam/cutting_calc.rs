@@ -20,10 +20,14 @@
 use serde_json::{Value, json};
 
 use mitcad_cam::cutting_data::{
-    CalcMachine, CalcRequest, CalcTool, CalcToolKind, CutKind, CutterMaterial, calculate,
+    CalcMachine, CalcRequest, CalcTool, CalcToolKind, CutKind, CutterMaterial, WorkMaterial,
+    calculate,
 };
 
 use super::{Document, ModelError, invalid};
+use crate::cam::cutting_data_file::{
+    CUTTING_DATA_FILE, CuttingData, read_cutting_data, write_cutting_data,
+};
 use crate::cam::cutting_query::{CalcMachineRef, CuttingCalculate};
 use crate::cam::{
     CamOperation, CamTool, CamValue, OperationKind, ToolKind, ToolMaterial, ValueKind,
@@ -31,6 +35,22 @@ use crate::cam::{
 use crate::kernel::Kernel;
 
 /// The calculator's tool for a MitCad tool, or why it has none.
+/// The shop's cutting data from the user's library folder (calculator
+/// C1): the defaults without a folder or a file; a damaged file gives the
+/// defaults and a note saying so.
+fn shop_cutting_data() -> (CuttingData, Option<String>) {
+    let Some(folder) = crate::cam::library::user_cam_library() else {
+        return (CuttingData::default(), None);
+    };
+    match read_cutting_data(&folder) {
+        Ok(data) => (data, None),
+        Err(e) => (
+            CuttingData::default(),
+            Some(format!("{e} MitCad's own numbers are used.")),
+        ),
+    }
+}
+
 fn calc_tool(tool: &CamTool) -> Result<CalcTool, String> {
     let kind = match &tool.shape {
         ToolKind::Flat | ToolKind::Ball | ToolKind::Bull { .. } | ToolKind::Router { .. } => {
@@ -86,7 +106,7 @@ fn row_cut(tool: &CalcTool) -> CutKind {
 /// a pocket.
 fn op_cut(kind: &OperationKind) -> Result<CutKind, String> {
     Ok(match kind {
-        OperationKind::Facing => CutKind::Face,
+        OperationKind::Facing { .. } => CutKind::Face,
         OperationKind::Contour { .. } => CutKind::Slot,
         OperationKind::Pocket | OperationKind::Rest { .. } | OperationKind::Roughing3d { .. } => {
             CutKind::Pocket
@@ -173,12 +193,13 @@ impl<K: Kernel> Document<K> {
             .ok_or_else(|| invalid("The operation's tool is not in the machine's tool library."))?;
         let cut = op_cut(&op.kind).map_err(invalid)?;
         let calc_tool = calc_tool(tool).map_err(invalid)?;
+        let (shop, shop_note) = shop_cutting_data();
         let given = |v: &Option<CamValue>| -> Result<Option<f64>, ModelError> {
             self.cam_value(v, ValueKind::Length).map_err(invalid)
         };
         let has_stepover = matches!(
             op.kind,
-            OperationKind::Facing
+            OperationKind::Facing { .. }
                 | OperationKind::Pocket
                 | OperationKind::Adaptive { .. }
                 | OperationKind::Rest { .. }
@@ -205,8 +226,13 @@ impl<K: Kernel> Document<K> {
             } else {
                 None
             },
+            // The shop's numbers (the cutting-data file) and the
+            // operation's own coolant (calculator C1).
+            shop: shop.shop_numbers(material),
+            coolant: op.coolant,
         };
-        let result = calculate(&request).map_err(invalid)?;
+        let mut result = calculate(&request).map_err(invalid)?;
+        result.notes.extend(shop_note);
         let mut changes = json!({"cutting": {
             "spindle_rpm": result.spindle_rpm,
             "feed": result.feed,
@@ -265,15 +291,21 @@ impl<K: Kernel> Document<K> {
         };
         let calc_tool = calc_tool(&tool).map_err(invalid)?;
         let cut = row_cut(&calc_tool);
-        let result = calculate(&CalcRequest {
+        let (shop, shop_note) = shop_cutting_data();
+        let mut result = calculate(&CalcRequest {
             material,
             tool: calc_tool,
             machine: limits,
             cut,
             stepover: None,
             stepdown: None,
+            // A tool's row is good in every operation: flood, the shop's
+            // numbers where it has them.
+            shop: shop.shop_numbers(material),
+            coolant: mitcad_cam::Coolant::Flood,
         })
         .map_err(invalid)?;
+        result.notes.extend(shop_note);
         let mut answer = serde_json::to_value(&result).unwrap_or_else(|_| json!({}));
         answer["material"] = json!(material);
         answer["cut"] = cut_word(cut);
@@ -284,5 +316,67 @@ impl<K: Kernel> Document<K> {
             "plunge_feed": result.plunge_feed,
         });
         Ok(answer)
+    }
+
+    /// The shop's cutting data (`cam_cutting_data`, calculator C1): the
+    /// file's version and path, the mill and router material lists, the
+    /// shop's numbers, every material with its label and MitCad's own
+    /// numbers for each cell (what an empty cell stands for). Without a
+    /// user library folder: the defaults, `folder` null (nothing to save
+    /// to). A damaged file is refused in words.
+    pub fn cam_cutting_data_json(&self) -> Result<Value, ModelError> {
+        let folder = crate::cam::library::user_cam_library();
+        let data = match &folder {
+            Some(folder) => read_cutting_data(folder).map_err(invalid)?,
+            None => CuttingData::default(),
+        };
+        let materials: Vec<Value> = WorkMaterial::ALL
+            .iter()
+            .map(|m| {
+                let row = m.row();
+                let (carbide_f10, hss_f10) = row.drill_f10.unzip();
+                json!({
+                    "material": m,
+                    "label": m.label(),
+                    "wood": m.wood(),
+                    "defaults": {
+                        "carbide_vc": row.carbide.vc,
+                        "carbide_fz10": row.carbide.fz10,
+                        "hss_vc": row.hss.vc,
+                        "hss_fz10": row.hss.fz10,
+                        "carbide_drill_vc": 0.7 * row.carbide.vc,
+                        "carbide_drill_f10": carbide_f10,
+                        "hss_drill_vc": row.hss_drill_vc,
+                        "hss_drill_f10": hss_f10,
+                        "tap_vc": row.tap_vc,
+                    },
+                })
+            })
+            .collect();
+        Ok(json!({
+            "folder": folder.as_ref().map(|f| f.display().to_string()),
+            "path": folder.as_ref().map(|f| f.join(CUTTING_DATA_FILE).display().to_string()),
+            "version": data.version,
+            "mill_materials": data.mill_materials,
+            "router_materials": data.router_materials,
+            "shop": data.shop,
+            "materials": materials,
+        }))
+    }
+
+    /// Saves the shop's cutting data (`cam_cutting_data_put`) as the next
+    /// version of the user library's file, refused when another save came
+    /// in since `expected_version` was read. The design does not change.
+    pub fn put_cam_cutting_data(
+        &self,
+        data: &CuttingData,
+        expected_version: Option<u32>,
+    ) -> Result<Value, ModelError> {
+        let folder = crate::cam::library::user_cam_library().ok_or_else(|| {
+            invalid("There is no user library folder to keep the cutting data in.")
+        })?;
+        let (path, version) =
+            write_cutting_data(&folder, data, expected_version).map_err(invalid)?;
+        Ok(json!({"path": path.display().to_string(), "version": version}))
     }
 }

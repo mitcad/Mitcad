@@ -75,20 +75,51 @@ CommandDef surfaceCommand(const char* id, const QString& name, const char* icon,
 // The input of the profiles and sketch curves a surface sweep takes, and
 // Chain Selection for the curves. A 3D sketch's profiles and curves in its
 // sketch plane too (mitcad#1550). With `acrossSketches` sketch curves
-// alone may be of several sketches (mitcad#3212, addSheetInputs).
-QVector<InputDef> sheetInputs(const CommandContext& context, bool acrossSketches = false) {
-  return {
-      selectionInput(QStringLiteral("profiles"), QObject::tr("Profiles"),
-                     SelectKind::Profile | SelectKind::SketchCurve, 1, 0)
-          .withTooltip(acrossSketches
+// alone may be of several sketches (mitcad#3212, addSheetInputs). With
+// `bodyEdges` (Surface Extrude and Surface Revolve, mitcad#5020) edges of
+// one body alone too, open or closed, in one plane or not: the model's
+// `profile_edges`.
+QVector<InputDef> sheetInputs(const CommandContext& context, bool acrossSketches = false, bool bodyEdges = false) {
+  const SelectFilter kinds = bodyEdges ? SelectKind::Profile | SelectKind::SketchCurve | SelectKind::Edge
+                                       : SelectKind::Profile | SelectKind::SketchCurve;
+  InputDef profiles =
+      selectionInput(QStringLiteral("profiles"), QObject::tr("Profiles"), kinds, 1, 0)
+          .withTooltip(bodyEdges ? QObject::tr("Profiles' boundaries, sketch curves of one sketch or several, or "
+                                               "edges of one body")
+                       : acrossSketches
                            ? QObject::tr("Profiles' boundaries and sketch curves, open or closed; curves alone "
                                          "may be of several sketches")
                            : QObject::tr("Profiles (their boundaries) and sketch curves, open or closed, "
                                          "of one sketch"))
-          .withAccepts([&context](const SelectionItem& item) { return planeCurveTakes(item, context); })
-          .withRefusedHint([&context](const SelectionItem& item, const CommandState&) {
+          .withAccepts([&context](const SelectionItem& item) {
+            return isEdgeItem(item) || planeCurveTakes(item, context);
+          })
+          .withRefusedHint([&context](const SelectionItem& item, const CommandState& state) {
+            const Selection& held = state.items(QStringLiteral("profiles"));
+            if (isEdgeItem(item)) {
+              return std::all_of(held.begin(), held.end(), isEdgeItem)
+                         ? QObject::tr("Profiles holds edges of another body: select edges of one body.")
+                         : QObject::tr("Profiles holds profiles or sketch curves, which body edges do not join: "
+                                       "clear Profiles first.");
+            }
+            if (std::any_of(held.begin(), held.end(), isEdgeItem)) {
+              return QObject::tr("Profiles holds body edges, which go alone: clear Profiles first.");
+            }
             return planeCurveRefusal(item, context);
-          }),
+          });
+  if (bodyEdges) {
+    // Edges of one body alone (mitcad#5020).
+    profiles.withPickRule(
+        nullptr, [&context](const SelectionItem& item, const CommandState& state) {
+          const Selection& held = state.items(QStringLiteral("profiles"));
+          if (isEdgeItem(item)) {
+            return edgeJoins(item, held);
+          }
+          return std::none_of(held.begin(), held.end(), isEdgeItem) && planeCurveTakes(item, context);
+        });
+  }
+  return {
+      profiles,
       checkInput(QStringLiteral("chain"), QObject::tr("Chain Selection"), true)
           .withTooltip(QObject::tr("Also take the curves joined to the selected ones")),
   };
@@ -101,6 +132,19 @@ QVector<InputDef> sheetInputs(const CommandContext& context, bool acrossSketches
 bool addSheetInputs(QJsonObject& def, const CommandState& state, const CommandContext& context, Built& result,
                     bool acrossSketches = false) {
   const Selection& picked = state.items(QStringLiteral("profiles"));
+  // Edges of one body alone (mitcad#5020): open or closed, in one plane
+  // or not, as the model's `profile_edges`.
+  QJsonObject edges;
+  if (const QString refused = surfaceProfileEdges(picked, edges); !refused.isEmpty()) {
+    result = Built::failure(refused, QStringLiteral("profiles"));
+    return false;
+  }
+  if (!edges.isEmpty()) {
+    def.insert(QStringLiteral("profile_edges"), edges);
+    def.insert(QStringLiteral("surface"), true);
+    def.insert(QStringLiteral("operation"), QStringLiteral("new_body"));
+    return true;
+  }
   if (acrossSketches && curvesOfSeveralSketches(picked)) {
     def.insert(QStringLiteral("profile_curves"), profileCurvesOf(picked, state.checked(QStringLiteral("chain"))));
     def.insert(QStringLiteral("surface"), true);
@@ -142,6 +186,10 @@ void loadSheetInputs(const QJsonObject& feature, CommandState& state, const Comm
       picked += *curves;
     }
   }
+  // Edges of one body (mitcad#5020).
+  if (const auto edges = wallEdgeItems(feature.value(QStringLiteral("profile_edges")), context)) {
+    picked += *edges;
+  }
   state.setItems(QStringLiteral("profiles"), picked);
   // Another component's regions' links (mitcad#3553).
   keepProfileLinks(state, feature.value(QStringLiteral("profiles")).toArray());
@@ -159,6 +207,11 @@ bool sheetEditable(const QJsonObject& feature, const CommandContext& context) {
       !profileCurvesItems(feature.value(QStringLiteral("profile_curves")), context).has_value()) {
     return false;
   }
+  // Edges of one body (mitcad#5020), each shown.
+  if (feature.contains(QStringLiteral("profile_edges")) &&
+      !wallEdgeItems(feature.value(QStringLiteral("profile_edges")), context).has_value()) {
+    return false;
+  }
   return !feature.contains(QStringLiteral("curves")) ||
          pathItems(feature.value(QStringLiteral("curves")), context).has_value();
 }
@@ -166,8 +219,13 @@ bool sheetEditable(const QJsonObject& feature, const CommandContext& context) {
 QString sheetCount(const CommandState& state) {
   int profiles = 0;
   int curves = 0;
+  int edges = 0;
   for (const SelectionItem& item : state.items(QStringLiteral("profiles"))) {
-    ++(item.kind == SelectKind::Profile ? profiles : curves);
+    ++(item.kind == SelectKind::Profile ? profiles : isEdgeItem(item) ? edges : curves);
+  }
+  // Body edges go alone (mitcad#5020).
+  if (edges > 0) {
+    return QStringLiteral("%1 edges").arg(edges);
   }
   return QStringLiteral("%1 profiles and %2 curves").arg(profiles).arg(curves);
 }
@@ -187,6 +245,33 @@ QString sheetCount(const CommandState& state) {
 // other side's side; an edited extrusion that keeps unsigned distances
 // (`load`) stops at zero. Drawn clear of the profile at zero, so that a
 // click on it still takes it away or adds it (mitcad#2481).
+// Whether Profiles hold body edges (mitcad#5020).
+bool holdsEdges(const CommandState& state) {
+  const Selection& profiles = state.items(QStringLiteral("profiles"));
+  return std::any_of(profiles.begin(), profiles.end(), isEdgeItem);
+}
+
+// The way Surface Extrude's Along picks for body edges (mitcad#5020): a
+// straight line's direction or a plane's normal, in the design; none
+// without a pick, or without body edges in Profiles.
+std::optional<gp_Dir> alongOf(const CommandState& state, const CommandContext& context) {
+  const Selection& along = state.items(QStringLiteral("along"));
+  if (along.isEmpty() || !holdsEdges(state)) {
+    return std::nullopt;
+  }
+  const SelectionItem& item = along.first();
+  if (isStraightLine(item)) {
+    if (const auto axis = axisOf(item, context)) {
+      return axis->second;
+    }
+    return std::nullopt;
+  }
+  if (const auto frame = frameOf(item, context)) {
+    return frame->normal;
+  }
+  return std::nullopt;
+}
+
 std::function<std::vector<Manipulator>(const CommandState&, const CommandContext&)> sheetDistanceArrows(
     bool second) {
   return [second](const CommandState& state, const CommandContext& context) {
@@ -195,7 +280,14 @@ std::function<std::vector<Manipulator>(const CommandState&, const CommandContext
       return handles;
     }
     const Selection& profiles = state.items(QStringLiteral("profiles"));
-    const std::optional<std::pair<gp_Pnt, gp_Dir>> base = profileNormal(profiles, context);
+    // Body edges (mitcad#5020): from their middle along their plane's
+    // normal as the model finds it, or along Along's way.
+    std::optional<std::pair<gp_Pnt, gp_Dir>> base =
+        holdsEdges(state) ? edgesBase(profiles, context) : profileNormal(profiles, context);
+    if (const std::optional<gp_Dir> along = alongOf(state, context)) {
+      const std::optional<gp_Pnt> center = base ? std::optional<gp_Pnt>(base->first) : centerOf(profiles, context);
+      base = center ? std::optional<std::pair<gp_Pnt, gp_Dir>>(std::make_pair(*center, *along)) : std::nullopt;
+    }
     if (!base) {
       return handles;
     }
@@ -231,23 +323,36 @@ CommandDef surfaceExtrudeCommand(const CommandContext& context) {
                                   QObject::tr("Pushes profiles' boundaries and sketch curves into surfaces, "
                                               "without caps"));
   def.featureType = QStringLiteral("extrude");
-  def.inputs = sheetInputs(context, true);
+  // Edges of one body too (mitcad#5020).
+  def.inputs = sheetInputs(context, true, true);
   def.inputs += {
-      choiceInput(QStringLiteral("direction"), QObject::tr("Direction"), kDirections, kOneSide),
+      // The way a surface of body edges goes instead of their plane's
+      // normal (mitcad#5020, the model's `direction`): edges in no one
+      // plane need one.
+      selectionInput(QStringLiteral("along"), QObject::tr("Along"), kPlaneKinds | kStraightLineKinds, 0, 1)
+          .withTooltip(QObject::tr("The way body edges go: a straight edge, an axis or a plane's normal"))
+          .withAccepts([](const SelectionItem& item) { return isPlanar(item) || isStraightLine(item); })
+          .withoutMeshes()
+          .withVisible(holdsEdges),
+      choiceInput(QStringLiteral("direction"), QObject::tr("Direction"), kDirections, kOneSide)
+          .withTooltip(QObject::tr("One Side, Two Sides with a distance each, or Symmetric: Distance each way")),
       // Both at Preferences › General › Default distance when one is set
       // (mitcad#3245).
       // Their arrows on the preview (mitcad#3534, sheetDistanceArrows).
       valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("10 mm"))
+          .withTooltip(QObject::tr("How far the surfaces reach from the profiles' sketch plane; Symmetric: each way"))
           .withDefaultDistance()
           .withManipulators(sheetDistanceArrows(false)),
       valueInput(QStringLiteral("distance2"), QObject::tr("Distance 2"), ValueKind::Length, QStringLiteral("10 mm"))
+          .withTooltip(QObject::tr("How far side two reaches against the normal; negative: it ends on the other side"))
           .withDefaultDistance()
           .withVisible(choiceIs(QStringLiteral("direction"), kTwoSides))
           .withManipulators(sheetDistanceArrows(true)),
       flipInput(QStringLiteral("flip"), QObject::tr("Flip")).withVisible(choiceIs(QStringLiteral("direction"), kOneSide)),
   };
   def.init = newestProfile;
-  def.enabled = [&context] { return hasSketches(context, true); };
+  // A body's edges are a profile too (mitcad#5020).
+  def.enabled = [&context] { return hasSketches(context, true) || hasBodies(context); };
   def.build = [](const CommandState& state, const CommandContext& model) {
     Built result;
     QJsonObject definition{{QStringLiteral("type"), QStringLiteral("extrude")}};
@@ -301,6 +406,16 @@ CommandDef surfaceExtrudeCommand(const CommandContext& context) {
     }
     if (kept.value(QStringLiteral("curves_as_drawn")).toBool() && definition.contains(QStringLiteral("curves"))) {
       definition.insert(QStringLiteral("curves_as_drawn"), true);
+    }
+    // Body edges along Along's way (mitcad#5020), which edges in no one
+    // plane need: the model says so without it.
+    if (definition.contains(QStringLiteral("profile_edges")) && !state.items(QStringLiteral("along")).isEmpty()) {
+      const std::optional<gp_Dir> way = alongOf(state, model);
+      if (!way) {
+        return Built::failure(QObject::tr("Along takes a straight edge, an axis or a plane."),
+                              QStringLiteral("along"));
+      }
+      definition.insert(QStringLiteral("direction"), QJsonArray{way->X(), way->Y(), way->Z()});
     }
     return Built::of(definition);
   };
@@ -373,7 +488,8 @@ CommandDef surfaceRevolveCommand(const CommandContext& context) {
                                               "surfaces"));
   def.featureType = QStringLiteral("revolve");
   const auto partial = choiceIs(QStringLiteral("type"), QStringLiteral("angle"));
-  def.inputs = sheetInputs(context, true);
+  // Edges of one body too (mitcad#5020).
+  def.inputs = sheetInputs(context, true, true);
   def.inputs += {
       selectionInput(QStringLiteral("axis"), QObject::tr("Axis"),
                      SelectKind::SketchCurve | SelectKind::Axis | SelectKind::Edge, 1, 1)
@@ -383,16 +499,22 @@ CommandDef surfaceRevolveCommand(const CommandContext& context) {
           .withFreeEdges(),
       choiceInput(QStringLiteral("type"), QObject::tr("Extent"),
                   {{QStringLiteral("full"), QStringLiteral("Full")}, {QStringLiteral("angle"), QStringLiteral("Angle")}},
-                  QStringLiteral("full")),
-      choiceInput(QStringLiteral("direction"), QObject::tr("Direction"), kDirections, kOneSide).withVisible(partial),
+                  QStringLiteral("full"))
+          .withTooltip(QObject::tr("Full: a whole turn. Angle: by the angles below")),
+      choiceInput(QStringLiteral("direction"), QObject::tr("Direction"), kDirections, kOneSide)
+          .withTooltip(QObject::tr("One Side, Two Sides with an angle each, or Symmetric: Angle to each side"))
+          .withVisible(partial),
       valueInput(QStringLiteral("angle"), QObject::tr("Angle"), ValueKind::Angle, QStringLiteral("90 deg"))
+          .withTooltip(QObject::tr("How far the curves turn about the axis"))
           .withVisible(partial),
       valueInput(QStringLiteral("angle2"), QObject::tr("Angle 2"), ValueKind::Angle, QStringLiteral("90 deg"))
+          .withTooltip(QObject::tr("How far side two turns, the other way about the axis"))
           .withVisible([partial](const CommandState& s) {
             return partial(s) && s.choice(QStringLiteral("direction")) == kTwoSides;
           }),
   };
-  def.enabled = [&context] { return hasSketches(context, true); };
+  // A body's edges are a profile too (mitcad#5020).
+  def.enabled = [&context] { return hasSketches(context, true) || hasBodies(context); };
   def.build = [](const CommandState& state, const CommandContext& model) {
     Built result;
     QJsonObject definition{{QStringLiteral("type"), QStringLiteral("revolve")}};
@@ -565,7 +687,8 @@ CommandDef surfaceSweepCommand(const CommandContext& context) {
       choiceInput(QStringLiteral("orientation"), QObject::tr("Orientation"),
                   {{QStringLiteral("perpendicular"), QStringLiteral("Perpendicular")},
                    {QStringLiteral("parallel"), QStringLiteral("Parallel")}},
-                  QStringLiteral("perpendicular")),
+                  QStringLiteral("perpendicular"))
+          .withTooltip(QObject::tr("Perpendicular turns the profile with the path; Parallel keeps its direction")),
   };
   def.enabled = [&context] { return hasSketches(context, true); };
   def.build = [](const CommandState& state, const CommandContext& model) {
@@ -2017,7 +2140,9 @@ CommandDef ruledSurfaceCommand(const CommandContext& context) {
       selectionInput(QStringLiteral("face"), QObject::tr("Face Beside"), SelectKind::Face, 0, 1)
           .withTooltip(QObject::tr("For edges between two faces: the face the strip leaves"))
           .withoutMeshes(),
-      valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("5 mm")).withStepMinimum(0.0, true),
+      valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("5 mm"))
+          .withTooltip(QObject::tr("How wide the strip is, from the edges out"))
+          .withStepMinimum(0.0, true),
       choiceInput(QStringLiteral("mode"), QObject::tr("Direction"),
                   {{QStringLiteral("normal"), QStringLiteral("Normal")},
                    {QStringLiteral("tangent"), QStringLiteral("Tangent")},
@@ -2026,11 +2151,13 @@ CommandDef ruledSurfaceCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("Along the face's normal, continuing the face, or at an angle from the "
                                    "normal")),
       valueInput(QStringLiteral("angle"), QObject::tr("Angle"), ValueKind::Angle, QStringLiteral("45 deg"))
+          .withTooltip(QObject::tr("The strip's angle from the normal of the face beside"))
           .withVisible(angled),
       flipInput(QStringLiteral("flip"), QObject::tr("Flip")),
       choiceInput(QStringLiteral("corners"), QObject::tr("Corners"),
                   {{QStringLiteral("mitre"), QStringLiteral("Miter")}, {QStringLiteral("round"), QStringLiteral("Round")}},
-                  QStringLiteral("mitre")),
+                  QStringLiteral("mitre"))
+          .withTooltip(QObject::tr("How the strips meet at the chain's corners: mitered or rounded")),
   };
   def.enabled = [&context] { return hasBodies(context); };
   def.build = [](const CommandState& state, const CommandContext&) {
@@ -2219,7 +2346,8 @@ CommandDef trimSurfaceCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("A surface body; a solid is cut by Split Body"))
           .withoutMeshes(),
       toolInput(QObject::tr("Trimming Tool")),
-      checkInput(QStringLiteral("extend"), QObject::tr("Extend Trimming Tool"), true),
+      checkInput(QStringLiteral("extend"), QObject::tr("Extend Trimming Tool"), true)
+          .withTooltip(QObject::tr("Extends a face or sketch curves of the tool so that they cut across the surface")),
       toolOffsetInput(),
   };
   def.inputs += directionInputs();
@@ -2278,7 +2406,9 @@ CommandDef untrimSurfaceCommand(const CommandContext& context) {
   def.surfaceBodiesOnly = true; // the view's context menu (mitcad#494)
   def.keywords << QStringLiteral("untrim surface") << QStringLiteral("fill holes");
   def.inputs = {
-      selectionInput(QStringLiteral("face"), QObject::tr("Face"), SelectKind::Face, 1, 1).withoutMeshes(),
+      selectionInput(QStringLiteral("face"), QObject::tr("Face"), SelectKind::Face, 1, 1)
+          .withTooltip(QObject::tr("The face to restore towards its underlying surface"))
+          .withoutMeshes(),
       checkInput(QStringLiteral("holes"), QObject::tr("Close Holes"), true)
           .withTooltip(QObject::tr("Takes the face's holes away")),
       checkInput(QStringLiteral("outer"), QObject::tr("Outer Boundary"), false)
@@ -2430,7 +2560,8 @@ QVector<InputDef> blendSideInputs(const QString& prefix, const QString& which) {
       selectionInput(key(prefix, "face"), QObject::tr("%1 Face Beside").arg(which), SelectKind::Face, 0, 1)
           .withTooltip(QObject::tr("For edges between two faces: the face the blend continues"))
           .withoutMeshes(),
-      choiceInput(key(prefix, "continuity"), QObject::tr("%1 Continuity").arg(which), kContinuity, kG1),
+      choiceInput(key(prefix, "continuity"), QObject::tr("%1 Continuity").arg(which), kContinuity, kG1)
+          .withTooltip(QObject::tr("How the blend meets the faces at these edges")),
       valueInput(key(prefix, "bulge"), QObject::tr("%1 Bulge").arg(which), ValueKind::Unitless, QStringLiteral("0"))
           .withTooltip(QObject::tr("How full the blend leaves: 0 plain, more fuller, down to -0.9 flatter")),
   };
@@ -3011,7 +3142,9 @@ CommandDef boundarySurfaceCommand(const CommandContext& context) {
   const auto network = choiceIs(QStringLiteral("mode"), kNetwork);
   def.inputs = {
       choiceInput(QStringLiteral("mode"), QObject::tr("Type"),
-                  {{kLoop, QStringLiteral("Fill a Loop")}, {kNetwork, QStringLiteral("Network")}}, kLoop),
+                  {{kLoop, QStringLiteral("Fill a Loop")}, {kNetwork, QStringLiteral("Network")}}, kLoop)
+          .withTooltip(QObject::tr("Fill a Loop: a face inside a closed loop. Network: through curves and "
+                                   "curves crossing them")),
       // The curves of Blend Curves and other curve features too, each whole
       // at G0 (mitcad#4714, GitHub #1623: curveFeatures, isPathItem).
       selectionInput(QStringLiteral("curves"), QObject::tr("Boundary Curves"),
@@ -3455,7 +3588,8 @@ CommandDef matchSurfaceCommand(const CommandContext& context) {
       selectionInput(QStringLiteral("target_face"), QObject::tr("Target Face Beside"), SelectKind::Face, 0, 1)
           .withTooltip(QObject::tr("For edges between two faces: the face the match continues"))
           .withoutMeshes(),
-      choiceInput(QStringLiteral("continuity"), QObject::tr("Continuity"), kContinuity, kG2),
+      choiceInput(QStringLiteral("continuity"), QObject::tr("Continuity"), kContinuity, kG2)
+          .withTooltip(QObject::tr("How the rebuilt face meets the target at its edges")),
   };
   def.enabled = [&context] { return hasBodies(context); };
   def.build = [](const CommandState& state, const CommandContext&) {
@@ -3528,7 +3662,8 @@ CommandDef fairSurfaceCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("The farthest a control point moves")),
       valueInput(QStringLiteral("strength"), QObject::tr("Strength"), ValueKind::Unitless, QStringLiteral("1"))
           .withTooltip(QObject::tr("The share of a full smoothing step each iteration takes, up to 1")),
-      valueInput(QStringLiteral("iterations"), QObject::tr("Iterations"), ValueKind::Unitless, QStringLiteral("1")),
+      valueInput(QStringLiteral("iterations"), QObject::tr("Iterations"), ValueKind::Unitless, QStringLiteral("1"))
+          .withTooltip(QObject::tr("How many smoothing steps are run one after another")),
       checkInput(QStringLiteral("keep_edges"), QObject::tr("Keep Tangents at Edges"), true)
           .withTooltip(QObject::tr("Also holds the control points next to the edges")),
   };

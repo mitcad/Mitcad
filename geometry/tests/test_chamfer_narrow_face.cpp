@@ -55,6 +55,7 @@
 #include <gp_Vec.hxx>
 
 #include "check.hpp"
+#include "../src/dressup_words.hpp"
 #include "mitcad/analysis/properties.hpp"
 #include "mitcad/geometry/dressup.hpp"
 #include "mitcad/geometry/naming.hpp"
@@ -539,7 +540,9 @@ void test_two_narrow_faces_in_a_row() {
 // Chamfer: the geometry kernel's corner face takes a little more. Blend:
 // its setback is longer than the end's top edge (1), as without the
 // overflow: it fails, its error naming the corner's vertex and the corner
-// types that build it. Never smaller than asked.
+// types that build it, for which it builds the chamfer with each of the
+// other two: its bevels meet the corner a corner type shapes (mitcad#4875
+// builds them only there). Never smaller than asked.
 void test_corner_types_at_an_overflowing_chamfer() {
   const ShapePtr body = named(prism({{0, 0}, {30, 0}, {30, 4}, {1, 4}, {1, 7}, {0, 7}}));
   const std::vector<std::string> edges{edge_at(*body, gp_Pnt(1, 10, 7)), edge_at(*body, gp_Pnt(0.5, 0, 7)),
@@ -553,6 +556,7 @@ void test_corner_types_at_an_overflowing_chamfer() {
     set.edges = edges;
     set.spec.distance = 2;
     ShapePtr result;
+    const int tried = detail::corner_type_tries();
     try {
       result = chamfer("C", *body, {set}, corner);
     } catch (const std::exception& e) {
@@ -561,6 +565,7 @@ void test_corner_types_at_an_overflowing_chamfer() {
       CHECK(corner == ChamferCorner::Blend);
       CHECK(message.find("vertex V{") != std::string::npos);
       CHECK(message.find("the corner type chamfer or miter builds it") != std::string::npos);
+      CHECK(detail::corner_type_tries() - tried >= 2);
       continue;
     }
     report("corner types", result, mitred);

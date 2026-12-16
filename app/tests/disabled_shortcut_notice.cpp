@@ -14,10 +14,12 @@
 // A in the view tells, once per press however many widgets Qt gives it
 // to; a text field, another window and a held key tell nothing; G, L
 // tells after its second key, G then X drops G; a shortcut that runs gives
-// the keys so far up.
+// the keys so far up. With a Russian layout (mitcad#5001) the Cyrillic
+// letters at G's and L's places tell G, L.
 #include "UnitTests.hpp"
 #include "framework/CommandRegistry.hpp"
 #include "framework/DisabledShortcutNotice.hpp"
+#include "framework/KeyPosition.hpp"
 #include "framework/ShortcutBindings.hpp"
 
 #include <cstdio>
@@ -190,6 +192,19 @@ bool press(mitcad::DisabledShortcutNotice& notice, QWidget* widget, Qt::Key code
   return told;
 }
 
+// The Cyrillic letter a Russian layout types at the place of `latin`, with
+// this platform's native codes of that place, pressed and released.
+bool pressRussian(mitcad::DisabledShortcutNotice& notice, QWidget* widget, Qt::Key latin) {
+  const int code = mitcad::russianLetterAt(latin);
+  const mitcad::NativeKeyCode native = mitcad::nativeCodeOf(mitcad::platformNativeKeyCodes(), latin);
+  const QString typed(QChar(static_cast<char16_t>(code + 0x20)));
+  QKeyEvent down(QEvent::KeyPress, code, Qt::NoModifier, native.scanCode, native.virtualKey, 0, typed);
+  const bool told = notice.handle(widget, &down);
+  QKeyEvent up(QEvent::KeyRelease, code, Qt::NoModifier, native.scanCode, native.virtualKey, 0, typed);
+  notice.handle(widget, &up);
+  return told;
+}
+
 void registryTests() {
   OwnSettings own;
   {
@@ -282,6 +297,16 @@ void sequenceTests() {
   CHECK(notice.pending().isEmpty());
   CHECK(!press(notice, view, Qt::Key_L));
   CHECK(told.size() == 1);
+  // With a Russian layout (mitcad#5001): the Cyrillic letters at G's and
+  // L's places tell G, L, the Latin keys; at G's and X's places nothing.
+  CHECK(!pressRussian(notice, view, Qt::Key_G));
+  CHECK(notice.pending() == keys("G"));
+  CHECK(pressRussian(notice, view, Qt::Key_L));
+  CHECK(told == (QStringList{QStringLiteral("G, L"), QStringLiteral("G, L")}));
+  CHECK(!pressRussian(notice, view, Qt::Key_G));
+  CHECK(!pressRussian(notice, view, Qt::Key_X));
+  CHECK(notice.pending().isEmpty());
+  CHECK(told.size() == 2);
 }
 
 } // namespace

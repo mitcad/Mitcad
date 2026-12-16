@@ -144,6 +144,7 @@ fn the_stock_simulation_cuts_the_v_bits_groove() {
         spindle: SpindleDirection::Cw,
         coolant: Coolant::Off,
         toolpath: p,
+        notes: String::new(),
     });
     let start = HeightMap::of_box(
         &Bounds {

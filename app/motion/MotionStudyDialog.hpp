@@ -17,6 +17,7 @@
 #include <QDialog>
 #include <QJsonObject>
 #include <QString>
+#include <QStringList>
 
 class QCheckBox;
 class QComboBox;
@@ -84,7 +85,8 @@ private:
   bool goTo(double step);
   // The slider at the step shown (m_step), without moving the study.
   void showStep();
-  // The joint motion to key: `id` is "<joint uid> <motion>".
+  // The joint motion to key: `id` is "<joint uid> <motion>", with "<occurrence
+  // uid>" after it for a flexible occurrence's joint (mitcad#4999).
   void chooseMotion(const QString& id);
   void play(bool on);
   void frame();
@@ -92,12 +94,14 @@ private:
   void removeKey();
   void keep();
   void stop(const QString& why);
-  QString valuesText(const QJsonObject& values) const;
+  // The values of a `play_study` answer, its `flexible` ones too, for the log.
+  QString valuesText(const QJsonObject& answer) const;
   QJsonObject entry() const;
 
   MotionStudyHost m_host;
   QString m_study;
   QJsonObject m_joints; // the `joints` query's answer
+  QStringList m_readOnly; // the uids of the components of linked designs
   double m_step = 0.0;  // the step shown (between steps when a contact stopped it)
   bool m_previewed = false;
   QString m_lastValues; // the values the last frame showed, for the log

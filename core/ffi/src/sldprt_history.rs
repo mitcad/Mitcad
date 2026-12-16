@@ -153,6 +153,7 @@ impl Document {
                 not_read("the part keeps no feature tree for its configuration"),
             );
         };
+        crate::sldprt_import::trace("the feature history read");
         // The features read and, when they cannot be replayed, why
         // (`read_report`, mitcad#4551).
         let mut value = read_report(&design, &chosen.name);
@@ -250,6 +251,10 @@ impl Document {
             ..mitcad_import::Options::default()
         };
         let report = mitcad_import::import_design(&mut self.0, &dump, &mut geometry, &options);
+        crate::sldprt_import::trace(&format!(
+            "the feature history replayed: {}",
+            report.replay_result.as_str()
+        ));
         let outcomes: BTreeMap<&str, usize> = report
             .counts()
             .into_iter()
@@ -264,6 +269,20 @@ impl Document {
             "replay_result": report.replay_result,
             "replay_message": report.replay_message,
             "replaced": report.replaced,
+            // Each item's time on the import's clock and its definitions'
+            // part of it, so that a slow part shows which item and which
+            // step took its time in every run (mitcad#5048).
+            "items": report
+                .items
+                .iter()
+                .map(|i| json!({
+                    "index": i.index,
+                    "type": i.object_type,
+                    "outcome": i.outcome.as_str(),
+                    "seconds": i.seconds,
+                    "evaluated_seconds": i.evaluated_seconds,
+                }))
+                .collect::<Vec<_>>(),
         });
         let reason = match not_kept(&report, sketches_only) {
             None => {
@@ -277,6 +296,7 @@ impl Document {
                 break;
             }
         }
+        crate::sldprt_import::trace("the replay undone");
         value["reason"] = json!(reason);
         (false, value)
     }

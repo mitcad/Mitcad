@@ -16,6 +16,16 @@
 //! kept once made ([`SectionCache`]), so the next read goes on from where
 //! the cancelled one stopped and a slow section of a large assembly
 //! completes over a few edits instead of never.
+//!
+//! A cancel cannot stop the geometry kernel inside one face's intersection
+//! with the plane (OCCT's face/face intersection takes no progress range),
+//! so one slow face held each edit for that face's whole time (mitcad#4163).
+//! The body's section therefore runs as a call that goes on past the cancel
+//! ([`Kernel::continued_section_curves`], `crate::abandon::continued`): over
+//! a detached copy of the body, on a thread of its own, while the read
+//! waits for it; the read gives way within milliseconds of a cancel, and
+//! the next read of the same body and plane takes the section when it is
+//! done, however many edits it outlasts.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -24,10 +34,11 @@ use mitcad_vec3::cross;
 
 use super::{Document, ModelError};
 use super::{Inputs, PlaneItem, PlaneShape, Seen, box_reach, off_plane, unit};
+use crate::abandon::{ContinuedKey, new_continued_reader};
 use crate::datum::DatumPlane;
 use crate::fingerprint::Fingerprint;
 use crate::ids::FeatureUid;
-use crate::kernel::{BoundingBox, Kernel, SectionCurve};
+use crate::kernel::{BoundingBox, Kernel, KernelError, SectionCurve};
 use crate::sketch::project::{Projected, project, section_plane, transform_curve};
 use crate::topo::TopoName;
 
@@ -38,9 +49,21 @@ use crate::topo::TopoName;
 /// read keeps what it made, also when a cancel stops it, and drops the
 /// sections it no longer needs: those of bodies changed, moved against the
 /// plane, hidden or no longer crossing it, and of another plane.
-#[derive(Default)]
 pub(crate) struct SectionCache {
     kept: Mutex<HashMap<u128, Arc<Vec<SectionCurve>>>>,
+    /// The document's reader of the kernel's sections that go on past a
+    /// cancel (mitcad#4163, [`Kernel::continued_section_curves`]): a
+    /// section a cancelled read left running is the next read's.
+    reader: u64,
+}
+
+impl Default for SectionCache {
+    fn default() -> Self {
+        Self {
+            kept: Mutex::default(),
+            reader: new_continued_reader(),
+        }
+    }
 }
 
 impl SectionCache {
@@ -149,7 +172,20 @@ impl<K: Kernel> Document<K> {
             let pieces = match cache.get(key) {
                 Some(pieces) => pieces,
                 None => {
-                    let section = || kernel.section_curves(body.shape, None, &local);
+                    // The kernel's section goes on past the cancel and the
+                    // next read takes it (mitcad#4163); a kernel that cannot
+                    // makes it as before.
+                    let continued = ContinuedKey {
+                        reader: cache.reader,
+                        what: key,
+                    };
+                    let section =
+                        || match kernel.continued_section_curves(body.shape, &local, continued) {
+                            Err(KernelError::Unsupported(_)) => {
+                                kernel.section_curves(body.shape, None, &local)
+                            }
+                            made => made,
+                        };
                     let made = match monitor {
                         Some(m) => kernel.interruptible(m, section),
                         None => section(),

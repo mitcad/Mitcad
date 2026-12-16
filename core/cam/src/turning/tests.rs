@@ -419,6 +419,7 @@ pub(super) fn lathe() -> Machine {
         zones: vec![],
         tool_changer: ToolChanger::Controller,
         park: None,
+        table: None,
         lathe: Some(Lathe {
             turret_stations: 12,
             chuck_diameter: 160.0,
@@ -430,6 +431,7 @@ pub(super) fn lathe() -> Machine {
             station_bodies: Vec::new(),
             change_g30: false,
         }),
+        tool_change_z: None,
     }
 }
 

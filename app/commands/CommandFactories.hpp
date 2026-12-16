@@ -32,6 +32,9 @@ CommandDef pipeCommand(const CommandContext& context);
 CommandDef helixCommand(const CommandContext& context);
 // Intersection Curve: a 3D curve from two sketches, a path (mitcad#1405).
 CommandDef intersectionCurveCommand(const CommandContext& context);
+// Projected Curve: a sketch's curves projected onto faces, a path
+// (mitcad#4962).
+CommandDef projectedCurveCommand(const CommandContext& context);
 // Helix Curve: a helical 3D curve about an axis, a path (mitcad#1777).
 CommandDef helixCurveCommand(const CommandContext& context);
 // Helix's sizes, shared by Surface Helix (mitcad#1797): the Type (a size
@@ -273,6 +276,11 @@ CommandDef compositeCurveCommand(const CommandContext& context);
 // for multicolour printing or split into closed pieces.
 CommandDef printRegionsCommand(const CommandContext& context);
 
+// SupportRegionsCommands.cpp (mitcad#4406): Support Regions on 3D Print's
+// Prepare group after Print Regions, faces and projected sketch profiles
+// of a body marked as support enforcers or blockers for the slicer.
+CommandDef supportRegionsCommand(const CommandContext& context);
+
 // MoveCommands.cpp (mitcad#3834): Clone Body in the Solid tab's Modify
 // group beside Move/Copy, a copy of a body where it is made into a new
 // component of its own (the model's clone_body).
@@ -286,5 +294,9 @@ CommandDef curveThroughPointsCommand(const CommandContext& context);
 // KnurlCommands.cpp (mitcad#4614): Knurl in the Solid tab's Modify group
 // after Shell, a knurled band of DIN 82 / ISO 13444 on cylindrical faces.
 CommandDef knurlCommand(const CommandContext& context);
+
+// WrapBodyCommands.cpp (mitcad#5024): Wrap Body in the Solid tab's Modify
+// menu after Scale, bodies bent round an axis parallel to a neutral face.
+CommandDef wrapBodyCommand(const CommandContext& context);
 
 } // namespace mitcad::cmd

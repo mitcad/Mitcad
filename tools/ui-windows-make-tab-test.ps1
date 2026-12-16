@@ -99,7 +99,7 @@ Set-Content -Encoding ascii $modelJson @'
   {"cmd":"create_print_profile","kind":"process","name":"Fine detail 0.12 mm layers with extra walls and a slow outer wall","values":{"layer_height":0.12}}
 ]
 '@
-$output = & $cli run $modelJson --save $design 2>&1
+$output = Ui-Run $cli run $modelJson --save $design
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: $($output -join ' / ')" }
 # The card's pickers (mitcad#1239): a box with the printer Bench in the
 # design, none chosen, no process.
@@ -111,7 +111,7 @@ Set-Content -Encoding ascii $pickersJson @'
   {"cmd":"create_print_profile","kind":"printer","name":"Bench","values":{"nozzle_diameter":0.4}}
 ]
 '@
-$output = & $cli run $pickersJson --save $pickers 2>&1
+$output = Ui-Run $cli run $pickersJson --save $pickers
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli (pickers): $($output -join ' / ')" }
 # My library in the test's own folder: a process for Bench and one for
 # another printer, by their names' @.
@@ -143,7 +143,7 @@ Set-Content -Encoding ascii $materialJson @'
   {"cmd":"add_feature","def":{"type":"box","plane":"xy","corner":[-10,-10],"length":20,"width":20,"height":20,"operation":"new_body"}}
 ]
 '@
-$output = & $cli run $materialJson --save $materialDesign 2>&1
+$output = Ui-Run $cli run $materialJson --save $materialDesign
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli (material): $($output -join ' / ')" }
 
 $ellipsis = [string][char]0x2026
@@ -226,13 +226,13 @@ foreach ($group in 'SLICE', 'PRINTERS', 'PREPARE', 'MATERIALS', 'ANNOTATE', 'INS
 Ui-ExpectNew 'Browser Make markers: Root/Bodies/Body2: Own print settings: Walls' 'Body2 marked'
 Group-Menu 'MAKE_PRINT/SLICE' 'Send to Slicer'
 Group-Menu 'MAKE_PRINT/PRINTERS' 'Printers... | Processes... | Plates...'
-Group-Menu 'MAKE_PRINT/PREPARE' 'Print Analysis | Split for Print Bed | Print Regions'
+Group-Menu 'MAKE_PRINT/PREPARE' 'Print Analysis | Split for Print Bed | Print Regions | Support Regions'
 Group-Menu 'MAKE_PRINT/MATERIALS' 'Material'
 Group-Menu 'MAKE_PRINT/ANNOTATE' $annotate
 Group-Menu 'MAKE_PRINT/INSPECT' $inspect
 # Every command of 3D Print's own groups a button of its own (the owner,
 # 18.11.2026).
-foreach ($id in 'make.printers', 'make.processes', 'make.plates', 'inspect.print_analysis', 'make.split_for_bed', 'make.print_regions', 'make.print3d') {
+foreach ($id in 'make.printers', 'make.processes', 'make.plates', 'inspect.print_analysis', 'make.split_for_bed', 'make.print_regions', 'make.support_regions', 'make.print3d') {
   Ui-ExpectLog "Ribbon button $id at" "$id a button on the 3D Print tab"
 }
 Ui-Mark

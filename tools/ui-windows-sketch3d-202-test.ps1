@@ -51,7 +51,7 @@ Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $work | Out-Null
 
 $design = Join-Path $work 'route.mitcad'
-$made = & $Cli run (Join-Path $PSScriptRoot 'ui-scripts\sketch3d-202.json') --save $design 2>&1
+$made = Ui-Run $Cli run (Join-Path $PSScriptRoot 'ui-scripts\sketch3d-202.json') --save $design
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $design)) { Ui-Fail "mitcad-cli: $($made -join ' / ')" }
 
 $invariant = [Globalization.CultureInfo]::InvariantCulture
@@ -282,7 +282,7 @@ Set-Content -Encoding ascii $check @"
     "result": {"a": {"plane": {"origin": [$(& $f $dv[0]), $(& $f $dv[1]), $(& $f $dv[2])]}}}, "tolerance": 1e-4}}
 ]
 "@
-$checked = & $Cli run $check --open $design 2>&1
+$checked = Ui-Run $Cli run $check --open $design
 if ($LASTEXITCODE -ne 0) {
   Ui-Fail "the saved design: not a 3D sketch, or the pipe not from the corner to Post's vertex: $($checked -join ' / ')"
 }

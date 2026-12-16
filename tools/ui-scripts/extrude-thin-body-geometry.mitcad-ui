@@ -9,7 +9,8 @@
 #      Side 1 (outside the face), 2 mm high, about 406 mm3 more (they
 #      touch the block only along its top edges, so the Join keeps them a
 #      body of their own, with the model's warning).
-#   2. A new Extrude with Type Thin Extrude first takes two edges of
+#   2. A new Extrude (whose Profiles take edges with either Type since
+#      mitcad#5020) with Type Thin Extrude takes two edges of
 #      F4.b0's top that meet at a corner, picked in the view; the distance
 #      arrow stands on them. Wall Location Side 2 (on the top) and 2 mm:
 #      the wall along the run previews and OK adds it: about 198 mm3 more.
@@ -67,13 +68,12 @@ wait-idle
 mark
 button '.*' clear_profiles
 wait-log '^Extrude Profiles: nothing$'
-# The edges become pickable with Thin Extrude: the pick places listed then
-# (since this mark) hold them; click-pick reads the newest list.
-mark
+# Profiles take body edges with either Type (mitcad#5020): the pick places
+# listed after the clear (since this mark) hold them; click-pick reads the
+# newest list.
+wait-log '^Pick edge F4[.]b0/E[{]F4:end[(][^|]*[|]F4:side[(]c1[[]' 20
 qt-choice input_type 'Thin Extrude'
 wait-log '^Extrude: Type = Thin Extrude' 20
-wait-log '^Extrude Profiles takes now: .*edges' 20
-wait-log '^Pick edge F4[.]b0/E[{]F4:end[(][^|]*[|]F4:side[(]c1[[]' 20
 wait-idle
 mark
 click-pick 'edge F4[.]b0/E[{]F4:end[(][^|]*[|]F4:side[(]c1[[]'

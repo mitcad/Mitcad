@@ -69,25 +69,20 @@ impl LinesNear {
         LinesNear { projection, grid }
     }
 
-    /// The lines within `near` (view mm) of `p`, each once.
-    pub(super) fn within(&self, p: P2, near: f64) -> Vec<&ViewEdge> {
-        let mut seen: Vec<usize> = self
-            .grid
-            .near(p, near)
-            .filter(|i| super::curve_distance(&self.projection.edges[*i].curve, p) <= near)
-            .collect();
-        seen.sort_unstable();
-        seen.dedup();
-        seen.into_iter()
-            .map(|i| &self.projection.edges[i])
-            .collect()
+    /// Visits the lines within `near` (view mm) of `p` until one matches.
+    pub(super) fn any_within_matching(
+        &self,
+        p: P2,
+        near: f64,
+        matches: impl FnMut(&ViewEdge) -> bool,
+    ) -> bool {
+        self.grid
+            .any_within_matching(&self.projection.edges, p, near, matches)
     }
 
     /// Whether a line lies within `near` (view mm) of `p`.
     pub(super) fn any_within(&self, p: P2, near: f64) -> bool {
-        self.grid
-            .near(p, near)
-            .any(|i| super::curve_distance(&self.projection.edges[i].curve, p) <= near)
+        self.grid.any_within(&self.projection.edges, p, near)
     }
 }
 
@@ -101,6 +96,22 @@ pub(super) struct PickCandidates {
     /// corner), by its index among the bodies the view shows; None where
     /// the kernel gives none, taken to reach everywhere.
     boxes: OnceLock<Vec<Option<(P2, P2)>>>,
+    /// The view's visible lines by where they lie ([`super::NearLines`]),
+    /// made when a pick first asks (mitcad#5041: every pick made them
+    /// again, of a view of tens of thousands of lines).
+    visible: OnceLock<Arc<super::NearLines>>,
+    /// Its hidden lines by where they lie, the same way (mitcad#5041: each
+    /// edge near a click measured every one).
+    hidden: OnceLock<Arc<super::NearLines>>,
+    /// The parts of the view's automatic centre marks
+    /// (`automatic_mark_parts`), worked out when a pick first asks
+    /// (mitcad#5041: from every body of the view, two or three times on
+    /// each pick near a centre).
+    marks: OnceLock<super::MarkParts>,
+    /// The extreme points of the outlines along the view's axes, as a pick
+    /// without a first pick finds them (mitcad#5041: worked out again on
+    /// every pick).
+    extremes: OnceLock<Vec<Candidate>>,
 }
 
 impl PickCandidates {
@@ -109,7 +120,17 @@ impl PickCandidates {
             candidates,
             outlines,
             boxes: OnceLock::new(),
+            visible: OnceLock::new(),
+            hidden: OnceLock::new(),
+            marks: OnceLock::new(),
+            extremes: OnceLock::new(),
         }
+    }
+
+    /// The outlines' extreme points along the view's axes, worked out by
+    /// `work` when first asked.
+    pub(super) fn plain_extremes(&self, work: impl FnOnce() -> Vec<Candidate>) -> &[Candidate] {
+        self.extremes.get_or_init(work)
     }
 
     /// The boxes of the view's bodies, worked out when first asked.
@@ -117,6 +138,52 @@ impl PickCandidates {
         self.boxes
             .get_or_init(|| view.shown.iter().map(|s| body_box(doc, view, s)).collect())
     }
+
+    /// The view's visible lines by where they lie, of `edges` (its
+    /// projection's, which its key holds) when first asked.
+    pub(super) fn visible_lines(&self, edges: &[ViewEdge]) -> Arc<super::NearLines> {
+        Arc::clone(
+            self.visible
+                .get_or_init(|| Arc::new(super::NearLines::new(edges))),
+        )
+    }
+
+    /// The view's hidden lines by where they lie, of `edges` (its
+    /// projection's) when first asked.
+    pub(super) fn hidden_lines(&self, edges: &[ViewEdge]) -> Arc<super::NearLines> {
+        Arc::clone(
+            self.hidden
+                .get_or_init(|| Arc::new(super::NearLines::hidden(edges))),
+        )
+    }
+
+    /// The parts of the view's automatic centre marks, worked out by
+    /// `work` when first asked.
+    pub(super) fn mark_parts(&self, work: impl FnOnce() -> super::MarkParts) -> super::MarkParts {
+        self.marks.get_or_init(work).clone()
+    }
+}
+
+/// A view's picks worked out so far when a cancel stopped them
+/// (mitcad#5041: the prepare job gives way to a click, and everything it
+/// had worked out was lost; the click then worked out the whole view
+/// again). The next build of the same view goes on from here.
+pub(super) struct PartialPicks {
+    /// How many of the view's bodies are done.
+    pub(super) bodies: usize,
+    pub(super) candidates: Vec<Candidate>,
+    /// A section's cut lines' ends, which the build adds last.
+    pub(super) ends: Vec<Candidate>,
+    pub(super) outlines: Vec<(ViewPick, SeenOutline)>,
+    /// Whether every body's geometry was there so far.
+    pub(super) complete: bool,
+}
+
+/// The key a cancelled build of the view kept by `key` is kept by.
+pub(super) fn partial_key(key: u128) -> u128 {
+    let mut fp = Fingerprint::new("drawing-pick-partial-v1");
+    fp.u128(key);
+    fp.finish()
 }
 
 /// The key a view's picks are kept by (mitcad#4888): its bodies' shape
@@ -311,13 +378,7 @@ pub(super) fn lines_near<K: Kernel>(
         return kept.clone();
     }
     let started = std::time::Instant::now();
-    let (made, how) = if chosen.len() == view.shown.len() {
-        // All of them: the whole view's, kept with the views' projections.
-        let made = doc.projected(&view.shown, &every).ok();
-        (made, Came::WholeView)
-    } else {
-        near_projection(doc, view, &chosen, every)
-    };
+    let (made, how) = near_projection(doc, view, &chosen, every);
     if tracing() {
         eprintln!(
             "drawing-trace: pick's hidden and tangent lines: {} of {} bodies, {}, {:.1} ms",
@@ -334,7 +395,6 @@ pub(super) fn lines_near<K: Kernel>(
             started.elapsed().as_secs_f64() * 1e3
         );
     }
-    let made = made.map(|projection| Arc::new(LinesNear::new(projection)));
     view.near_lines.borrow_mut().push((chosen, made.clone()));
     made
 }
@@ -353,15 +413,19 @@ enum Came {
     Failed,
 }
 
-/// The projection of the bodies `chosen` (indices among the view's) with
-/// every line (`every`), from the drawing cache, else the kernel's; with
-/// how it came, for the trace.
+/// The lines of a projection of the bodies `chosen` (indices among the
+/// view's) with every line (`every`) by where they lie, from the drawing
+/// cache, else of the kernel's projection; with how it came, for the
+/// trace. Kept with their grid (mitcad#5041: a pick asked again made the
+/// grid of a projection of a dozen bodies of threads again, a second on a
+/// loaded machine).
 fn near_projection<K: Kernel>(
     doc: &Document<K>,
     view: &ViewAt<'_>,
     chosen: &[usize],
     mut every: ViewSpec,
-) -> (Option<Arc<ViewProjection>>, Came) {
+) -> (Option<Arc<LinesNear>>, Came) {
+    let whole = chosen.len() == view.shown.len();
     let shown: Vec<Shown> = chosen.iter().map(|&i| view.shown[i].clone()).collect();
     // The bodies a section leaves whole, by their indices among these.
     every.uncut = every
@@ -373,15 +437,31 @@ fn near_projection<K: Kernel>(
         .iter()
         .map(|s| (s.body, doc.shown_version(s), s.transform))
         .collect();
-    let mut fp = Fingerprint::new("drawing-near-lines-v1");
-    fp.u128(view_key("drawing-near-lines-v1", &keyed, &every))
+    let mut fp = Fingerprint::new("drawing-near-lines-v2");
+    fp.u128(view_key("drawing-near-lines-v2", &keyed, &every))
         .option(every.quick_deviation(), |fp, d| {
             fp.f64(d);
         });
     let key = fp.finish();
     let cache = doc.drawing_cache();
-    if let Some(kept) = cache.near_lines(key) {
+    if let Some(kept) = cache
+        .near_lines(key)
+        .and_then(|kept| kept.downcast::<LinesNear>().ok())
+    {
         return (Some(kept), Came::Cache);
+    }
+    let keep = |projection: Arc<ViewProjection>| {
+        let lines = Arc::new(LinesNear::new(projection));
+        cache.keep_near_lines(
+            key,
+            Arc::clone(&lines) as Arc<mitcad_model_drawing::PickData>,
+        );
+        lines
+    };
+    if whole {
+        // All of them: the whole view's, kept with the views' projections.
+        let made = doc.projected(&view.shown, &every).ok().map(keep);
+        return (made, Came::WholeView);
     }
     if cache.failed_projection(key).is_some() {
         return (None, Came::FailedBefore);
@@ -390,11 +470,7 @@ fn near_projection<K: Kernel>(
         return (None, Came::NotCached);
     }
     match doc.project_now(&shown, &every) {
-        Ok(projection) => {
-            let projection = Arc::new(projection);
-            cache.keep_near_lines(key, Arc::clone(&projection));
-            (Some(projection), Came::Projected)
-        }
+        Ok(projection) => (Some(keep(Arc::new(projection))), Came::Projected),
         Err(why) => {
             // A cancelled one is asked again, and one that ran out of
             // memory.

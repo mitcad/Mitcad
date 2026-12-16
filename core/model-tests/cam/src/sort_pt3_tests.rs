@@ -71,6 +71,14 @@ fn holes_apart_group_by_tool_with_one_undo_step() {
     assert_eq!(result["tool_changes_before"], json!(4));
     assert_eq!(result["tool_changes"], json!(3));
     assert_eq!(result["kept"], json!([]));
+    // The run time before and after (A4), as the timeline gives it now.
+    let after = result["seconds_after"].as_f64().unwrap();
+    let seconds_before = result["seconds_before"].as_f64().unwrap();
+    assert!(after > 0.0 && seconds_before > 0.0, "{result}");
+    let total = query(&doc, json!({"query": "cam_timeline", "setup": 1}))["total"]
+        .as_f64()
+        .unwrap();
+    assert!((total - after).abs() < 1e-2, "{total} vs {result}");
     assert_eq!(
         names(&doc),
         [

@@ -5518,6 +5518,7 @@ mod tests {
             extreme: None,
             bend: None,
             crossing: None,
+            along: None,
         };
         let mut d = ViewAnnotation::new(1, AnnotationType::Linear, vec![pick.clone()]);
         assert!(d.check().unwrap_err().contains("takes 2 picks"));
@@ -5858,6 +5859,7 @@ mod tests {
             extreme: None,
             bend: None,
             crossing: None,
+            along: None,
         };
         let mut d = ViewAnnotation::new(1, AnnotationType::Linear, Vec::new());
         d.along = Some(Along::Horizontal);
@@ -6528,6 +6530,7 @@ mod tests {
             extreme: None,
             bend: None,
             crossing: None,
+            along: None,
         };
         let picked = |a: &ViewAnnotation| {
             let mut a = a.clone();
@@ -6792,6 +6795,7 @@ mod tests {
             extreme: None,
             bend: None,
             crossing: None,
+            along: None,
         };
         let mut d = ViewAnnotation::new(1, AnnotationType::Datum, vec![pick.clone()]);
         d.letter = Some("A".to_owned());
@@ -6886,6 +6890,7 @@ mod tests {
             extreme: None,
             bend: None,
             crossing: None,
+            along: None,
         };
         let mut d = ViewAnnotation::new(1, AnnotationType::Datum, vec![face.clone()]);
         d.letter = Some("B".to_owned());
@@ -7166,6 +7171,7 @@ mod hole_callout_tests {
                 extreme: None,
                 bend: None,
                 crossing: None,
+                along: None,
             }];
             checked.check().unwrap();
         }

@@ -176,9 +176,16 @@ void warn_dropped_fields(const mitcad::Document& document, const std::string& pa
   }
 }
 
-void save_document(const mitcad::Document& document, const std::string& path) {
+std::string save_document(mitcad::Document& document, const std::string& path, const std::string& format) {
   warn_dropped_fields(document, path);
-  document.save_design(path, "auto");
+  // A design without a preview gets one drawn (mitcad#5009), so that file
+  // managers show a thumbnail; when none can be drawn the design is saved
+  // without one and the warning says why.
+  const mitcad::PreviewedSave saved = document.save_design_drawing_preview(path, format);
+  if (!saved.warning.empty()) {
+    std::cerr << "warning: " << path << ": " << std::string(saved.warning) << "\n";
+  }
+  return std::string(saved.text);
 }
 
 int import(const std::vector<std::string>& args) {
@@ -249,6 +256,18 @@ int import_f3d_timeline(const Arguments& a) {
   }
   if (const std::string* seconds = a.option("--hang-limit")) {
     add(R"("hang_limit": )" + std::to_string(std::atof(seconds->c_str())));
+  }
+  // The last timeline item replayed (mitcad#4951): the items after it take
+  // the file's bodies, as after a stop.
+  if (const std::string* index = a.option("--last-item")) {
+    bool valid = !index->empty() && index->size() <= 9;
+    for (const char c : *index) {
+      valid = valid && c >= '0' && c <= '9';
+    }
+    if (!valid) {
+      return usage("--last-item needs a timeline index (0 or more)");
+    }
+    add(R"("last_item": )" + std::to_string(std::stol(*index)));
   }
   // A factor on the time an item is tried from its own start (mitcad#847):
   // a debug build's checks give their slowdown.
@@ -388,7 +407,7 @@ int import_f3d(const std::vector<std::string>& args) {
   if (!parse_arguments(args,
                        {"--save", "--report", "--dump", "--design", "--time-limit", "--hang-limit", "--threads",
                         "--learn", "--references", "--geometric-tolerance", "--retry-bodies",
-                        "--accept-deviations", "--own-start-time-scale", "--set"},
+                        "--accept-deviations", "--own-start-time-scale", "--set", "--last-item"},
                        {"--bodies-only", "--history", "--owners", "--json", "--no-verify", "--no-fallback",
                         "--no-compare", "--no-references", "--count-items"},
                        a, problem)) {

@@ -1835,10 +1835,42 @@ fn construction_axes_match_the_reference_dumps() {
     assert!(differ.is_empty(), "{differ:#?}");
 }
 
+/// A symmetric circular pattern's suppressed ids of a dump (`detail`) in
+/// the model's order, as the decoder gives them (mitcad#5014); None for
+/// any other pattern (a full turn too) or without ids. The dump's ids
+/// number the elements along the turn, the original ⌊q / 2⌋ (the
+/// one-option variant of 4 elements over 90°: the API's element 2 is the
+/// original, its records listed in the API's order); the model's are 0,
+/// 1, …, a on (a = q − 1 − ⌊q / 2⌋), then 1, 2, … back as a + 1, a + 2, ….
+fn symmetric_turn_ids(detail: &serde_json::Value) -> Option<serde_json::Value> {
+    if detail.get("isSymmetric")? != true {
+        return None;
+    }
+    let value = |key: &str| detail.get(key)?.get("value")?.as_f64();
+    let angle = value("totalAngle")?;
+    if (angle.abs() - std::f64::consts::TAU).abs() <= 1e-9 {
+        return None;
+    }
+    let q = value("quantity")?.round() as i64;
+    let back = q / 2;
+    let ahead = q - 1 - back;
+    let ids = detail.get("suppressedElementsIds")?.as_array()?;
+    let model: Vec<i64> = ids
+        .iter()
+        .map(|id| {
+            let step = id.as_i64()? - back;
+            Some(if step >= 0 { step } else { ahead - step })
+        })
+        .collect::<Option<_>>()?;
+    Some(serde_json::json!(model))
+}
+
 /// The settings of patterns and mirrors (mitcad#186): every decoded
 /// symmetry flag, compute option, distance type, suppressed list and join
 /// flag is the dump's (the one-option variants of each among the models),
-/// and a path pattern's flip and orientation (mitcad#673).
+/// and a path pattern's flip and orientation (mitcad#673). A symmetric
+/// circular pattern's suppressed list is the model's order
+/// ([`symmetric_turn_ids`], mitcad#5014).
 #[test]
 fn pattern_settings_match_the_reference_dumps() {
     let Some(dir) = models_dir() else {
@@ -1880,8 +1912,13 @@ fn pattern_settings_match_the_reference_dumps() {
                     differ.push(format!("{id}: {}: not decoded", item.name().unwrap_or("?")));
                     continue;
                 };
-                let theirs = serde_json::to_value(item.detail.as_ref()).unwrap_or_default();
+                let mut theirs = serde_json::to_value(item.detail.as_ref()).unwrap_or_default();
                 let mine = serde_json::to_value(twin.detail.as_ref()).unwrap_or_default();
+                if kind == "CircularPatternFeature"
+                    && let Some(ids) = symmetric_turn_ids(&theirs)
+                {
+                    theirs["suppressedElementsIds"] = ids;
+                }
                 for key in keys {
                     let Some(value) = mine.get(key) else {
                         continue;

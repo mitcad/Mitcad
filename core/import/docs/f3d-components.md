@@ -323,21 +323,77 @@ context is found on the first copy's body (`Importer::external_body`),
 so the components holding the other copies' bodies are shared like the
 rest, unless an item names the same body with a context too
 (`Named::with_context`, `named_body_owners`), whose links may need the
-one path to each copy's. Everything of a document named otherwise is
-copied whole, also below a component another rule names (before, the
-walk stopped there). Once the copies are made, the trace says how often
+one path to each copy's. Once the copies are made, the trace says how often
 the design evaluates each document's features (`Linker::trace_evaluations`):
 `document <name>: <n> features, <k> of them evaluated more than once`,
 each of those with its count and why its component is copied
 (`Document::sharing_blocker`: a rule of the copies above, or a feature
 that reads outside its component, by name), and the components each rule
-of `Linker::copy_also` names. An entity of a document named without a
-context other than a stored body (a face, an edge) is looked for among
-the bodies of every copy of the document in their components'
-coordinates (`Document::scope_bodies`) and seen through the one path to
-the component it is found in (`paths_to` with one path in `ops.rs`,
-`features.rs`, `sweeps.rs`): those documents stay copied whole until the
-lookups carry the path they found the entity through.
+of `Linker::copy_also` names.
+
+An entity of a document named without a context other than a stored body
+(a face, an edge), or a stored body no copy has matched yet, is looked
+for among the bodies of every copy of the document in their components'
+coordinates (`Document::scope_bodies`). Until mitcad#5053 the code using
+the match took the one path to the component it was found in (`paths_to`
+with one path in `ops.rs`, `features.rs`, `sweeps.rs`), so everything of
+such a document was copied whole. Now those documents' copies share like
+the others': the linker notes the occurrences its copies make
+(`Linker::fill` from another fill, `Linker::separate`, the copies for a
+context; not the fills' own), and a component the copies share is placed
+in each copy by such an occurrence, where a whole copy placed a copy of
+it. Of its paths, the one made of none of them is the path it had before
+it was shared, the original's, whose bodies come first among the copies'
+and which a whole copy left in place (`Linker::original_path`). The
+lookups note it as the path they found the entity through
+(`Importer::hint_path` for a reference the import knows no occurrence
+of), and the users of the match take the noted path, else that one, else
+the component's only path (`Importer::seen_path`: the links of a
+combine's tools, of a construction plane, a primitive's face, a profile
+face's projection and its sketch plane, a copy and paste from another
+component). A component placed on several paths without a copy's
+occurrence (placed more than once in the file) has no such path, as
+before. The trace names those documents: `copies keep no component of
+their own for document <GUID>: its entities named without a context are
+seen through the original's path`. A sketch (or another feature) whose
+link to a sibling component's geometry runs through the frames above
+both, as every link of the import does from the root, no longer counts as
+reading those frames (`Document::sharing_blocker`): the placements of the
+part of its two paths both share cancel out of the link's transform, so
+the component that places both parts is shared like the rest
+(mitcad#5053; before, a bearing's retainer that projects its ring's edges
+was copied with each frame that placed the bearing).
+
+A component the captured positions place occurrences in must differ only
+where the copies place them differently (mitcad#5174). Before, every such
+component was copied wherever a copy was made, as its `capture_position`
+features would move the occurrences in the original too. Now
+`Linker::copy_also` names only those whose paths' plans differ
+(`inside_plans::placed_apart`): the positions are read as the positions
+plan reads them (`plan_inside`: each level's placement in its parent,
+relative to the levels above as the earlier positions put them, at each
+position's point of the timeline), but along each path from the root to
+the component on its own, as if every level on it were a copy of its own.
+Each path's plan gives, by timeline index and occurrence, the placement
+in the component and whether it waits for the end of the timeline rather
+than coming in at its point (a joint after it, or the file moving an
+occurrence above it, as `Linker::place_at` leaves it). A path the
+positions do not pass leaves the occurrences where the other document
+has them, so it differs from one they pass. A component whose paths all
+have the same plan is shared: its one set of `capture_position` features
+places the occurrences where each copy's own would. The outer placements
+are read before the fills for this (`Importer::outer_steps`), and a
+second arrangement not filled yet is read through the component it is
+filled from (its paths then lead into that one's). The copies made for a
+reference's context still copy every component the positions place
+occurrences in (`Linker::copy_also_for_contexts`): they are made once the
+positions are planned, so the plan does not name the occurrences inside
+those copies, which stay where its last placements put them all through
+the timeline; a shared component would take the positions' placements at
+their points instead, a different result. The trace lists the components the rule kept copied, with
+their copies (`copies keep a component of their own for the positions
+inside`), and those it let the copies share (`copies share the
+components every copy places the occurrences in alike`).
 
 The occurrences inside start
 where the design's captured positions put them: each path's levels

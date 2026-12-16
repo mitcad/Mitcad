@@ -80,10 +80,20 @@ pub fn configure_libraries(json: &str) -> Result<String, VcsError> {
         })
         .or_else(|| print_library.parent().map(|p| p.join("cam-library")));
     mitcad_model::cam::library::set_user_cam_library(cam_library.clone());
+    // MitCad's default tool libraries, copied into it once (user
+    // 2026-12-14): the user's to change or delete from then on.
+    let installed = match &cam_library {
+        Some(folder) if mitcad_model::cam::tool_library::default_tool_libraries_used() => {
+            mitcad_model::cam::tool_library::install_default_tool_libraries(folder)
+                .unwrap_or_else(|e| vec![format!("not copied: {e}")])
+        }
+        _ => Vec::new(),
+    };
     let answer = json!({"root": cache.root.to_string_lossy(),
                         "extra": cache.extra.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>(),
                         "print_library": print_library.to_string_lossy(),
-                        "cam_library": cam_library.map(|p| p.to_string_lossy().into_owned())});
+                        "cam_library": cam_library.map(|p| p.to_string_lossy().into_owned()),
+                        "default_tool_libraries": installed});
     *CACHE.write().unwrap_or_else(|e| e.into_inner()) = Some(cache);
     Ok(answer.to_string())
 }

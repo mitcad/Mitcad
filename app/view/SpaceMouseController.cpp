@@ -303,7 +303,7 @@ void SpaceMouseController::connected(const QString& device) {
 bool SpaceMouseController::inSketch() {
   const bool flat = m_hooks.flat && m_hooks.flat();
   if (!flat) {
-    m_sketchFree = false;
+    m_sketchToggled = false;
   }
   return flat;
 }
@@ -311,16 +311,17 @@ bool SpaceMouseController::inSketch() {
 bool SpaceMouseController::rotationLocked() const {
   const SpaceMouseSettings settings = m_hooks.settings ? m_hooks.settings() : SpaceMouseSettings();
   const bool flat = m_hooks.flat && m_hooks.flat();
-  return spaceMouseRotationLocked(settings, flat, m_sketchFree);
+  return spaceMouseRotationLocked(settings, flat, m_sketchToggled);
 }
 
 bool SpaceMouseController::toggleRotationLock() {
   const bool flat = inSketch();
   bool locked = true;
   if (flat) {
-    // In a sketch: for this sketch only; the settings stay.
-    m_sketchFree = !m_sketchFree;
-    locked = !m_sketchFree;
+    // In a sketch: for this sketch only, from the state it started in
+    // (locked by default, mitcad#4963); the settings stay.
+    m_sketchToggled = !m_sketchToggled;
+    locked = rotationLocked();
   } else {
     SpaceMouseSettings settings = m_hooks.settings ? m_hooks.settings() : SpaceMouseSettings();
     settings.lockRotation = !settings.lockRotation;
@@ -338,7 +339,7 @@ bool SpaceMouseController::toggleRotationLock() {
 }
 
 void SpaceMouseController::sketchChanged() {
-  m_sketchFree = false;
+  m_sketchToggled = false;
   apply();
   reportRotationLock();
 }
@@ -419,8 +420,9 @@ void SpaceMouseController::apply() {
   if (!m_hooks.rates) {
     return;
   }
-  // A sketch's rotation stays locked until Lock Rotation frees it for that
-  // sketch (mitcad#1910); then the cap moves the view as outside a sketch.
+  // A sketch's rotation starts locked (mitcad#1910; free with Lock rotation
+  // in sketches off, mitcad#4963) until Lock Rotation toggles it for that
+  // sketch; freed, the cap moves the view as outside a sketch.
   SpaceMouseSettings settings = m_hooks.settings ? m_hooks.settings() : SpaceMouseSettings();
   // Preferences' 3D mouse switch is the device's: another program's input
   // moves the view while it is off (mitcad#3226).
@@ -428,7 +430,8 @@ void SpaceMouseController::apply() {
     settings.enabled = true;
   }
   const bool flat = inSketch();
-  settings.lockRotation = spaceMouseRotationLocked(settings, flat, m_sketchFree);
+  settings.lockRotation = spaceMouseRotationLocked(settings, flat, m_sketchToggled);
+  const bool sketchLocked = flat && settings.lockRotation;
   // A drawing's sheet takes the pan and the zoom only (mitcad#3132): its
   // rotation stays off whatever Lock Rotation says, so that a turn of the
   // cap neither tilts the sheet nor holds Dominant axis only's axis.
@@ -437,7 +440,7 @@ void SpaceMouseController::apply() {
   // axis until the cap comes to rest (mitcad#1720).
   // Another program's axes are on the full scale: the device's learned
   // reach stays its own (mitcad#3226).
-  const SpaceMouseRates rates = spaceMouseRates(settings, m_axes, planar || (flat && !m_sketchFree),
+  const SpaceMouseRates rates = spaceMouseRates(settings, m_axes, planar || sketchLocked,
                                                 m_navigated ? &m_navigateMemory : &m_memory);
   m_moving = rates.moving();
   // The motion's axes in the debug log (mitcad#1720), written as the cap

@@ -22,7 +22,7 @@ Ui-Init $App $Out $QtBin @{}
 $work = Join-Path $script:UiOut 'files'
 New-Item -ItemType Directory -Force $work | Out-Null
 $design = Join-Path $work 'move-nested-component.mitcad'
-$output = & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/move-nested-component.json') --save $design 2>&1
+$output = Ui-Run $Cli run (Join-Path $PSScriptRoot 'ui-scripts/move-nested-component.json') --save $design
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: the design was not made: $($output -join ' / ')" }
 $env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_STEP_MS = '100'

@@ -5237,7 +5237,6 @@ mitcad::BrowserController	Acknowledge Warning		-
 mitcad::BrowserController	Activate		-
 mitcad::BrowserController	Activate Component		-
 mitcad::BrowserController	Add Comment…		-
-mitcad::BrowserController	Appearance…		-
 mitcad::BrowserController	Assembly Pose	assembly: a component shown where it is posed or joined, or as built	-
 mitcad::BrowserController	Back to the color the component has automatically		-
 mitcad::BrowserController	Change Active Units		-

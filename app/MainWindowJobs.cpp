@@ -15,6 +15,7 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QPointer>
+#include <QScopeGuard>
 #include <QTimer>
 #include <QtLogging>
 
@@ -59,6 +60,61 @@ QString positionOf(const JobProgress& progress) {
 
 } // namespace
 
+// Jobs behind one progress dialog (mitcad#5090, MainWindow::beginJobBatch).
+struct JobBatch {
+  QString stage;       // what the dialog says
+  QElapsedTimer clock; // since the batch began
+  QPointer<ComputeProgress> dialog;
+  QPointer<QWidget> before; // the window that had the input when it showed
+  ModelJob* job = nullptr;  // the job waited for now
+  bool cancelled = false;
+};
+
+void MainWindow::beginJobBatch(const QString& stage) {
+  endJobBatch();
+  m_jobBatch = std::make_shared<JobBatch>();
+  m_jobBatch->stage = stage;
+  m_jobBatch->clock.start();
+}
+
+void MainWindow::setJobBatchStage(const QString& stage) {
+  if (m_jobBatch) {
+    m_jobBatch->stage = stage;
+  }
+}
+
+void MainWindow::pauseJobBatch() {
+  if (!m_jobBatch || !m_jobBatch->dialog || !m_jobBatch->dialog->isVisible()) {
+    return;
+  }
+  m_jobBatch->dialog->hide();
+  if (QWidget* back = m_jobBatch->before ? m_jobBatch->before.data() : m_jobBatch->dialog->parentWidget()->window();
+      !m_nativeUi && back != nullptr && back->isVisible()) {
+    back->activateWindow();
+  }
+}
+
+bool MainWindow::jobBatchCancelled() const { return m_jobBatch && m_jobBatch->cancelled; }
+
+void MainWindow::endJobBatch() {
+  const std::shared_ptr<JobBatch> batch = std::move(m_jobBatch);
+  m_jobBatch.reset();
+  if (!batch || !batch->dialog) {
+    return;
+  }
+  ComputeProgress* dialog = batch->dialog.data();
+  // The input back to the window that had it, as a job's own dialog gives
+  // it back (waitForJob).
+  const bool front = QApplication::activeWindow() == dialog;
+  QPointer<QWidget> back = batch->before ? batch->before.data() : dialog->parentWidget()->window();
+  dialog->hide();
+  dialog->deleteLater();
+  qDebug().noquote() << QStringLiteral("Progress dialog of the batch closed after %1 ms").arg(batch->clock.elapsed());
+  if (!m_nativeUi && front && back && back->isVisible()) {
+    back->activateWindow();
+  }
+}
+
 bool MainWindow::runJob(const QString& label, const QString& stage, const std::function<void(ModelJob&)>& job,
                         JobLog log) {
   // View picks are produced inside a frame; the presentation may not
@@ -101,8 +157,38 @@ void MainWindow::waitForJob(const QString& label, ModelJob& job, const QElapsedT
   // Scoped (mitcad#268): restored once, by the progress dialog or at the
   // end, also when the wait ends early or waits nest; logged.
   WaitCursor cursor(label);
-  std::unique_ptr<ComputeProgress> dialog;
-  QPointer<QWidget> before; // the window that had the input when it showed
+  // A batch's jobs share its dialog (mitcad#5090, beginJobBatch): due once
+  // the batch has run that long, saying the batch's stage and time, kept
+  // after this job; its Cancel stops the job waited for then.
+  const std::shared_ptr<JobBatch> batch = m_jobBatch;
+  ModelJob* const outerJob = batch ? batch->job : nullptr;
+  if (batch) {
+    batch->job = &job;
+    if (batch->cancelled) {
+      job.control().cancel();
+    }
+  }
+  const auto batchJobBack = qScopeGuard([&batch, outerJob] {
+    if (batch) {
+      batch->job = outerJob;
+    }
+  });
+  const auto due = [&batch, &clock] { return (batch ? batch->clock.elapsed() : clock.elapsed()) >= kDialogAfterMs; };
+  const auto stageNow = [&batch, &job] { return batch && !batch->stage.isEmpty() ? batch->stage : job.stage(); };
+  const auto timeShown = [&batch, &clock] { return batch ? batch->clock.elapsed() : clock.elapsed(); };
+  std::unique_ptr<ComputeProgress> own; // a dialog of this job's own
+  ComputeProgress* dialog = nullptr;    // its own or the batch's
+  QPointer<QWidget> before;             // the window that had the input when it showed
+  if (batch && batch->dialog) {
+    dialog = batch->dialog.data();
+    if (!dialog->isVisible()) {
+      // Hidden for a question (pauseJobBatch).
+      batch->before = QApplication::activeWindow();
+      dialog->showProgress(stageNow(), job.control().progress(), timeShown());
+      showDialog(dialog);
+    }
+    cursor.release();
+  }
   QEventLoop loop;
   // A wait ends when the worker is done, and when the dialog is due.
   const QMetaObject::Connection done = connect(m_worker, &ModelWorker::jobDone, &loop, &QEventLoop::quit);
@@ -119,9 +205,9 @@ void MainWindow::waitForJob(const QString& label, ModelJob& job, const QElapsedT
         shownAt = elapsed;
       }
     }
-    if (dialog) {
-      dialog->showProgress(job.stage(), progress, elapsed);
-    } else if (elapsed >= kDialogAfterMs) {
+    if (dialog != nullptr) {
+      dialog->showProgress(stageNow(), progress, timeShown());
+    } else if (due()) {
       loop.quit();
     }
   };
@@ -130,44 +216,65 @@ void MainWindow::waitForJob(const QString& label, ModelJob& job, const QElapsedT
   connect(&ticker, &QTimer::timeout, &loop, tick);
   ticker.start();
   while (!m_worker->waitFor(milliseconds(0))) {
-    if (!dialog && clock.elapsed() >= kDialogAfterMs) {
+    if (dialog == nullptr && due()) {
       // Modal to what has the input now: the window, or a dialog of its
       // own (Change Parameters), whose input it then blocks.
       QWidget* blocked = QApplication::activeModalWidget();
       before = QApplication::activeWindow();
-      dialog = std::make_unique<ComputeProgress>(blocked != nullptr ? blocked : this);
-      connect(dialog.get(), &ComputeProgress::cancelRequested, this, [&job, &label, &clock] {
-        qDebug().noquote() << QStringLiteral("Computing %1: cancel requested after %2 ms").arg(label).arg(clock.elapsed());
-        job.control().cancel();
-      });
-      dialog->showProgress(job.stage(), job.control().progress(), clock.elapsed());
-      showDialog(dialog.get());
+      if (batch) {
+        // The batch's, kept until it ends (endJobBatch), which deletes it.
+        auto* made = new ComputeProgress(blocked != nullptr ? blocked : this);
+        batch->dialog = made;
+        batch->before = before;
+        connect(made, &ComputeProgress::cancelRequested, this, [weak = std::weak_ptr<JobBatch>(batch)] {
+          const std::shared_ptr<JobBatch> stopped = weak.lock();
+          if (!stopped) {
+            return;
+          }
+          qDebug().noquote() << QStringLiteral("Computing %1: cancel requested after %2 ms")
+                                    .arg(stopped->stage)
+                                    .arg(stopped->clock.elapsed());
+          stopped->cancelled = true;
+          if (stopped->job != nullptr) {
+            stopped->job->control().cancel();
+          }
+        });
+        dialog = made;
+      } else {
+        own = std::make_unique<ComputeProgress>(blocked != nullptr ? blocked : this);
+        connect(own.get(), &ComputeProgress::cancelRequested, this, [&job, &label, &clock] {
+          qDebug().noquote() << QStringLiteral("Computing %1: cancel requested after %2 ms").arg(label).arg(clock.elapsed());
+          job.control().cancel();
+        });
+        dialog = own.get();
+      }
+      dialog->showProgress(stageNow(), job.control().progress(), timeShown());
+      showDialog(dialog);
       // The dialog takes clicks; the cursor says so.
       cursor.release();
       qDebug().noquote() << QStringLiteral("Progress dialog shown: %1").arg(label);
     }
 #ifdef MITCAD_MACOS_NATIVE_UI
     if (m_nativeUi) {
-      waitNativeUntil([&] {
-        return m_worker->waitFor(milliseconds(0)) || (!dialog && clock.elapsed() >= kDialogAfterMs);
-      });
+      waitNativeUntil([&] { return m_worker->waitFor(milliseconds(0)) || (dialog == nullptr && due()); });
     } else
 #endif
     {
-      loop.exec(dialog ? QEventLoop::AllEvents : QEventLoop::ExcludeUserInputEvents);
+      loop.exec(dialog != nullptr ? QEventLoop::AllEvents : QEventLoop::ExcludeUserInputEvents);
     }
     // A loop returns at once while the application quits: wait a little.
-    m_worker->waitFor(milliseconds(dialog ? 10 : 0));
+    m_worker->waitFor(milliseconds(dialog != nullptr ? 10 : 0));
   }
   disconnect(done);
   cursor.release();
-  if (dialog) {
+  if (own) {
     // The input goes back to the window that had it (or the one the dialog
     // blocked) while the application is in front: without a window
-    // manager, as on a test's X server, nothing else gives it back.
-    const bool front = QApplication::activeWindow() == dialog.get();
-    QPointer<QWidget> back = before ? before.data() : dialog->parentWidget()->window();
-    dialog.reset();
+    // manager, as on a test's X server, nothing else gives it back. A
+    // batch's dialog stays (endJobBatch gives the input back).
+    const bool front = QApplication::activeWindow() == own.get();
+    QPointer<QWidget> back = before ? before.data() : own->parentWidget()->window();
+    own.reset();
     if (!m_nativeUi && front && back && back->isVisible()) {
       back->activateWindow();
     }

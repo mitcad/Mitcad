@@ -78,8 +78,28 @@ QString keysText(const QString& motion, const QJsonArray& points) {
   return shown.join(QStringLiteral(", "));
 }
 
-// A joint motion as the motion box keeps it: "<joint uid> <motion>".
-QString motionId(const QString& joint, const QString& motion) { return QStringLiteral("%1 %2").arg(joint, motion); }
+// A joint motion as the motion box keeps it: "<joint uid> <motion>", and
+// for a key of a flexible occurrence "<joint uid> <motion> <occurrence
+// uid>" (mitcad#4999).
+QString motionId(const QString& joint, const QString& motion, const QString& occurrence = QString()) {
+  return occurrence.isEmpty() ? QStringLiteral("%1 %2").arg(joint, motion)
+                              : QStringLiteral("%1 %2 %3").arg(joint, motion, occurrence);
+}
+
+// A study key's joint motion as motionId() writes it.
+QString keyId(const QJsonObject& key) {
+  return motionId(key.value(QStringLiteral("joint")).toString(), key.value(QStringLiteral("motion")).toString(),
+                  key.value(QStringLiteral("occurrence")).toString());
+}
+
+// The key a row of the list shows: its joint uid in the first column's
+// data, its flexible occurrence's uid (empty for none) beside it.
+constexpr int kOccurrenceRole = Qt::UserRole + 1;
+
+QString rowId(const QTreeWidgetItem* item) {
+  return motionId(item->data(0, Qt::UserRole).toString(), item->text(1),
+                  item->data(0, kOccurrenceRole).toString());
+}
 
 } // namespace
 
@@ -141,7 +161,11 @@ MotionStudyDialog::MotionStudyDialog(MotionStudyHost host, const QString& study,
 
   auto* keying = new QHBoxLayout;
   m_motion = new QComboBox(this);
+  m_motion->setObjectName(QStringLiteral("motionKeyJoint"));
   m_motion->setToolTip(tr("The joint's free motion to key at the current step"));
+  // Alt+J: the box takes the keyboard (arrows, Home, End).
+  auto* motionLabel = new QLabel(tr("&Joint"), this);
+  motionLabel->setBuddy(m_motion);
   m_value = new QLineEdit(this);
   m_value->setObjectName(QStringLiteral("motionKeyValue"));
   m_value->setPlaceholderText(tr("where the joint is"));
@@ -150,6 +174,7 @@ MotionStudyDialog::MotionStudyDialog(MotionStudyHost host, const QString& study,
   auto* remove = new QPushButton(tr("&Remove Key"), this);
   auto* valueLabel = new QLabel(tr("&Value"), this);
   valueLabel->setBuddy(m_value);
+  keying->addWidget(motionLabel);
   keying->addWidget(m_motion, 1);
   keying->addWidget(valueLabel);
   keying->addWidget(m_value, 1);
@@ -210,7 +235,7 @@ MotionStudyDialog::MotionStudyDialog(MotionStudyHost host, const QString& study,
   // A row chosen in the list: its joint motion is the one Add Key keys.
   connect(m_keys, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) {
     if (!m_updating && item != nullptr) {
-      chooseMotion(motionId(item->data(0, Qt::UserRole).toString(), item->text(1)));
+      chooseMotion(rowId(item));
     }
   });
   connect(m_play, &QPushButton::toggled, this, [this](bool on) { play(on); });
@@ -263,6 +288,18 @@ void MotionStudyDialog::readStudies() {
       m_studies->addItem(value.toObject().value(QStringLiteral("name")).toString());
     }
     m_joints = m_host.model->queryObject({{QStringLiteral("query"), QStringLiteral("joints")}});
+    // The components of linked designs (a link, or a component of a design
+    // linked with its components): their joints move only inside a
+    // flexible occurrence (mitcad#4999).
+    m_readOnly.clear();
+    const QJsonObject components = m_host.model->queryObject({{QStringLiteral("query"), QStringLiteral("components")}});
+    for (const QJsonValue& value : components.value(QStringLiteral("components")).toArray()) {
+      const QJsonObject component = value.toObject();
+      const bool linked = component.value(QStringLiteral("link")).isString();
+      if (linked || component.contains(QStringLiteral("linked_in"))) {
+        m_readOnly << component.value(QStringLiteral("uid")).toString();
+      }
+    }
   } catch (const std::exception&) {
   }
   m_studies->setCurrentText(m_study);
@@ -293,9 +330,7 @@ void MotionStudyDialog::showStudy(const QString& name) {
   // Add Key keys the study's first keyed joint motion until another is
   // chosen (in the box, or a row of the list).
   if (!keys.isEmpty()) {
-    const QJsonObject first = keys.first().toObject();
-    chooseMotion(motionId(first.value(QStringLiteral("joint")).toString(),
-                          first.value(QStringLiteral("motion")).toString()));
+    chooseMotion(keyId(keys.first().toObject()));
   }
   fillKeys();
   m_message->clear();
@@ -303,12 +338,21 @@ void MotionStudyDialog::showStudy(const QString& name) {
                             .arg(m_study)
                             .arg(study.value(QStringLiteral("steps")).toInt())
                             .arg(keys.size());
+  QStringList offered;
+  for (int i = 0; i < m_motion->count(); ++i) {
+    offered << m_motion->itemText(i);
+  }
+  qDebug().noquote() << QStringLiteral("Joint motions to key in %1: %2")
+                            .arg(m_study, offered.isEmpty() ? QStringLiteral("none") : offered.join(QStringLiteral(", ")));
   for (const QJsonValue& value : keys) {
     const QJsonObject key = value.toObject();
     const QString motion = key.value(QStringLiteral("motion")).toString();
+    QString joint = key.value(QStringLiteral("joint_name")).toString();
+    if (key.contains(QStringLiteral("occurrence"))) {
+      joint = QStringLiteral("%1 (%2)").arg(joint, key.value(QStringLiteral("occurrence_name")).toString());
+    }
     qDebug().noquote() << QStringLiteral("Keys of %1 %2 in %3: %4")
-                              .arg(key.value(QStringLiteral("joint_name")).toString(), motion, m_study,
-                                   keysText(motion, key.value(QStringLiteral("points")).toArray()));
+                              .arg(joint, motion, m_study, keysText(motion, key.value(QStringLiteral("points")).toArray()));
   }
 }
 
@@ -338,12 +382,42 @@ void MotionStudyDialog::refresh() {
 void MotionStudyDialog::fillJoints() {
   const QString current = m_motion->currentData().toString();
   m_motion->clear();
-  for (const QJsonValue& value : m_joints.value(QStringLiteral("joints")).toArray()) {
+  const QJsonArray joints = m_joints.value(QStringLiteral("joints")).toArray();
+  // The design's own joints. Those of a linked design are read only: keyed
+  // without an occurrence they could not be played, so they are offered
+  // below, in their flexible occurrences.
+  for (const QJsonValue& value : joints) {
     const QJsonObject joint = value.toObject();
+    if (m_readOnly.contains(joint.value(QStringLiteral("component")).toString())) {
+      continue;
+    }
+    const QString uid = joint.value(QStringLiteral("uid")).toString();
     for (const QJsonValue& motion : joint.value(QStringLiteral("motions")).toArray()) {
-      const QString uid = joint.value(QStringLiteral("uid")).toString();
       m_motion->addItem(QStringLiteral("%1 %2").arg(joint.value(QStringLiteral("name")).toString(), motion.toString()),
-                        QStringLiteral("%1 %2").arg(uid, motion.toString()));
+                        motionId(uid, motion.toString()));
+    }
+  }
+  // The joints of each flexible occurrence, keyed for it alone
+  // (mitcad#4999): those of its component and of the flexible occurrences
+  // nested in it, as `drive_joint` with `occurrence` takes them (the
+  // `joints` query's `flexible` entry has their values there).
+  for (const QJsonValue& value : m_joints.value(QStringLiteral("flexible")).toArray()) {
+    const QJsonObject flexible = value.toObject();
+    const QString occurrence = flexible.value(QStringLiteral("occurrence")).toString();
+    const QString component = flexible.value(QStringLiteral("component")).toString();
+    const QJsonObject inside = flexible.value(QStringLiteral("values")).toObject();
+    for (const QJsonValue& candidate : joints) {
+      const QJsonObject joint = candidate.toObject();
+      const QString uid = joint.value(QStringLiteral("uid")).toString();
+      if (joint.value(QStringLiteral("component")).toString() != component && !inside.contains(uid)) {
+        continue;
+      }
+      for (const QJsonValue& motion : joint.value(QStringLiteral("motions")).toArray()) {
+        m_motion->addItem(tr("%1 %2 in %3")
+                              .arg(joint.value(QStringLiteral("name")).toString(), motion.toString(),
+                                   flexible.value(QStringLiteral("name")).toString()),
+                          motionId(uid, motion.toString(), occurrence));
+      }
     }
   }
   const int at = m_motion->findData(current);
@@ -365,7 +439,7 @@ void MotionStudyDialog::fillKeys() {
   // frame, each slider move, after Add Key).
   QString chosen;
   if (const QTreeWidgetItem* current = m_keys->currentItem()) {
-    chosen = motionId(current->data(0, Qt::UserRole).toString(), current->text(1));
+    chosen = rowId(current);
   }
   const bool updating = m_updating;
   m_updating = true;
@@ -375,13 +449,20 @@ void MotionStudyDialog::fillKeys() {
     const QString motion = key.value(QStringLiteral("motion")).toString();
     const QJsonArray points = key.value(QStringLiteral("points")).toArray();
     // One row per joint motion: all its keys, in the order of their steps.
+    // A key of a flexible occurrence names it (mitcad#4999): "Rod stroke
+    // in Cylinder:1".
     auto* item = new QTreeWidgetItem(m_keys);
-    item->setText(0, key.value(QStringLiteral("joint_name")).toString());
+    const QString joint = key.value(QStringLiteral("joint_name")).toString();
+    const QString occurrence = key.value(QStringLiteral("occurrence")).toString();
+    item->setText(0, occurrence.isEmpty()
+                         ? joint
+                         : tr("%1 in %2").arg(joint, key.value(QStringLiteral("occurrence_name")).toString()));
     item->setText(1, motion);
     item->setText(2, keysText(motion, points));
     item->setText(3, motionValue(motion, valueAt(points, m_step)));
     item->setData(0, Qt::UserRole, key.value(QStringLiteral("joint")).toString());
-    if (!chosen.isEmpty() && motionId(key.value(QStringLiteral("joint")).toString(), motion) == chosen) {
+    item->setData(0, kOccurrenceRole, occurrence);
+    if (!chosen.isEmpty() && keyId(key) == chosen) {
       m_keys->setCurrentItem(item);
     }
   }
@@ -389,19 +470,38 @@ void MotionStudyDialog::fillKeys() {
   m_stepLabel->setText(QStringLiteral("%1 / %2").arg(rounded(m_step)).arg(m_slider->maximum()));
 }
 
-QString MotionStudyDialog::valuesText(const QJsonObject& values) const {
+QString MotionStudyDialog::valuesText(const QJsonObject& answer) const {
   QStringList parts;
-  for (auto joint = values.begin(); joint != values.end(); ++joint) {
-    QString name = joint.key();
-    for (const QJsonValue& value : m_joints.value(QStringLiteral("joints")).toArray()) {
-      if (value.toObject().value(QStringLiteral("uid")).toString() == joint.key()) {
+  // Per joint uid its motions' values; `in`: the flexible occurrence they
+  // are of (mitcad#4999), written after the joint's name.
+  const auto add = [this, &parts](const QJsonObject& values, const QString& in) {
+    for (auto joint = values.begin(); joint != values.end(); ++joint) {
+      QString name = joint.key();
+      for (const QJsonValue& value : m_joints.value(QStringLiteral("joints")).toArray()) {
+        if (value.toObject().value(QStringLiteral("uid")).toString() == joint.key()) {
+          name = value.toObject().value(QStringLiteral("name")).toString();
+        }
+      }
+      if (!in.isEmpty()) {
+        name = QStringLiteral("%1 in %2").arg(name, in);
+      }
+      const QJsonObject motions = joint.value().toObject();
+      for (auto motion = motions.begin(); motion != motions.end(); ++motion) {
+        parts << QStringLiteral("%1 %2 %3").arg(name, motion.key(),
+                                                motionValue(motion.key(), motion.value().toDouble()));
+      }
+    }
+  };
+  add(answer.value(QStringLiteral("values")).toObject(), QString());
+  const QJsonObject flexible = answer.value(QStringLiteral("flexible")).toObject();
+  for (auto occurrence = flexible.begin(); occurrence != flexible.end(); ++occurrence) {
+    QString name = occurrence.key();
+    for (const QJsonValue& value : m_joints.value(QStringLiteral("flexible")).toArray()) {
+      if (value.toObject().value(QStringLiteral("occurrence")).toString() == occurrence.key()) {
         name = value.toObject().value(QStringLiteral("name")).toString();
       }
     }
-    const QJsonObject motions = joint.value().toObject();
-    for (auto motion = motions.begin(); motion != motions.end(); ++motion) {
-      parts << QStringLiteral("%1 %2 %3").arg(name, motion.key(), motionValue(motion.key(), motion.value().toDouble()));
-    }
+    add(occurrence.value().toObject(), name);
   }
   return parts.join(QStringLiteral(", "));
 }
@@ -456,11 +556,11 @@ bool MotionStudyDialog::goTo(double step) {
     m_host.status(tr("%1: %2").arg(m_study, message), false);
     qDebug().noquote() << QStringLiteral("Playback of %1 stopped at step %2: %3")
                               .arg(m_study, rounded(m_step), message);
-    m_lastValues = valuesText(answer.value(QStringLiteral("values")).toObject());
+    m_lastValues = valuesText(answer);
     return false;
   }
   m_message->clear();
-  m_lastValues = valuesText(answer.value(QStringLiteral("values")).toObject());
+  m_lastValues = valuesText(answer);
   return true;
 }
 
@@ -528,7 +628,7 @@ void MotionStudyDialog::addKey() {
   stop(QStringLiteral("a key added"));
   const QString chosen = m_motion->currentData().toString();
   const QStringList motion = chosen.split(QLatin1Char(' '));
-  if (motion.size() != 2) {
+  if (motion.size() != 2 && motion.size() != 3) {
     m_message->setText(tr("The design has no joint with a free motion to key."));
     return;
   }
@@ -538,6 +638,11 @@ void MotionStudyDialog::addKey() {
                       {QStringLiteral("joint"), motion.at(0)},
                       {QStringLiteral("motion"), motion.at(1)},
                       {QStringLiteral("step"), step}};
+  // A joint of a flexible occurrence: keyed for that occurrence alone
+  // (mitcad#4999), where it is there when no value is typed.
+  if (motion.size() == 3) {
+    command.insert(QStringLiteral("occurrence"), motion.at(2));
+  }
   // A minus sign typed as the typographic one (−60°) is the value's minus.
   const QString value = m_value->text().trimmed().replace(QChar(0x2212), QLatin1Char('-'));
   if (!value.isEmpty()) {
@@ -563,8 +668,7 @@ void MotionStudyDialog::addKey() {
   QJsonArray points;
   for (const QJsonValue& entryKey : entry().value(QStringLiteral("keys")).toArray()) {
     const QJsonObject key = entryKey.toObject();
-    if (motionId(key.value(QStringLiteral("joint")).toString(), key.value(QStringLiteral("motion")).toString()) ==
-        chosen) {
+    if (keyId(key) == chosen) {
       points = key.value(QStringLiteral("points")).toArray();
     }
   }
@@ -579,7 +683,7 @@ void MotionStudyDialog::addKey() {
   }
   for (int i = 0; i < m_keys->topLevelItemCount(); ++i) {
     QTreeWidgetItem* item = m_keys->topLevelItem(i);
-    if (motionId(item->data(0, Qt::UserRole).toString(), item->text(1)) == chosen) {
+    if (rowId(item) == chosen) {
       m_keys->setCurrentItem(item);
     }
   }
@@ -597,17 +701,35 @@ void MotionStudyDialog::removeKey() {
     m_message->setText(tr("Select a key in the list."));
     return;
   }
-  if (!m_host.run({{QStringLiteral("cmd"), QStringLiteral("remove_study_key")},
-                   {QStringLiteral("study"), m_study},
-                   {QStringLiteral("joint"), item->data(0, Qt::UserRole).toString()},
-                   {QStringLiteral("motion"), item->text(1)},
-                   {QStringLiteral("step"), m_step}},
-                  nullptr)) {
+  // The row's key as it is now: the command may fill the list again.
+  const QString joint = item->text(0);
+  const QString motion = item->text(1);
+  const QString id = rowId(item);
+  QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("remove_study_key")},
+                      {QStringLiteral("study"), m_study},
+                      {QStringLiteral("joint"), item->data(0, Qt::UserRole).toString()},
+                      {QStringLiteral("motion"), motion},
+                      {QStringLiteral("step"), m_step}};
+  // A key of a flexible occurrence is removed with it (mitcad#4999).
+  const QString occurrence = item->data(0, kOccurrenceRole).toString();
+  if (!occurrence.isEmpty()) {
+    command.insert(QStringLiteral("occurrence"), occurrence);
+  }
+  if (!m_host.run(command, nullptr)) {
     return;
   }
   qDebug().noquote() << QStringLiteral("Key removed from %1: %2 %3 at step %4")
-                            .arg(m_study, item->text(0), item->text(1), rounded(m_step));
+                            .arg(m_study, joint, motion, rounded(m_step));
   refresh();
+  // The keys the row's joint motion has left (the key with its occurrence).
+  QString left = QStringLiteral("none");
+  for (const QJsonValue& value : entry().value(QStringLiteral("keys")).toArray()) {
+    const QJsonObject key = value.toObject();
+    if (keyId(key) == id) {
+      left = keysText(motion, key.value(QStringLiteral("points")).toArray());
+    }
+  }
+  qDebug().noquote() << QStringLiteral("Keys of %1 %2 in %3: %4").arg(joint, motion, m_study, left);
 }
 
 void MotionStudyDialog::keep() {
@@ -622,7 +744,7 @@ void MotionStudyDialog::keep() {
   m_previewed = false;
   qDebug().noquote() << QStringLiteral("Kept %1 at step %2: %3")
                             .arg(m_study, rounded(m_step),
-                                 valuesText(result.value(QStringLiteral("values")).toObject()));
+                                 valuesText(result));
   close();
 }
 

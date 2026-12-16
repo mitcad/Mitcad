@@ -11,6 +11,7 @@ use crate::features::FeatureDef;
 use crate::ids::{ComponentUid, FeatureUid};
 use crate::kernel::Kernel;
 use crate::policy::{self, DesignPreset, Policy, PolicyObject, Setting, Violation};
+use crate::project_policy::StartPreset;
 use crate::transform::Transform;
 
 /// The component a new design starts with, active: named as any other new
@@ -84,6 +85,29 @@ impl DocState {
     /// `set_units`, but as its initial state, not a change.
     pub(crate) fn new_design_in(length: LengthUnit) -> Self {
         Self::new_design_from_preset(length, DesignPreset::Hybrid)
+    }
+
+    /// A new design's state for a built-in preset or an own preset's
+    /// settings (mitcad#4973): an own preset starts with the root alone,
+    /// active, with its settings, as Assembly and Component do.
+    /// `display`, when given, is its sketch display (mitcad#3618).
+    pub(crate) fn new_design_for(
+        length: LengthUnit,
+        start: StartPreset,
+        display: Option<&crate::SketchDisplay>,
+    ) -> Self {
+        let preset = match start {
+            StartPreset::BuiltIn(preset) => preset,
+            StartPreset::Own(_) => DesignPreset::Component,
+        };
+        let mut state = match display {
+            Some(display) => Self::new_design_with(length, preset, display),
+            None => Self::new_design_from_preset(length, preset),
+        };
+        if let StartPreset::Own(policy) = start {
+            state.assembly.root_policy = policy;
+        }
+        state
     }
 
     pub(crate) fn new_design_from_preset(length: LengthUnit, preset: DesignPreset) -> Self {
@@ -224,6 +248,21 @@ impl<K: Kernel> Document<K> {
     pub fn new_design_from_preset(kernel: K, length: LengthUnit, preset: DesignPreset) -> Self {
         let mut document =
             Self::from_state(kernel, DocState::new_design_from_preset(length, preset));
+        document.mark_saved();
+        document
+    }
+
+    /// A new design that starts with a built-in preset or an own preset's
+    /// settings (mitcad#4973, [`DocState::new_design_for`]) and `display`
+    /// as its sketch display; it is not modified.
+    pub fn new_design_for(
+        kernel: K,
+        length: LengthUnit,
+        start: StartPreset,
+        display: &crate::SketchDisplay,
+    ) -> Self {
+        let state = DocState::new_design_for(length, start, Some(display));
+        let mut document = Self::from_state(kernel, state);
         document.mark_saved();
         document
     }
@@ -471,8 +510,16 @@ impl<K: Kernel> Document<K> {
     /// checks are on ([`Document::with_policy_checks`]). Every change goes
     /// through here before it is computed or committed (`apply_with`,
     /// `apply_move`, previews), so a move or reparenting is refused before
-    /// anything changes.
+    /// anything changes. The project's enforced design policy
+    /// ([`Document::project_refusal`], mitcad#4973) is checked on every
+    /// route, also while the design policy's own checks are off (a paste),
+    /// except for an importer replaying a file.
     pub(crate) fn check_policy(&self, next: &DocState) -> Result<(), ModelError> {
+        if !self.policy_suspended
+            && let Some(message) = self.project_refusal(next)
+        {
+            return Err(invalid(message));
+        }
         if !self.policy_checks {
             return Ok(());
         }
@@ -480,6 +527,45 @@ impl<K: Kernel> Document<K> {
             None => Ok(()),
             Some(message) => Err(invalid(message)),
         }
+    }
+
+    /// Sets the design policy of the project the design is in, or None
+    /// outside a project (mitcad#4973). Runtime context: not saved, not an
+    /// undo step, and nothing in the design changes; a design whose root
+    /// does not match an enforced policy stays as it is.
+    pub fn set_project_policy(&mut self, policy: Option<crate::project_policy::ProjectPolicy>) {
+        self.project_policy = policy;
+    }
+
+    /// The design policy of the project the design is in, if it has one.
+    pub fn project_policy(&self) -> Option<&crate::project_policy::ProjectPolicy> {
+        self.project_policy.as_ref()
+    }
+
+    /// Whether the root keeps to the project's design policy: true without
+    /// one and when it is soft ([`crate::project_policy::ProjectPolicy::fits`]).
+    pub fn fits_project_policy(&self) -> bool {
+        self.project_policy
+            .as_ref()
+            .is_none_or(|p| p.fits(&self.state.assembly.root_policy))
+    }
+
+    /// Why the project's enforced design policy refuses `next`'s root
+    /// policy (mitcad#4973): a change that loosens the root beyond every
+    /// allowed preset, or that takes a design that does not match yet
+    /// further from them. None when the root does not change, without a
+    /// policy and when it is soft.
+    pub fn project_refusal(&self, next: &DocState) -> Option<String> {
+        let rule = self.project_policy.as_ref()?;
+        rule.refusal(&self.state.assembly.root_policy, &next.assembly.root_policy)
+    }
+
+    /// [`Document::project_refusal`] of setting the root's policy to
+    /// `policy`: what the Design Policy dialog shows before OK.
+    pub fn project_refusal_of_root(&self, policy: &Policy) -> Option<String> {
+        self.project_policy
+            .as_ref()?
+            .refusal(&self.state.assembly.root_policy, policy)
     }
 
     /// Why the design policy refuses `next` (see [`Document::check_policy`]),

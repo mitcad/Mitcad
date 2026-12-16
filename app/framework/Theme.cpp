@@ -531,6 +531,13 @@ const std::vector<RoleEntry>& roleTable() {
       // whose see-through material keeps TextHidden, nor on the active
       // component's tint, where the name keeps TextHidden too.
       MITCAD_ROLE(TextHiddenDocked, hex(0x636870), hex(0x9398a0), Text, TextHiddenDocked),
+      // The machine's table in Simulate (FX1): a cast iron grey under the
+      // stock, its holes' rings dark on it.
+      MITCAD_SAME(CamTable, hex(0x9aa0a6), View),
+      MITCAD_SAME(CamTableHole, hex(0x2b2e32), View),
+      // What holds the stock (FX2): a blued steel, apart from the table's
+      // grey and from every stock material.
+      MITCAD_SAME(CamFixture, hex(0x8fabc8), View),
   };
   return table;
 }

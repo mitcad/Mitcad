@@ -16,8 +16,21 @@
 //   Place:   a project and a folder in it, and a design's name typed in
 //            the dialog (a clash with a file there shown inline): Save to
 //            Project, Save As, Version History's Save Copy As.
-//   Design:  a design of a project (Insert Component).
+//   Design:  a design of a project (Insert Component), or several with
+//            `multiple` (mitcad#5090: Ctrl+click and Shift+click select
+//            more design rows, the project and folder rows are not
+//            selectable then; a double-click takes that design alone).
 //   Project: a project (Open Project).
+//
+// The projects show at once when earlier reads found them (mitcad#5090,
+// ProjectsReadCache.hpp: the Projects panel's, the Start page's, the
+// picker's last opening); the picker reads them again behind them and
+// rebuilds the rows only when what they show changed, keeping what is
+// open, current and selected ("Reading the projects…" only while nothing
+// is known). Logs: "Project picker <title>: shown from earlier reads, <n>
+// projects, read again", "Project picker <title>: projects read in <n> ms:
+// <folder> project_tree <n> ms, presets <n> ms | ...", "Project picker
+// <title>: read again, unchanged" ("changed", then the rows' lines again).
 //
 // Only projects with versions are offered for a place or a design (no
 // project without versions, none whose folder is missing); Open Project
@@ -32,8 +45,10 @@
 // "Project picker name at x,y", "Project picker button <text> at x,y"
 // (main window coordinates); "Project picker selected <key>"; "Project
 // picker target <key>/<path>: free" ("exists", "invalid"); "Project
-// picker <title>: chose <path>" ("another folder", "another file", "new project",
-// "browse community", "cancelled").
+// picker <title>: chose <path>" ("chose <n> designs: <path> | <path>",
+// "another folder", "another file", "new project", "browse community",
+// "cancelled"); with several designs "Project picker chosen <n>: <key> |
+// <key>" ("chosen 0: none") as the selection changes.
 //
 // New Folder (Place, mitcad#1649): a folder made in the selected project or
 // folder, named in place in the list as the Projects panel's New Folder is
@@ -51,6 +66,7 @@
 #include <optional>
 
 #include <QString>
+#include <QStringList>
 
 class QWidget;
 
@@ -92,6 +108,8 @@ struct ProjectPickerOptions {
   // makes the folder `path` (relative, '/') in the project at `root` with
   // this; none without it.
   std::function<ProjectFolderMade(const QString& root, const QString& path)> makeFolder;
+  // Design: several designs may be chosen (Insert Component, mitcad#5090).
+  bool multiple = false;
 };
 
 struct ProjectPickerResult {
@@ -103,6 +121,9 @@ struct ProjectPickerResult {
   // Place: the new design's file; Design: the design chosen; Project: the
   // project's folder. Absolute, '/'.
   QString path;
+  // Design: every design chosen, in the list's order (`path` the first);
+  // one unless `multiple`. Absolute, '/'.
+  QStringList paths;
 };
 
 // The picker, modal to `parent`; none when cancelled.

@@ -44,6 +44,11 @@ struct Settings {
   int jobs = 1;
   std::uint64_t memory = 0;  // bytes per child, 0: no limit
   double timeout = 0.0;      // seconds per child, 0: none
+  // Seconds from the run's start after which run_all starts no more
+  // children and ends every one still running (mitcad#5073); each is
+  // reported as usual, with why it did not finish. 0: none. Not scaled by
+  // MITCAD_TEST_TIME_SCALE: it is the caller's own limit.
+  double deadline = 0.0;
 };
 
 // How a child ended.

@@ -43,11 +43,19 @@
 //!   of hundreds of segments whose walls meet takes minutes, longer than
 //!   the limit, and still computes (mitcad#2881). Untapered ones run on the
 //!   evaluation's thread as before.
+//!
+//! Calls that go on past a cancel ([`continued_section`], mitcad#4163): the
+//! section of a body for the sketch's section snaps, read in the background
+//! and cancelled by the user's next edit. OCCT's face/face intersection
+//! (`IntTools_FaceFace::Perform`) takes no progress range, so one slow face
+//! held each edit for that face's whole time; the section now goes on on a
+//! thread of its own, over a detached copy of the body, and the next read
+//! of the same body and plane takes its result.
 
 use std::sync::Arc;
 
-use mitcad_model::abandon::KernelCalls;
-use mitcad_model::{KernelError, RecomputeMonitor};
+use mitcad_model::abandon::{ContinuedCall, ContinuedCalls, ContinuedKey, KernelCalls};
+use mitcad_model::{KernelError, RecomputeMonitor, SectionCurve};
 
 use super::cancel;
 
@@ -105,6 +113,25 @@ pub fn abandonable_on_cancel<T: Send + 'static>(
     call: impl FnOnce() -> Result<T, KernelError> + Send + 'static,
 ) -> Result<T, KernelError> {
     mitcad_model::abandon::abandonable_on_cancel(Occt, call)
+}
+
+/// The sections of bodies left running by sketch section reads that a
+/// cancel stopped, or returned and not taken yet, of every document (the
+/// keys' readers keep them apart).
+static SECTIONS: ContinuedCalls<Vec<SectionCurve>> = ContinuedCalls::new();
+
+/// Runs the section `prepare` makes (on this thread, over a detached copy
+/// of the body) so that it goes on past this thread's cancel
+/// (`mitcad_model::abandon::continued`), with the monitor of the
+/// [`cancel::interruptible`] it runs in: a cancel fails it as cancelled at
+/// once, and the next call with `key` takes the section's result. Without
+/// a monitor it runs on this thread.
+pub fn continued_section(
+    key: ContinuedKey,
+    prepare: impl FnOnce() -> Result<ContinuedCall<Vec<SectionCurve>>, KernelError>,
+) -> Result<Vec<SectionCurve>, KernelError> {
+    let monitor = cancel::current().map(|(monitor, _)| monitor);
+    mitcad_model::abandon::continued(Occt, &SECTIONS, key, monitor, prepare)
 }
 
 /// The settings for C++ (`mitcad_bridge/lib.h`), in seconds, 0 for none.

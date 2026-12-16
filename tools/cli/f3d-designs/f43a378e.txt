@@ -8,10 +8,17 @@
 # pattern of a circular pattern of the dimples (#17) comes in from its
 # own start where it has the time, else on the file's state before it.
 # The dimples' drill dent is placed where the history removes material
-# (#15, inferred). Nothing falls back. The final bodies are within 1e-4
+# (#15, inferred). Nothing falls back. The final bodies were within 1e-4
 # of the stored volumes (a tolerance that stood in the field of retried
-# items, where it checked nothing, until mitcad#2739).
+# items, where it checked nothing, until mitcad#2739). The tapped holes
+# #19 come in at the thread's minor diameter, 4.234 mm, as the file's
+# history widens them in a state of its own (mitcad#4835), also where
+# that widening is below the measures' noise relative to the segment's
+# large body (mitcad#4898); with bores of 4.23 mm the manifold body,
+# whose holes project the segment's bores, was 1.9e-5 larger than the
+# file's, so the tolerance is 1.5e-5 (the segment's body is 9e-6 less
+# than the file's from its dimples, #17).
 parametric: #1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#25,#26,#27,#28,#29,#30,#31,#33,#34,#35,#36,#37
 inferred: #15
-volume tolerance: 1e-4
+volume tolerance: 1.5e-5
 check time: 20

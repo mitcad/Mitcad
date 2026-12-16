@@ -26,7 +26,13 @@ the reported ring (radii 10 and 14, `r{c10}`) and the ring of radii 14 and
   lies in the flange's bore and outside the body before it);
 - the saved design opened again computes the same body;
 - the 3D view's meshing (mitcad-cli mesh-compare: the final tier and the
-  preview tier) gives every face of the saved body a triangulation.
+  preview tier) gives every face of the saved body a triangulation;
+- for the reported case (the ring `r{c10}`, Offset -8), its run made again
+  with MITCAD_BOOLEAN_TRACE: no boolean is made again without its face
+  merge (mitcad#5052: the merge, giving up a join of two faces of the
+  tube's side that meet at its seam, left their seam's curves swapped,
+  and the join was made again without the merge, losing all its face
+  joins; port patch 5052 puts the curves back).
 
 Every case runs, a failing one too: the checker's findings on Body1 as
 saved and after each case are printed (kind, faces, edges, what), and the
@@ -57,6 +63,11 @@ NAME = "Extrude2"
 RINGS = [("r{c10}", 10.0, 14.0), ("r{c9}", 14.0, 20.0)]
 OFFSETS = [-8.0, 0.0, 8.0]
 BODIES = {"query": "bodies", "properties": True}
+# The reported case, whose booleans must keep their face merge (mitcad#5052).
+REPORTED = ("r{c10}", -8.0)
+# The boolean trace's words where a result the merge broke is made again
+# without it (boolean.cpp, run_operation).
+REMAKE = "made again without the merge"
 CHECK = {"query": "check_geometry", "bodies": [BODY], "intersections": False}
 
 
@@ -114,6 +125,23 @@ def traced(cli, work, case, design):
         print(f"  {line}")
     if len(lines) > 80:
         print(f"  ... {len(lines) - 80} more lines")
+
+
+def merge_kept(cli, work, case, design):
+    """The case's script run again with MITCAD_BOOLEAN_TRACE: no boolean of
+    it (Extrude1's join and the case's, the preview's and OK's) is made
+    again without its face merge (REMAKE in its trace line, mitcad#5052)."""
+    script = os.path.join(work, f"{case}-script.json")
+    done = timed_run(case + "-merge", [cli, "run", script, "--open", design],
+                     env=dict(os.environ, MITCAD_BOOLEAN_TRACE="1"))
+    check(done.returncode == 0, f"{case}: the traced run failed ({done.returncode}):\n{done.stdout}{done.stderr}")
+    lines = [line.strip() for line in done.stderr.splitlines() if line.startswith("boolean-trace:")]
+    check(lines, f"{case}: the traced run wrote no boolean trace lines")
+    remade = [line for line in lines if REMAKE in line]
+    for line in remade:
+        print(f"  {line[:300]}")
+    check(not remade, f"{case}: {len(remade)} of {len(lines)} booleans made again without the face merge")
+    print(f"ok   {case}: {len(lines)} booleans, each with its face merge kept")
 
 
 def meshed(cli, work, case, design):
@@ -187,6 +215,8 @@ def main():
                 print(f"ok   {case}: Body1 {volumes[offset]:.3f} mm3, the same opened again")
                 meshed(options.cli, work, case, saved)
                 check(valid, f"{case}: Body1 is not a valid solid after the join")
+                if (region, offset) == REPORTED:
+                    merge_kept(options.cli, work, case, design)
             except SystemExit:
                 failed.append(case)
                 traced(options.cli, work, case, design)

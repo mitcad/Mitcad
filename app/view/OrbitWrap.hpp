@@ -7,7 +7,9 @@
 // stop too. OcctViewer moves the cursor to the opposite edge instead and adds
 // the distance it jumped to every later position, so the view sees one
 // straight drag and does not notice the jump. A move queued before the jump
-// arrives after it with the old position: it counts without the jump. Where
+// arrives after it with the old position: it counts without the jump, also
+// when the system stamped it later (Windows) while the cursor is on the far
+// side (mitcad#4234, GitHub mitcad/Mitcad#1434). Where
 // the system refuses to move the cursor (Wayland), the drag makes no other
 // jump and the orbit stops at the edge as it did before. Where the system
 // reports the jump but then puts the cursor back (an absolute pointer: a
@@ -91,34 +93,39 @@ public:
   }
 
   // The position in the widget that the view gets for an event at `widget`,
-  // `global` on the screen, with the event's own `timestamp`. While the jump
-  // is to arrive: a move on the far side is the jump arrived; one stamped up
-  // to the move that jumped is queued before the jump and counts without it;
-  // a later one still on the old edge's side means the system put the
-  // cursor back. After the jump arrived, a move from the far side straight
-  // back to the old edge (atOldEdge) means the system put the cursor back
-  // after it had delivered a move at the target (XWayland: the jump's own
-  // move, then the next move of the real pointer). A jump put back is
-  // undone: its distance is taken off again and the drag makes no other
-  // jump, so the orbit stops at the edge (or goes on onto the next screen
-  // past a shared edge) and no position the view gets moves by a screen's
-  // width between two moves.
+  // `global` on the screen, with the event's own `timestamp`, and `cursor`,
+  // where the cursor is now (QCursor::pos; OcctViewer asks it only while a
+  // jump is to arrive). While the jump is to arrive: a move on the far side
+  // is the jump arrived; one stamped up to the move that jumped is queued
+  // before the jump and counts without it; a later one still on the old
+  // edge's side is the system putting the cursor back only when the cursor
+  // itself is back at the old edge (atOldEdge). With the cursor on the far
+  // side the move only waited in the queue and counts without the jump as
+  // well, and the jump stays to arrive until a move from the far side does.
+  // After the jump arrived, a move from the far side straight back to the
+  // old edge (atOldEdge) means the system put the cursor back after it had
+  // delivered a move at the target (XWayland: the jump's own move, then the
+  // next move of the real pointer). A jump put back is undone: its distance
+  // is taken off again and the drag makes no other jump, so the orbit stops
+  // at the edge (or goes on onto the next screen past a shared edge) and no
+  // position the view gets moves by a screen's width between two moves.
   //
-  // The timestamp alone decides (mitcad#2205). mitcad#2188 also asked the
-  // cursor (QCursor::pos) about a later-stamped move from the old edge, in
-  // case X11 delivered a move the server had before it carried out the jump
-  // after the move that jumped; no run showed one: the bursts of fast moves
-  // over the shared edge in tools/ui-orbit-screens-test.sh, at device pixel
-  // ratio 1 and 2, logged none in two bundle checks. Qt merges the moves
-  // waiting in its queue into the last one (AA_CompressHighFrequencyEvents),
-  // and when the move that jumped has been handled the jump's own move is
-  // already behind such a move (OcctViewer asks the cursor after the jump,
-  // and the server answers only after it has sent that move), so the move
-  // never reaches the view on its own. The test now sends a move every
-  // millisecond across the edge, several times per run, reports how far
-  // the server moved the cursor between the move that jumped and the jump,
-  // and fails when such a move undid the jump.
-  QPointF position(const QPointF& widget, const QPointF& global, quint64 timestamp) {
+  // The timestamp is not the only test (mitcad#4234, GitHub
+  // mitcad/Mitcad#1434). mitcad#2205 let it decide alone: on X11 Qt merges
+  // the moves waiting in its queue into the last one
+  // (AA_CompressHighFrequencyEvents), so a move the server had before it
+  // carried out the jump never reaches the view on its own after the move
+  // that jumped (the bursts of fast moves over the shared edge in
+  // tools/ui-orbit-screens-test.sh logged none). Windows does deliver one: a
+  // real move made between the move that jumped and SetCursorPos arrives
+  // with the old position and a later stamp while the cursor already is on
+  // the far side. Taken for a put-back, its undo took the jump's distance
+  // off while the cursor really was at the other edge, and the next move
+  // reached the view as a step across the whole screen: half a turn, the
+  // view flipped. Without `cursor` (not asked) the move's own position
+  // stands for it.
+  QPointF position(const QPointF& widget, const QPointF& global, quint64 timestamp,
+                   const std::optional<QPointF>& cursor = std::nullopt) {
     const QPointF last = m_last;
     const bool hadLast = m_hasLast;
     m_last = global;
@@ -129,6 +136,8 @@ public:
         m_arrived = true;
       } else if (timestamp <= m_stamp) {
         return widget + m_offset - m_shift; // queued before the jump
+      } else if (!atOldEdge(cursor.value_or(global), m_from, m_to)) {
+        return widget + m_offset - m_shift; // waited in the queue: the cursor is not back
       } else {
         undo();
       }
@@ -172,6 +181,10 @@ public:
 
   // Whether the last jump is still to arrive: no other until it has.
   bool pending() const { return m_pending; }
+
+  // Whether this drag makes no more jumps: the system refused one or put
+  // one back. A cube drag then shows the pointer again (mitcad#4234).
+  bool stopped() const { return m_refused; }
 
   // Whether the cursor may jump now: not while the last jump is still to
   // arrive, nor after the system refused one.

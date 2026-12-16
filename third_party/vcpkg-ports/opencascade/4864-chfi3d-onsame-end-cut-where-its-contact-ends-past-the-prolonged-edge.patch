@@ -1,0 +1,186 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: an OnSame end whose opposite contact ends on the edge running on
+past the prolonged edge's far vertex is cut there (mitcad#4864, after
+mitcad#4570 and mitcad#4821).
+
+A frame's corner of three tubes on axes at 60 degrees to each other, with a
+rod whose tip pokes 0.39 past the tubes; the edge between two tubes rounded
+alone with 2 walks on past the tip, which it consumes (ChFi3d_SliverFaceAtEnd:
+the end is the third tube's OnSame end across the tip's face). Where the
+opposite tube's seam ends on its edge with the third tube 0.0108 from the
+tip, the prolonged edge (Arcprol, from the sliver's vertex) is that 0.0108
+piece, and the opposite contact ends on the edge past the seam's end
+(ArcopEnd), not on Arcprol (port patch 4570's ChFi3d_ContactEndsOnProlongedEdge
+does not hold). The corner then built the curve from the sliver's vertex to
+the contact's end, which runs back over Arcprol and on along ArcopEnd: on
+the third tube and on the opposite tube a second boundary over those
+edges, the two faces' wires crossing themselves (not valid, -304.4 mm3
+where the other two chains add 57.4). The same curve crosses the opposite
+tube's seam; the flag of the cap's own split at the third tube's seam was
+still set, so the seam was not searched and the cap's two pieces were put
+on the third tube a second time, the other way, and on the opposite tube,
+and the curve itself was lost.
+
+- ChFi3d_ContactEndsPastProlongedEdge: the opposite contact's end lies
+  inside ArcopEnd, which runs on from Arcprol's far vertex between the face
+  at the end and the opposite face.
+- PerformOneCorner, OnSame end with the prolonged edge: there, Arcprol goes
+  (cut at its vertices, as a consumed face's edges are) and ArcopEnd is cut
+  where the contact ends, its part from that vertex under the blend; no
+  curve is built from the corner's vertex.
+- PerformOneCorner: the search for the prolongation's crossing with the
+  opposite face's seam starts afresh (the cap's split at the seam of the
+  face at the end is stored already).
+
+Other OnSame ends are as before.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4864.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index f88afadb..f705b8f6 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -2339,6 +2339,68 @@ static bool ChFi3d_ContactEndsOnProlongedEdge(const TopoDS_Edge&   E,
+   return C->Value(W).Distance(C->Value(f)) > Tol && C->Value(W).Distance(C->Value(l)) > Tol;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_ContactEndsPastProlongedEdge
++// purpose  : (mitcad#4864) Whether P, the end of an OnSame stripe's
++//            opposite contact, lies inside the edge En on which that
++//            contact ended (before its point was moved onto the face at the
++//            end), En running on from the far vertex of the prolonged edge E
++//            (the one away from the corner's vertex V) between the same two
++//            faces Fv and Fop: E and En one line of those faces split at
++//            that vertex (where a seam of one of them ends). En's parameter
++//            at P in W, the far vertex's orientation in En in OVn.
++//=======================================================================
++
++static bool ChFi3d_ContactEndsPastProlongedEdge(const TopoDS_Edge&   E,
++                                                const TopoDS_Vertex& V,
++                                                const TopoDS_Edge&   En,
++                                                const TopoDS_Face&   Fv,
++                                                const TopoDS_Face&   Fop,
++                                                const ChFiDS_Map&    EFMap,
++                                                const gp_Pnt&        P,
++                                                const double         Tol,
++                                                double&              W,
++                                                TopAbs_Orientation&  OVn)
++{
++  if (E.IsNull() || V.IsNull() || En.IsNull() || En.IsSame(E) || BRep_Tool::Degenerated(En)
++      || !EFMap.Contains(En))
++  {
++    return false;
++  }
++  TopoDS_Vertex aV1, aV2;
++  TopExp::Vertices(E, aV1, aV2);
++  if (aV1.IsNull() || aV2.IsNull() || aV1.IsSame(aV2) || (!V.IsSame(aV1) && !V.IsSame(aV2)))
++  {
++    return false;
++  }
++  const TopoDS_Vertex& aFar = V.IsSame(aV1) ? aV2 : aV1;
++  bool                 onFv = false, onFop = false;
++  for (NCollection_List<TopoDS_Shape>::Iterator It(EFMap(En)); It.More(); It.Next())
++  {
++    onFv  = onFv || It.Value().IsSame(Fv);
++    onFop = onFop || It.Value().IsSame(Fop);
++  }
++  if (!onFv || !onFop)
++  {
++    return false;
++  }
++  bool isFound = false;
++  for (TopExp_Explorer ex(En.Oriented(TopAbs_FORWARD), TopAbs_VERTEX); ex.More(); ex.Next())
++  {
++    if (ex.Current().IsSame(aFar))
++    {
++      OVn     = ex.Current().Orientation();
++      isFound = true;
++    }
++    else if (ex.Current().IsSame(V))
++    {
++      // (En closing back to the corner's vertex: not an edge running on.)
++      return false;
++    }
++  }
++  return isFound && ChFi3d_ContactEndsOnProlongedEdge(En, aFar, P, Tol, W);
++}
++
+ //=======================================================================
+ // function : ChFi3d_SeamRunOnAlongEdge
+ // purpose  : Where E, cut at W where an OnSame stripe's opposite contact
+@@ -14071,8 +14133,10 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+     const ChFiDS_FaceInterference& Fiop = Fd->Interference(IFopArc);
+     gp_Pnt2d                       pop1, pop2, pv1, pv2;
+     // (Where the opposite contact ends on the prolonged edge, its parameter
+-    // there.)
+-    double wOnProl = 0.;
++    // there; where it ends on the edge running on past the prolonged edge's
++    // far vertex, that vertex's orientation in that edge.)
++    double             wOnProl = 0.;
++    TopAbs_Orientation OVnext  = TopAbs_FORWARD;
+     if (FopBeyond)
+     {
+       ChFi3d_CapAcrossFaceBeyond(DStr,
+@@ -14108,6 +14172,43 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+       DStr.ChangeShapeInterferences(IArcprol).Append(ChFi3d_FilPointInDS(OVtx, IArcprol, icc, wOnProl));
+       ChFi3d_SeamRunOnAlongEdge(DStr, Fv, IShape, Arcprol, wOnProl, Vtx, icc, tolapp3d);
+     }
++    else if (ChFi3d_ContactEndsPastProlongedEdge(Arcprol,
++                                                 VtxProl,
++                                                 ArcopEnd,
++                                                 Fv,
++                                                 Fop,
++                                                 myEFMap,
++                                                 Fd->Vertex(isfirst, IFopArc).Point(),
++                                                 10 * tolapp3d,
++                                                 wOnProl,
++                                                 OVnext))
++    {
++      // (mitcad#4864) The opposite contact ends on the edge ArcopEnd that
++      // runs on from the prolonged edge's far vertex between the same two
++      // faces (the edge split there by a seam's end): the prolonged edge
++      // lies wholly under the blend and goes, cut at its vertices as a
++      // consumed face's edges are; ArcopEnd is cut where the contact ends,
++      // its part from that vertex under the blend. (The curve from the
++      // corner's vertex to the contact's end would run along both edges:
++      // on each face a second boundary over them, the faces' wires
++      // crossing themselves.)
++      TopoDS_Edge aProl = Arcprol;
++      aProl.Orientation(TopAbs_FORWARD);
++      const int IProl = DStr.AddShape(aProl);
++      for (TopExp_Explorer exv(aProl, TopAbs_VERTEX); exv.More(); exv.Next())
++      {
++        const TopoDS_Vertex& aV = TopoDS::Vertex(exv.Current());
++        DStr.ChangeShapeInterferences(IProl).Append(ChFi3d_FilVertexInDS(TopAbs::Reverse(aV.Orientation()),
++                                                                         IProl,
++                                                                         DStr.AddShape(aV),
++                                                                         BRep_Tool::Parameter(aV, aProl)));
++      }
++      TopoDS_Edge aNext = ArcopEnd;
++      aNext.Orientation(TopAbs_FORWARD);
++      const int INext = DStr.AddShape(aNext);
++      const int icc   = stripe->IndexPoint(isfirst, IFopArc);
++      DStr.ChangeShapeInterferences(INext).Append(ChFi3d_FilPointInDS(OVnext, INext, icc, wOnProl));
++    }
+     else
+     {
+     // The face the prolonged edge's missing end lies on: the opposite face,
+@@ -14310,6 +14411,12 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+ 
+     // TopoDS_Edge edgecouture;
+     // bool couture;
++    // (mitcad#4864) Whether this curve crosses the seam of Fzob is asked
++    // afresh: a cap split at the seam of the face at the end (above) is
++    // stored already, and its pieces are not this curve's (they were put on
++    // the face at the end a second time, the other way, and on Fzob, and
++    // this curve was lost).
++    intcouture = false;
+     ChFi3d_Couture(Fzob, couture, edgecouture);
+ 
+     if (couture && !BRep_Tool::Degenerated(edgecouture))

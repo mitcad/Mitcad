@@ -169,7 +169,9 @@ pub enum CycleStyle {
     None,
     /// Modal: `G98` and the cycle with the first hole, the other holes by
     /// their X and Y, then `G80`; between holes the tool goes back to the
-    /// height it started from (the clearance height). Where the rapids do
+    /// height it started from (the clearance height), or with `G99` only to
+    /// the retract height where the toolpath goes on along it (B1; `G98`
+    /// again where it goes up, and after the last hole). Where the rapids do
     /// not go straight, a hole across in X and Y together is reached by a
     /// G1 that ends the cycle, and the cycle is given again there.
     Modal,
@@ -354,6 +356,22 @@ pub trait PostProcessor {
     fn retract_before_first_tool(&self, out: &mut Output, safe_z: f64) {
         out.rapid_z(safe_z);
     }
+    /// Whether the spindle goes straight up in machine coordinates (`G53
+    /// G0 Z`, to the machine's tool change Z) before every tool change and
+    /// at the end: then after a change the tool moves across first, at
+    /// that height, and only then down to the operation's clearance (the
+    /// usual order of the big CAM systems' posts, 2026-12-13). Otherwise
+    /// up to the safe height before a change and down to it after.
+    fn rises_in_machine_coordinates(&self) -> bool {
+        false
+    }
+    /// That move up, to machine Z `z` (the machine's tool change Z, 0
+    /// when it gives none).
+    fn rise(&self, out: &mut Output, z: f64) {
+        let z = out.len(z);
+        out.line(format!("G53 G0 Z{z}"));
+        out.forget_position();
+    }
     /// Whether the header leaves the length offset as it finds it: then a
     /// program written without offsets cancels it (G49) before its first
     /// tool change, so that none is left over from the program before.
@@ -419,6 +437,72 @@ pub const EXPERIMENTAL_NOTICE: &[&str] = &[
     "in a simulator, then run it first without stock, at a low",
     "feed, with a hand on the emergency stop, before cutting.",
 ];
+
+/// The most lines [`checks_notice`] gives the checks, the heading and the
+/// count of those left out included.
+pub const MAX_CHECK_LINES: usize = 24;
+
+/// The width the lines of [`checks_notice`] are wrapped to.
+const CHECK_LINE_WIDTH: usize = 60;
+
+/// The lines a program written in spite of failed safety checks starts
+/// with, after the [`EXPERIMENTAL_NOTICE`] (the post gate): a heading,
+/// then each check, wrapped, at most [`MAX_CHECK_LINES`] in all. Written
+/// even when comments are off. As the notice: nothing a controller acts on
+/// in a comment and no line starting with a command word, so each check
+/// starts with a dash and loses `;` and `%`. None without checks.
+pub fn checks_notice(checks: &[String]) -> Vec<String> {
+    if checks.is_empty() {
+        return Vec::new();
+    }
+    let mut lines = vec![
+        "WARNING: written although these safety checks failed.".to_owned(),
+        "Find each in Simulate before running this program.".to_owned(),
+    ];
+    let room = MAX_CHECK_LINES - lines.len() - 1;
+    let mut wrapped: Vec<Vec<String>> = Vec::new();
+    for check in checks {
+        let text: String = check
+            .chars()
+            .map(|c| match c {
+                ';' | '%' | '?' | '~' | '!' => ' ',
+                '(' => '[',
+                ')' => ']',
+                c if c.is_ascii() && !c.is_ascii_control() => c,
+                _ => ' ',
+            })
+            .collect();
+        let mut rows = Vec::new();
+        let mut row = String::from("-");
+        for word in text.split_whitespace() {
+            if row.len() + 1 + word.len() > CHECK_LINE_WIDTH && row.len() > 2 {
+                rows.push(std::mem::replace(&mut row, String::from(" ")));
+            }
+            row.push(' ');
+            row.push_str(word);
+        }
+        rows.push(row);
+        wrapped.push(rows);
+    }
+    let mut used = 0;
+    let mut shown = 0;
+    for rows in &wrapped {
+        let last = shown + 1 == wrapped.len();
+        let left = if last { room + 1 } else { room };
+        if used + rows.len() > left {
+            break;
+        }
+        used += rows.len();
+        shown += 1;
+    }
+    for rows in &wrapped[..shown] {
+        lines.extend(rows.iter().cloned());
+    }
+    if shown < wrapped.len() {
+        lines.push(format!("- and {} more.", wrapped.len() - shown));
+    }
+    lines
+}
 
 /// The dialect with the id.
 pub fn dialect(id: &str) -> Option<Box<dyn PostProcessor>> {
@@ -643,6 +727,14 @@ impl Output {
     pub fn assume_z(&mut self, z: f64) {
         self.words[2] = Some(self.len(z));
         self.at[2] = Some(z);
+    }
+
+    /// After a rise in machine coordinates, above anything in the work:
+    /// the next rapid goes across first and then down ([`Output::rapid`]),
+    /// its Z written as the place is not known.
+    pub fn assume_high(&mut self) {
+        self.forget_position();
+        self.at[2] = Some(f64::INFINITY);
     }
 
     fn axis_words(&mut self, to: P3, mask: [bool; 3], all: bool) -> String {
@@ -964,27 +1056,74 @@ fn cycle_lines(
         return per_hole_lines(c, span, out, near, dialect).map(|l| (l, end));
     }
     let mut lines: Vec<Vec<String>> = vec![Vec::new(); span.len()];
+    // Each hole's cycle stands on the move down to the retract height
+    // above it.
+    let mut at: Vec<usize> = Vec::with_capacity(c.holes.len());
     let mut from = 0;
-    for (k, h) in c.holes.iter().enumerate() {
+    for h in &c.holes {
         let above = [h[0], h[1], c.retract];
         let j = (from..span.len()).find(|&j| near(span[j].to(), above))?;
+        at.push(j);
+        from = j + 1;
+    }
+    // Whether the tool goes on to the next hole along the retract height
+    // (B1): the move to above it starts where this hole ends.
+    let n = c.holes.len();
+    let low: Vec<bool> = (0..n)
+        .map(|k| {
+            k + 1 < n && at[k + 1] > at[k] + 1 && {
+                let h = c.holes[k];
+                near(span[at[k + 1] - 1].to(), [h[0], h[1], c.retract])
+            }
+        })
+        .collect();
+    // Controllers differ in how far G98 and G99 reach: Fanuc-like ones go
+    // across at the height the last hole left the tool at, LinuxCNC at the
+    // higher of that and the next hole's own return height. Both go the
+    // toolpath's way when the holes are G98 until the first hop along the
+    // retract height and G99 from the hole before it on, every later hop
+    // along it too, and the tool goes up to the clearance height after
+    // `G80` by its own line. Hops along it and then up again can't be said
+    // so: the moves are written.
+    let first_low = low.iter().position(|l| *l);
+    if let Some(f) = first_low
+        && !low[f..n - 1].iter().all(|l| *l)
+    {
+        return None;
+    }
+    let mode = |k: usize| {
+        if first_low.is_some_and(|f| k >= f) {
+            "G99"
+        } else {
+            "G98"
+        }
+    };
+    for (k, h) in c.holes.iter().enumerate() {
         let across = format!("X{} Y{}", out.len(h[0]), out.len(h[1]));
         // Where the controller's rapids do not go straight, the way to a
         // hole across in X and Y together is a G1 at the clearance height,
         // which ends the cycle; the cycle starts again at the hole.
         let prev = c.holes[k.saturating_sub(1)];
         let diagonal = k > 0 && (0..2).all(|a| out.len(h[a]) != out.len(prev[a]));
-        lines[j] = match out.reposition_feed() {
-            _ if k == 0 => vec![format!("G98 {}", cycle_words(out, c, *h, dialect))],
+        lines[at[k]] = match out.reposition_feed() {
+            _ if k == 0 => vec![format!("{} {}", mode(0), cycle_words(out, c, *h, dialect))],
+            // From the retract height the G1 starts the cycles again
+            // there; every hole after it is G99 (above), so no G98 goes
+            // back only to it.
             Some(feed) if diagonal => vec![
                 format!("G1 {across} F{}", out.feed(feed)),
-                format!("G98 {}", cycle_words(out, c, *h, dialect)),
+                format!("{} {}", mode(k), cycle_words(out, c, *h, dialect)),
             ],
+            _ if mode(k) != mode(k - 1) => vec![format!("{} {across}", mode(k))],
             _ => vec![across],
         };
-        from = j + 1;
     }
     lines[span.len() - 1].push("G80".to_string());
+    // After G99 holes the tool is at the retract height: up by its own
+    // line.
+    if first_low.is_some() {
+        lines[span.len() - 1].push(format!("G0 Z{}", out.len(c.clearance)));
+    }
     Some((lines, end))
 }
 
@@ -1242,6 +1381,9 @@ fn write(
     for line in EXPERIMENTAL_NOTICE {
         out.notice(line);
     }
+    for line in checks_notice(&program.failed_checks) {
+        out.notice(&line);
+    }
     out.comment(&program.name);
     for t in program.tools() {
         out.comment(&format!(
@@ -1252,7 +1394,16 @@ fn write(
         ));
     }
     dialect.header(&mut out, &job)?;
-    dialect.retract_before_first_tool(&mut out, program.safe_z);
+    // Straight up in machine coordinates, before every change and at the
+    // end, where the post does so.
+    let rises = dialect.rises_in_machine_coordinates();
+    let change_z = machine.and_then(|m| m.tool_change_z).unwrap_or(0.0);
+    let machine_up = |out: &mut Output| dialect.rise(out, change_z);
+    if rises {
+        machine_up(&mut out);
+    } else {
+        dialect.retract_before_first_tool(&mut out, program.safe_z);
+    }
     // A pattern's work offset per copy (PT1): refused up front where the
     // post changes none.
     if let Some(copy) = program.operations.iter().find_map(|o| o.copy)
@@ -1294,6 +1445,10 @@ fn write(
             offset = program.work_offset;
         }
         out.comment(&op.name);
+        // The user's notes, a comment line each (B4).
+        for line in op.notes.lines().map(str::trim).filter(|l| !l.is_empty()) {
+            out.comment(line);
+        }
         let mut change_lines = None;
         if tool.is_none_or(|t| t.number != op.tool.number) {
             if spindle.take().is_some() {
@@ -1303,7 +1458,11 @@ fn write(
                 dialect.coolant(&mut out, Coolant::Off)?;
                 coolant = Coolant::Off;
             }
-            if tool.is_some() {
+            if rises && changed {
+                // Also after a manual block: no offset counts in machine
+                // coordinates.
+                machine_up(&mut out);
+            } else if tool.is_some() {
                 out.rapid_z(program.safe_z);
             } else if !tlo && dialect.keeps_length_offset() {
                 // Before the change, which may put its tool's offset on.
@@ -1393,10 +1552,15 @@ fn write(
                 dialect.preload(&mut out, next)?;
             }
             // The first tool stays at the height its length offset took it
-            // to, across to its entry (mitcad#4319); otherwise up to the
-            // safe height.
+            // to, across to its entry (mitcad#4319); a later one goes to the
+            // safe height after such a block. Otherwise, after a rise in
+            // machine coordinates, the tool is still up where the change
+            // left it: across first, then down (the operation's first rapid,
+            // Output::rapid). Else down to the safe height.
             match dialect.length_offset_height() {
                 Some(z) if tlo && first => out.assume_z(z),
+                Some(_) if tlo => out.rapid_z(program.safe_z),
+                _ if rises && !by_program => out.assume_high(),
                 _ => out.rapid_z(program.safe_z),
             }
             tool = Some(&op.tool);
@@ -1428,7 +1592,10 @@ fn write(
         // copy 1's are, which its work offset puts where they cut.
         let wanted = op.copy.map_or(program.work_offset, |c| c.work_offset);
         if wanted != offset {
-            out.rapid_z(program.safe_z);
+            // (Not down to it while still up after a change.)
+            if out.at[2] != Some(f64::INFINITY) {
+                out.rapid_z(program.safe_z);
+            }
             let line = dialect.work_offset_change(wanted).ok_or_else(|| {
                 CamError::new(format!(
                     "{} does not change the work offset within a program.",
@@ -1491,10 +1658,14 @@ fn write(
     }
     // Not after a manual block: without the length offset a G0 Z to the
     // safe height could take the tip down by the tool's length.
-    if !after_manual {
+    let park = machine.and_then(|m| m.park);
+    if rises && park.is_none() {
+        // The park goes up in machine coordinates by itself.
+        machine_up(&mut out);
+    } else if !after_manual {
         out.rapid_z(program.safe_z);
     }
-    if let Some(at) = machine.and_then(|m| m.park) {
+    if let Some(at) = park {
         dialect.park(&mut out, at);
     }
     dialect.footer(&mut out, &job);

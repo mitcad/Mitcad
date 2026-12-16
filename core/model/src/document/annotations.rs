@@ -665,6 +665,22 @@ pub struct AnnotationFormat {
     pub after: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replace: Option<String>,
+    /// Length Display (mitcad#5022): a length's own over its sheet's (a
+    /// drawing's Length Display on an inch or foot sheet, decimals
+    /// elsewhere): one of the displays, or decimals of a unit (`mm`, `cm`,
+    /// `m`, `in`, `ft`). Left out, its sheet's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length_display: Option<super::DimensionDisplay>,
+    /// Fraction Precision (mitcad#5022): the denominator its fractions are
+    /// rounded to (2, 4, 8, 16, 32 or 64); its drawing's when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fraction_precision: Option<u8>,
+    /// Display alternate units (mitcad#5022): its length written again
+    /// after its own, in a unit or a fractional display (`12 mm / .47 in`,
+    /// `12 mm / 1/2"`). Not the decimal display, which has no unit of its
+    /// own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alternate_units: Option<super::DimensionDisplay>,
 }
 
 impl AnnotationFormat {
@@ -673,6 +689,18 @@ impl AnnotationFormat {
     }
 
     fn check(&self) -> Result<(), String> {
+        if let Some(precision) = self.fraction_precision {
+            super::check_fraction_precision(precision)?;
+        }
+        if self.alternate_units
+            == Some(super::DimensionDisplay::Display(
+                super::LengthDisplay::Decimal,
+            ))
+        {
+            return Err(
+                "alternate units are a unit (mm, cm, m, in, ft) or a fractional display".to_owned(),
+            );
+        }
         match self.decimals {
             Some(d) if d > MAX_DECIMALS => {
                 Err(format!("a dimension shows at most {MAX_DECIMALS} decimals"))

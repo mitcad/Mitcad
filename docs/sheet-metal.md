@@ -644,7 +644,14 @@ Decisions made while implementing Unfold, Refold and the Flat Pattern:
   other wall's end) is refused because the one solid it makes is not
   sound: the solid checker refuses it, and holes, cuts and fillets on it
   fail. Nothing adds a clearance: the body is built at the entered
-  dimensions or refused. CLI `sheet_open_corner`.
+  dimensions or refused. CLI `sheet_open_corner`. Each region is built
+  with its holes (`MaterialRegion`'s loops after the exterior), so a tab
+  through a slot that is in the sheet when the wall is added passes
+  (geometry test `sheet tab through a window`, CLI
+  `sheet_flange_tab_slot`); a slot a later feature cuts does not count,
+  and a flange on one edge refused for passing through another feature's
+  wall says to cut the slot there first or draw it as a hole in its own
+  profile (mitcad#5004).
 - **Flat Pattern.** One `FlatPatternDef` per body in `DocState::flat_patterns`
   (file field `flat_patterns`), with `stationary` (default: the body's lowest
   panel when the item is created), `x_axis` (only `panel_x`, the panel's own
@@ -1035,8 +1042,13 @@ Decisions made while closing the import gaps of mitcad#211:
   and arcs. Copies' identities are renumbered per copy. A straight cut is
   cut again from the copy of its sketch plane (an overlay of the copy where
   it crosses a bend), and a feature kept as a `change` overlay is copied as
-  one (its placement the copy's transform). CLI `sheet_pattern_straight_cut`,
-  `sheet_mirror_dressup`.
+  one (its placement the copy's transform). A developed cut that crosses
+  bends, on one face or on two and from a sketch on any parallel plane, is
+  repeated as its material change and re-derived across the bends it
+  touches (mitcad#4914): each copy takes what the original took, also when a
+  mirror carries it onto the other flange of a channel, and the Flat Pattern
+  holds each copy's cutout. CLI `sheet_pattern_straight_cut`,
+  `sheet_mirror_dressup`, `sheet_cut_parallel_patterns`.
 - **Straight cuts and overlays.** `sheet_cut` mode `straight` is an
   extrusion's cut. Re-derived where possible; otherwise (walls following
   the sweep through a bend or an inclined panel) kept as a `SheetOverlay`
@@ -3391,6 +3403,20 @@ Extrude to stay sheet metal, so that Flange and Fold take it.
   invalid sheet keeps that reason in place of the rebuild's volumes;
   a more precise reason of the adapter (material added across a bend) is
   kept.
+- **Joins in a wall's plane beside another wall** (mitcad#5114, cloud
+  report #1965; commands.md "Joins in a wall's plane beside another
+  wall"). A Join drawn on a flange wall up to a slanted wall's outside
+  surface stays the wall's material: added material is a flat face's only
+  where the result's faces on its back surface cover it too
+  (`through_thickness`), so the Join's side lying in the slanted wall's
+  front plane is no longer read as material of that wall. The words tell
+  a piece's own sides from the faces it shares with the body before it:
+  a taper of its own sides keeps "not square", and square sides ending
+  against a bend or wall at an angle say that the material runs into that
+  feature, pointing to Corner Seam (`Misfit::RunsInto`). Re-cutting
+  reliefs a Join fills and ripping a Join from a wall it runs into wait
+  for the approver's decision. Tests: CLI `sheet_extrude_join_wall`,
+  `cli.sheet_extrude_join_wall_reported`, `rederive_words.rs` unit tests.
 - **Tests.** CLI `sheet_extend` (a flat sheet's edge extended, its Flat
   Pattern, a flange on the new edge, the distance edited, a curved edge
   refused), `sheet_extend_folded` (a flange's wall extended and flanged

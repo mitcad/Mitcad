@@ -765,6 +765,14 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "Gives what the simulation draws for each operation's tool of a setup: a milling tool's revolved outline with its holder or the spindle nose, a turning tool's insert and holder outlines with their thickness.",
     ),
     (
+        "cam_fixtures",
+        "Gives the fixtures of a CAM setup (the bodies that hold the stock: a vise, clamps, a plate), each with its name and its mesh in the design's coordinates, as the simulation draws them.",
+    ),
+    (
+        "cam_table",
+        "Gives the table of a CAM setup's machine (T-slot table, grid plate with named holes, or a flat bed) in the setup's work coordinates, as the simulation draws it: at its known position on the machine, otherwise centred under the stock.",
+    ),
+    (
         "cam_holders",
         "Lists the tool holders of the holder library (spindle tapers BT30, BT40, BT50, TTS with ER, DC16 and drill chuck noses) with their revolved outlines, or gives the holder a name such as BT40-ER32-70 makes; also the holders of the user's own saved from bodies.",
     ),
@@ -837,12 +845,20 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "Lists the design's welds with their kind, parts, size, side and process, their joint edges and welds, and their total length, filler volume and mass, with the totals of the welds that are built.",
     ),
     (
+        "cam_height_of",
+        "Gives the work Z of a vertex, point, level edge or flat level face in a CAM setup's work coordinates, for an operation's heights, or why it is not level.",
+    ),
+    (
         "cam_setup_work",
         "Gives the work zero, axes and stock a new or edited CAM setup would have with the fields given, or why those fields would be refused or could not be machined, without changing the design.",
     ),
     (
         "cam_points_path",
         "Gives the contour a lathe setup's points profile rows make, in work coordinates, or why the rows cannot make one, without changing the design.",
+    ),
+    (
+        "cam_hole_plan",
+        "Gives Make Hole Operations' plan for a milling setup: its holes in groups within the asked diameters, each with the drill picked for it (a tapped group its tap drill) and the operations that drill them, one Spot then one Drill a group, ready to add, without changing the design.",
     ),
     (
         "cam_holes",
@@ -875,6 +891,10 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     (
         "cam_playback",
         "Gives the stock of a milling setup's program at any place (moves cut and the share of the next), forwards or backwards, from a session the model keeps: a new session's grid, stock, part and findings, then only the heights changed since the last answer, without changing the design.",
+    ),
+    (
+        "cam_setup_sheet",
+        "Gives a setup's sheet for the operator as one HTML page to print: machine, work zero and offset, stock, the tools in load order with stick-out and holder, the operations with speeds, times and notes, and the totals, without changing the design.",
     ),
     (
         "cam_timeline",
@@ -1065,6 +1085,11 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     (
         "build_mount_shaft_preview",
         "Previews mounting a component as a shaft into a hole: where it goes, the shaft's and the hole's diameters, the depth and the fit warnings, without changing the design.",
+    ),
+    // A project's design policy (mitcad#4973).
+    (
+        "project_policy",
+        "Gives the design policy of the project the design is in, soft or enforced with its allowed presets, and whether the design's Root matches it. Nothing changes.",
     ),
 ];
 

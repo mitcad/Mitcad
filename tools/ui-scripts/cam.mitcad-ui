@@ -101,16 +101,17 @@ wait-log '^Drill Holes: 1 vertex'
 type-in '^Panel Drill input bottom at ' '-11 mm'
 key Return
 wait-log '^CAM operation added: Drill 1 to Setup 1$'
-wait-log '^CAM states: Setup 1: Facing 1 not_generated, Contour 1 not_generated, Pocket 1 not_generated, Drill 1 not_generated$'
-wait-log '^Browser CAM: Setup 1 \[Facing 1 not_generated, Contour 1 not_generated, Pocket 1 not_generated, Drill 1 not_generated\]$'
+# Finish computes each operation at once (idea C3).
+wait-log '^CAM states: Setup 1: Facing 1 up_to_date, Contour 1 up_to_date, Pocket 1 up_to_date, Drill 1 up_to_date$' 60
+wait-log '^Browser CAM: Setup 1 \[Facing 1 up_to_date, Contour 1 up_to_date, Pocket 1 up_to_date, Drill 1 up_to_date\]$'
+# The toolpaths drawn (rapids, cuts and entries).
+wait-log '^CAM toolpaths drawn: 4 operation\(s\), [1-9][0-9]* moves$' 30
+wait-log '^CAM toolpath overlay: [0-9]+ groups, [1-9][0-9]* segments \(rapid [1-9][0-9]*, feed [1-9][0-9]*, entry [1-9][0-9]*, stale 0\)$'
 
 # 3. Generate: up to date, the toolpaths drawn (rapids, cuts and entries).
 mark
 command make.cam_generate
 wait-log '^CAM generate Setup 1: Facing 1 up_to_date, [1-9][0-9]* moves, .*; Contour 1 up_to_date, [1-9][0-9]* moves, .*; Pocket 1 up_to_date, [1-9][0-9]* moves, .*; Drill 1 up_to_date, [1-9][0-9]* moves, .*$' 60
-wait-log '^CAM states: Setup 1: Facing 1 up_to_date, Contour 1 up_to_date, Pocket 1 up_to_date, Drill 1 up_to_date$' 30
-wait-log '^CAM toolpaths drawn: 4 operation\(s\), [1-9][0-9]* moves$' 30
-wait-log '^CAM toolpath overlay: [0-9]+ groups, [1-9][0-9]* segments \(rapid [1-9][0-9]*, feed [1-9][0-9]*, entry [1-9][0-9]*, stale 0\)$'
 wait-log '^Status info: Generated 4 toolpath.* Travel and keep-out checks were skipped where work zero has no machine position[.]( |$)'
 expect-no-log '^CAM finding Setup 1:'
 # Generate draws what it made at once (S4b): never "not drawn" on the way.
@@ -210,7 +211,8 @@ focus-widget camPlayerSlider
 key Escape
 wait-log '^CAM simulate closed$'
 
-# 6. Post Process… to grbl in millimeters.
+# 6. Post Process… to grbl in millimeters. The pocket and the drill cut
+# into the block, which has neither (the post gate, H8): written anyway.
 mark
 command make.cam_post
 focus-dialog '^Post Process$'
@@ -218,12 +220,19 @@ wait-log '^CAM post dialog: the notice that CAM is highly experimental is shown$
 wait-log '^CAM post dialog: setup Setup 1, grbl, millimetres$'
 qt-choice camPostDialect 'grbl'
 button '^Post'
+wait-log '^CAM post held: Setup 1, 2 problem[(]s[)]: Pocket 1: the tool cuts into the part.* [|] Drill 1: the tool cuts into the part' 60
+focus-dialog '^Post Process$'
+button '.*' camPostHeldWrite
+focus-dialog '^Write Anyway$'
+button '^Yes$'
+wait-log '^CAM post held: written anyway$'
 focus-dialog '^Save G-code$'
 focus-widget fileNameEdit
 key Ctrl+a
 type "${MITCAD_TEST_WORK}/setup1.nc"
 key Return
 wait-log '^CAM post written: .*setup1[.]nc: grbl, millimetres, [1-9][0-9]* lines$' 30
+wait-log '^CAM post written anyway: 2 problem[(]s[)] listed at its start$'
 expect-file "${MITCAD_TEST_WORK}/setup1.nc"
 
 # 7. Machines and Tools…: a 3 mm flat end mill added as tool 3.

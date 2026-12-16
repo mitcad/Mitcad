@@ -439,7 +439,13 @@ int printPicture(QPrinter& printer, const PrintPicture& picture, PrintScale scal
 QPageLayout sheetLayout(const QSizeF& sheet) {
   const double shorter = std::min(sheet.width(), sheet.height());
   const double longer = std::max(sheet.width(), sheet.height());
-  const QPageSize size(QSizeF(shorter, longer), QPageSize::Millimeter, QString(), QPageSize::FuzzyMatch);
+  QPageSize size(QSizeF(shorter, longer), QPageSize::Millimeter, QString(), QPageSize::FuzzyMatch);
+  // A standard paper only when it is the sheet's paper (placeSheet's 0.5
+  // mm), so that a sheet on a page of its size is never scaled.
+  const QSizeF matched = size.size(QPageSize::Millimeter);
+  if (std::abs(matched.width() - shorter) > 0.5 || std::abs(matched.height() - longer) > 0.5) {
+    size = QPageSize(QSizeF(shorter, longer), QPageSize::Millimeter, QString(), QPageSize::ExactMatch);
+  }
   const QPageLayout::Orientation orientation =
       sheet.width() > sheet.height() ? QPageLayout::Landscape : QPageLayout::Portrait;
   return QPageLayout(size, orientation, QMarginsF(0.0, 0.0, 0.0, 0.0), QPageLayout::Millimeter);
@@ -488,24 +494,11 @@ int printSheets(QPrinter& printer, const QVector<PrintPicture>& sheets, QString&
       }
     }
     const QRectF paper = printer.pageLayout().fullRect(QPageLayout::Millimeter);
-    double scale = 1.0;
-    QPointF offset(0.0, 0.0);
-    if (std::abs(paper.width() - sheet.size.width()) > 0.5 || std::abs(paper.height() - sheet.size.height()) > 0.5) {
-      // Another paper: the sheet fitted to it, in its middle.
-      scale = std::min(paper.width() / sheet.size.width(), paper.height() / sheet.size.height());
-      offset = QPointF((paper.width() - sheet.size.width() * scale) / 2.0,
-                       (paper.height() - sheet.size.height() * scale) / 2.0);
-      if (fitted != nullptr) {
-        ++*fitted;
-      }
+    const SheetPlacement placement = placeSheet(sheet.size, paper.size());
+    if (placement.scaled() && fitted != nullptr) {
+      ++*fitted;
     }
-    painter.save();
-    painter.scale(pixelsPerMm, pixelsPerMm);
-    painter.translate(offset);
-    painter.scale(scale, scale);
-    painter.setClipRect(QRectF(QPointF(0.0, 0.0), sheet.size));
-    sheet.paint(painter, scale);
-    painter.restore();
+    paintSheet(painter, pixelsPerMm, sheet, placement);
     ++printed;
   }
   if (!painter.end()) {
@@ -513,6 +506,133 @@ int printSheets(QPrinter& printer, const QVector<PrintPicture>& sheets, QString&
     return -1;
   }
   return printed;
+}
+
+namespace {
+
+// How far a paper may differ from a sheet's size and still be its paper
+// (mm).
+constexpr double kSheetPaperTolerance = 0.5;
+// The most pages the question about scaled sheets lists.
+constexpr int kListedScaledSheets = 12;
+
+bool sameSheetSize(const QSizeF& sheet, const QSizeF& paper) {
+  return std::abs(paper.width() - sheet.width()) <= kSheetPaperTolerance &&
+         std::abs(paper.height() - sheet.height()) <= kSheetPaperTolerance;
+}
+
+// The scale at which a sheet fits a paper, never above its size.
+double fitScale(const QSizeF& sheet, const QSizeF& paper) {
+  if (sameSheetSize(sheet, paper)) {
+    return 1.0;
+  }
+  const double width = std::max(sheet.width(), kEpsilon);
+  const double height = std::max(sheet.height(), kEpsilon);
+  return std::min({1.0, paper.width() / width, paper.height() / height});
+}
+
+} // namespace
+
+bool SheetPlacement::scaled() const { return std::abs(scale - 1.0) > kEpsilon; }
+
+SheetPlacement placeSheet(const QSizeF& sheet, const QSizeF& paper) {
+  SheetPlacement out;
+  const double upright = fitScale(sheet, paper);
+  const double sideways = fitScale(sheet.transposed(), paper);
+  out.turned = sideways > upright + kEpsilon;
+  out.scale = out.turned ? sideways : upright;
+  const double s = out.scale;
+  const double width = sheet.width();
+  const double height = sheet.height();
+  if (!out.turned) {
+    out.toPaper = QTransform(s, 0.0, 0.0, s, (paper.width() - s * width) / 2.0, (paper.height() - s * height) / 2.0);
+  } else {
+    // A quarter turn: the sheet's top left at the paper's bottom left, its
+    // top edge up the paper's left edge.
+    const double left = (paper.width() - s * height) / 2.0;
+    const double top = (paper.height() - s * width) / 2.0;
+    out.toPaper = QTransform(0.0, -s, s, 0.0, left, top + s * width);
+  }
+  return out;
+}
+
+void paintSheet(QPainter& painter, double pixelsPerMm, const PrintPicture& sheet, const SheetPlacement& placement) {
+  painter.save();
+  painter.scale(pixelsPerMm, pixelsPerMm);
+  painter.setTransform(placement.toPaper, true);
+  painter.setClipRect(QRectF(QPointF(0.0, 0.0), sheet.size));
+  if (sheet.paint) {
+    sheet.paint(painter, placement.scale);
+  }
+  painter.restore();
+}
+
+std::vector<ScaledSheet> scaledSheets(const QVector<QSizeF>& sizes, const std::vector<int>& wanted,
+                                      const QSizeF* paper) {
+  std::vector<ScaledSheet> out;
+  for (const int page : wanted) {
+    if (page < 1 || page > sizes.size()) {
+      continue;
+    }
+    const QSizeF& size = sizes[page - 1];
+    const QSizeF on = paper != nullptr ? *paper : sheetLayout(size).fullRect(QPageLayout::Millimeter).size();
+    const SheetPlacement placement = placeSheet(size, on);
+    if (placement.scaled()) {
+      out.push_back({page, placement.scale});
+    }
+  }
+  return out;
+}
+
+std::vector<ScaledSheet> scaledSheets(const QPrinter& printer, const QVector<PrintPicture>& sheets) {
+  QVector<QSizeF> sizes;
+  std::vector<int> wanted;
+  for (int i = 0; i < sheets.size(); ++i) {
+    sizes << sheets[i].size;
+    if (pageWanted(printer, i + 1) && sheets[i].valid()) {
+      wanted.push_back(i + 1);
+    }
+  }
+  // As printSheets prints them: each on a page of its size in a PDF file.
+  if (printer.outputFormat() == QPrinter::PdfFormat) {
+    return scaledSheets(sizes, wanted, nullptr);
+  }
+  const QSizeF paper = printer.pageLayout().fullRect(QPageLayout::Millimeter).size();
+  return scaledSheets(sizes, wanted, &paper);
+}
+
+QString scalePercent(double scale) {
+  const long long tenths = std::llround(scale * 1000.0);
+  const QLocale locale;
+  return QStringLiteral("%1%2").arg(locale.toString(static_cast<double>(tenths) / 10.0, 'f', tenths % 10 == 0 ? 0 : 1),
+                                    locale.percent());
+}
+
+ScaledSheetsText scaledSheetsText(const std::vector<ScaledSheet>& scaled, int pages) {
+  ScaledSheetsText out;
+  if (scaled.empty()) {
+    return out;
+  }
+  if (pages <= 1 && scaled.size() == 1) {
+    out.text = QObject::tr("The paper does not have the sheet's size: it would print at %1 of its size, not at "
+                           "the drawing's scale.")
+                   .arg(scalePercent(scaled.front().scale));
+    return out;
+  }
+  const int count = static_cast<int>(scaled.size());
+  out.text = QObject::tr("The paper does not have the size of %n sheet(s), which would print scaled, not at the "
+                         "drawing's scale.",
+                         nullptr, count);
+  QStringList lines;
+  for (int i = 0; i < std::min(count, kListedScaledSheets); ++i) {
+    const ScaledSheet& sheet = scaled[static_cast<std::size_t>(i)];
+    lines << QObject::tr("Page %1 at %2 of its size").arg(sheet.page).arg(scalePercent(sheet.scale));
+  }
+  if (count > kListedScaledSheets) {
+    lines << QObject::tr("and %n more page(s)", nullptr, count - kListedScaledSheets);
+  }
+  out.details = lines.join(QLatin1Char('\n'));
+  return out;
 }
 
 PrintPicture svgPicture(const QString& path, QString* error) {

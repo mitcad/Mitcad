@@ -38,7 +38,7 @@ Ui-ExpectLog 'Added Pattern on Path' 'the pattern made along the edge'
 Ui-ExpectLog 'Editing F6 with Pattern on Path' 'the pattern along edges edited'
 Ui-ExpectLog 'TestDriver: done' 'Pattern on Path along a body edge with Tangent Chain'
 Ui-StopApp
-$check = & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/path-pattern-edges-check.json') --open $design 2>&1 | Out-String
+$check = Ui-Run $Cli run (Join-Path $PSScriptRoot 'ui-scripts/path-pattern-edges-check.json') --open $design | Out-String
 if ($LASTEXITCODE -ne 0) {
   Write-Host $check
   Ui-Fail 'the copies do not follow the outline'

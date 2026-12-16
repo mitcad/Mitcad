@@ -153,10 +153,12 @@ impl<K: Kernel> Document<K> {
         // renamed after the turned design's numbers, one feature at a time
         // (mitcad#537). A corrected sketch or a renamed reference can move
         // what is built on it, so the next round looks again.
+        // 3D sketches too (mitcad#5038): their own frame turns their
+        // points, which are in its coordinates.
         let sketches = next
             .features
             .iter()
-            .filter(|f| matches!(f.def, FeatureDef::Sketch(_)))
+            .filter(|f| matches!(f.def, FeatureDef::Sketch(_) | FeatureDef::SpatialSketch(_)))
             .count();
         let mut renamed: Vec<PieceRenames> = Vec::new();
         let mut resume = 0;
@@ -1083,8 +1085,12 @@ fn frame_fixes<S>(
 ) -> Vec<(FeatureUid, Option<FrameDef>)> {
     let mut fixes = Vec::new();
     for entry in &state.features {
-        let FeatureDef::Sketch(sketch) = &entry.def else {
-            continue;
+        // A 3D sketch's own frame (mitcad#5038) as a planar sketch's: its
+        // points are in its frame's coordinates, so they turn with it.
+        let own_frame = match &entry.def {
+            FeatureDef::Sketch(sketch) => &sketch.frame,
+            FeatureDef::SpatialSketch(sketch) => &sketch.frame,
+            _ => continue,
         };
         if !turned.contains(&entry.component) {
             continue;
@@ -1100,7 +1106,7 @@ fn frame_fixes<S>(
         // The target in the current frame's coordinates, then in the
         // plane's through the own frame the sketch has.
         let correction = relative(&now, &target);
-        let own = match &sketch.frame {
+        let own = match own_frame {
             Some(own) => compose(own, &correction),
             None => correction,
         };
@@ -1114,8 +1120,11 @@ fn frame_fixes<S>(
 fn set_sketch_frame(state: &mut DocState, uid: FeatureUid, frame: Option<FrameDef>) {
     if let Some(i) = state.features.iter().position(|f| f.uid == uid) {
         let mut entry: FeatureEntry = (*state.features[i]).clone();
-        if let FeatureDef::Sketch(sketch) = &mut entry.def {
-            sketch.frame = frame.map(Box::new);
+        match &mut entry.def {
+            FeatureDef::Sketch(sketch) => sketch.frame = frame.map(Box::new),
+            // A 3D sketch's own frame (mitcad#5038).
+            FeatureDef::SpatialSketch(sketch) => sketch.frame = frame.map(Box::new),
+            _ => {}
         }
         state.features[i] = Arc::new(entry);
     }

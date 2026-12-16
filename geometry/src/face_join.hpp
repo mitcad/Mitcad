@@ -31,7 +31,13 @@ namespace mitcad::geometry::detail {
 // whole section with Tangent Edges Keep, mitcad#2300), join into one face
 // whose seam is the edge where they come round. Null where the result would
 // not be valid; the shape unchanged where nothing is to be joined.
-ShapePtr join_surface_pieces(const Shape& body, const std::vector<int>& faces);
+// `rational`: pieces of one rational B-spline surface are joined too (a
+// rounded thread's arcs; same_surface's `rational`, mitcad#4964).
+// Under MITCAD_IMPORT_TRACE each call gives `geometry: whole faces:` lines:
+// each joined face's surface (its poles and the joints it keeps not
+// smooth), the runs of edges joined and kept (rational, past their
+// tolerance, on a seam), and the time of the faces, the edges and the check.
+ShapePtr join_surface_pieces(const Shape& body, const std::vector<int>& faces, bool rational = false);
 
 // The result of an operation on join_surface_pieces' body (of `body` with
 // its faces `faces` joined) with its faces split again where the pieces
@@ -49,8 +55,9 @@ ShapePtr split_joined_pieces(const Shape& result, const Shape& body, const std::
 // Whether two surfaces are one: the same, or copies of one (a cylinder of
 // the same frame and radius, a B-spline of the same poles and knots), or
 // pieces of one B-spline surface that is not rational (a rounded thread's
-// arcs, rational, stay apart: mitcad#4833).
-bool same_surface(const occ::handle<Geom_Surface>& a, const occ::handle<Geom_Surface>& b);
+// arcs, rational, stay apart: mitcad#4833), or with `rational` of one
+// rational one too (mitcad#4964: MITCAD_THREAD_JOIN_ARCS, for comparisons).
+bool same_surface(const occ::handle<Geom_Surface>& a, const occ::handle<Geom_Surface>& b, bool rational = false);
 
 // How far apart two faces' surfaces may lie and still be one surface
 // (join_same_surfaces): their parameters within 1e-6 mm, their axes and

@@ -28,6 +28,8 @@ struct SolidPart {
     Spindle,     // the machine's spindle nose, without a library holder
     Insert,      // a lathe tool's insert
     LatheHolder, // a lathe tool's holder or boring bar
+    Table,       // the machine's table (FX1, cam::TableSolid)
+    Fixture,     // what holds the stock (FX2, cam::fixturesSolid)
   };
   Kind kind = Kind::Flutes;
   std::vector<float> points;  // x, y, z per vertex

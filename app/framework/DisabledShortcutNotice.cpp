@@ -9,6 +9,7 @@
 #include <QWidget>
 #include <QtLogging>
 
+#include "KeyPosition.hpp"
 #include "PreviewHold.hpp"
 
 namespace mitcad {
@@ -90,14 +91,30 @@ bool DisabledShortcutNotice::pressed(QWidget* widget, QKeyEvent* key) {
   const QKeyCombination combination(key->modifiers() & ~Qt::KeypadModifier, static_cast<Qt::Key>(code));
   QList<QKeyCombination> keys = m_keys;
   keys.append(combination);
-  return typed(keys);
+  return typed(keys, combinationAtPosition(*key));
 }
 
-bool DisabledShortcutNotice::typed(const QList<QKeyCombination>& keys) {
-  const QKeySequence sequence = sequenceOf(keys);
+bool DisabledShortcutNotice::typed(QList<QKeyCombination> keys, QKeyCombination placed) {
+  const auto lookUp = [this](const QKeySequence& sequence, bool* longer) {
+    return m_hooks.conflicts ? m_hooks.conflicts(sequence, longer) : QList<ShortcutConflict>();
+  };
+  QKeySequence sequence = sequenceOf(keys);
   bool longer = false;
-  const QList<ShortcutConflict> conflicts =
-      m_hooks.conflicts ? m_hooks.conflicts(sequence, &longer) : QList<ShortcutConflict>();
+  QList<ShortcutConflict> conflicts = lookUp(sequence, &longer);
+  if (conflicts.isEmpty() && !longer && placed.toCombined() != 0) {
+    // A key of a non-Latin layout that is no disabled key's: the Latin key
+    // at its place, with the same modifiers (mitcad#5001, KeyPosition).
+    QList<QKeyCombination> atPlace = keys;
+    atPlace.last() = placed;
+    bool placedLonger = false;
+    const QList<ShortcutConflict> placedConflicts = lookUp(sequenceOf(atPlace), &placedLonger);
+    if (!placedConflicts.isEmpty() || placedLonger) {
+      keys = atPlace;
+      sequence = sequenceOf(keys);
+      conflicts = placedConflicts;
+      longer = placedLonger;
+    }
+  }
   if (!conflicts.isEmpty()) {
     m_keys.clear();
     qDebug().noquote() << QStringLiteral("Disabled shortcut pressed: %1").arg(text(sequence));
@@ -113,7 +130,7 @@ bool DisabledShortcutNotice::typed(const QList<QKeyCombination>& keys) {
     // Not the rest of a disabled key: the last key on its own.
     m_keys.clear();
     qDebug().noquote() << QStringLiteral("Disabled shortcut dropped: %1").arg(text(sequence));
-    return typed({keys.last()});
+    return typed({keys.last()}, placed);
   }
   m_keys.clear();
   return false;

@@ -8,9 +8,12 @@
 #   1. Signed in as Ada Example.
 #   2. Send Feedback to MitCad Cloud: The imported file off (no errors),
 #      turned on.
-#   3. The preview: the imported file private always; Send uploads it as
-#      an attachment of the design's part, private (the wrapper compares
-#      the stand-in's copy byte for byte).
+#   3. The preview: the imported file private always, checked against the
+#      limit the stand-in reports (the wrapper sets it to 50 MB) and not the
+#      issue's (lowered below the file's size with
+#      MITCAD_TEST_ATTACHMENT_LIMIT, mitcad#5115): no word of a limit; Send
+#      uploads it as an attachment of the design's part, private (the
+#      wrapper compares the stand-in's copy byte for byte).
 # Run by tools/ui-feedback-imported-test.sh (Linux) and
 # tools/ui-windows-feedback-imported-test.ps1 (Windows).
 wait-log '^Import report verdict: designed\.ipt: ok: ' 180
@@ -46,6 +49,7 @@ wait-log '^Feedback imported file on$'
 mark
 button '^Preview$'
 focus-dialog '^Review Report$' 30
+wait-log '^Report size limit: 50000000 bytes, MitCad Cloud$' 60
 wait-log '^Report section imported: [0-9]+ bytes$' 60
 wait-log '^Report visibility imported: private \(always\)$' 60
 mark

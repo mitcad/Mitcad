@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/BuildCommands.cpp app/framework/Command.hpp app/framework/CommandSession.cpp
-# check-all sources: app/MainWindow.cpp app/framework/TestDriver.cpp core/model-build tools/cli
+# check-all sources: app/MainWindow.cpp app/framework/TestDriver.cpp core/model-build tools/cli app/framework/KeyPosition.cpp
 # A connector's side and slot (mitcad#3654) on macOS, through the test
 # driver (tools/ui-scripts/build-connector-side.mitcad-ui, the same script
 # as the Linux and Windows tests'), with a library of a synthetic 20x40
@@ -47,6 +47,7 @@ MITCAD_TEST_STEP_MS=70 MITCAD_TEST_INPUT=$here/ui-scripts/build-connector-side.m
 ui_expect_log ', slot 1 of 2 slot_x[+]_1, flip off, leans 0,1,0' 'the default: slot 1, the wall towards the middle'
 ui_expect_log ', slot 1 of 2 slot_x[+]_1, flip on, leans 0,-1,0' 'Flip: the wall on the other edge'
 ui_expect_log 'Connector: F reverses Flip' 'F over the view reverses Flip'
+ui_expect_log "Connector: F reverses Flip [(]by the key's position[)]" "a Russian layout's key at F's place reverses Flip"
 ui_expect_log 'Connector: Tab steps Slot' 'Tab steps Slot'
 ui_expect_log ', flipped, slot 2' 'connected on slot 2, flipped'
 ui_expect_log ', flipped, each slot [(]2[)]' 'one connected on each slot'

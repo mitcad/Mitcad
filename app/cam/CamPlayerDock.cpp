@@ -222,6 +222,12 @@ CamPlayerDock::CamPlayerDock(QWidget* parent) : QDockWidget(tr("Simulate"), pare
   m_point = choice("camPlayerProgrammedPoint", tr("Programmed Point"),
                    tr("A cross at the point the program moves: the tool tip, a lathe tool's controlled point"),
                    "programmedPoint", true);
+  m_showTable = choice("camPlayerShowTable", tr("Show Table"),
+                       tr("The machine's table under the stock, when Edit Machine has one"), "showTable", true);
+  m_showFixtures = choice("camPlayerShowFixtures", tr("Show Fixtures"),
+                          tr("The setup's fixtures: the vise, clamps or plate that hold the stock"), "showFixtures", true);
+  m_seeThroughFixtures = choice("camPlayerSeeThroughFixtures", tr("See-Through Fixtures"),
+                                tr("See the stock behind the jaws and clamps"), "seeThroughFixtures", false);
   // How fine the stock is: Coarse, Normal or Fine, read when Simulate
   // begins.
   menu->addSeparator();
@@ -487,6 +493,7 @@ void CamPlayerDock::clear() {
   }
   m_problems.clear();
   m_problemsChecked = false;
+  m_fixturesChecked = false;
   showProblems();
   // No timeChanged: there is nothing to draw.
   m_time = 0.0;
@@ -498,9 +505,10 @@ void CamPlayerDock::clear() {
   showCompare(false);
 }
 
-void CamPlayerDock::setProblems(const std::vector<cam::PlayerProblem>& problems, bool checked) {
+void CamPlayerDock::setProblems(const std::vector<cam::PlayerProblem>& problems, bool checked, bool fixtures) {
   m_problems = problems;
   m_problemsChecked = checked;
+  m_fixturesChecked = fixtures;
   std::stable_sort(m_problems.begin(), m_problems.end(),
                    [](const cam::PlayerProblem& a, const cam::PlayerProblem& b) { return a.time < b.time; });
   showProblems();
@@ -539,8 +547,12 @@ void CamPlayerDock::showProblemLine() {
   if (on.isEmpty() && m_problemsChecked && m_problems.empty()) {
     // All clear (S6-4): what was checked, in green.
     m_problem->setStyleSheet(QStringLiteral("color: %1;").arg(themeColor(ColorRole::SuccessText, palette()).name()));
-    m_problem->setText(tr("✓ No problems: no cut into the part, no rapid into the stock, the holder and spindle clear "
-                          "of it, within the machine's limits."));
+    QString clear = tr("✓ No problems: no cut into the part, no rapid into the stock, the holder and spindle clear "
+                       "of it, within the machine's limits.");
+    if (m_fixturesChecked) {
+      clear += QLatin1Char(' ') + tr("The whole tool is clear of the fixtures.");
+    }
+    m_problem->setText(clear);
     m_problem->setVisible(true);
     return;
   }
@@ -767,7 +779,10 @@ void CamPlayerDock::hideEvent(QHideEvent* event) {
 }
 
 CamPlayerDock::Display CamPlayerDock::display() const {
-  return {m_showTool->isChecked(), m_showHolder->isChecked(), m_seeThrough->isChecked(), m_point->isChecked()};
+  return {m_showTool->isChecked(), m_showHolder->isChecked(), m_seeThrough->isChecked(), m_point->isChecked(),
+          m_showTable->isChecked(),
+          m_showFixtures->isChecked(),
+          m_seeThroughFixtures->isChecked()};
 }
 
 CamPlayerDock::StockDetail CamPlayerDock::stockDetail() {

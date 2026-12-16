@@ -644,6 +644,9 @@ pub struct TitleInfo {
     /// fields filled in (mitcad#707 phase 4): drawn instead of the simple
     /// title block above.
     pub template: Option<super::template::Filled>,
+    /// The scale as an architectural scale (mitcad#5022), `3/4" = 1'-0"`,
+    /// written in place of its ratio; None writes the ratio.
+    pub scale_text: Option<String>,
 }
 
 /// What a sheet shows.
@@ -2576,7 +2579,11 @@ fn title_block(
         };
     cell("TITLE", &title.title, x0, split, row1, top, 5.0);
     // With the drawing's decimal separator (mitcad#4118).
-    let scale = units.separator.write(&scale_text(scale));
+    // An architectural scale as it was chosen (mitcad#5022).
+    let scale = title
+        .scale_text
+        .clone()
+        .unwrap_or_else(|| units.separator.write(&scale_text(scale)));
     cell("SCALE", &scale, split, right, row1, top, 5.0);
     let (label, value) = match &title.number {
         Some(number) => ("DRAWING NO.", number.clone()),

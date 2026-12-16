@@ -57,9 +57,20 @@ impl<K: Kernel> Importer<'_, '_, K> {
             Some(n) => vec![self.body(n).ok()?],
             None => self.component_bodies(component),
         };
+        self.named_faces_on(&bodies, name)
+    }
+
+    /// The faces of `bodies` that a SolidCraft face name may mean; None
+    /// when the name is not one the import translates.
+    pub(crate) fn named_faces_on(
+        &self,
+        bodies: &[BodyUid],
+        name: &str,
+    ) -> Option<Vec<(BodyUid, String)>> {
+        self.want(name)?;
         let kernel = self.doc.kernel();
         let mut out = Vec::new();
-        for b in bodies {
+        for &b in bodies {
             let Some(shape) = self.doc.body_shape(b) else {
                 continue;
             };
@@ -245,6 +256,11 @@ impl<K: Kernel> Importer<'_, '_, K> {
 
     /// The face a pick and a SolidCraft name mean: of the faces the name
     /// translates to, the one nearest the pick; else the face at the pick.
+    /// A pick that names no body and whose name no body of the feature's
+    /// own component has is looked for by the name on the other
+    /// components' bodies first (mitcad#5088): the name tells whose face
+    /// it is where a body of the own component has a face at the same
+    /// place.
     pub(crate) fn face_named(
         &self,
         component: ComponentUid,
@@ -252,22 +268,26 @@ impl<K: Kernel> Importer<'_, '_, K> {
         pick: [f64; 3],
         name: Option<&str>,
     ) -> Result<(BodyUid, String), String> {
-        if let Some(candidates) = name.and_then(|n| self.named_faces(component, body, n))
-            && !candidates.is_empty()
-        {
+        let own = name.and_then(|n| self.named_faces(component, body, n));
+        if let Some(candidates) = own.as_ref().filter(|c| !c.is_empty()) {
             let kernel = self.doc.kernel();
             let nearest = candidates
-                .into_iter()
+                .iter()
                 .filter_map(|(b, f)| {
-                    let shape = self.doc.body_shape(b)?;
+                    let shape = self.doc.body_shape(*b)?;
                     let parsed: FaceName = f.parse().ok()?;
                     let near = kernel.face_point_normal(shape, &parsed, pick).ok()?;
-                    Some((distance(near.point, pick), b, f))
+                    Some((distance(near.point, pick), *b, f))
                 })
                 .min_by(|a, b| a.0.total_cmp(&b.0));
             if let Some((_, b, f)) = nearest {
-                return Ok((b, f));
+                return Ok((b, f.clone()));
             }
+        } else if own.is_some()
+            && body.is_none_or(str::is_empty)
+            && let Some(found) = name.and_then(|n| self.named_face_elsewhere(component, pick, n))
+        {
+            return Ok(found);
         }
         self.face_at(component, body, pick)
     }

@@ -5,7 +5,8 @@
 # check-all sources: app/printing/PaperPrint.cpp app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/shortcut-sequences.mitcad-ui tools/ui-scripts/shortcut-sequences.json
 # check-all sources: tools/ui-scripts/shortcut-sequences-driver.mitcad-ui app/framework/SettingsTransfer.cpp
-# check-all sources: app/framework/ShortcutSequenceWait.cpp tools/ui-scripts/shortcut-sequences-wait.mitcad-ui
+# check-all sources: app/framework/ShortcutSequenceWait.cpp tools/ui-scripts/shortcut-sequences-wait.mitcad-ui app/framework/KeyPosition.cpp
+# check-all sources: app/framework/TypedTextLog.cpp
 # Key sequences in Keyboard Shortcuts and the Keyboard and Mouse Overview's
 # cheat sheet (mitcad#2095) through the real UI, the shared input script
 # tools/ui-scripts/shortcut-sequences.mitcad-ui (also run by
@@ -24,7 +25,13 @@
 # and 2-Point Rounded Rectangle; after a restart, in a sketch, the pause
 # after G, R starts only the first, the third R only the second, and a text
 # field, another window or leaving the sketch gives started keys up
-# (tools/ui-scripts/shortcut-sequences-wait.mitcad-ui).
+# (tools/ui-scripts/shortcut-sequences-wait.mitcad-ui). mitcad#5001: with a
+# Russian keyboard layout (key-russian: the Cyrillic letters with the
+# native codes of the Latin places) the same keys at their places, L (Line)
+# at its place, and a text field types the layout's letter; then the same
+# with the display's real Russian and Ukrainian XKB layouts and keys typed
+# through XTest (ui_keyboard_layout), with the key log's record of the
+# native codes.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-shortcut-sequences-test.sh
@@ -111,7 +118,7 @@ ui_expect_log 'TestDriver: done' 'every step of the driver sequences passed'
 # restart with G, R and G, R, R saved by the first run.
 export MITCAD_TEST_INPUT=$here/ui-scripts/shortcut-sequences-wait.mitcad-ui
 ui_start_app --ui=qt --no-mcp --open "$work/sequences.mitcad"
-for _ in $(seq 1 600); do
+for _ in $(seq 1 900); do
   kill -0 "$UI_RUNNER" 2> /dev/null || break
   sleep 0.2
 done
@@ -119,5 +126,71 @@ kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'the waiting sequence steps timed
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'Shortcut sequence after the pause: G, R' 'G, R and a pause start 2-Point Rectangle'
 ui_expect_log 'Shortcut sequence: G, R, R' 'G, R, R starts 2-Point Rounded Rectangle'
+ui_expect_log "Shortcut by the key's position: L" "a Russian layout's key at L's place starts Line"
 ui_expect_log 'TestDriver: done' 'every step of the waiting sequences passed'
+
+# mitcad#5001 on real keyboard layouts (Linux X11), with G, R and G, R, R
+# saved above: the display's layout set to Russian, then Ukrainian
+# (ui_keyboard_layout), and the keys typed at their places through XTest,
+# so that Qt makes the events as from a person's keyboard (the driver's
+# key-russian above imitates them). In Sketch1: G, R and a pause start only
+# 2-Point Rectangle, G, R, R only 2-Point Rounded Rectangle, L's place Line
+# once; S's place opens the command search, whose field then keeps the
+# layout's letter (no shortcut runs); the key log (MITCAD_LOG_KEYS) records
+# what Qt gives for the keys. No sync key while a sequence waits (it would
+# be the sequence's next key). Last in the test: the layout stays.
+no_new() {
+  grep -qF -- "$1" < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "$2: '$1' in the log"
+  echo "ok   $2"
+}
+real_layout_keys() { # layout, the keysym at S's place
+  ui_keyboard_layout "$1" || return 0
+  real_layouts=1
+  ui_step "the pointer over the view" xdotool mousemove $(ui_view_at 50 85)
+  ui_mark
+  ui_key Cyrillic_pe Cyrillic_ka
+  ui_expect_new 'Shortcut sequence waits for a third key: G, R' "real $1 layout: G, R waits for a third key"
+  ui_expect_new 'Shortcut sequence after the pause: G, R' "real $1 layout: the pause ends G, R" 10
+  ui_expect_new 'Sketch tool 2-Point Rectangle' "real $1 layout: G, R starts 2-Point Rectangle"
+  no_new 'Sketch tool 2-Point Rounded Rectangle' "real $1 layout: G, R starts no 2-Point Rounded Rectangle"
+  ui_step "Esc" ui_key Escape
+  ui_expect_new 'Sketch tool ended: 2-Point Rectangle' "real $1 layout: Esc ends 2-Point Rectangle"
+  ui_mark
+  ui_step "G, R, R at their places" ui_key Cyrillic_pe Cyrillic_ka Cyrillic_ka
+  ui_expect_new 'Shortcut sequence: G, R, R' "real $1 layout: G, R, R"
+  ui_expect_new 'Sketch tool 2-Point Rounded Rectangle' "real $1 layout: G, R, R starts 2-Point Rounded Rectangle"
+  sleep 1.5
+  no_new 'Sketch tool 2-Point Rectangle' "real $1 layout: G, R, R starts no 2-Point Rectangle"
+  no_new 'Shortcut sequence after the pause: ' "real $1 layout: no pause runs after G, R, R"
+  ui_step "Esc" ui_key Escape
+  ui_expect_new 'Sketch tool ended: 2-Point Rounded Rectangle' "real $1 layout: Esc ends 2-Point Rounded Rectangle"
+  ui_mark
+  ui_step "L's place" ui_key Cyrillic_de
+  ui_expect_new 'Sketch tool Line' "real $1 layout: L's place starts Line"
+  [ "$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -c '^Sketch tool Line$')" = 1 ] ||
+    ui_fail "real $1 layout: L's place did not start Line exactly once"
+  ui_step "Esc" ui_key Escape
+  ui_expect_new 'Sketch tool ended: Line' "real $1 layout: Esc ends Line"
+  ui_mark
+  ui_step "S's place" ui_key "$2"
+  ui_expect_new 'Command search opened' "real $1 layout: S's place opens the command search"
+  ui_mark
+  ui_step "L's place in the search field" ui_key Cyrillic_de
+  no_new 'Sketch tool Line' "real $1 layout: the search field's letter starts no Line"
+  no_new "Shortcut by the key's position" "real $1 layout: the search field keeps its letter"
+  ui_step "Esc" ui_key Escape
+  ui_expect_new 'Command search closed' "real $1 layout: Esc closes the command search"
+}
+export MITCAD_LOG_KEYS=1
+unset MITCAD_TEST_INPUT
+ui_start_app --ui=qt --no-mcp --open "$work/sequences.mitcad"
+ui_double_click_expect "Timeline Sketch1" "Editing sketch F1 (Sketch1)" "Sketch1 is edited for the real layouts"
+real_layout_keys ru Cyrillic_yeru
+real_layout_keys ua Ukrainian_i
+if [ "${real_layouts:-0}" = 1 ]; then
+  grep -a '^Key of another script: ' "$UI_LOG" | sort -u | sed 's/^/record (Linux X11) /'
+  grep -qaE '^Key of another script: U\+041F .*native scan code 42,.* at the place of G$' "$UI_LOG" ||
+    ui_fail "the key log has no native codes of G's place (П, XKB keycode 42)"
+  echo "ok   the key log records the native codes of G's place"
+fi
 ui_finish 'UI Shortcut sequences'

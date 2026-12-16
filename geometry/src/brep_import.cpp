@@ -52,6 +52,7 @@
 #include <GeomAPI_ProjectPointOnCurve.hxx>
 #include <Geom2dAPI_Interpolate.hxx>
 #include <GeomAPI_ProjectPointOnSurf.hxx>
+#include <GeomAdaptor_Surface.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <Geom_BoundedSurface.hxx>
@@ -67,6 +68,7 @@
 #include <Geom_SurfaceOfLinearExtrusion.hxx>
 #include <Geom_SurfaceOfRevolution.hxx>
 #include <Geom_ToroidalSurface.hxx>
+#include <Geom_TrimmedCurve.hxx>
 #include <Message_ProgressIndicator.hxx>
 #include <Message_ProgressScope.hxx>
 #include <NCollection_Array1.hxx>
@@ -1061,6 +1063,220 @@ TopoDS_Edge collapsed_side_edge(const TopoDS_Face& face, const TopoDS_Vertex& ve
   builder.Range(edge, 0.0, side.hi - side.lo);
   builder.Degenerated(edge, true);
   return edge;
+}
+
+// The edges' curves on faces whose surfaces healing searches as a whole
+// (mitcad#4954). The stored bodies keep an edge's curve in a face's
+// parameters for a tolerant edge alone, so healing projects every edge onto
+// each face it bounds that is not a plane. On a cylinder, cone, sphere or
+// torus that is a formula per point; on a B-spline, Bezier, extruded or
+// offset surface healing starts each edge's projection at a point found by
+// a search of a grid over the whole surface (one per edge end, the grid of
+// a B-spline surface of hundreds of spans holding tens of thousands of
+// points), and only then steps along the edge from point to point. Here
+// the face's loops are walked instead, edge after edge: the walk starts
+// once per loop with that search and continues from the parameters where
+// the previous edge ended, each point found from its neighbour's (healing's
+// own step, ShapeAnalysis_Surface::NextValueOfUV), at as many points as
+// healing takes (ShapeConstruct_ProjectCurveOnSurface: 23, more on a curve
+// of many spans), and a curve through them is given to the edge where it
+// stays on its points' curve between them within the build's tolerance.
+// Edges the walk cannot follow (off the surface, the curve between the
+// points straying) are left to healing, as are faces on closed or periodic
+// surfaces and on surfaces with singular points, whose seams and poles
+// healing's projection treats itself.
+
+// Points along an edge's curve, as healing's projection takes them: 23, or
+// more on a B-spline of many spans (each span degree + 1), in steps of 22.
+int walk_samples(const Handle(Geom_Curve)& curve, double first, double last) {
+  constexpr int kControl = 23;
+  int count = kControl;
+  Handle(Geom_BSplineCurve) spline = Handle(Geom_BSplineCurve)::DownCast(curve);
+  if (spline.IsNull()) {
+    const Handle(Geom_TrimmedCurve) trimmed = Handle(Geom_TrimmedCurve)::DownCast(curve);
+    if (!trimmed.IsNull()) {
+      spline = Handle(Geom_BSplineCurve)::DownCast(trimmed->BasisCurve());
+    }
+  }
+  if (!spline.IsNull()) {
+    int spans = 0;
+    for (int i = 1; i < spline->NbKnots(); ++i) {
+      if (spline->Knot(i + 1) > first && spline->Knot(i) < last) {
+        ++spans;
+      }
+    }
+    const int needed = spans * (spline->Degree() + 1);
+    while (count < needed && count < 4000) {
+      count += kControl - 1;
+    }
+  }
+  return count;
+}
+
+// The curve on the face of an edge whose 3D curve runs from `start` (its
+// parameters on the surface where the walk arrives at the edge's first
+// point in the loop, or none) along the loop; `end`: set to where it ends
+// in the loop. Null where the walk cannot follow the edge.
+Handle(Geom2d_Curve) walked_curve(const TopoDS_Edge& edge, const Handle(ShapeAnalysis_Surface)& surface,
+                                  const gp_Pnt2d* start, double tol, gp_Pnt2d& end, bool& ended) {
+  ended = false;
+  double first = 0.0;
+  double last = 0.0;
+  const Handle(Geom_Curve) curve = BRep_Tool::Curve(edge, first, last);
+  if (curve.IsNull() || !(last > first)) {
+    return nullptr;
+  }
+  // How far a point may lie off the surface (a tolerant edge's curve is
+  // another face's), and how far the curve through the points may stray
+  // from their curve on the surface between them.
+  const double off = std::max(2.0 * BRep_Tool::Tolerance(edge), 10.0 * tol);
+  const double stray = tol;
+  const bool forward = edge.Orientation() != TopAbs_REVERSED;
+  const int n = walk_samples(curve, first, last);
+  // The points' curve parameters and their parameters on the surface,
+  // walked in the loop's direction.
+  std::vector<std::pair<double, gp_Pnt2d>> points(static_cast<std::size_t>(n));
+  for (int i = 0; i < n; ++i) {
+    points[static_cast<std::size_t>(i)].first = i == n - 1 ? last : first + (last - first) * i / (n - 1);
+  }
+  double gap = tol;
+  for (std::size_t k = 0; k < points.size(); ++k) {
+    const std::size_t i = forward ? k : points.size() - 1 - k;
+    const gp_Pnt p = curve->Value(points[i].first);
+    if (k == 0) {
+      points[i].second = start != nullptr
+                             ? surface->NextValueOfUV(*start, p, tol, Precision::Confusion() + 1000.0 * gap)
+                             : surface->ValueOfUV(p, tol);
+    } else {
+      points[i].second =
+          surface->NextValueOfUV(points[forward ? i - 1 : i + 1].second, p, tol, Precision::Confusion() + 1000.0 * gap);
+    }
+    gap = surface->Gap();
+    // (Negative: not found.)
+    if (!(gap >= 0.0 && gap <= off)) {
+      return nullptr;
+    }
+  }
+  end = (forward ? points.back() : points.front()).second;
+  ended = true;
+  // The curve through the points, checked at the middle of each interval
+  // against that middle's own parameters on the surface (found from the
+  // interval's start); where it strays, the interval's middle becomes a
+  // point too (three rounds at most).
+  const Handle(Geom_Surface)& s = surface->Surface();
+  for (int round = 0; round < 4; ++round) {
+    const int count = static_cast<int>(points.size());
+    Handle(NCollection_HArray1<gp_Pnt2d>) uv = new NCollection_HArray1<gp_Pnt2d>(1, count);
+    Handle(NCollection_HArray1<double>) at = new NCollection_HArray1<double>(1, count);
+    for (int i = 0; i < count; ++i) {
+      uv->SetValue(i + 1, points[static_cast<std::size_t>(i)].second);
+      at->SetValue(i + 1, points[static_cast<std::size_t>(i)].first);
+    }
+    Geom2dAPI_Interpolate interpolate(uv, at, false, 1e-12);
+    interpolate.Perform();
+    if (!interpolate.IsDone()) {
+      return nullptr;
+    }
+    const Handle(Geom2d_BSplineCurve) result = interpolate.Curve();
+    std::vector<std::pair<double, gp_Pnt2d>> more;
+    for (std::size_t i = 0; i + 1 < points.size(); ++i) {
+      const double t = 0.5 * (points[i].first + points[i + 1].first);
+      const gp_Pnt2d foot =
+          surface->NextValueOfUV(points[i].second, curve->Value(t), tol, Precision::Confusion() + 1000.0 * off);
+      if (!(surface->Gap() >= 0.0 && surface->Gap() <= off)) {
+        return nullptr;
+      }
+      const gp_Pnt2d q = result->Value(t);
+      if (!(s->Value(q.X(), q.Y()).Distance(s->Value(foot.X(), foot.Y())) <= stray)) {
+        more.emplace_back(t, foot);
+      }
+    }
+    if (more.empty()) {
+      return Handle(Geom2d_Curve)(result);
+    }
+    if (round == 3 || points.size() + more.size() > 8000) {
+      return nullptr;
+    }
+    points.insert(points.end(), more.begin(), more.end());
+    std::sort(points.begin(), points.end(), [](const std::pair<double, gp_Pnt2d>& x,
+                                               const std::pair<double, gp_Pnt2d>& y) { return x.first < y.first; });
+  }
+  return nullptr;
+}
+
+// Gives the edges of the (forward) face on `surface` that have no curve on
+// it their curves on it, walking its loops (above); returns how many.
+int walk_face_curves(const TopoDS_Face& face, const Handle(Geom_Surface)& surface, double tol) {
+  const GeomAbs_SurfaceType type = GeomAdaptor_Surface(surface).GetType();
+  if (type != GeomAbs_BSplineSurface && type != GeomAbs_BezierSurface && type != GeomAbs_SurfaceOfExtrusion &&
+      type != GeomAbs_OffsetSurface) {
+    return 0;
+  }
+  if (surface->IsUPeriodic() || surface->IsVPeriodic() || surface->IsUClosed() || surface->IsVClosed()) {
+    return 0;
+  }
+  int given = 0;
+  try {
+    const Handle(ShapeAnalysis_Surface) analysis = new ShapeAnalysis_Surface(surface);
+    if (analysis->IsUClosed(tol) || analysis->IsVClosed(tol) || analysis->NbSingularities(tol) > 0) {
+      return 0;
+    }
+    BRep_Builder builder;
+    for (TopoDS_Iterator w(face); w.More(); w.Next()) {
+      if (w.Value().ShapeType() != TopAbs_WIRE) {
+        continue;
+      }
+      std::vector<TopoDS_Edge> edges;
+      for (TopoDS_Iterator e(w.Value()); e.More(); e.Next()) {
+        if (e.Value().ShapeType() == TopAbs_EDGE) {
+          edges.push_back(TopoDS::Edge(e.Value()));
+        }
+      }
+      // A loop running along an edge twice (a seam, a slit) is healing's.
+      bool twice = false;
+      for (std::size_t a = 0; a < edges.size() && !twice; ++a) {
+        for (std::size_t b = a + 1; b < edges.size() && !twice; ++b) {
+          twice = edges[a].IsSame(edges[b]);
+        }
+      }
+      if (twice) {
+        continue;
+      }
+      bool at = false;
+      gp_Pnt2d where;
+      for (const TopoDS_Edge& edge : edges) {
+        if (BRep_Tool::Degenerated(edge)) {
+          at = false;
+          continue;
+        }
+        const bool forward = edge.Orientation() != TopAbs_REVERSED;
+        double a = 0.0;
+        double b = 0.0;
+        const Handle(Geom2d_Curve) known = BRep_Tool::CurveOnSurface(edge, face, a, b);
+        if (!known.IsNull()) {
+          where = known->Value(forward ? b : a);
+          at = true;
+          continue;
+        }
+        try {
+          gp_Pnt2d end;
+          bool ended = false;
+          const Handle(Geom2d_Curve) walked = walked_curve(edge, analysis, at ? &where : nullptr, tol, end, ended);
+          if (!walked.IsNull()) {
+            builder.UpdateEdge(edge, walked, face, 0.0);
+            ++given;
+          }
+          at = ended;
+          where = end;
+        } catch (const Standard_Failure&) {
+          at = false;
+        }
+      }
+    }
+  } catch (const Standard_Failure&) {
+    // The face's other edges are left to healing.
+  }
+  return given;
 }
 
 // The volume by the analysis library's integrals, as the queries report it
@@ -2597,6 +2813,11 @@ TopoDS_Shape build_topology(const Body& body, const BuildOptions& options, Build
     if (!complete) {
       note(report, "face " + std::to_string(i) + " has edges that could not be built");
     }
+    // Its edges' curves on it where healing would search the whole surface
+    // for them (mitcad#4954).
+    if (options.fix) {
+      report.walked_curves += walk_face_curves(face, surface, tol);
+    }
     if (f.reversed) {
       face.Reverse();
     }
@@ -3615,7 +3836,10 @@ bool build_traced() {
 // in a face's parameters for a tolerant edge alone), by the surface's
 // kind. Planes need none (OCCT computes it on the fly), cylinders, cones,
 // spheres and tori a closed-form projection per point; the others a search
-// of the whole surface for a point's first parameters (mitcad#4882).
+// of the whole surface for a point's first parameters (mitcad#4882). Edges
+// the builder gave their curves by walking the faces' loops
+// (walk_face_curves, mitcad#4954) are not counted: what is left is what
+// healing still projects.
 std::string projections_text(const TopoDS_Shape& shape) {
   std::map<std::string, int> counts;
   for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next()) {
@@ -3747,7 +3971,7 @@ void build_into(const Body& body, const BuildOptions& options, BuildResult& resu
     shape = apply_transform(shape, body.transform);
     trace.mark("built");
     if (options.fix && trace.on()) {
-      trace.note(projections_text(shape));
+      trace.note(std::to_string(report.walked_curves) + " curves on faces walked; " + projections_text(shape));
       trace.mark("counted");
     }
     if (options.fix) {

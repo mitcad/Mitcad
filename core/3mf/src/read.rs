@@ -623,6 +623,7 @@ impl Reader {
         let kind = object.attribute("type").unwrap_or("model");
         if let Some(mesh) = object.children().find(|n| core(n, "mesh")) {
             let mut out = Mesh::default();
+            let mut painted: Vec<Vec<String>> = vec![Vec::new(); crate::paint::READ.len()];
             for list in mesh.children().filter(Node::is_element) {
                 if core(&list, "vertices") {
                     for vertex in list.children().filter(|n| core(n, "vertex")) {
@@ -641,12 +642,29 @@ impl Reader {
                         ]);
                         let color = self.triangle_color(&triangle, object, id, materials)?;
                         out.triangle_colors.push(color);
+                        // A slicer's paintings of it (mitcad#4406).
+                        for (k, (namespace, local, _)) in crate::paint::READ.iter().enumerate() {
+                            let value = match namespace {
+                                Some(uri) => triangle.attribute((*uri, *local)),
+                                None => triangle.attribute(*local),
+                            };
+                            painted[k].push(value.unwrap_or_default().to_owned());
+                        }
                     }
                 }
             }
             // No triangle of a colour of its own: none listed.
             if out.triangle_colors.iter().all(Option::is_none) {
                 out.triangle_colors.clear();
+            }
+            // The paintings some triangle has (mitcad#4406).
+            for ((_, _, attribute), values) in crate::paint::READ.iter().zip(painted) {
+                if values.iter().any(|v| !v.is_empty()) {
+                    out.triangle_paint.push(crate::TrianglePaint {
+                        attribute: (*attribute).to_owned(),
+                        values,
+                    });
+                }
             }
             let problem = if self.lenient {
                 lenient_mesh(&mut out, &label, id, kind)?
@@ -809,6 +827,18 @@ fn lenient_mesh(
             .filter_map(|t| {
                 let color = colors.next().flatten();
                 kept(t).then_some(color)
+            })
+            .collect();
+    }
+    // So do their paintings (mitcad#4406).
+    for paint in &mut mesh.triangle_paint {
+        let mut values = std::mem::take(&mut paint.values).into_iter();
+        paint.values = mesh
+            .triangles
+            .iter()
+            .filter_map(|t| {
+                let value = values.next().unwrap_or_default();
+                kept(t).then_some(value)
             })
             .collect();
     }

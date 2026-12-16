@@ -817,6 +817,11 @@ constexpr int kMoreMeetPoints = 96;
 constexpr double kMeetFit = 1.0e-5;
 // How closely a point common to the blend surfaces lies on each (mm).
 constexpr double kOnSurfaces = 1.0e-6;
+// The sine of the largest angle between a walked blend's normal and its
+// contact face's at the contact line: the ball touches the face there
+// (about 0.6 degrees, past the walk's approximation); a ball resting on an
+// edge meets the face beside it at an angle.
+constexpr double kTouchSine = 1.0e-2;
 
 // The refusal of a weighted fillet of an edge, `why`: the edge painted,
 // named for agents only.
@@ -1031,10 +1036,37 @@ std::pair<occ::handle<Geom_BSplineCurve>, double> meet_curve(Projector& one, Pro
   return {curve, strays};
 }
 
+// Whether a walked blend meets `face` tangentially at `point` of its side
+// at `u` (`side`, that side's curve over the walk's v0 to v1): the ball
+// touches the face there, the two normals within kTouchSine of one line.
+// A ball resting on an edge (the geometry kernel's rounding past a narrow
+// face's far edge) meets the face beside it at an angle.
+bool touches(const occ::handle<Geom_BSplineSurface>& walked, double u, const occ::handle<Geom_Curve>& side,
+             double v0, double v1, const gp_Pnt& point, const TopoDS_Face& face) {
+  const double v = nearest_on(side, v0, v1, point).first;
+  GeomLProp_SLProps blend(occ::handle<Geom_Surface>(walked), u, v, 1, Precision::Confusion());
+  const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face);
+  if (!blend.IsNormalDefined() || surface.IsNull()) {
+    return false;
+  }
+  GeomAPI_ProjectPointOnSurf projection(point, surface);
+  if (projection.NbPoints() == 0) {
+    return false;
+  }
+  double fu = 0.0;
+  double fv = 0.0;
+  projection.LowerDistanceParameters(fu, fv);
+  GeomLProp_SLProps on_face(surface, fu, fv, 1, Precision::Confusion());
+  if (!on_face.IsNormalDefined()) {
+    return false;
+  }
+  return gp_Vec(blend.Normal()).Crossed(gp_Vec(on_face.Normal())).Magnitude() <= kTouchSine;
+}
+
 } // namespace
 
 ShapePtr reweight_blends(const std::string& feature, const Shape& body, const Shape& rolled,
-                         const std::map<std::string, BlendSection>& sections) {
+                         const std::map<std::string, BlendSection>& sections, const BlendSection* others) {
   // A rolling ball blend face to give the conic cross-sections.
   struct Stripe {
     int face = -1; // of the rolled body
@@ -1045,6 +1077,7 @@ ShapePtr reweight_blends(const std::string& feature, const Shape& body, const Sh
     int face_b = -1;
     std::vector<int> meets; // edges shared with another blend
     std::vector<int> ends;  // edges on the faces the blend ends on
+    int seam = -1;          // a closed blend's seam (round a closed edge)
     occ::handle<Geom_Curve> guide_a; // the contact lines: the walked surface's u isolines
     occ::handle<Geom_Curve> guide_b;
     double ua = 0.0;
@@ -1060,8 +1093,11 @@ ShapePtr reweight_blends(const std::string& feature, const Shape& body, const Sh
   for (int f = 0; f < rolled.face_count(); ++f) {
     for (const std::string& name : rolled.face_names(f)) {
       const std::optional<std::string> edge_name = bevelled_edge(name, prefix);
-      const auto kind = edge_name ? sections.find(*edge_name) : sections.end();
-      if (kind == sections.end()) {
+      if (!edge_name) {
+        continue;
+      }
+      const auto kind = sections.find(*edge_name);
+      if (kind == sections.end() && others == nullptr) {
         continue;
       }
       const std::vector<int> edges = body.find_edges(*edge_name);
@@ -1072,7 +1108,7 @@ ShapePtr reweight_blends(const std::string& feature, const Shape& body, const Sh
       Stripe stripe;
       stripe.face = f;
       stripe.edge = edges.front();
-      stripe.kind = kind->second;
+      stripe.kind = kind == sections.end() ? *others : kind->second;
       if (stripe.kind.curvature) {
         throw std::invalid_argument(unsupported_fillet(body, stripe.edge, " whose blends meet one another"));
       }
@@ -1095,50 +1131,22 @@ ShapePtr reweight_blends(const std::string& feature, const Shape& body, const Sh
     throw std::runtime_error("a fillet has no blends to give their cross-sections");
   }
 
-  // What bounds each blend.
+  // What bounds each blend, and its walk: its contact lines (the walked
+  // surface's sides at u's ends) on the faces the ball touches, a closed
+  // blend's seam, the edges it shares with another blend, and the rest,
+  // where it ends or is cut. The faces it touches are its edge's own two,
+  // found by their names; where the ball rolled off a narrow face beside
+  // the edge and came to rest on a face further on (rolled_past.hpp,
+  // mitcad#5074), that face, along the side of the walked surface the
+  // edge's own face is not on. The ball touches each of them tangentially:
+  // where it rests on an edge instead (the geometry kernel's rounding past
+  // a narrow face's far edge), no conic tangent to both faces runs between
+  // its contacts, and the re-cut fails (the caller's other ways follow).
   for (Stripe& stripe : stripes) {
     const std::array<int, 2> sides = body.edge_faces(stripe.edge);
     if (sides[0] < 0 || sides[1] < 0 || sides[0] == sides[1]) {
       throw std::invalid_argument(unsupported_weighted(body, stripe.edge, ", which does not lie between two faces"));
     }
-    std::set<int> seen;
-    for (TopExp_Explorer it(rolled.face(stripe.face), TopAbs_EDGE); it.More(); it.Next()) {
-      const int edge = rolled.edge_index(it.Current());
-      if (!seen.insert(edge).second) {
-        continue;
-      }
-      const std::array<int, 2> faces = rolled.edge_faces(edge);
-      const int other = faces[0] == stripe.face ? faces[1] : faces[0];
-      if (other < 0) {
-        throw std::runtime_error("a fillet's blend has a free edge");
-      }
-      if (other == stripe.face) {
-        throw std::invalid_argument(unsupported_weighted(body, stripe.edge, " around a closed edge whose blends meet "
-                                                                            "one another"));
-      }
-      if (stripe_of_face.count(other) > 0) {
-        stripe.meets.push_back(edge);
-        continue;
-      }
-      const NameList& names = rolled.face_names(other);
-      const bool on_a = shares_name(names, body.face_names(sides[0]));
-      const bool on_b = shares_name(names, body.face_names(sides[1]));
-      if (on_a && !on_b) {
-        stripe.face_a = stripe.face_a < 0 ? other : stripe.face_a;
-      } else if (on_b && !on_a) {
-        stripe.face_b = stripe.face_b < 0 ? other : stripe.face_b;
-      } else {
-        stripe.ends.push_back(edge);
-      }
-    }
-    if (stripe.face_a < 0 || stripe.face_b < 0) {
-      throw std::invalid_argument(unsupported_weighted(body, stripe.edge, " whose blend does not run along both faces"));
-    }
-  }
-
-  // Each blend's walk: its contact lines (the walked surface's sides at u's
-  // ends) and the middle of its face along them.
-  for (Stripe& stripe : stripes) {
     double u0 = 0.0;
     double u1 = 0.0;
     stripe.walked->Bounds(u0, u1, stripe.v0, stripe.v1);
@@ -1148,19 +1156,121 @@ ShapePtr reweight_blends(const std::string& feature, const Shape& body, const Sh
     double fv1 = 0.0;
     BRepTools::UVBounds(rolled.face(stripe.face), fu0, fu1, fv0, fv1);
     stripe.middle = (fv0 + fv1) / 2;
+    const std::array<occ::handle<Geom_Curve>, 2> walk_sides{stripe.walked->UIso(u0), stripe.walked->UIso(u1)};
+    // The side of the walked surface an edge runs along (0 at u0, 1 at
+    // u1; -1 for neither): its ends and its middle within kOnFace of it.
+    const auto side_of = [&](int edge) {
+      double first = 0.0;
+      double last = 0.0;
+      const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(rolled.edge(edge), first, last);
+      if (curve.IsNull()) {
+        return -1;
+      }
+      for (int side = 0; side < 2; ++side) {
+        bool along = true;
+        for (const double t : {first, 0.5 * (first + last), last}) {
+          along = along && nearest_on(walk_sides[static_cast<std::size_t>(side)], stripe.v0, stripe.v1,
+                                      curve->Value(t))
+                                   .second <= kOnFace;
+        }
+        if (along) {
+          return side;
+        }
+      }
+      return -1;
+    };
+    std::vector<int> contacts; // edges with faces that are not blends (candidates for the contact lines)
+    std::vector<int> unnamed;  // those of them with faces that are neither of the edge's own
+    std::set<int> seen;
+    for (TopExp_Explorer it(rolled.face(stripe.face), TopAbs_EDGE); it.More(); it.Next()) {
+      const int edge = rolled.edge_index(it.Current());
+      if (!seen.insert(edge).second) {
+        continue; // a seam, the second time
+      }
+      const std::array<int, 2> faces = rolled.edge_faces(edge);
+      const int other = faces[0] == stripe.face ? faces[1] : faces[0];
+      if (other < 0) {
+        throw std::runtime_error("a fillet's blend has a free edge");
+      }
+      if (other == stripe.face) {
+        if (stripe.seam >= 0) {
+          throw std::invalid_argument(unsupported_weighted(body, stripe.edge, " whose blend has more than one seam"));
+        }
+        stripe.seam = edge;
+        continue;
+      }
+      if (stripe_of_face.count(other) > 0) {
+        stripe.meets.push_back(edge);
+        continue;
+      }
+      const NameList& names = rolled.face_names(other);
+      const bool on_a = shares_name(names, body.face_names(sides[0]));
+      const bool on_b = shares_name(names, body.face_names(sides[1]));
+      contacts.push_back(edge);
+      if (on_a && !on_b) {
+        stripe.face_a = stripe.face_a < 0 ? other : stripe.face_a;
+      } else if (on_b && !on_a) {
+        stripe.face_b = stripe.face_b < 0 ? other : stripe.face_b;
+      } else {
+        unnamed.push_back(edge);
+      }
+    }
+    // The side each face found by its name lies on; the other side, where
+    // no face of the edge's own runs along it, takes the face along it.
+    const auto side_of_face = [&](int face) {
+      const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(rolled.face(face));
+      return distance_to(surface, stripe.walked->Value(u0, stripe.middle)) <
+                     distance_to(surface, stripe.walked->Value(u1, stripe.middle))
+                 ? 0
+                 : 1;
+    };
+    const int side_a = stripe.face_a >= 0   ? side_of_face(stripe.face_a)
+                       : stripe.face_b >= 0 ? 1 - side_of_face(stripe.face_b)
+                                            : 0;
+    const int side_b = 1 - side_a;
+    for (const int edge : unnamed) {
+      const std::array<int, 2> faces = rolled.edge_faces(edge);
+      const int other = faces[0] == stripe.face ? faces[1] : faces[0];
+      const int side = side_of(edge);
+      if (side < 0) {
+        stripe.ends.push_back(edge);
+      } else if (side == side_a && stripe.face_a < 0) {
+        stripe.face_a = other;
+      } else if (side == side_b && stripe.face_b < 0) {
+        stripe.face_b = other;
+      }
+      // (Else another piece of a contact line: it stays as it is.)
+    }
+    if (stripe.face_a < 0 || stripe.face_b < 0) {
+      throw std::invalid_argument(unsupported_weighted(body, stripe.edge, " whose blend does not run along both faces"));
+    }
+    stripe.ua = side_a == 0 ? u0 : u1;
+    stripe.ub = side_b == 0 ? u0 : u1;
     const occ::handle<Geom_Surface> surface_a = BRep_Tool::Surface(rolled.face(stripe.face_a));
     const occ::handle<Geom_Surface> surface_b = BRep_Tool::Surface(rolled.face(stripe.face_b));
-    const bool first_on_a = distance_to(surface_a, stripe.walked->Value(u0, stripe.middle)) <
-                            distance_to(surface_a, stripe.walked->Value(u1, stripe.middle));
-    stripe.ua = first_on_a ? u0 : u1;
-    stripe.ub = first_on_a ? u1 : u0;
     if (distance_to(surface_a, stripe.walked->Value(stripe.ua, stripe.middle)) > kOnFace ||
         distance_to(surface_b, stripe.walked->Value(stripe.ub, stripe.middle)) > kOnFace) {
       throw std::invalid_argument(
           unsupported_weighted(body, stripe.edge, " whose rounding's contact lines are not its surface's sides"));
     }
-    stripe.guide_a = stripe.walked->UIso(stripe.ua);
-    stripe.guide_b = stripe.walked->UIso(stripe.ub);
+    stripe.guide_a = walk_sides[static_cast<std::size_t>(side_a)];
+    stripe.guide_b = walk_sides[static_cast<std::size_t>(side_b)];
+    // Every edge along a side touches the face across it tangentially.
+    for (const int edge : contacts) {
+      const int side = side_of(edge);
+      if (side < 0) {
+        continue;
+      }
+      const std::array<int, 2> faces = rolled.edge_faces(edge);
+      const int other = faces[0] == stripe.face ? faces[1] : faces[0];
+      double first = 0.0;
+      double last = 0.0;
+      const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(rolled.edge(edge), first, last);
+      if (curve.IsNull() || !touches(stripe.walked, side == 0 ? u0 : u1, walk_sides[static_cast<std::size_t>(side)],
+                                     stripe.v0, stripe.v1, curve->Value(0.5 * (first + last)), rolled.face(other))) {
+        throw std::runtime_error("a fillet's rolling ball rests on an edge, where no conic is tangent to both faces");
+      }
+    }
   }
   // Which of a blend's contact lines a vertex lies on (0: A, 1: B) and
   // where along it; none where it lies on neither.
@@ -1214,6 +1324,54 @@ ShapePtr reweight_blends(const std::string& feature, const Shape& body, const Sh
     double hi_b = stripe.v1;
     occ::handle<Geom_BSplineCurve> low;
     occ::handle<Geom_BSplineCurve> high;
+    // A closed blend (round a closed edge, mitcad#5074) runs from its seam
+    // round to it: the conic there at both ends of the walk (a period apart
+    // where the walked surface is periodic), the seam taking that conic.
+    if (stripe.seam >= 0) {
+      if (!stripe.meets.empty() || !stripe.ends.empty()) {
+        throw std::invalid_argument(unsupported_weighted(body, stripe.edge, " whose closed blend is cut"));
+      }
+      const TopoDS_Edge seam = TopoDS::Edge(rolled.edge(stripe.seam).Oriented(TopAbs_FORWARD));
+      TopoDS_Vertex vertex1;
+      TopoDS_Vertex vertex2;
+      TopExp::Vertices(seam, vertex1, vertex2);
+      const std::optional<std::pair<int, double>> on1 = on_contact(stripe, vertex1);
+      const std::optional<std::pair<int, double>> on2 = on_contact(stripe, vertex2);
+      if (!on1 || !on2 || on1->first == on2->first) {
+        throw std::runtime_error("a fillet's closed blend has its seam off its contact lines");
+      }
+      const bool first_is_a = on1->first == 0;
+      const double at = first_is_a ? on1->second : on2->second;
+      if (stripe.walked->IsVPeriodic()) {
+        lo_a = at;
+        hi_a = at + stripe.walked->VPeriod();
+      } else if (std::min(std::abs(at - stripe.v0), std::abs(at - stripe.v1)) >
+                 1.0e-6 * std::max(1.0, stripe.v1 - stripe.v0)) {
+        throw std::invalid_argument(
+            unsupported_weighted(body, stripe.edge, " whose closed blend's seam is not where its walk ends"));
+      }
+      lo_b = lo_a;
+      hi_b = hi_a;
+      low = iso_section(lo_a);
+      high = iso_section(hi_a);
+      occ::handle<Geom_BSplineCurve> along_edge = occ::down_cast<Geom_BSplineCurve>(low->Copy());
+      if (!first_is_a) {
+        along_edge->Reverse();
+      }
+      BRep_Builder builder;
+      for (const auto& [vertex, point] :
+           {std::make_pair(vertex1, along_edge->StartPoint()), std::make_pair(vertex2, along_edge->EndPoint())}) {
+        const double off = BRep_Tool::Pnt(vertex).Distance(point);
+        if (off > BRep_Tool::Tolerance(vertex)) {
+          builder.UpdateVertex(vertex, 1.01 * off);
+        }
+      }
+      BRepBuilderAPI_MakeEdge made(along_edge, vertex1, vertex2);
+      if (!made.IsDone()) {
+        throw std::runtime_error("a fillet's closed blend's seam could not take the conic");
+      }
+      replacements[stripe.seam] = made.Edge();
+    }
     std::vector<int> bounds = stripe.meets;
     bounds.insert(bounds.end(), stripe.ends.begin(), stripe.ends.end());
     for (int end : bounds) {

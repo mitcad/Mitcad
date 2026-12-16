@@ -39,3 +39,6 @@ mod cap_sides_4560_tests;
 // A saved explicit cut scope reads only what it names: a cut of its own
 // component keeps its result when other parts move (mitcad#4588).
 mod explicit_scope_cache_4588_tests;
+// Body edges as the profile of Extrude and Revolve, solid from closed
+// planar loops, surface otherwise (mitcad#5020).
+mod profile_edges_5020_tests;

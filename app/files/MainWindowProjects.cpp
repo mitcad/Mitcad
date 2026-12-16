@@ -32,6 +32,7 @@
 #include "LiveController.hpp"
 #include "LockController.hpp"
 #include "NewDesignSave.hpp"
+#include "OwnDesignPresets.hpp"
 #include "ProjectDialogs.hpp"
 #include "ProjectIndicator.hpp"
 #include "ProjectSettings.hpp"
@@ -663,6 +664,7 @@ void MainWindow::showProjectSettings() {
     m_live->projectSettingsChanged(m_project.root);
     m_locks->settingsChanged();
     refreshProjectsPanel(); // the display name (mitcad#152)
+    followProjectPolicy(m_project.root); // the design policy (mitcad#4973)
   };
   // Edit locks and live updates (mitcad#89): before the project stops
   // syncing, this session's locks are released (published while the live
@@ -918,6 +920,21 @@ void MainWindow::showDesignInPanel(const QString& path) {
   setProjectsPanelShown(true, true);
   const QString file = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
   m_projectsPanel->revealDesign(m_project.root, QDir(m_project.root).relativeFilePath(file));
+}
+
+void MainWindow::followProjectPolicy(const QString& root) {
+  if (root.isEmpty()) {
+    return;
+  }
+  QList<MainWindow*> windows{this};
+  if (m_windowManager != nullptr) {
+    windows = m_windowManager->windows();
+  }
+  for (MainWindow* window : std::as_const(windows)) {
+    if (window != nullptr && !window->m_filePath.isEmpty() && isInside(window->m_filePath, root)) {
+      useProjectPolicy(*window->m_document, window->m_filePath);
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------

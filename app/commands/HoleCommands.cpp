@@ -1065,7 +1065,9 @@ QVector<InputDef> nutPocketInputs() {
   };
   return {
       valueInput(kPocketClearance, QObject::tr("Nut Clearance"), ValueKind::Length, QStringLiteral("0.3 mm"))
-          .withSameLengthDefault().withStepMinimum(0.0).withOnChange(chooseHoleSize).withVisible(nutPocket),
+          .withSameLengthDefault().withStepMinimum(0.0).withOnChange(chooseHoleSize)
+          .withTooltip(QObject::tr("Added to the nut's width across flats and to its height for the pocket"))
+          .withVisible(nutPocket),
       sizedValueInput(kPocketWidth, QObject::tr("Width Across Flats"), ValueKind::Length, QStringLiteral("10.3 mm"))
           .withStepMinimum(0.0, true).withVisible(nutPocket),
       sizedValueInput(kPocketDepth, QObject::tr("Pocket Depth"), ValueKind::Length, QStringLiteral("5.3 mm"))
@@ -1073,20 +1075,31 @@ QVector<InputDef> nutPocketInputs() {
       choiceInput(kPocketPosition, QObject::tr("Pocket"),
                   {{QStringLiteral("start"), QStringLiteral("At Start")},
                    {QStringLiteral("inside"), QStringLiteral("Inside")}}, QStringLiteral("start"))
+          .withTooltip(QObject::tr("At Start: the pocket opens on the entry face. Inside: moved in by Pocket Offset"))
           .withVisible(nutPocket),
       valueInput(kPocketOffset, QObject::tr("Pocket Offset"), ValueKind::Length, QStringLiteral("5 mm"))
-          .withSameLengthDefault().withStepMinimum(0.0).withVisible(inside),
-      checkInput(kPocketSlot, QObject::tr("Insertion Slot"), false).withVisible(nutPocket),
+          .withSameLengthDefault().withStepMinimum(0.0)
+          .withTooltip(QObject::tr("How far the pocket's top lies below the hole's start"))
+          .withVisible(inside),
+      checkInput(kPocketSlot, QObject::tr("Insertion Slot"), false)
+          .withTooltip(QObject::tr("A slot as wide as the pocket, run out sideways to slide the nut in"))
+          .withVisible(nutPocket),
       choiceInput(kPocketSlotMode, QObject::tr("Slot Direction"),
                   {{QStringLiteral("angle"), QStringLiteral("Angle")},
                    {QStringLiteral("face"), QStringLiteral("Up to Face")}}, QStringLiteral("angle"))
+          .withTooltip(QObject::tr("Angle: the slot runs out by Slot Distance. Up to Face: it reaches the Exit Face"))
           .withVisible(hasSlot),
       valueInput(kPocketAngle, QObject::tr("Pocket Angle"), ValueKind::Angle, QStringLiteral("0 deg"))
+          .withTooltip(QObject::tr("The hexagon turned about the hole's axis; a slot leaves along its first flat"))
           .withVisible([toFace](const CommandState& state) { return nutPocket(state) && !toFace(state); }),
       valueInput(kPocketSlotDistance, QObject::tr("Slot Distance"), ValueKind::Length, QStringLiteral("15 mm"))
-          .withSameLengthDefault().withStepMinimum(0.0, true).withVisible(byAngle),
+          .withSameLengthDefault().withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("How far from the hole's axis the slot runs out, usually out of the body"))
+          .withVisible(byAngle),
       selectionInput(kPocketObject, QObject::tr("Exit Face"), SelectKind::Face | SelectKind::Plane, 1, 1)
-          .withPlanesByDepth().withPlaces().withoutMeshes().withVisible(toFace),
+          .withPlanesByDepth().withPlaces().withoutMeshes()
+          .withTooltip(QObject::tr("The face or plane the insertion slot runs out to, from each hole"))
+          .withVisible(toFace),
   };
 }
 
@@ -2550,6 +2563,8 @@ CommandDef holeCommand(const CommandContext& context) {
           .withChoices([](const CommandState&) { return presetChoices(); }),
       noteInput(kHolePresetActions, presetNote, nullptr).withFieldColumn(),
       choiceInput(QStringLiteral("placement"), QObject::tr("Placement"), {}, QStringLiteral("face"))
+          .withTooltip(QObject::tr("By Pick: where Place On puts it, on a face, a point or a shaft. From Sketch: "
+                                   "at sketch points"))
           .withChoices([](const CommandState& state) {
             // A face hole of several positions made before keeps them; a
             // hole at distances from edges, on a plane or along a shaft
@@ -2821,15 +2836,20 @@ CommandDef holeCommand(const CommandContext& context) {
                   {{QStringLiteral("distance"), QStringLiteral("Distance")},
                    {QStringLiteral("to_object"), QStringLiteral("To")},
                    {QStringLiteral("through_all"), QStringLiteral("All")}},
-                  QStringLiteral("distance")),
+                  QStringLiteral("distance"))
+          .withTooltip(QObject::tr("Distance: as deep as Depth. To: up to an object. All: through every body "
+                                   "it reaches")),
   };
   const auto objectFields = objectInputs(QString(), choiceIs(QStringLiteral("extent"), QStringLiteral("to_object")), true);
   def.inputs += objectFields;
   def.inputs += {
       valueInput(QStringLiteral("offset"), QObject::tr("Offset"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withTooltip(QObject::tr("How far beyond the object the hole ends; negative: short of it"))
           .withVisible(choiceIs(QStringLiteral("extent"), QStringLiteral("to_object"))),
       // A press-fit hole is a simple one (mitcad#1517).
       choiceInput(QStringLiteral("type"), QObject::tr("Hole Type"), kHoleTypes, QStringLiteral("simple"))
+          .withTooltip(QObject::tr("A plain bore, or one with a counterbore, countersink or counterdrill at its "
+                                   "start, or a nut pocket"))
           .withOnChange([](CommandState& state, const CommandContext& model) {
             if (nutPocket(state)) {
               state.setChoice(QStringLiteral("tap"), QStringLiteral("simple"));
@@ -2866,6 +2886,7 @@ CommandDef holeCommand(const CommandContext& context) {
       choiceInput(QStringLiteral("drill"), QObject::tr("Drill Point"),
                   {{QStringLiteral("angle"), QStringLiteral("Angle")}, {QStringLiteral("flat"), QStringLiteral("Flat")}},
                   QStringLiteral("angle"))
+          .withTooltip(QObject::tr("The bottom of a hole of a depth: Angle, a drill's cone, or Flat"))
           .withVisible([](const CommandState& s) { return !pressFit(s); }),
       // Metric or inch screws (mitcad#3034): the sizes and fits offered.
       choiceInput(kScrewFamily, QObject::tr("Screw Standard"), {}, kMetric)
@@ -2886,6 +2907,7 @@ CommandDef holeCommand(const CommandContext& context) {
       choiceInput(kPocketNut, QObject::tr("Nut"),
                   {{QStringLiteral("hex"), QStringLiteral("Hex Nut (ISO 4032)")},
                    {QStringLiteral("thin"), QStringLiteral("Thin Nut (ISO 4035)")}}, QStringLiteral("hex"))
+          .withTooltip(QObject::tr("The nut the pocket holds; with Screw Size it fills the pocket's width and depth"))
           .withOnChange([](CommandState& state, const CommandContext& model) {
             state.setChecked(kPocketLegacy, false);
             fillPocketSize(state, model);
@@ -2927,6 +2949,7 @@ CommandDef holeCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("The wall's angle to the axis; positive narrows the hole as it goes deeper"))
           .withVisible([tapped](const CommandState& s) { return !tapped(s) && !pressFit(s) && !nutPocket(s); }),
       valueInput(QStringLiteral("depth"), QObject::tr("Depth"), ValueKind::Length, QStringLiteral("10 mm")).withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("From the hole's start to the shoulder; the drill point is extra"))
           .withVisible(choiceIs(QStringLiteral("extent"), QStringLiteral("distance")))
           // Raised to fit a recess the size fills until typed (mitcad#980);
           // a heat-set insert's follows its size until typed, marked as
@@ -2984,6 +3007,7 @@ CommandDef holeCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("The full angle of the cone at its floor"))
           .withVisible(type("counterdrill")),
       valueInput(QStringLiteral("tip_angle"), QObject::tr("Drill Point Angle"), ValueKind::Angle, QStringLiteral("118") + QChar(0x00B0)).withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The full angle of the drill's cone at the hole's bottom"))
           .withVisible([](const CommandState& s) {
             return s.choice(QStringLiteral("drill")) == QStringLiteral("angle") && !pressFit(s);
           }),
@@ -3003,8 +3027,11 @@ CommandDef holeCommand(const CommandContext& context) {
                                 {{QStringLiteral("right"), QStringLiteral("Right Hand")},
                                  {QStringLiteral("left"), QStringLiteral("Left Hand")}},
                                 QStringLiteral("right"))
+                        .withTooltip(QObject::tr("The thread's hand; a right-hand thread tightens turning clockwise"))
                         .withVisible(tapped));
-  def.inputs.append(checkInput(QStringLiteral("modeled"), QObject::tr("Modeled"), false).withVisible(tapped));
+  def.inputs.append(checkInput(QStringLiteral("modeled"), QObject::tr("Modeled"), false)
+                        .withTooltip(QObject::tr("Cut the thread into the hole's wall; otherwise only listed"))
+                        .withVisible(tapped));
   def.inputs.append(startsInput(tapped));
   def.inputs += clearanceInputs(
       [tapped](const CommandState& s) { return tapped(s) && s.checked(QStringLiteral("modeled")); });
@@ -3754,7 +3781,8 @@ CommandDef threadCommand(const CommandContext& context) {
       choiceInput(QStringLiteral("direction"), QObject::tr("Direction"),
                   {{QStringLiteral("right"), QStringLiteral("Right Hand")},
                    {QStringLiteral("left"), QStringLiteral("Left Hand")}},
-                  QStringLiteral("right")),
+                  QStringLiteral("right"))
+          .withTooltip(QObject::tr("The thread's hand; a right-hand thread tightens turning clockwise")),
       checkInput(QStringLiteral("modeled"), QObject::tr("Modeled"), false)
           .withTooltip(QObject::tr("Cut the thread into the geometry; otherwise only listed")),
       startsInput(nullptr),
@@ -3769,10 +3797,13 @@ CommandDef threadCommand(const CommandContext& context) {
     }
   }
   def.inputs += {
-      checkInput(QStringLiteral("full_length"), QObject::tr("Full Length"), true),
+      checkInput(QStringLiteral("full_length"), QObject::tr("Full Length"), true)
+          .withTooltip(QObject::tr("Thread the whole face; off: only Length of it, Offset from Thread Location's end")),
       valueInput(QStringLiteral("length"), QObject::tr("Length"), ValueKind::Length, QStringLiteral("10 mm")).withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("How long the thread is along the face's axis"))
           .withVisible(partial),
       valueInput(QStringLiteral("offset"), QObject::tr("Offset"), ValueKind::Length, QStringLiteral("0 mm")).withStepMinimum(0.0)
+          .withTooltip(QObject::tr("How far from the end Thread Location names the thread starts"))
           .withVisible(partial),
       // A tapered thread over the whole face starts at the end it names
       // where both ends or neither is free (mitcad#733).

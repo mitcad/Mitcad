@@ -171,7 +171,7 @@ function Drawing-Tool([string]$Name, [string]$Group) {
   $entries = $menu.Substring($menu.IndexOf("Ribbon menu ${path}: ") + "Ribbon menu ${path}: ".Length)
   # Its rows as the keys go through them (no separators); the drawing's Parts
   # List is "Bill of Materials (Drawing)" there (mitcad#718).
-  $rows = @($entries -split ' \| ' | Where-Object { $_ -ne '-' })
+  $rows = @(Ui-RibbonMenuRows $entries | Where-Object { $_ -ne '-' })
   $row = -1
   for ($i = 0; $i -lt $rows.Count; $i++) {
     if ($rows[$i] -eq $Name -or $rows[$i].StartsWith("$Name (")) { $row = $i; break }

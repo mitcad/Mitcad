@@ -76,7 +76,7 @@ Set-Content -Encoding ascii $modelScript @'
   {"expect": {"feature": "Flex2", "status": "ok"}}
 ]
 '@
-$made = & $Cli run $modelScript --save $design 2>&1
+$made = Ui-Run $Cli run $modelScript --save $design
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $design)) { Ui-Fail "mitcad-cli: $($made -join ' / ')" }
 
 # The last "Flex edit ...: in the session; nodes ..." line's node ids.

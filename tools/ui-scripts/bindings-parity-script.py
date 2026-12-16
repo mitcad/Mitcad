@@ -121,7 +121,7 @@ if native:
 # Body1's Appearance… starts the Appearance tool; its fx on, Varies With
 # Color: a row per value, nothing written yet; Paint - Black for Black and
 # Paint - Red for Red; OK writes switch(Color; ...) in one undo step.
-body_menu(1, "Appearance…")
+body_menu(1, "Appearance/More…")
 add(log("Appearance tool for F1.b0"), "capture-undo-depth beforeAppearance")
 if native:
     # The fx button on the tile's line, as the shared panel's.
@@ -170,7 +170,7 @@ add(log(f"Material tool: varies with Color to 1 bodies: {MATERIAL_SWITCH}"),
 # Body1's Appearance… again shows its binding (Red the value now); the fx
 # off and OK keep Paint - Red set by hand in one undo step; undo brings the
 # binding back.
-body_menu(1, "Appearance…\tfx")
+body_menu(1, "Appearance\tfx/More…")
 add(log(f"Appearance tool: the targets follow {SWITCH_1}"))
 label("Appearance", "row1", "Red (now)")
 add("expect-log '^Panel Appearance tile value: Paint - Red \\('", "capture-undo-depth beforeNone")
@@ -194,7 +194,7 @@ else:
     add("click-logged 'Browser Root/Bodies/Body1'",
         "click-logged 'Browser Root/Bodies/Body2' left ctrl",
         "click-logged 'Browser Root/Bodies/Body3' left ctrl")
-body_menu(1, "Appearance…\tfx")
+body_menu(1, "Appearance\tfx/More…")
 add(log(f"Appearance tool: the targets follow {SWITCH_1}"), "capture-undo-depth beforeMixed", "mark")
 choose("Appearance", "row0", "Paint - White")
 shot("three-bodies")
@@ -206,7 +206,7 @@ add(log("Appearance switch(Color; 'Black'; 'paint_white'; 'Red'; 'paint_red') fo
 
 # The Appearance tool's picker: Paint - Blue chosen by its search shows on
 # the picker button; Cancel writes nothing.
-body_menu(2, "Appearance…")
+body_menu(2, "Appearance/More…")
 add(log("Appearance tool for F2.b0"), "capture-undo-depth beforePicker")
 picker("Appearance", "value", "Appearance", "Paint - Blue")
 add(log("Panel Appearance tile value: Paint - Blue (Library)"))

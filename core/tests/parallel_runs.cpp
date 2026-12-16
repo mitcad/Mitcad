@@ -204,6 +204,7 @@ struct Child {
   bool exited = false;  // ended (not yet reaped on POSIX): not to be killed
   bool done = false;    // outcome complete
   bool ended_by_timeout = false;
+  bool ended_by_deadline = false;  // ended by the run's deadline, not its own time
   std::chrono::steady_clock::time_point start;
   std::thread reader;
 #ifdef _WIN32
@@ -312,6 +313,8 @@ class Runner {
 #ifdef __linux__
       prctl(PR_SET_PDEATHSIG, SIGKILL);
 #endif
+      // A process group of its own, which end() ends as a whole.
+      setpgid(0, 0);
       if (input >= 0) {
         dup2(input, 0);
       }
@@ -336,6 +339,9 @@ class Runner {
       child.outcome.failure = std::string("could not start: ") + std::strerror(error);
       return false;
     }
+    // Also from this side, so that the group exists before end() can be
+    // called (whichever of the two comes first; the other fails harmlessly).
+    setpgid(pid, pid);
     child.pid = pid;
     child.output = pipe_ends[0];
 #endif
@@ -344,12 +350,14 @@ class Runner {
     return true;
   }
 
-  // Ends a child that ran over its time (under the lock).
-  void end(Child& child) {
+  // Ends a child that ran over its time, or that still runs at the run's
+  // deadline (under the lock).
+  void end(Child& child, bool at_deadline = false) {
     if (!child.started || child.exited || child.ended_by_timeout) {
       return;
     }
     child.ended_by_timeout = true;
+    child.ended_by_deadline = at_deadline;
 #ifdef _WIN32
     if (child.job != nullptr) {
       TerminateJobObject(child.job, 1);
@@ -357,7 +365,13 @@ class Runner {
       TerminateProcess(child.process, 1);
     }
 #else
-    kill(child.pid, SIGKILL);
+    // Its process group (mitcad#5073): the processes it started itself end
+    // with it, an f3d design's import under the design's own script among
+    // them, which otherwise ran on beside the next test. The group is the
+    // child's own while it has not exited (it is reaped only after that).
+    if (kill(-child.pid, SIGKILL) != 0) {
+      kill(child.pid, SIGKILL);
+    }
 #endif
   }
 
@@ -441,7 +455,12 @@ class Runner {
 #endif
     unix_line_ends(output);
     lock.lock();
-    if (child.ended_by_timeout) {
+    if (child.ended_by_deadline) {
+      char text[96];
+      std::snprintf(text, sizeof text, "was ended at the run's deadline (--deadline) after %.1f s",
+                    std::chrono::duration<double>(std::chrono::steady_clock::now() - child.start).count());
+      failure = text;
+    } else if (child.ended_by_timeout) {
       std::ostringstream text;
       text << "was ended after " << settings_.timeout << " s (--file-timeout)";
       failure = text.str();
@@ -827,8 +846,38 @@ void run_all(const std::vector<Command>& commands, const Settings& settings,
   std::size_t reported = 0;
   std::uint64_t peak = 0;
   double longest = 0.0;
+  // The run's deadline (mitcad#5073): when it comes, every child still
+  // running is ended and those not started yet are not started, so that a
+  // caller under a time limit of its own (an f3d.corpus_designs part under
+  // its ctest TIMEOUT) still gets every child's result, each named.
+  const auto run_start = std::chrono::steady_clock::now();
+  bool past_deadline = false;
   std::unique_lock<std::mutex> lock(runner.mutex);
   while (reported < commands.size()) {
+    if (!past_deadline && settings.deadline > 0.0 &&
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - run_start).count() >= settings.deadline) {
+      past_deadline = true;
+      int ended = 0;
+      for (std::size_t i = reported; i < commands.size(); ++i) {
+        Child* child = children[i].get();
+        if (child != nullptr && !child->done && child->started && !child->exited) {
+          runner.end(*child, true);
+          ++ended;
+        }
+      }
+      const std::size_t not_started = commands.size() - next;
+      while (next < commands.size()) {
+        const std::size_t index = order[next++];
+        children[index] = std::make_unique<Child>();
+        children[index]->outcome.failure = "was not started: the run's deadline (--deadline) came first";
+        children[index]->done = true;
+        // No row in the record: it did not run.
+        recorded[index] = true;
+      }
+      std::fprintf(stderr, "parallel run: the run's deadline of %.0f s came: %d running ended, %zu not started\n",
+                   settings.deadline, ended, not_started);
+      std::fflush(stderr);
+    }
     while (runner.running < jobs && next < commands.size()) {
       if (reserve > 0) {
         const MemoryRoom room = memory_room();

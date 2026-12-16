@@ -186,6 +186,9 @@ impl<K: Kernel> Document<K> {
         let source = self.library_source(&request).map_err(invalid)?;
         let (state, _) = crate::file::load_state_in(&source.text, &source.store)
             .map_err(|e| invalid(format!("{} in {}: {e}", source.path, source.library)))?;
+        // A part cut to length with its length an option (mitcad#4462).
+        let state = crate::part_options::with_cut_length_option(&state, source.build.as_ref())
+            .unwrap_or(state);
         let mut tried = Vec::new();
         for (name, value) in values {
             // A boolean option's true and false are 1 and 0.
@@ -409,7 +412,9 @@ impl<K: Kernel> Document<K> {
                 let mut read = self.library_tree(&configured, &source, &texture_request, None)?;
                 let bodies = std::mem::take(&mut read.root);
                 let looks = std::mem::take(&mut read.root_looks);
-                let mounts = std::mem::take(&mut read.mounts);
+                // Kept in the read too: the frames of its parts ride on
+                // the components built for them (mitcad#4955).
+                let mounts = read.mounts.clone();
                 tree = Some(read);
                 (Some((bodies, looks)), mounts)
             } else if options.link {
@@ -475,11 +480,13 @@ impl<K: Kernel> Document<K> {
                             .body_names
                             .insert(crate::ids::BodyUid::new(added.uid, 0), name);
                     }
-                    let frames = super::mounts::add_linked_mounts(state, made, &mounts)?;
+                    let mut frames = super::mounts::add_linked_mounts(state, made, &mounts)?;
                     let tree = match &tree {
                         Some(read) => Some(state.build_link_tree(made, read, &file)?),
                         None => None,
                     };
+                    // Frames of the design's parts ride on them (mitcad#4955).
+                    super::mounts::frame_paths(state, made, &mut frames);
                     let component = state.assembly.component_mut(made).expect("made");
                     component.link = Some(ExternalLink {
                         path: source.path.clone(),

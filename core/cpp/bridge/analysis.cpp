@@ -647,6 +647,9 @@ AnalysisDeviation deviation(const analysis::Deviation& d) {
   result.rms = d.rms;
   result.at = xyz(d.at);
   result.samples = d.samples;
+  result.points = d.points;
+  result.every_face = d.every_face;
+  result.seconds = d.seconds;
   return result;
 }
 
@@ -1215,6 +1218,7 @@ AnalysisComparison analysis_compare_step(const ShapeList& bodies, rust::Str path
     result.a_to_b = deviation(c.a_to_b);
     result.b_to_a = deviation(c.b_to_a);
     result.max_deviation = c.max_deviation;
+    result.complete = c.complete;
     result.bounds_difference = c.bounds_difference;
     return result;
   });
@@ -1248,6 +1252,7 @@ AnalysisComparison analysis_compare_shapes(const ShapeList& a, const ShapeList& 
     result.a_to_b = deviation(c.a_to_b);
     result.b_to_a = deviation(c.b_to_a);
     result.max_deviation = c.max_deviation;
+    result.complete = c.complete;
     result.bounds_difference = c.bounds_difference;
     return result;
   });

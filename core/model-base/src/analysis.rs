@@ -171,7 +171,8 @@ pub struct CompareOptions {
     /// Leave out the boolean differences when every point was sampled and
     /// none lies farther than this from the other side, mm (0: never):
     /// of nearly coincident bodies they are slow and say little more
-    /// (mitcad#69).
+    /// (mitcad#69). Infinite: always left out, also where not every point
+    /// was sampled (bodies whose measures agree, mitcad#4917).
     pub booleans_above: f64,
     /// The second side's faces narrower than this, mm (their area at most
     /// this times their box's diagonal), and its vertices and edges on such
@@ -204,7 +205,15 @@ pub struct Deviation {
     pub rms: f64,
     /// The sample with the largest distance.
     pub at: Vec3,
+    /// The points measured, of `points` sampled: fewer when the time
+    /// limit cut them short (mitcad#4992).
     pub samples: usize,
+    pub points: usize,
+    /// Every face with a point had one measured: the points come one on
+    /// each face first, so a measure cut short has still seen every face.
+    pub every_face: bool,
+    /// How long the points took to measure, s.
+    pub seconds: f64,
 }
 
 /// Mitcad's bodies (A) against a STEP file (B).
@@ -221,7 +230,11 @@ pub struct Comparison {
     pub relative_difference: Option<f64>,
     pub a_to_b: Deviation,
     pub b_to_a: Deviation,
+    /// Of the points measured: a lower bound of the largest distance when
+    /// not `complete`.
     pub max_deviation: f64,
+    /// Every point of both sides measured (mitcad#4992).
+    pub complete: bool,
     /// The largest difference of the bounding box corners, mm.
     pub bounds_difference: f64,
 }

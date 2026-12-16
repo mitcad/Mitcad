@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "framework/TypedTextLog.hpp"
+#include "framework/KeyPosition.hpp"
 
 #include "platform/WindowsTestSync.hpp"
 
@@ -189,6 +190,22 @@ private:
                              .arg(key.isEmpty() ? QString::number(event.key()) : key,
                                   held.isEmpty() ? QString() : QStringLiteral(" with ") + held.join(QLatin1Char('+')))
                              .arg(event.nativeVirtualKey());
+    // A letter of a non-Latin layout (mitcad#5001): every native code the
+    // platform gives it and the Latin key KeyPosition reads at its place,
+    // on a line of its own (the line above keeps its form, which the
+    // Windows tests match). The record of what each platform's real
+    // layouts give, so a person checks the native-code tables with
+    // MITCAD_LOG_KEYS=1 and the layout set in the system.
+    if (isOtherScriptLetter(event.key())) {
+      const int placed = keyAtPosition(event);
+      const QString place = placed != 0 ? QStringLiteral("at the place of %1").arg(QChar(placed))
+                                        : QStringLiteral("at no Latin letter's or digit's place");
+      qInfo().noquote() << QStringLiteral("Key of another script: U+%1 (%2), native scan code %3, native virtual key "
+                                          "%4, %5")
+                               .arg(QString::number(event.key(), 16).toUpper().rightJustified(4, QLatin1Char('0')),
+                                    event.text(), QString::number(event.nativeScanCode()),
+                                    QString::number(event.nativeVirtualKey()), place);
+    }
   }
 
   Press m_last;

@@ -30,11 +30,17 @@
 //! handlers and the import's worker stack, so that the time limit, the
 //! cancel and the count of calls given up live here, below the bridges,
 //! where their tests run.
+//!
+//! Calls that go on past a cancel ([`continued`], mitcad#4163) run here too:
+//! a read the user's next edit cancels (the sketch's section snaps) leaves
+//! its call running instead of giving it up, and the next read that asks
+//! for the same takes its result, so that a call longer than the time
+//! between two edits still completes, and the edit waits for none of it.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::kernel::KernelError;
@@ -379,6 +385,306 @@ fn abandonable_within<H: KernelCalls, T: Send + 'static>(
     }
 }
 
+// Calls that go on past a cancel (mitcad#4163).
+
+/// For tests: the environment variable that makes every call run by
+/// [`continued`] on a thread of its own, or on the caller's without a
+/// monitor, first wait this many seconds without looking at any cancel or
+/// limit, as a body's section whose face/plane intersection takes long
+/// (OCCT's face/face intersection takes no progress range).
+pub const TEST_CONTINUED_HANG_VARIABLE: &str = "MITCAD_TEST_CONTINUED_HANG";
+
+/// The continued calls' test hang in milliseconds, 0 for none.
+static TEST_CONTINUED_HANG_MS: AtomicU64 = AtomicU64::new(UNSET);
+
+/// How many continued calls are kept at most (running, or returned and not
+/// taken) before the oldest that no caller waits for are given up: the
+/// calls of readers gone (a closed document's).
+const CONTINUED_KEPT: usize = 16;
+
+/// For tests: the hang of [`TEST_CONTINUED_HANG_VARIABLE`].
+fn continued_hang_time() -> Option<Duration> {
+    setting(
+        &TEST_CONTINUED_HANG_MS,
+        TEST_CONTINUED_HANG_VARIABLE,
+        Duration::ZERO,
+    )
+}
+
+/// A reader of continued calls unlike every other this process made
+/// ([`ContinuedKey::reader`]: a document's section reads).
+pub fn new_continued_reader() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
+/// What a call run by [`continued`] makes, and for whom.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ContinuedKey {
+    /// Who asks ([`new_continued_reader`]): a call started for it gives up
+    /// the calls it left running for other things, which it no longer asks
+    /// for (a body changed, the plane moved).
+    pub reader: u64,
+    /// What the call makes (the reader's fingerprint of the call's
+    /// inputs): a caller that asks for the same joins the call that runs or
+    /// takes the result it left.
+    pub what: u128,
+}
+
+/// The call [`continued`] runs on a thread of its own, made by its
+/// `prepare` on the caller's thread.
+pub type ContinuedCall<T> = Box<dyn FnOnce() -> Result<T, KernelError> + Send>;
+
+/// One continued call.
+struct Continued<T> {
+    key: ContinuedKey,
+    /// Its result once it returned, until a caller takes it.
+    result: Mutex<Option<Result<T, KernelError>>>,
+    returned: Condvar,
+    /// The call's own monitor: cancelled only when the call is given up
+    /// (another call of its reader started, or the time limit), never by
+    /// the caller's cancel.
+    own: Arc<RecomputeMonitor>,
+    /// Running while a caller waits for it, Abandoned while none does
+    /// (counted in [`abandoned_kernel_calls`]), Done once it returned.
+    state: Mutex<State>,
+    started: Instant,
+}
+
+fn locked<V>(value: &Mutex<V>) -> std::sync::MutexGuard<'_, V> {
+    value.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl<T> Continued<T> {
+    /// A caller waits for it again.
+    fn joined(&self) {
+        let mut state = locked(&self.state);
+        if *state == State::Abandoned {
+            ABANDONED.fetch_sub(1, Ordering::SeqCst);
+            *state = State::Running;
+        }
+    }
+
+    /// Its caller left it (a cancel, or it was given up): it goes on
+    /// without one, counted until it returns.
+    fn left(&self) {
+        let mut state = locked(&self.state);
+        if *state == State::Running {
+            ABANDONED.fetch_add(1, Ordering::SeqCst);
+            *state = State::Abandoned;
+        }
+    }
+
+    /// Whether a caller waits for it.
+    fn waited_for(&self) -> bool {
+        *locked(&self.state) == State::Running
+    }
+
+    /// The call returned `result` (on the call's thread).
+    fn finish(&self, result: Result<T, KernelError>) {
+        *locked(&self.result) = Some(result);
+        self.returned.notify_all();
+        let mut state = locked(&self.state);
+        if *state == State::Abandoned {
+            ABANDONED.fetch_sub(1, Ordering::SeqCst);
+        }
+        *state = State::Done;
+    }
+
+    /// Given up: its own monitor cancelled, so that the geometry's steps
+    /// inside stop at their next check; its result is dropped.
+    fn give_up(&self) {
+        self.left();
+        self.own.cancel();
+    }
+}
+
+/// The calls [`continued`] left running or returned and not taken yet, of
+/// one kind of call (a kernel keeps one for its sections). A process-wide
+/// value of the kernel's, shared by its documents: the readers of the keys
+/// keep them apart.
+pub struct ContinuedCalls<T> {
+    calls: Mutex<Vec<Arc<Continued<T>>>>,
+}
+
+impl<T> Default for ContinuedCalls<T> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<T> ContinuedCalls<T> {
+    /// A table without calls (for a `static`).
+    pub const fn new() -> Self {
+        Self {
+            calls: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// How many calls it keeps: running, or returned and not taken.
+    pub fn len(&self) -> usize {
+        locked(&self.calls).len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    fn find(&self, key: ContinuedKey) -> Option<Arc<Continued<T>>> {
+        locked(&self.calls)
+            .iter()
+            .find(|call| call.key == key)
+            .cloned()
+    }
+
+    fn remove(&self, call: &Arc<Continued<T>>) {
+        locked(&self.calls).retain(|kept| !Arc::ptr_eq(kept, call));
+    }
+
+    /// Keeps `call`, giving up the calls its reader left for other things
+    /// and, beyond [`CONTINUED_KEPT`], the oldest no caller waits for.
+    fn insert(&self, call: Arc<Continued<T>>) {
+        let mut calls = locked(&self.calls);
+        calls.retain(|kept| {
+            let stale = kept.key.reader == call.key.reader && !kept.waited_for();
+            if stale {
+                kept.give_up();
+            }
+            !stale
+        });
+        calls.push(call);
+        while calls.len() > CONTINUED_KEPT {
+            let Some(oldest) = calls.iter().position(|kept| !kept.waited_for()) else {
+                break;
+            };
+            calls.remove(oldest).give_up();
+        }
+    }
+}
+
+/// Runs the kernel call that `prepare` makes so that it goes on past the
+/// caller's cancel (see the module): with a `monitor` (the caller's, as
+/// [`KernelCalls::current`] gives it), the call runs on a thread of its own
+/// while the caller waits, and a cancel of the monitor fails the caller as
+/// cancelled within [`POLL`] while the call goes on, counted in
+/// [`abandoned_kernel_calls`] until it returns. A later caller with the
+/// same `key` joins it, or takes the result it left, without `prepare`
+/// running again; starting a call for another key of the same reader gives
+/// up the reader's calls nobody waits for. After [`kernel_time_limit`] from
+/// its start the call is given up and fails with [`time_limit_message`].
+/// Without a monitor it runs on the caller's thread (nothing can cancel
+/// the caller), unless a call of the key runs. `prepare` runs on the
+/// caller's thread, only for a call that starts: what the call reads must
+/// be its own (a detached copy of the shapes the caller goes on using).
+/// The call runs as [`abandonable`]'s calls do: on a thread the kernel
+/// started, in an interruptible scope of its own monitor; a panic in it is
+/// its failure.
+pub fn continued<H: KernelCalls, T: Send + 'static>(
+    hooks: H,
+    calls: &ContinuedCalls<T>,
+    key: ContinuedKey,
+    monitor: Option<Arc<RecomputeMonitor>>,
+    prepare: impl FnOnce() -> Result<ContinuedCall<T>, KernelError>,
+) -> Result<T, KernelError> {
+    let limit = kernel_time_limit();
+    if let Some(call) = calls.find(key) {
+        call.joined();
+        return wait_for(calls, &call, monitor.as_deref(), limit);
+    }
+    let hang = continued_hang_time();
+    let made = prepare()?;
+    if monitor.is_none() {
+        test_hang(hang);
+        return made();
+    }
+    let call = Arc::new(Continued {
+        key,
+        result: Mutex::new(None),
+        returned: Condvar::new(),
+        own: Arc::new(RecomputeMonitor::new()),
+        state: Mutex::new(State::Running),
+        started: Instant::now(),
+    });
+    let made = Arc::new(Mutex::new(Some(made)));
+    let started = {
+        let call = Arc::clone(&call);
+        let made = Arc::clone(&made);
+        std::thread::Builder::new()
+            .name("mitcad-continued-call".to_owned())
+            .stack_size(hooks.stack_size())
+            .spawn(move || {
+                hooks.start_thread();
+                let taken = locked(&made).take();
+                let result = taken.map_or_else(
+                    || Err(KernelError::failed(ENDED_MESSAGE)),
+                    |made| {
+                        catch_unwind(AssertUnwindSafe(|| {
+                            let mut made = Some(made);
+                            let mut result = None;
+                            hooks.interruptible(&call.own, None, &mut || {
+                                test_hang(hang);
+                                if let Some(made) = made.take() {
+                                    result = Some(made());
+                                }
+                            });
+                            result.unwrap_or_else(|| Err(KernelError::failed(ENDED_MESSAGE)))
+                        }))
+                        .unwrap_or_else(|_| Err(KernelError::failed(ENDED_MESSAGE)))
+                    },
+                );
+                call.finish(result);
+            })
+    };
+    if started.is_err() {
+        // No stack for the thread: the call runs here, as before.
+        let taken = locked(&made).take();
+        return match taken {
+            Some(made) => {
+                test_hang(hang);
+                made()
+            }
+            None => Err(KernelError::failed(ENDED_MESSAGE)),
+        };
+    }
+    calls.insert(Arc::clone(&call));
+    wait_for(calls, &call, monitor.as_deref(), limit)
+}
+
+/// Waits for `call`'s result, which it takes (the call leaves `calls`);
+/// on the monitor's cancel it leaves the call running, kept in `calls`; at
+/// the time limit it gives the call up.
+fn wait_for<T>(
+    calls: &ContinuedCalls<T>,
+    call: &Arc<Continued<T>>,
+    monitor: Option<&RecomputeMonitor>,
+    limit: Option<Duration>,
+) -> Result<T, KernelError> {
+    let mut result = locked(&call.result);
+    loop {
+        if let Some(made) = result.take() {
+            drop(result);
+            calls.remove(call);
+            return made;
+        }
+        if monitor.is_some_and(RecomputeMonitor::is_cancelled) {
+            drop(result);
+            call.left();
+            return Err(KernelError::failed(CANCELLED_MESSAGE));
+        }
+        if let Some(limit) = limit.filter(|limit| call.started.elapsed() >= *limit) {
+            drop(result);
+            call.give_up();
+            calls.remove(call);
+            return Err(KernelError::Failed(time_limit_message(limit)));
+        }
+        result = call
+            .returned
+            .wait_timeout(result, POLL)
+            .unwrap_or_else(PoisonError::into_inner)
+            .0;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     //! The time limit, the cancel and the count of calls given up, with a
@@ -387,6 +693,7 @@ mod tests {
     //! (mitcad#4444).
     use super::*;
     use std::cell::{Cell, RefCell};
+    use std::sync::atomic::AtomicBool;
 
     thread_local! {
         /// The monitors of the tests' interruptible scopes on this thread.
@@ -610,5 +917,265 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         assert_eq!(abandoned_kernel_calls(), before);
+    }
+
+    // Calls that go on past a cancel (mitcad#4163).
+
+    /// A key of `reader` for `what`.
+    fn key(reader: u64, what: u128) -> ContinuedKey {
+        ContinuedKey { reader, what }
+    }
+
+    /// A call that takes `time` without looking at any cancel (a face whose
+    /// intersection with the plane takes long), then gives `value`.
+    fn slow(time: Duration, value: i32) -> ContinuedCall<i32> {
+        Box::new(move || {
+            std::thread::sleep(time);
+            Ok(value)
+        })
+    }
+
+    /// A monitor cancelled `after` from now, and when it was.
+    fn cancelled_after(
+        after: Duration,
+    ) -> (Arc<RecomputeMonitor>, std::thread::JoinHandle<Instant>) {
+        let monitor = Arc::new(RecomputeMonitor::new());
+        let canceller = {
+            let monitor = Arc::clone(&monitor);
+            std::thread::spawn(move || {
+                std::thread::sleep(after);
+                monitor.cancel();
+                Instant::now()
+            })
+        };
+        (monitor, canceller)
+    }
+
+    /// The read the user's edit cancels gives way at once while the call
+    /// goes on (counted as a call left running); the next read with the
+    /// same key takes its result without starting it again (mitcad#4163:
+    /// a body's section longer than the time between two edits completes).
+    #[test]
+    fn a_continued_call_goes_on_past_a_cancel_and_the_next_caller_takes_it() {
+        let _counting = COUNTING.lock().unwrap_or_else(PoisonError::into_inner);
+        settle();
+        let calls = ContinuedCalls::<i32>::new();
+        let reader = new_continued_reader();
+        let before = abandoned_kernel_calls();
+        let (monitor, canceller) = cancelled_after(Duration::from_millis(200));
+        let start = Instant::now();
+        let got = continued(Plain, &calls, key(reader, 1), Some(monitor), || {
+            Ok(slow(Duration::from_millis(1500), 7))
+        });
+        let returned = Instant::now();
+        let cancelled = canceller.join().unwrap();
+        assert_eq!(got, Err(KernelError::failed(CANCELLED_MESSAGE)));
+        // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): below the call's
+        // 1.5 s, which the caller did not wait for.
+        assert!(
+            returned.duration_since(cancelled) < Duration::from_millis(500),
+            "returned {:?} after the cancel",
+            returned.duration_since(cancelled)
+        );
+        assert_eq!(calls.len(), 1, "the call goes on, kept");
+        assert_eq!(abandoned_kernel_calls(), before + 1);
+        // The next read joins it: no new call, its result once it returns.
+        let next = Arc::new(RecomputeMonitor::new());
+        let got = continued(Plain, &calls, key(reader, 1), Some(next), || {
+            panic!("a call of the key runs: none starts")
+        });
+        assert_eq!(got, Ok(7));
+        // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): below two runs of
+        // the call's 1.5 s, which a call started again would take.
+        assert!(
+            start.elapsed() < Duration::from_millis(3000),
+            "{:?}: the call ran once",
+            start.elapsed()
+        );
+        assert!(calls.is_empty(), "the result taken leaves");
+        assert_eq!(abandoned_kernel_calls(), before);
+    }
+
+    /// A call that returned while nobody waited keeps its result for the
+    /// next caller of the key, also one without a monitor.
+    #[test]
+    fn a_continued_call_that_returned_meanwhile_gives_its_result() {
+        let _counting = COUNTING.lock().unwrap_or_else(PoisonError::into_inner);
+        settle();
+        let calls = ContinuedCalls::<i32>::new();
+        let reader = new_continued_reader();
+        let before = abandoned_kernel_calls();
+        let (monitor, canceller) = cancelled_after(Duration::from_millis(50));
+        let got = continued(Plain, &calls, key(reader, 2), Some(monitor), || {
+            Ok(slow(Duration::from_millis(300), 11))
+        });
+        canceller.join().unwrap();
+        assert_eq!(got, Err(KernelError::failed(CANCELLED_MESSAGE)));
+        // It returns while nobody waits for it.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while abandoned_kernel_calls() > before && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(calls.len(), 1, "returned, not taken yet");
+        let got = continued(Plain, &calls, key(reader, 2), None, || {
+            panic!("the call of the key returned: none starts")
+        });
+        assert_eq!(got, Ok(11));
+        assert!(calls.is_empty());
+    }
+
+    /// Without a monitor nothing can cancel the caller: the call runs on
+    /// its thread, as the kernel's call did before; with one, on a thread
+    /// the kernel started, in a scope of its own monitor, which the
+    /// caller's cancel does not cancel.
+    #[test]
+    fn a_continued_call_runs_on_its_own_thread_only_for_a_caller_that_can_cancel() {
+        let calls = ContinuedCalls::<std::thread::ThreadId>::new();
+        let reader = new_continued_reader();
+        let here = std::thread::current().id();
+        let got = continued(Plain, &calls, key(reader, 3), None, || {
+            Ok(Box::new(|| Ok(std::thread::current().id())))
+        });
+        assert_eq!(got, Ok(here));
+        let calls = ContinuedCalls::<(bool, Option<Arc<RecomputeMonitor>>)>::new();
+        let monitor = Arc::new(RecomputeMonitor::new());
+        let got = continued(
+            Plain,
+            &calls,
+            key(reader, 4),
+            Some(Arc::clone(&monitor)),
+            || {
+                Ok(Box::new(|| {
+                    Ok((STARTED.with(Cell::get), Plain.current().map(|(m, _)| m)))
+                }))
+            },
+        );
+        let (started, own) = got.unwrap();
+        assert!(started);
+        let own = own.expect("the call's own monitor");
+        assert!(!Arc::ptr_eq(&own, &monitor));
+        monitor.cancel();
+        assert!(!own.is_cancelled(), "the caller's cancel leaves the call");
+        let calls = ContinuedCalls::<i32>::new();
+        let panicked = continued(
+            Plain,
+            &calls,
+            key(reader, 5),
+            Some(Arc::new(RecomputeMonitor::new())),
+            || {
+                Ok(Box::new(|| -> Result<i32, KernelError> {
+                    panic!("a kernel call that panics")
+                }))
+            },
+        );
+        assert_eq!(panicked, Err(KernelError::failed(ENDED_MESSAGE)));
+        assert!(calls.is_empty());
+    }
+
+    /// A call started for another key of the reader gives up the call the
+    /// reader left (its own monitor cancelled, so that the geometry inside
+    /// stops); another reader's call left running stays.
+    #[test]
+    fn a_new_call_of_the_reader_gives_up_the_one_it_left() {
+        let _counting = COUNTING.lock().unwrap_or_else(PoisonError::into_inner);
+        settle();
+        let calls = ContinuedCalls::<bool>::new();
+        let (reader, other) = (new_continued_reader(), new_continued_reader());
+        // A call that waits for its own monitor's cancel, at most 2 s, and
+        // says whether it came (in its result and in `seen`).
+        let until_given_up = |seen: Arc<AtomicBool>| {
+            move || -> Result<ContinuedCall<bool>, KernelError> {
+                Ok(Box::new(move || {
+                    let own = Plain.current().map(|(m, _)| m);
+                    let deadline = Instant::now() + Duration::from_secs(2);
+                    while Instant::now() < deadline {
+                        if own.as_ref().is_some_and(|m| m.is_cancelled()) {
+                            seen.store(true, Ordering::SeqCst);
+                            return Ok(true);
+                        }
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                    Ok(false)
+                }))
+            }
+        };
+        let seen = [
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(AtomicBool::new(false)),
+        ];
+        for (who, what, seen) in [(reader, 6, &seen[0]), (other, 7, &seen[1])] {
+            let (monitor, canceller) = cancelled_after(Duration::from_millis(50));
+            let got = continued(
+                Plain,
+                &calls,
+                key(who, what),
+                Some(monitor),
+                until_given_up(Arc::clone(seen)),
+            );
+            canceller.join().unwrap();
+            assert_eq!(got, Err(KernelError::failed(CANCELLED_MESSAGE)));
+        }
+        assert_eq!(calls.len(), 2);
+        let got = continued(
+            Plain,
+            &calls,
+            key(reader, 8),
+            Some(Arc::new(RecomputeMonitor::new())),
+            || Ok(Box::new(|| Ok(true))),
+        );
+        assert_eq!(got, Ok(true));
+        assert_eq!(
+            calls.len(),
+            1,
+            "the reader's old call given up, the other's kept"
+        );
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !seen[0].load(Ordering::SeqCst) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(seen[0].load(Ordering::SeqCst), "the given-up call stopped");
+        // The other reader's call is still asked for: it was not given up,
+        // so it runs until its own wait ends, not cancelled.
+        let got = continued(
+            Plain,
+            &calls,
+            key(other, 7),
+            Some(Arc::new(RecomputeMonitor::new())),
+            || panic!("the other reader's call runs: none starts"),
+        );
+        assert_eq!(got, Ok(false));
+        assert!(!seen[1].load(Ordering::SeqCst));
+        assert!(calls.is_empty());
+    }
+
+    /// The kernel's time limit counts from the call's start, across the
+    /// callers that joined it.
+    #[test]
+    fn the_time_limit_gives_up_a_continued_call() {
+        let _counting = COUNTING.lock().unwrap_or_else(PoisonError::into_inner);
+        let calls = ContinuedCalls::<i32>::new();
+        let reader = new_continued_reader();
+        let start = Instant::now();
+        let got = with_test_settings(Some(Duration::from_millis(400)), None, || {
+            continued(
+                Plain,
+                &calls,
+                key(reader, 9),
+                Some(Arc::new(RecomputeMonitor::new())),
+                || Ok(slow(Duration::from_secs(2), 1)),
+            )
+        });
+        let took = start.elapsed();
+        assert_eq!(
+            got,
+            Err(KernelError::Failed(time_limit_message(
+                Duration::from_millis(400)
+            )))
+        );
+        assert!(
+            took >= Duration::from_millis(400) && took < Duration::from_secs(2),
+            "{took:?}"
+        );
+        assert!(calls.is_empty(), "a call given up leaves");
     }
 }

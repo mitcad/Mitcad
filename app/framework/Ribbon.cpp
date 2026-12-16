@@ -9,6 +9,9 @@
 #include <utility>
 #include <vector>
 
+#include <QAbstractButton>
+#include <QAbstractSlider>
+#include <QAbstractSpinBox>
 #include <QAction>
 #include <QApplication>
 #include <QByteArray>
@@ -28,6 +31,7 @@
 #include <QHideEvent>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMargins>
 #include <QMenu>
 #include <QMouseEvent>
@@ -3039,7 +3043,7 @@ void Ribbon::addToolbarEntries(QMenu* menu, const QString& tab) {
   });
 }
 
-void Ribbon::showTabsMenu(const QString& tab, const QPoint& global) {
+void Ribbon::showTabsMenu(const QString& tab, const QPoint& global, bool fromPanel) {
   auto* menu = new QMenu(this);
   menu->setObjectName(QStringLiteral("ribbonTabsMenu"));
   connect(menu, &QMenu::aboutToHide, menu, &QObject::deleteLater);
@@ -3071,7 +3075,119 @@ void Ribbon::showTabsMenu(const QString& tab, const QPoint& global) {
   addToolbarEntries(menu, tab);
   qDebug().noquote() << QStringLiteral("Ribbon tabs menu %1: %2").arg(tab, menuEntries(menu));
   qDebug().noquote() << QStringLiteral("Ribbon tabs menu shown: %1").arg(shown.join(QStringLiteral(", ")));
+  if (fromPanel) {
+    // The Docked layout's panels after the tabs' entries (mitcad#5007), so
+    // that they stay reachable from the toolbar panel; their actions are
+    // the docks' own (toggleViewAction), the menu that lists them goes
+    // with this one.
+    if (QMenu* panels = m_panelMenu ? m_panelMenu() : nullptr) {
+      connect(menu, &QObject::destroyed, panels, &QObject::deleteLater);
+      bool any = false;
+      for (QAction* action : panels->actions()) {
+        if (!any && (action->isSeparator() || !action->isVisible())) {
+          continue;
+        }
+        if (!any) {
+          menu->addSeparator();
+          any = true;
+        }
+        menu->addAction(action);
+      }
+    }
+    qDebug().noquote() << QStringLiteral("Ribbon panel menu %1: %2").arg(tab, menuEntries(menu));
+  }
   menu->popup(global);
+}
+
+void Ribbon::contextMenuEvent(QContextMenuEvent* event) {
+  // An empty part of the toolbar panel (mitcad#5007, GitHub #1652): the
+  // tab row's free room, the page around and between the group cards, a
+  // card's room around its buttons. The controls with a menu of their own
+  // took the event before it came here (the tabs, the buttons, the group
+  // names, the search field); the others (the workspace selector, the +)
+  // pass it on to the window as before.
+  if (!isEmptyPart(event->pos())) {
+    event->ignore();
+    return;
+  }
+  const QString shown = currentTab();
+  qDebug().noquote() << QStringLiteral("Ribbon empty part right-clicked at %1,%2")
+                            .arg(mapTo(window(), event->pos()).x())
+                            .arg(mapTo(window(), event->pos()).y());
+  showTabsMenu(shown.isEmpty() ? kSolid : shown, event->globalPos(), true);
+  event->accept();
+}
+
+bool Ribbon::isEmptyPart(const QPoint& at) const {
+  if (!rect().contains(at) || (!mask().isEmpty() && !mask().contains(at))) {
+    return false;
+  }
+  // The window's own widgets in the toolbar: a tab's own row and content
+  // (setTabRow, setTabContent), those beside the search field and at the
+  // Docked tab row's end (the quick-access group, ...).
+  const auto windowOwn = [this](const QWidget* widget) {
+    for (auto it = m_tabRows.cbegin(); it != m_tabRows.cend(); ++it) {
+      for (const QPointer<QWidget>& own : it.value()) {
+        if (own.data() == widget) {
+          return true;
+        }
+      }
+    }
+    for (const QPointer<QWidget>& beside : m_besideSearch) {
+      if (beside.data() == widget) {
+        return true;
+      }
+    }
+    for (auto it = m_contentOfPage.cbegin(); it != m_contentOfPage.cend(); ++it) {
+      for (const QWidget* content : it.value()) {
+        if (content == widget) {
+          return true;
+        }
+      }
+    }
+    return m_tabRow != nullptr && widget->parentWidget() == this && m_tabRow->indexOf(widget) >= 0;
+  };
+  for (const QWidget* widget = childAt(at); widget != nullptr && widget != this; widget = widget->parentWidget()) {
+    if (qobject_cast<const QAbstractButton*>(widget) != nullptr || qobject_cast<const QTabBar*>(widget) != nullptr ||
+        qobject_cast<const QLineEdit*>(widget) != nullptr || qobject_cast<const QAbstractSpinBox*>(widget) != nullptr ||
+        qobject_cast<const QComboBox*>(widget) != nullptr || qobject_cast<const QAbstractSlider*>(widget) != nullptr ||
+        widget == m_workspaceButton ||
+        widget == m_search.data() || widget == m_startButton.data() || windowOwn(widget)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+QPoint Ribbon::pageFreePoint() const {
+  QWidget* page = m_pages->currentWidget();
+  if (page == nullptr || !page->isVisible()) {
+    return {-1, -1};
+  }
+  const auto empty = [this](const QPoint& at) { return isEmptyPart(at) ? at : QPoint(-1, -1); };
+  // The room after the last group (the page row's stretch).
+  if (const auto* row = qobject_cast<const QHBoxLayout*>(page->layout())) {
+    for (int i = row->count() - 1; i >= 0; --i) {
+      const QSpacerItem* spacer = row->itemAt(i)->spacerItem();
+      if (spacer != nullptr && spacer->geometry().width() > 16) {
+        const QPoint at = empty(page->mapTo(this, spacer->geometry().center()));
+        if (at.x() >= 0) {
+          return at;
+        }
+        break;
+      }
+    }
+  }
+  // The margin under the groups, below the first card's middle.
+  const auto cards = groupCards();
+  if (!cards.empty()) {
+    const QRect pageRect(page->mapTo(this, QPoint(0, 0)), page->size());
+    const QRect& first = cards.front().second;
+    if (pageRect.bottom() > first.bottom() + 1) {
+      return empty(QPoint(first.center().x(), (first.bottom() + 1 + pageRect.bottom()) / 2));
+    }
+  }
+  return {-1, -1};
 }
 
 void Ribbon::resetToolbar(const QString& tab) {
@@ -3558,10 +3674,12 @@ QWidget* Ribbon::createGroup(const QString& tab, const QString& group, GroupInfo
       int extra = 0;
       for (QAction* action : extras.pinned) {
         // A command's action (the cut sheet's Close Drawing) with the
-        // command's short label, as in its own group (mitcad#2791).
+        // command's short label, as in its own group (mitcad#2791); another
+        // action with the short label it holds (the Select group's filters,
+        // mitcad#5039).
         const QString command = commandOfRow(action);
-        const QString shortLabel =
-            command.isEmpty() ? QString() : shortLabelOf(m_registry.find(command), command);
+        const QString shortLabel = command.isEmpty() ? action->property(kRibbonActionShortLabel).toString()
+                                                     : shortLabelOf(m_registry.find(command), command);
         QToolButton* button = commandButton(action, mac, m_labels, shortLabel);
         // Its place in the group's button order (mitcad#3396), by the
         // extra's key and its place among the extra's buttons.
@@ -5588,7 +5706,16 @@ void Ribbon::showWorkspaceTab() {
   if (index < 0) {
     index = fallbackTab();
   }
-  if (index >= 0) {
+  // Never the Start tab, which this leaves (mitcad#5067: the fallback is
+  // the first tab that is no mode's when SOLID is not in the bar, and START
+  // is first in the Docked tab row): the first model tab then.
+  for (int i = 0; (index < 0 || m_tabs->tabData(index).toInt() == kStartPage) && i < m_tabs->count(); ++i) {
+    const int page = m_tabs->tabData(i).toInt();
+    if (page != kStartPage && !isModeTab(page)) {
+      index = i;
+    }
+  }
+  if (index >= 0 && m_tabs->tabData(index).toInt() != kStartPage) {
     m_tabs->setCurrentIndex(index);
   }
 }
@@ -6421,9 +6548,9 @@ QStringList Ribbon::layoutLines() const {
                  .arg(shownCaptions)
                  .arg(oneMark ? QStringLiteral("yes") : QStringLiteral("no"));
   }
-  // A free place beside the tabs (mitcad#1975), where a right-click is the
-  // window's own (Docked: its menu of the panels), now that one on a tab
-  // opens the tabs' menu: the tab row's empty end in the Classic
+  // A free place beside the tabs (mitcad#1975), where a right-click opens
+  // the tabs' menu, in the Docked layout followed by the window's panels
+  // (mitcad#5007): the tab row's empty end in the Classic
   // presentation, the ribbon's left edge (between no cards) in the Mac one.
   // "Ribbon free at x,y".
   if (isVisible()) {
@@ -6452,6 +6579,12 @@ QStringList Ribbon::layoutLines() const {
     if (free.x() >= 0) {
       const QPoint at = mapTo(window(), free);
       lines << QStringLiteral("Ribbon free at %1,%2").arg(at.x()).arg(at.y());
+    }
+    // An empty spot of the shown page, where a right-click opens the tabs'
+    // menu (mitcad#5007): "Ribbon page free at x,y".
+    if (const QPoint page = pageFreePoint(); page.x() >= 0) {
+      const QPoint at = mapTo(window(), page);
+      lines << QStringLiteral("Ribbon page free at %1,%2").arg(at.x()).arg(at.y());
     }
   }
   // The » of the folded tabs (mitcad#2079): "Ribbon tabs more at x,y".

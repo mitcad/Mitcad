@@ -331,6 +331,12 @@ pub enum ProfileSel {
     Points {
         points: Vec<[f64; 2]>,
     },
+    /// Every profile inside the faces these links of the sketch project
+    /// (format 76, `face-extrude-whole-face`; mitcad#4893): the ids of the
+    /// sketch's face projections, found again from the faces' outlines.
+    LinkedFaces {
+        links: Vec<String>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]

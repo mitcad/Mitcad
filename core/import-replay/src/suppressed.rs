@@ -34,7 +34,11 @@
 //!   says so. Only the features of those runs in a component the item
 //!   reads (its own, those of the features its definitions name) or that
 //!   cut across components are built again; where there are none, the
-//!   retry is not tried.
+//!   retry is not tried. An item whose edges found by their names did not
+//!   build reads the components of their bodies (mitcad#4929). Each
+//!   feature that built before is given a time of its own there, from how
+//!   long it took then; one that runs longer ends the retry inside its
+//!   evaluation (mitcad#4929).
 //! - Where no definition builds (no translation, only guesses, the
 //!   definitions fail, or the import gave up on the item), the suppressed
 //!   placeholder of mitcad#170 stays, its note giving the reason.
@@ -48,11 +52,12 @@
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
+use std::time::Duration;
 
 use mitcad_dump::Suppression;
 use mitcad_dump::TimelineItem;
 use mitcad_model::features::{FeatureDef, ValueInput};
-use mitcad_model::monitor::MUST_BUILD_FAILED;
+use mitcad_model::monitor::{EVALUATION_TOO_LONG, MUST_BUILD_FAILED};
 use mitcad_model::{BodyUid, ComponentUid, FeatureUid, ParamId, RecomputeMonitor};
 use serde::Serialize;
 
@@ -112,6 +117,22 @@ const THROUGH_ANOTHER: &str = " (suppressed through an item it depends on)";
 /// mitcad#4795) gave up as a feature that builds without them failed.
 pub const CLOSED_RUNS_BREAK: &str = "with the items suppressed in the file before it built again, a feature that builds without them fails, so it was not tried there";
 
+/// The same where a feature that built without them took far longer than
+/// it did then ([`retry_evaluation_time`], mitcad#4929).
+pub const CLOSED_RUNS_TOO_LONG: &str = "with the items suppressed in the file before it built again, a feature that builds without them took far longer than it did then, so it was not tried there";
+
+/// The time a feature that built in `time` may take in the retry with the
+/// features of the closed runs built again ([`Importer::with_closed_runs`],
+/// `RecomputeMonitor::limit_evaluations`, mitcad#4929): ten times that, at
+/// least 5 s. A reported design's chamfer that had built went through over
+/// a hundred tries in one evaluation there, for minutes, without failing,
+/// and neither the stop at the first feature that fails nor the item's
+/// time, which runs on the import's paced clock, ended it before the
+/// check's limit.
+pub fn retry_evaluation_time(time: Duration) -> Duration {
+    time.saturating_mul(10).max(Duration::from_secs(5))
+}
+
 /// The same where the item's time was over while they were built again.
 pub const CLOSED_RUNS_OUT_OF_TIME: &str =
     "the item's time was over while the items suppressed in the file before it were built again";
@@ -162,6 +183,10 @@ pub struct Run {
     /// What the definitions of the suppressed item tried now name
     /// ([`Importer::with_closed_runs`], mitcad#4795).
     named: Named,
+    /// The components of the bodies whose edges, found by their names, the
+    /// suppressed item tried now could not take ([`Run::named_edges_on`],
+    /// mitcad#4929).
+    edges_on: EdgesOn,
     /// The body inputs found by their records (`Importer::recorded_body`,
     /// mitcad#4207).
     pub(crate) recorded: std::cell::RefCell<Vec<Recorded>>,
@@ -197,6 +222,45 @@ impl Named {
             (Some(def), Named::Features(named)) => named.extend(def.references().features),
             (Some(def), _) => *self = Named::Features(def.references().features),
             (None, _) => *self = Named::Unknown,
+        }
+    }
+}
+
+/// The components of the bodies a suppressed item's edges found by their
+/// names are on, where those edges did not build (mitcad#4929).
+#[derive(Debug, Default)]
+enum EdgesOn {
+    /// No such edges.
+    #[default]
+    Nothing,
+    /// Those components.
+    Components(BTreeSet<ComponentUid>),
+    /// An edge names a component the import does not know.
+    Unknown,
+}
+
+impl Run {
+    /// A fillet's or chamfer's edges found by their names did not build:
+    /// the components of their bodies, each edge's (None for a component
+    /// the import does not know), for the retry of the suppressed item
+    /// with the closed runs built again ([`Importer::closed_runs_read`],
+    /// mitcad#4929). The decoder looks for them in their component's
+    /// history: the item's own, or the one an input names (mitcad#161).
+    pub(crate) fn named_edges_on(
+        &mut self,
+        components: impl IntoIterator<Item = Option<ComponentUid>>,
+    ) {
+        for component in components {
+            match (component, &mut self.edges_on) {
+                (_, EdgesOn::Unknown) => return,
+                (None, _) => self.edges_on = EdgesOn::Unknown,
+                (Some(c), EdgesOn::Components(on)) => {
+                    on.insert(c);
+                }
+                (Some(c), EdgesOn::Nothing) => {
+                    self.edges_on = EdgesOn::Components(BTreeSet::from([c]));
+                }
+            }
         }
     }
 }
@@ -341,6 +405,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             self.sketches_into_component(at, index, item)
         };
         self.suppressed.named = Named::Nothing;
+        self.suppressed.edges_on = EdgesOn::Nothing;
         let mut tried = self.suppressed_definition(index, item);
         if let Err(e) = &tried
             && !halts(e)
@@ -500,6 +565,16 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         // stops at the first of them that fails (mitcad#4795).
         let monitor = Arc::new(RecomputeMonitor::within(self.try_parents(), self.deadline));
         monitor.stop_at_failure_of(earlier.iter().chain(&built).copied());
+        // A feature that built takes no more than a time of its own on
+        // them, from how long it took then (mitcad#4929).
+        monitor.limit_evaluations(
+            self.doc
+                .last_result()
+                .results
+                .iter()
+                .filter(|r| r.status.is_ok())
+                .filter_map(|r| Some((r.uid, retry_evaluation_time(r.output.as_ref()?.time)))),
+        );
         let unsuppressed = crate::interruptible(self.doc, Some(&monitor), |doc| {
             doc.set_suppressed_many(&earlier, false)
         });
@@ -507,6 +582,9 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             Ok(()) => None,
             Err(_) if monitor.cancel_reason().as_deref() == Some(MUST_BUILD_FAILED) => {
                 Some(CLOSED_RUNS_BREAK)
+            }
+            Err(_) if monitor.cancel_reason().as_deref() == Some(EVALUATION_TOO_LONG) => {
+                Some(CLOSED_RUNS_TOO_LONG)
             }
             Err(_) if monitor.past_deadline() => Some(CLOSED_RUNS_OUT_OF_TIME),
             Err(_) => Some(CLOSED_RUNS_REFUSED),
@@ -548,19 +626,38 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
     /// feature after it (a reported design's suppressed join into a lid was
     /// retried with a fillet of the box suppressed 120 items before it,
     /// which rebuilt the box's modelled threads and its long rounding for
-    /// minutes). All of them where what its definitions name is not known
-    /// (none was translated, or one could not be read).
+    /// minutes). All of them where what it reads is not known (no
+    /// definition was translated and no edge found by its names, or one
+    /// could not be read).
+    ///
+    /// Where no definition was translated because its edges found by their
+    /// names did not build (the replay lacks them where an item suppressed
+    /// before it would make them, `missing_in_replay`), those in the item's
+    /// component and in the components of those edges' bodies, and those
+    /// that cut across components (mitcad#4929: the reported
+    /// design's suppressed fillet in the lid, whose edges an item
+    /// suppressed before it would make, rebuilt the box's features from
+    /// its fillet suppressed 120 items before it on, and a chamfer of the
+    /// box went through over a hundred tries until the check's limit).
     fn closed_runs_read(&self) -> Vec<FeatureUid> {
         let doc = &*self.doc;
-        let Named::Features(named) = &self.suppressed.named else {
-            return self.suppressed.closed.clone();
+        let edges: Vec<ComponentUid> = match &self.suppressed.edges_on {
+            EdgesOn::Unknown => return self.suppressed.closed.clone(),
+            EdgesOn::Components(on) => on.iter().copied().collect(),
+            EdgesOn::Nothing => Vec::new(),
+        };
+        let named: Vec<ComponentUid> = match &self.suppressed.named {
+            Named::Unknown => return self.suppressed.closed.clone(),
+            Named::Nothing if edges.is_empty() => return self.suppressed.closed.clone(),
+            Named::Nothing => Vec::new(),
+            Named::Features(named) => named
+                .iter()
+                .filter_map(|uid| doc.feature(*uid).map(|f| f.component))
+                .collect(),
         };
         let components: BTreeSet<ComponentUid> = std::iter::once(self.component)
-            .chain(
-                named
-                    .iter()
-                    .filter_map(|uid| doc.feature(*uid).map(|f| f.component)),
-            )
+            .chain(named)
+            .chain(edges)
             .collect();
         self.suppressed
             .closed

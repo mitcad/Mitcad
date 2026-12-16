@@ -486,6 +486,59 @@ fn refusals_say_what_is_wrong() {
         error.contains("points, lines, arcs, circles and splines"),
         "{error}"
     );
+    // What is copied, not the curve's kind as a value (mitcad#5051).
+    assert!(
+        error.contains("is not a line, an arc, a circle or a spline"),
+        "{error}"
+    );
+    assert!(!error.contains("ellipse"), "{error}");
     let error = e.add_pattern(&mirror_across_yz(), &[]).unwrap_err();
     assert!(error.contains("pick points or curves"), "{error}");
+}
+
+/// The refusals of a curve the patterns do not copy and of a pattern
+/// edited to another kind name no kind as a value (mitcad#5051): what is
+/// copied, or one whole message for each kind.
+#[test]
+fn kind_refusals_name_no_kind_as_a_value() {
+    let mut params = Parameters::default();
+    let mut e = edit(SpatialSketchDef::default(), &mut params);
+    let line = e
+        .add_line(At([0.0, 0.0, 0.0]), At([4.0, 3.0, 2.0]), false)
+        .unwrap();
+    let ellipse = e
+        .add_ellipse(
+            At([0.0, 40.0, 0.0]),
+            At([10.0, 40.0, 0.0]),
+            4.0,
+            SpatialAxis::Z,
+            false,
+        )
+        .unwrap();
+    let id = e
+        .add_pattern(&mirror_across_yz(), &[Ref::Curve(line)])
+        .unwrap();
+    // A mirror stays a mirror: said for its own kind.
+    let rows = SpatialPatternKind::Rectangular {
+        directions: vec![SpatialPatternDirection {
+            along: SpatialPatternRef::Frame(SpatialAxis::X),
+            count: 2,
+            distance: number(10.0),
+            extent: false,
+            symmetric: false,
+        }],
+    };
+    let error = e.edit_pattern(id, &rows).unwrap_err();
+    assert!(error.contains("a mirror stays a mirror"), "{error}");
+    assert!(error.contains("is a mirror; it stays a mirror"), "{error}");
+    let (mut def, _, _) = e.finish().unwrap();
+    // A stored pattern whose originals name the ellipse: its check says
+    // what Mirror copies.
+    def.patterns[0].originals.push(Ref::Curve(ellipse));
+    let error = def.patterns[0].check(&def).unwrap_err();
+    assert!(
+        error.contains("is not a line, an arc, a circle or a spline"),
+        "{error}"
+    );
+    assert!(!error.contains("ellipse"), "{error}");
 }

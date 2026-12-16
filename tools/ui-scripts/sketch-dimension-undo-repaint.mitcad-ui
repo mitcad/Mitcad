@@ -1,0 +1,199 @@
+# SPDX-License-Identifier: MIT
+# Sketch Dimension on a fresh rectangle after an undo, while the view
+# repaints the sketch overlay (mitcad#4675, GitHub mitcad/Mitcad#1613: the
+# view's repaint faulted while a rectangle's side was dimensioned after an
+# undo of a dimension). On sketch-dimension-undo-repaint.json (an empty
+# Sketch1 on XY), the reported steps:
+#   1. A 40 x 20 rectangle at the origin, Fit twice, a line made
+#      construction.
+#   2. Sketch Dimension on the bottom side, the value following the pointer,
+#      placed with its measured 40; Undo.
+#   3. Another line; Sketch Dimension on the bottom side again, 50 typed:
+#      the side is 50.
+#   4. Fit (the wider rectangle), the dimension's value dragged while the
+#      view repaints.
+#   5. Once more: the right side dimensioned with 25, Undo, dimensioned
+#      again with 30.
+# Each preview move repaints only the overlay's changed rows (the path of
+# the fault). Run by tools/ui-sketch-dimension-undo-repaint-test.sh (Linux)
+# and tools/ui-windows-sketch-dimension-undo-repaint-test.ps1 (Windows).
+# Where the picks lie: the orientation cube takes the clicks in its corner,
+# the view's top-right 190 x 190 px. In the Windows VM (125 % on a 1024 x
+# 768 screen, Docked) the view is only 255 x 349 px, and that corner
+# covers all but its left 65 px above y 190 (0.91.0-rc3: the rectangle's
+# second corner turned the view there). Each zoom-out is about a point low
+# and right in the view, which draws the sketch into the free part below
+# the corner, and every pick lies in it: at least 24 px clear of the
+# corner in that view and in Linux's larger one (taken as about 716 x
+# 560 px), and 4 px inside the view.
+expect-ever 'View area'
+wait-idle
+
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+mark
+wheel 85 90 -6
+wait-idle
+wait-log '^Sketch view '
+
+# 1. The rectangle, Fit twice, a line made construction.
+mark
+command sketch.rectangle
+wait-log '^Sketch tool .*Rectangle'
+sketch-click 0 0
+sketch-click 40 20
+wait-log '^Added rectangle 40 x 20 mm at \(0, 0\)'
+key Escape
+wait-log '^Sketch tool ended: '
+wait-idle
+command view.fit
+wait-idle
+command view.fit
+wait-idle
+# Fit hugs the rectangle; zoomed out 2.5 times about the point at 90 %
+# of the view's width and 75 % of its height. The construction line runs
+# left of the rectangle, from (-10, -6) to (-10, 16), and nothing is
+# picked above y = 16 mm.
+mark
+wheel 90 75 -10
+wait-idle
+wait-log '^Sketch view '
+wait-idle
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+sketch-click -10 -6
+sketch-click -10 16
+wait-log '^Added line c[0-9]+ from '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+wait-idle
+mark
+sketch-click -10 8
+wait-log '^Selected: 1 sketch curve'
+focus-main
+key x
+wait-log '^Construction on: \["c[0-9]+"\]$'
+wait-idle
+mark
+sketch-click -22 -12
+wait-log '^Selected: nothing'
+wait-idle
+
+# 2. Sketch Dimension on the bottom side, placed as measured; Undo.
+mark
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$'
+sketch-click 20 0
+wait-log '^Sketch Dimension prompt: click where the value goes'
+sketch-move 26 -4
+sketch-move 23 -7
+sketch-move 20 -10
+wait-idle
+sketch-click 20 -10
+wait-log '^Sketch value editor at '
+key Return
+wait-log '^Added dimension k[0-9]+ length d[0-9]+ = 40'
+wait-idle
+mark
+command edit.undo
+wait-log '^Undo: '
+wait-idle
+
+# 3. Another line; Sketch Dimension on the bottom side, 50 typed.
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+sketch-click -26 2
+sketch-click -19 14
+wait-log '^Added line c[0-9]+ from '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+wait-idle
+mark
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$'
+sketch-click 20 0
+wait-log '^Sketch Dimension prompt: click where the value goes'
+sketch-move 26 -4
+sketch-move 23 -7
+sketch-move 20 -10
+wait-idle
+sketch-click 20 -10
+wait-log '^Sketch value editor at '
+key ctrl+a
+type 50
+key Return
+wait-log '^Added dimension k[0-9]+ length d[0-9]+ = 50 mm$'
+wait-idle
+key Escape
+wait-log '^Sketch tool ended: Sketch Dimension$'
+wait-idle
+
+# 4. Fit the wider rectangle, zoomed out 2.5 times again about the point
+# at 60 % of the view's width and 80 % of its height (room for step 5's
+# picks right of it, below the cube's corner; the view change logs the
+# value's place), then the value dragged while the view repaints.
+mark
+command view.fit
+wait-idle
+mark
+wheel 60 80 -10
+wait-idle
+wait-log '^Sketch view '
+wait-idle
+wait-log '^Dimension k[0-9]+ text at '
+mark
+drag-from '^Dimension k[0-9]+ text at ' 0 30
+wait-log '^Moved dimension k[0-9]+ to '
+wait-idle
+
+# 5. Once more: the right side with 25, Undo, again with 30 (the tool
+# stays on through the Undo, which only resets its picks).
+mark
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$'
+sketch-click 50 10
+wait-log '^Sketch Dimension prompt: click where the value goes'
+sketch-move 56 14
+sketch-move 59 11
+sketch-move 62 10
+wait-idle
+sketch-click 62 10
+wait-log '^Sketch value editor at '
+key ctrl+a
+type 25
+key Return
+wait-log '^Added dimension k[0-9]+ length d[0-9]+ = 25 mm$'
+wait-idle
+mark
+command edit.undo
+wait-log '^Undo: '
+wait-idle
+mark
+sketch-click 50 10
+wait-log '^Sketch Dimension prompt: click where the value goes'
+sketch-move 56 14
+sketch-move 59 11
+sketch-move 62 10
+wait-idle
+sketch-click 62 10
+wait-log '^Sketch value editor at '
+key ctrl+a
+type 30
+key Return
+wait-log '^Added dimension k[0-9]+ length d[0-9]+ = 30 mm$'
+wait-idle
+key Escape
+wait-log '^Sketch tool ended: Sketch Dimension$'
+wait-idle
+
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'View paint layer .*: no memory for a picture'
+expect-never 'TestDriver: FAIL'

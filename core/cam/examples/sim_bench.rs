@@ -48,6 +48,7 @@ fn op(name: &str, tool: Tool, moves: Vec<Move>) -> ProgramOp {
             moves,
             ..Default::default()
         },
+        notes: String::new(),
     }
 }
 

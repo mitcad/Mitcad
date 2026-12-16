@@ -205,7 +205,7 @@ fn private_projects_need_pro_and_go_public_with_a_licence() {
     let new_private = cmd(
         json!({"cmd": "create_project", "service": fake.address, "parent_id": root,
                                  "name": "Secret", "private": true,
-                                 "dir": scratch("private-free").join("Secret").to_string_lossy()}),
+                                 "dir": scratch("private-free").within("Secret").to_string_lossy()}),
     );
     assert_eq!(class(&new_private), "always_public", "{new_private}");
 
@@ -251,7 +251,7 @@ fn private_projects_need_pro_and_go_public_with_a_licence() {
     let created = ok(
         json!({"cmd": "create_project", "service": pro.address, "parent_id": root,
                             "name": "Secret", "private": true,
-                            "dir": scratch("private-pro").join("Secret").to_string_lossy()}),
+                            "dir": scratch("private-pro").within("Secret").to_string_lossy()}),
     );
     assert_eq!(created["project"]["private"], true, "{created}");
 }
@@ -516,7 +516,7 @@ fn a_downloaded_copy_is_a_plain_local_folder() {
         .as_str()
         .expect("id")
         .to_owned();
-    let dir = scratch("download-copy").join("Terrace");
+    let dir = scratch("download-copy").within("Terrace");
     let copied = ok(
         json!({"cmd": "download_copy", "service": fake.address, "id": terrace,
                            "dir": dir.to_string_lossy()}),

@@ -79,13 +79,10 @@ private:
 } // namespace
 
 void CommandPanel::addHeaderAction(QAction* action) {
-  if (action == nullptr || layout() == nullptr || layout()->count() == 0) {
-    return;
-  }
-  // The title row is the panel's first row (the icon and the name).
-  QLayoutItem* first = layout()->itemAt(0);
-  auto* header = first != nullptr ? qobject_cast<QBoxLayout*>(first->layout()) : nullptr;
-  if (header == nullptr) {
+  // The title row (the icon and the name), also where the pick prompt is
+  // under it (mitcad#4943: the first row is then the title and the prompt).
+  QBoxLayout* header = m_titleRow;
+  if (action == nullptr || header == nullptr) {
     return;
   }
   // "command_solid.parameters": "parameters".

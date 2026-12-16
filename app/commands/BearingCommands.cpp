@@ -172,57 +172,84 @@ CommandDef bearingCommand(const CommandContext& context) {
     };
   };
   def.inputs = {
-      choiceInput(QStringLiteral("element"), QObject::tr("Element"), kElements, QStringLiteral("dumbbell")),
+      choiceInput(QStringLiteral("element"), QObject::tr("Element"), kElements, QStringLiteral("dumbbell"))
+          .withTooltip(
+              QObject::tr("The rolling elements: printed dumbbells, rollers or balls, or bought airsoft balls")),
       selectionInput(QStringLiteral("groove"), QObject::tr("Groove Into"), SelectKind::Face, 0, 1)
           .withAccepts(isRound)
+          .withTooltip(QObject::tr("A round face of a body to cut the raceway into; that body becomes one race"))
           .withVisible([](const CommandState& state) { return !onSeat(state); }),
       valueInput(QStringLiteral("offset"), QObject::tr("Offset"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withTooltip(QObject::tr("How far along the face from its end; 0: in the middle of the face"))
           .withVisible(grooved),
       valueInput(QStringLiteral("fit_clearance"), QObject::tr("Fit Clearance"), ValueKind::Length,
                  QStringLiteral("0.5 mm")).withStepMinimum(0.0)
           .withPrintedFit(QStringLiteral("printable_bearing"))
+          .withTooltip(
+              QObject::tr("How far a size's bore may be from the shaft, or its outside from the hole, and still fit"))
           .withVisible(onSeat),
       choiceInput(QStringLiteral("size"), QObject::tr("Size"), {}, QStringLiteral("608"))
           .withChoices([&context, sizes](const CommandState&) { return sizeChoices(context, sizes); })
+          .withTooltip(
+              QObject::tr("A standard size, which sets the bore, outside diameter and width; Custom: type them"))
           .withHeading(QObject::tr("Size")),
       valueInput(QStringLiteral("bore"), QObject::tr("Bore"), ValueKind::Length, QStringLiteral("8 mm")).withStepMinimum(0.0, true)
           .withExactDefault()
+          .withTooltip(QObject::tr("The diameter of the inner race's hole"))
           .withVisible(custom),
       valueInput(QStringLiteral("outside_diameter"), QObject::tr("Outside Diameter"), ValueKind::Length,
                  QStringLiteral("22 mm")).withStepMinimum(0.0, true)
           .withExactDefault()
+          .withTooltip(QObject::tr("The diameter of the outer race's outside"))
           .withVisible(custom),
       valueInput(QStringLiteral("width"), QObject::tr("Width"), ValueKind::Length, QStringLiteral("7 mm")).withStepMinimum(0.0, true)
           .withExactDefault()
+          .withTooltip(QObject::tr("The bearing's length along its axis"))
           .withVisible(custom),
-      checkInput(QStringLiteral("flange"), QObject::tr("Flange"), false),
+      checkInput(QStringLiteral("flange"), QObject::tr("Flange"), false)
+          .withTooltip(QObject::tr("A flange round the outer race at the face on the plane")),
       valueInput(QStringLiteral("flange_diameter"), QObject::tr("Flange Diameter"), ValueKind::Length,
                  QStringLiteral("25 mm"))
+          .withTooltip(QObject::tr("The flange's outside diameter, larger than the bearing's outside"))
           .withVisible(flanged),
       valueInput(QStringLiteral("flange_thickness"), QObject::tr("Flange Thickness"), ValueKind::Length,
                  QStringLiteral("1.5 mm"))
+          .withTooltip(QObject::tr("How thick the flange is along the axis, less than the width"))
           .withVisible(flanged),
       valueInput(QStringLiteral("radial_clearance"), QObject::tr("Radial Clearance"), ValueKind::Length,
                  QStringLiteral("0.4 mm"))
           .withPrintedFit(QStringLiteral("printable_bearing"))
+          .withTooltip(QObject::tr("The gap across the round faces between the elements and the races"))
           .withHeading(QObject::tr("Printing")),
       valueInput(QStringLiteral("axial_clearance"), QObject::tr("Axial Clearance"), ValueKind::Length,
                  QStringLiteral("0.4 mm"))
-          .withPrintedFit(QStringLiteral("printable_bearing")),
+          .withPrintedFit(QStringLiteral("printable_bearing"))
+          .withTooltip(QObject::tr("The gap along the axis at the sloped faces between the elements and the races")),
       // Left empty, the model's choice (mitcad#656: Auto with the value it
       // works out, from the preview's bearing_values).
       valueInput(QStringLiteral("element_gap"), QObject::tr("Element Gap"), ValueKind::Length, QString())
           .withPrintedFit(QStringLiteral("printable_bearing"))
+          .withTooltip(QObject::tr("The smallest gap between two elements; empty: 0.6 mm, with airsoft balls room "
+                                   "for the cage"))
           .withAuto(workedOut(QStringLiteral("element_gap"), true)),
       valueInput(QStringLiteral("element_count"), QObject::tr("Elements"), ValueKind::Unitless, QString())
+          .withTooltip(QObject::tr("How many elements, at least 3; empty: the most that fit"))
           .withAuto(workedOut(QStringLiteral("element_count"), false)),
       valueInput(QStringLiteral("element_diameter"), QObject::tr("Element Diameter"), ValueKind::Length, QString()).withStepMinimum(0.0, true)
+          .withTooltip(
+              QObject::tr("The elements' largest diameter; empty: the largest that leaves the races their walls"))
           .withAuto(workedOut(QStringLiteral("element_diameter"), true)),
-      valueInput(QStringLiteral("chamfer"), QObject::tr("Chamfer"), ValueKind::Length, QStringLiteral("0.4 mm")).withStepMinimum(0.0),
-      valueInput(QStringLiteral("min_wall"), QObject::tr("Smallest Wall"), ValueKind::Length, QStringLiteral("1.2 mm")).withStepMinimum(0.0, true),
-      valueInput(QStringLiteral("flank_angle"), QObject::tr("Flank Angle"), ValueKind::Angle, QStringLiteral("45") + QChar(0x00B0)).withStepMinimum(0.0, true),
+      valueInput(QStringLiteral("chamfer"), QObject::tr("Chamfer"), ValueKind::Length, QStringLiteral("0.4 mm")).withStepMinimum(0.0)
+          .withTooltip(QObject::tr("The races' chamfers at the bore and the outside")),
+      valueInput(QStringLiteral("min_wall"), QObject::tr("Smallest Wall"), ValueKind::Length, QStringLiteral("1.2 mm")).withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The thinnest wall a race, an element or the cage may have")),
+      valueInput(QStringLiteral("flank_angle"), QObject::tr("Flank Angle"), ValueKind::Angle, QStringLiteral("45") + QChar(0x00B0)).withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The sloped faces' angle from the axis: their overhang when printed with the axis "
+                                   "vertical")),
       choiceInput(QStringLiteral("operation"), QObject::tr("Operation"), kOperationsMade,
                   QStringLiteral("new_component"))
+          .withTooltip(QObject::tr("New Component: a component of its own, named after the size. New Body: in the "
+                                   "active component"))
           .withVisible(ungrooved),
   };
   // Place On and the inputs it brings (mitcad#656) first; a picked shaft

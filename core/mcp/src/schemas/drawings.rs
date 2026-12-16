@@ -239,7 +239,7 @@ fn template() -> Value {
 }
 
 fn scale() -> Value {
-    json!({"type": ["string", "number"], "description": "\"1:2\", \"2:1\" or a positive number; \"parent\" for its parent's; \"fit\" for one that fits the sheet (a base view's)"})
+    json!({"type": ["string", "number"], "description": "\"1:2\", \"2:1\", an architectural scale (\"3/4\\\" = 1'\", \"5/8\\\" = 1'\", \"1 1/2\\\" = 1'-0\\\"\"; its label and the title block then write it so) or a positive number; \"parent\" for its parent's; \"fit\" for one that fits the sheet (a base view's)"})
 }
 
 fn style() -> Value {
@@ -452,7 +452,9 @@ fn drawings(name: &str) -> Option<Value> {
                 "line_widths": json!({"type": "string", "enum": ["iso_128", "asme_y14_2", "custom"], "description": "Line Widths: the widths of every narrow, wide and extra wide line of the drawing (views, annotations, sheet, print and every export): iso_128 0.18/0.35/0.7 mm (the default), asme_y14_2 0.3/0.6/1.2 mm, custom its thin_width, thick_width and extra_thick_width; hatching and the frame keep theirs; Standard does not change it"}),
                 "thin_width": nullable("Custom Line Widths' Thin Line Width, paper mm, 0.05 to 2; null: 0.18", "number"),
                 "thick_width": nullable("Custom Line Widths' Thick Line Width, paper mm, 0.05 to 2; null: 0.35", "number"),
-                "extra_thick_width": nullable("Custom Line Widths' Extra Thick Line Width, paper mm, 0.05 to 2; null: 0.7", "number")
+                "extra_thick_width": nullable("Custom Line Widths' Extra Thick Line Width, paper mm, 0.05 to 2; null: 0.7", "number"),
+                "length_display": json!({"type": "string", "enum": ["decimal", "fractional_inches", "feet_inches"], "description": "Length Display: the lengths its dimensions, hole callouts and tables write on its inch and foot sheets, as decimals (the default), fractional inches (122 1/2\") or feet and fractional inches (10' 2 1/2\"); metric sheets stay decimal"}),
+                "fraction_precision": json!({"type": ["integer", "null"], "enum": [2, 4, 8, 16, 32, 64, null], "description": "Fraction Precision: the denominator its fractions are rounded to (1/2 to 1/64 inch); null: 64"})
             },
             "required": ["drawing"],
             "examples": [{"cmd": "edit_drawing", "drawing": "D1", "name": "Bracket", "decimals": 1}, {"cmd": "edit_drawing", "drawing": "D1", "standard": "asme"}]
@@ -817,7 +819,7 @@ fn drawings(name: &str) -> Option<Value> {
             "examples": [{"cmd": "move_drawing_sheet", "drawing": "D1", "sheet": 2, "to": 0}]
         }),
         "edit_drawing_title_block" => json!({
-            "description": "Sets a sheet's title block as the title block editor leaves it: its size, lines, fields and images, kept in the sheet's copy of its template, and whether the template draws its frame and its title block.",
+            "description": "Sets a sheet's title block as the title block editor leaves it: its size, lines, fields and images, kept in the sheet's copy of its template, whether the template draws its frame and its title block, and its revision table.",
             "properties": {
                 "drawing": drawing(),
                 "sheet": sheet("The sheet, from 0 (default 0)"),
@@ -837,6 +839,28 @@ fn drawings(name: &str) -> Option<Value> {
                 },
                 "show_frame": {"type": "boolean", "description": "Whether the sheet's template draws its frame (mitcad#2325); as it is when left out"},
                 "show_title_block": {"type": "boolean", "description": "Whether the sheet's template draws its title block, its fields and the revision table (mitcad#2325); as it is when left out. A sheet without a title block is refused unless this is true"},
+                "revision_table": {
+                    "type": ["object", "null"],
+                    "description": "The template's revision table above the title block (mitcad#5159), drawn once the drawing has a revision; null removes it, as it is when left out. Its rows and its header (5 mm each) must fit in the frame above the block",
+                    "properties": {
+                        "rows": {"type": "integer", "minimum": 1, "maximum": 50, "description": "How many of the latest revisions it shows (default 4)"},
+                        "columns": {
+                            "type": "array",
+                            "minItems": 4,
+                            "maxItems": 4,
+                            "description": "The columns of the revision's letter, description, date and author, in that order; left out: REV 12 mm, DESCRIPTION the rest, DATE 24 mm, BY 28 mm",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "heading": {"type": "string", "description": "Written in the header row"},
+                                    "width": {"type": "number", "exclusiveMinimum": 0, "maximum": 2000, "description": "mm; left out, the default (the description's then takes the rest of the block's width; given, the table is as wide as its columns, its right edge on the block's)"}
+                                },
+                                "additionalProperties": false
+                            }
+                        }
+                    },
+                    "additionalProperties": false
+                },
                 "properties": {
                     "type": "array",
                     "description": "The template's own properties (mitcad#4505), replacing its list; as they are when left out. Each is filled in per sheet (title_block.properties of add_drawing_sheet and edit_drawing_sheet) and shown by a field's {Name}; a name is not one a field fills in by itself (title, author, …), has no brace and is not taken twice",

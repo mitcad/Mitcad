@@ -993,8 +993,8 @@ fn linked_references_are_made_listed_replaced_and_detached() {
     // Replace Reference: of the same kind only, then the back edge's middle.
     let attachment = records[0]["id"].clone();
     for (item, source, part) in [
-        (attachment.clone(), upright.clone(), "is a curve"),
-        (reference.clone(), front.clone(), "is a point"),
+        (attachment.clone(), upright.clone(), "is not a point"),
+        (reference.clone(), front.clone(), "is not a curve"),
     ] {
         let error = rejected(
             &mut doc,

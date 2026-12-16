@@ -20,7 +20,7 @@ pub use chamfer::{
     ChamferEdge, ChamferOp, chamfer, chamfer_check_heights, unused_chamfer_entry_positions,
 };
 pub use contour::{ContourOp, Side, contour};
-pub use drill::{DrillOp, drill};
+pub use drill::{DrillOp, HopCheck, drill, drill_with};
 pub use face::{FaceOp, face};
 pub use pocket::{PocketOp, pocket, pockets_by_depth};
 

@@ -59,6 +59,21 @@ pub(crate) struct SourceMount {
     /// (along its -z, mm), measured from their bounds (mitcad#2912); None
     /// when not measured or the design has no bodies.
     pub part_height: Option<f64>,
+    /// A frame of a component of the design (mitcad#4955): where it is in
+    /// that component. None: a frame of the design's root.
+    pub inside: Option<FrameInside>,
+}
+
+/// Where a mount frame of a component of a design is (mitcad#4955): the
+/// design's occurrences from its root down to the component (the first
+/// way) and the frame in the component's own coordinates. A design linked
+/// with its components puts the frame's joint origin into the component
+/// made for that one, so that the frame moves with it (a rod's end with
+/// the rod when its slider is driven).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct FrameInside {
+    pub path: Vec<OccurrenceUid>,
+    pub local: Transform,
 }
 
 impl SourceMount {
@@ -362,21 +377,24 @@ pub(crate) fn evaluated_mounts<S>(state: &DocState, result: &Recomputed<S>) -> V
             continue;
         };
         let local = frame(plane.origin, plane.x_axis, plane.normal());
-        let at = if entry.component.is_root() {
-            local
+        let (at, inside) = if entry.component.is_root() {
+            (local, None)
         } else {
             let Some(path) = state.assembly.paths_to(entry.component).into_iter().next() else {
                 continue;
             };
-            path.iter()
+            let at = path
+                .iter()
                 .fold(Transform::IDENTITY, |t, o| t.after(&placement(*o)))
-                .after(&local)
+                .after(&local);
+            (at, Some(FrameInside { path, local }))
         };
         out.push(SourceMount {
             spec,
             feature: uid,
             frame: at,
             part_height: None,
+            inside,
         });
     }
     out
@@ -612,6 +630,95 @@ pub(crate) fn update_linked_mounts(
     }
     if !added.is_empty() {
         add_linked_mounts(state, component, &added)?;
+    }
+    Ok(())
+}
+
+/// The frames' paths once a design linked with its components has put
+/// them where they ride (mitcad#4955): each frame's occurrences from the
+/// linked component `made` down to the component its joint origin is in
+/// (empty for one of `made` itself).
+pub(crate) fn frame_paths(state: &DocState, made: ComponentUid, frames: &mut [MountFrame]) {
+    for frame in frames.iter_mut() {
+        if let Some(entry) = state.entry(frame.feature)
+            && let Some(path) = path_down(&state.assembly, made, entry.component)
+        {
+            frame.path = path;
+        }
+    }
+}
+
+/// A design linked with its components (mitcad#4955) after its design or
+/// options changed: its mount frames, each beside `homes` (per frame of
+/// `mounts`, the component made for the frame's component and the frame
+/// in its coordinates; None for a frame of the root). A frame kept from
+/// before takes its new place in the component it is in: the linked
+/// component's own (a design linked before frames rode on their parts)
+/// at the root's frame, a component made for the frame's one at the frame
+/// there, another (the design moved the frame to another part) at the
+/// root's frame seen from it; a new one is added where it rides. One the
+/// design no longer has stays where it was (joints may use it).
+pub(crate) fn update_tree_mounts(
+    state: &mut DocState,
+    made: ComponentUid,
+    mounts: &[SourceMount],
+    homes: &[Option<(ComponentUid, Transform)>],
+    in_tree: &dyn Fn(ComponentUid) -> bool,
+) -> Result<(), ModelError> {
+    let mut have: BTreeMap<String, FeatureUid> = BTreeMap::new();
+    for entry in state
+        .features
+        .iter()
+        .filter(|e| e.component == made || in_tree(e.component))
+    {
+        if let FeatureDef::JointOrigin(def) = &entry.def
+            && let Some(spec) = &def.mount
+        {
+            have.entry(spec.name.clone()).or_insert(entry.uid);
+        }
+    }
+    let mut taken: BTreeSet<String> = state.features.iter().map(|f| f.name.clone()).collect();
+    for (mount, home) in mounts.iter().zip(homes) {
+        match have.get(&mount.spec.name) {
+            Some(uid) => {
+                let position = state.require(*uid)?;
+                let mut entry = (*state.features[position]).clone();
+                let at = match home {
+                    _ if entry.component == made => mount.frame,
+                    Some((component, local)) if *component == entry.component => *local,
+                    _ => match path_down(&state.assembly, made, entry.component) {
+                        Some(path) => inverse(&path.iter().fold(Transform::IDENTITY, |t, o| {
+                            t.after(
+                                &state
+                                    .assembly
+                                    .occurrence(*o)
+                                    .map_or(Transform::IDENTITY, |x| x.transform),
+                            )
+                        }))
+                        .after(&mount.frame),
+                        None => mount.frame,
+                    },
+                };
+                if let FeatureDef::JointOrigin(def) = &mut entry.def {
+                    def.geometry = fixed_plane(&at);
+                    def.mount = Some(mount.spec.numbers());
+                }
+                state.features[position] = Arc::new(entry);
+            }
+            None => {
+                let (component, at) = match home {
+                    Some((component, local)) => (*component, *local),
+                    None => (made, mount.frame),
+                };
+                let name = frame_feature_name(&mut taken, &mount.spec);
+                let placed = SourceMount {
+                    frame: at,
+                    ..mount.clone()
+                };
+                let def = FeatureDef::JointOrigin(fixed_origin(&placed));
+                state.add_feature_in(&def, Some(&name), component)?;
+            }
+        }
     }
     Ok(())
 }

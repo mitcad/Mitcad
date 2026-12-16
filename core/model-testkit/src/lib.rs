@@ -639,6 +639,16 @@ pub struct MockKernel {
     /// its bounds now), a circle's or an arc's radius and length
     /// (mitcad#4708: a Measured Parameter's lengths follow the box).
     pub measures_edge_lengths: Cell<bool>,
+    /// Sections that go on past a cancel (mitcad#4163): with a time,
+    /// `continued_section_curves` hands back each body's section after it
+    /// on a thread of its own, deaf to any cancel (one slow face of a large
+    /// assembly); None: Unsupported, and the read cuts with
+    /// `section_curves` as before.
+    pub continued_section_time: Cell<Option<Duration>>,
+    /// The sections `continued_section_curves` left running, or returned
+    /// and not taken yet.
+    pub continued_sections:
+        mitcad_model_base::abandon::ContinuedCalls<Vec<mitcad_model_base::kernel::SectionCurve>>,
 }
 
 /// A definition of a tree `write_step_tree` wrote ([`MockKernel::step_trees`],
@@ -10445,6 +10455,59 @@ impl Kernel for MockKernel {
         }))
     }
 
+    // Wrap Body (mitcad#5024): the spec recorded (`wrap_body origin <p>
+    // along <d> away <d> radius <mm>`), the body with its faces as they
+    // were (their names kept), its history `wrapped(<body>)` and its box
+    // that of its box's corners mapped.
+    fn wrap_body(
+        &self,
+        body: &MockShape,
+        spec: &mitcad_model_base::kernel::WrapBodySpec,
+    ) -> Result<MockShape, KernelError> {
+        self.call("wrap_body")?;
+        let rounded = |v: [f64; 3]| v.map(|x| number(round(x))).join(", ");
+        self.specs.borrow_mut().push(format!(
+            "wrap_body origin [{}] along [{}] away [{}] radius {}",
+            rounded(spec.origin),
+            rounded(spec.along),
+            rounded(spec.away),
+            number(round(spec.radius))
+        ));
+        let across = mitcad_vec3::cross(spec.along, spec.away);
+        let centre = mitcad_vec3::sub(spec.origin, mitcad_vec3::scale(spec.away, spec.radius));
+        let map = |p: [f64; 3]| {
+            let d = mitcad_vec3::sub(p, spec.origin);
+            let (s, t, h) = (
+                mitcad_vec3::dot(d, across),
+                mitcad_vec3::dot(d, spec.along),
+                mitcad_vec3::dot(d, spec.away),
+            );
+            let (phi, r) = (s / spec.radius, spec.radius + h);
+            let mut q = mitcad_vec3::add(centre, mitcad_vec3::scale(spec.along, t));
+            q = mitcad_vec3::add(q, mitcad_vec3::scale(spec.away, r * phi.cos()));
+            mitcad_vec3::add(q, mitcad_vec3::scale(across, r * phi.sin()))
+        };
+        let bounds = body.bounds.map(|b| {
+            let corners: Vec<[f64; 3]> = b.corners().map(map).collect();
+            BoundingBox {
+                min: std::array::from_fn(|i| {
+                    corners.iter().map(|c| c[i]).fold(f64::INFINITY, f64::min)
+                }),
+                max: std::array::from_fn(|i| {
+                    corners
+                        .iter()
+                        .map(|c| c[i])
+                        .fold(f64::NEG_INFINITY, f64::max)
+                }),
+            }
+        });
+        Ok(MockShape {
+            history: format!("wrapped({})", body.history),
+            bounds,
+            ..body.clone()
+        })
+    }
+
     // Sketch curves the kernel cannot build (mitcad#4817): a B-spline the
     // OCCT kernel refuses (its data inconsistent, a degree over 25, knots
     // that decrease, an end knot more than `degree + 1` times or an inner
@@ -10494,6 +10557,77 @@ impl Kernel for MockKernel {
                 }
             });
         Ok(refused.then(|| "a B-spline's knot multiplicities are not valid".to_owned()))
+    }
+
+    // Sketch section reads that go on past a cancel (mitcad#4163).
+
+    /// With `continued_section_time`: the body's section as
+    /// `section_curves` makes it (counted there), handed back by a call of
+    /// `mitcad_model_base::abandon::continued` that takes that time, deaf to
+    /// any cancel, as one face's intersection with the plane in OCCT.
+    /// Without it: Unsupported.
+    fn continued_section_curves(
+        &self,
+        shape: &MockShape,
+        plane: &mitcad_model_base::datum::DatumPlane,
+        key: mitcad_model_base::abandon::ContinuedKey,
+    ) -> Result<Vec<mitcad_model_base::kernel::SectionCurve>, KernelError> {
+        let Some(time) = self.continued_section_time.get() else {
+            return Err(KernelError::Unsupported(
+                "sections that go on past a cancel",
+            ));
+        };
+        *self
+            .calls
+            .borrow_mut()
+            .entry("continued_section_curves")
+            .or_default() += 1;
+        let monitor = self.interrupt.borrow().clone();
+        mitcad_model_base::abandon::continued(
+            MockCalls,
+            &self.continued_sections,
+            key,
+            monitor,
+            || {
+                let made = self.section_curves(shape, None, plane);
+                let call: mitcad_model_base::abandon::ContinuedCall<
+                    Vec<mitcad_model_base::kernel::SectionCurve>,
+                > = Box::new(move || {
+                    std::thread::sleep(time);
+                    made
+                });
+                Ok(call)
+            },
+        )
+    }
+}
+
+/// What a continued call's own thread needs of the mock kernel (mitcad#4163,
+/// `MockKernel::continued_section_curves`): nothing; its calls do not look
+/// at a monitor.
+#[derive(Clone, Copy)]
+struct MockCalls;
+
+impl mitcad_model_base::abandon::KernelCalls for MockCalls {
+    type Progress = ();
+
+    fn current(&self) -> Option<(Arc<RecomputeMonitor>, Option<()>)> {
+        None
+    }
+
+    fn start_thread(&self) {}
+
+    fn interruptible(
+        &self,
+        _monitor: &Arc<RecomputeMonitor>,
+        _progress: Option<()>,
+        call: &mut dyn FnMut(),
+    ) {
+        call();
+    }
+
+    fn stack_size(&self) -> usize {
+        1 << 20
     }
 }
 

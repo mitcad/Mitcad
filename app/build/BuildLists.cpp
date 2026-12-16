@@ -10,6 +10,7 @@
 #include <memory>
 #include <utility>
 
+#include <QAction>
 #include <QApplication>
 #include <QClipboard>
 #include <QCheckBox>
@@ -32,6 +33,7 @@
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QPageLayout>
 #include <QPageSize>
@@ -63,6 +65,8 @@
 #include "../framework/ModelMessages.hpp"
 #include "BuildModel.hpp"
 #include "CutListTables.hpp"
+#include "PurchasedItemDialog.hpp"
+#include "PurchasedItems.hpp"
 #include "../library/SupplierShops.hpp"
 #include "../printing/PaperPrint.hpp"
 
@@ -678,7 +682,16 @@ BuildListsDialog::BuildListsDialog(const CommandContext& model, const QString& d
     auto* noteRow = new QHBoxLayout;
     noteRow->addWidget(m_partsNote, 1);
     noteRow->addWidget(m_assign);
+    // The design's purchased items (mitcad#5005): added here, and edited
+    // or removed from a row's menu.
+    m_addPurchased = new QPushButton(tr("Add Pu&rchased Item…"));
+    m_addPurchased->setObjectName(QStringLiteral("buildPartsAddPurchased"));
+    m_addPurchased->setToolTip(tr("Adds something bought but not modeled, such as grease or paint, as a row"));
+    noteRow->addWidget(m_addPurchased);
     parts->addLayout(noteRow);
+    connect(m_addPurchased, &QPushButton::clicked, this, &BuildListsDialog::addPurchasedRow);
+    m_partsTable->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_partsTable, &QWidget::customContextMenuRequested, this, &BuildListsDialog::partsMenu);
   } else {
     parts->addWidget(m_partsNote);
     m_assign->setParent(partsPage);
@@ -968,6 +981,17 @@ void BuildListsDialog::load() {
     m_partRows.append(value.toObject());
   }
   m_partKeys = keys;
+  // The design's own purchased items (mitcad#5005): their rows' cells can
+  // be typed in.
+  m_ownItems = QJsonArray();
+  m_ownNames.clear();
+  m_root = QJsonValue(QJsonValue::Undefined);
+  if (m_host != nullptr) {
+    m_ownItems = designPurchasedItems(m_model, &m_root);
+    for (const QJsonValue& value : std::as_const(m_ownItems)) {
+      m_ownNames << value.toObject().value(QStringLiteral("designation")).toString();
+    }
+  }
   // Shown as sorted and filtered (mitcad#4627), the cells that can be set
   // marked.
   showParts(true);
@@ -1201,6 +1225,11 @@ void BuildListsDialog::markEditableCells() {
       if (item == nullptr) {
         continue;
       }
+      // A purchased item's row (mitcad#5005): its own cells.
+      if (m_host != nullptr && !text(row, "purchased_item").isEmpty()) {
+        markPurchasedCell(item, row, list.columns.value(c));
+        continue;
+      }
       const bool settable = c == partColumn || c == supplierColumn || (!m_partKeys.isEmpty() && c >= firstKey);
       const QJsonObject target = targetOf(listed, c);
       if (target.isEmpty()) {
@@ -1271,6 +1300,11 @@ void BuildListsDialog::cellChanged(QTableWidgetItem* item) {
   // the edit goes to the part the row shows.
   const int r = listedRow(item->row());
   const int c = item->column();
+  // A purchased item's cell (mitcad#5005).
+  if (r >= 0 && !text(m_partRows.value(r), "purchased_item").isEmpty() && !m_parts.isEmpty()) {
+    purchasedCellChanged(item, m_partRows.value(r), m_parts.first().columns.value(c));
+    return;
+  }
   const QJsonObject target = targetOf(r, c);
   if (target.isEmpty()) {
     return;
@@ -1395,6 +1429,158 @@ void BuildListsDialog::assignMissingNumbers() {
     readNumbering();
     load();
   });
+}
+
+bool BuildListsDialog::ownPurchased(const QJsonObject& row) const {
+  return m_host != nullptr && ownPurchasedRow(row, m_root, m_ownNames, m_project ? m_project->currentPath : QString());
+}
+
+QString BuildListsDialog::componentNameOf(const QJsonValue& component) const {
+  for (const QJsonObject& row : m_partRows) {
+    if (!row.value(QStringLiteral("purchased")).toBool() && row.value(QStringLiteral("component")) == component) {
+      return text(row, "designation").isEmpty() ? text(row, "name") : text(row, "designation");
+    }
+  }
+  return QString();
+}
+
+void BuildListsDialog::markPurchasedCell(QTableWidgetItem* item, const QJsonObject& row, const QString& heading) {
+  const QString field = purchasedCellField(row, heading);
+  const auto addTip = [item](const QString& why) {
+    item->setToolTip(item->toolTip().isEmpty() ? why : item->toolTip() + QLatin1Char('\n') + why);
+  };
+  if (!ownPurchased(row)) {
+    // Another design's item: read-only, saying where it comes from (as a
+    // library's values say it).
+    item->setFlags(item->flags() & ~Qt::ItemIsEditable);
+    if (field.isEmpty() && heading != QObject::tr("Component")) {
+      return;
+    }
+    const QString design = text(row, "design_path");
+    const QString current = m_project ? m_project->currentPath : QString();
+    const QString component = componentNameOf(row.value(QStringLiteral("component")));
+    if (!design.isEmpty() && design != current) {
+      addTip(tr("A purchased item of the design %1: open that design to change it").arg(text(row, "design")));
+    } else if (!component.isEmpty()) {
+      addTip(tr("A purchased item of %1, from the design it was inserted from: change it there").arg(component));
+    } else {
+      addTip(tr("A purchased item of an inserted design: change it in that design"));
+    }
+    return;
+  }
+  if (field.isEmpty()) {
+    item->setFlags(item->flags() & ~Qt::ItemIsEditable);
+    if (heading == QObject::tr("Component")) {
+      addTip(tr("An item cut to a length: rename it with Edit Purchased Item… in its menu"));
+    }
+    return;
+  }
+  item->setFlags(item->flags() | Qt::ItemIsEditable);
+  item->setData(Qt::UserRole, item->text());
+  // A quantity written as an expression: what is typed replaces it.
+  if (field == QStringLiteral("quantity")) {
+    const PurchasedItemFields own = purchasedItemFields(purchasedItemNamed(m_ownItems, text(row, "purchased_item")));
+    if (!own.quantity.isEmpty() && own.quantity.trimmed() != item->text().trimmed()) {
+      addTip(tr("Quantity as written: %1").arg(own.quantity));
+    }
+  }
+}
+
+void BuildListsDialog::purchasedCellChanged(QTableWidgetItem* item, const QJsonObject& row, const QString& heading) {
+  const QString field = purchasedCellField(row, heading);
+  if (field.isEmpty() || !ownPurchased(row)) {
+    return;
+  }
+  const QString typed = item->text().trimmed();
+  if (typed == item->data(Qt::UserRole).toString().trimmed()) {
+    return;
+  }
+  const QJsonObject command = purchasedCellCommand(row, field, typed);
+  const QString name = text(row, "purchased_item");
+  // The model command refreshes the window: not while the table is still
+  // handling its edit.
+  afterEventWhenIdle(*m_host, this, [this, command, name, heading, typed] {
+    if (m_host->runModelCommand(command)) {
+      m_partsNote->clear();
+      m_partsNote->setVisible(false);
+      qInfo().noquote() << QStringLiteral("Build BOM purchased item set: %1 %2: %3").arg(name, heading, typed);
+    } else {
+      const QString error = m_host->lastCancelled() ? tr("Canceled.") : mitcad::modelMessage(m_host->lastError());
+      m_partsNote->setText(QStringLiteral("%1: %2").arg(heading, error));
+      m_partsNote->setVisible(true);
+      qInfo().noquote() << QStringLiteral("Build BOM cell refused: %1 %2: %3: %4").arg(name, heading, typed, error);
+    }
+    load();
+  });
+}
+
+void BuildListsDialog::addPurchasedRow() {
+  if (m_host == nullptr) {
+    return;
+  }
+  if (build::addPurchasedItem(*m_host, this)) {
+    load();
+  }
+}
+
+void BuildListsDialog::editPurchasedRow(const QString& designation) {
+  if (m_host != nullptr && build::editPurchasedItem(*m_host, this, designation)) {
+    load();
+  }
+}
+
+void BuildListsDialog::removePurchasedRow(const QString& designation) {
+  if (m_host == nullptr) {
+    return;
+  }
+  afterEventWhenIdle(*m_host, this, [this, designation] {
+    if (build::removePurchasedItem(*m_host, designation)) {
+      m_partsNote->clear();
+      m_partsNote->setVisible(false);
+      qInfo().noquote() << QStringLiteral("Build BOM purchased item removed: %1").arg(designation);
+    } else {
+      m_partsNote->setText(mitcad::modelMessage(m_host->lastError()));
+      m_partsNote->setVisible(true);
+    }
+    load();
+  });
+}
+
+void BuildListsDialog::partsMenu(const QPoint& at) {
+  if (m_host == nullptr) {
+    return;
+  }
+  const int listed = listedRow(m_partsTable->rowAt(at.y()));
+  const QJsonObject row = m_partRows.value(listed);
+  const QString designation = text(row, "purchased_item");
+  QMenu menu(this);
+  QAction* edit = nullptr;
+  QAction* remove = nullptr;
+  if (listed >= 0 && !designation.isEmpty()) {
+    edit = menu.addAction(tr("Edit Purchased Item…"));
+    remove = menu.addAction(tr("Remove Purchased Item"));
+    // An inserted design's item is changed in that design.
+    if (!ownPurchased(row)) {
+      edit->setEnabled(false);
+      remove->setEnabled(false);
+    }
+    menu.addSeparator();
+  }
+  QAction* add = menu.addAction(tr("Add Purchased Item…"));
+  qInfo().noquote() << QStringLiteral("Build BOM menu: %1").arg(designation.isEmpty() ? QStringLiteral("(no item)")
+                                                                                      : designation);
+  QAction* chosen = execMenu(&menu, m_partsTable->viewport()->mapToGlobal(at));
+  if (chosen == nullptr || menuReleased(&menu)) {
+    return;
+  }
+  // The dialog or the command after the menu's own event is over.
+  if (chosen == add) {
+    QTimer::singleShot(0, this, &BuildListsDialog::addPurchasedRow);
+  } else if (chosen == edit) {
+    QTimer::singleShot(0, this, [this, designation] { editPurchasedRow(designation); });
+  } else if (chosen == remove) {
+    removePurchasedRow(designation);
+  }
 }
 
 void BuildListsDialog::showEvent(QShowEvent* event) {

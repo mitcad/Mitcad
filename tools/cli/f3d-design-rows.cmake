@@ -442,15 +442,29 @@ endfunction()
 # A part's ctest TIMEOUT from its designs' known-good check times
 # (mitcad#4782): its expected wall time, its longest design or half its
 # designs' summed time, whichever is longer (the test runner gives a corpus
-# test of two or more files at least two children at once), a quarter more
-# and 60 s for the part's start: ceil(1.25 * max(longest, sum / 2)) + 60.
-# In whole seconds, rounded up: (5 * max(2 * longest, sum) + 7) / 8 + 60.
+# test of two or more files at least two children at once), half as much
+# more for the load and 60 s for the part's start:
+# ceil(1.5 * max(longest, sum / 2)) + 60. In whole seconds, rounded up:
+# (3 * max(2 * longest, sum) + 3) / 4 + 60.
+#
+# Half as much more, not a quarter (mitcad#5073): in the bundle checks of
+# 14.-15.12.2026 the designs without a slowed item took a median 1.39
+# times their check time (the parts share the cluster's nodes, and the
+# checks of the final bodies came after the check times), and replaying
+# the parts' deal with each design's measured times (about 1000 child
+# times, the parts ending 5 s before their TIMEOUT) passed all eight parts
+# in 27 % of the checks at a quarter more, in 88 % at half as much more,
+# with the designs slowed for real out of the test (their rows name their
+# tickets). Those still fail their parts at half as much more: with them
+# in, half of the replays failed (part 7, whose design took 3.4 times its
+# check time, 44 %), and a part out of its time names its designs with
+# their times so far (f3d-designs.cmake).
 function(f3d_design_part_timeout out sum longest)
   math(EXPR twice "2 * ${longest}")
   if(twice LESS sum)
     set(twice ${sum})
   endif()
-  math(EXPR timeout "(5 * ${twice} + 7) / 8 + 60")
+  math(EXPR timeout "(3 * ${twice} + 3) / 4 + 60")
   set(${out} ${timeout} PARENT_SCOPE)
 endfunction()
 
@@ -597,6 +611,16 @@ function(f3d_design_body_checks report id deviation face_difference)
       endif()
     elseif(dmax GREATER deviation)
       list(APPEND problems "${id}: the body of ${file} lies up to ${dmax} mm from the stored one, more than ${deviation} mm${named}")
+    elseif(required)
+      # (A body whose comparison ran out of time (mitcad#4992): measured
+      # when every face of both bodies had a point measured, each side's
+      # points coming one on each face first; not measured otherwise.)
+      string(JSON every_face ERROR_VARIABLE part_missing GET "${report}" designs 0 bodies ${b} deviation_in_part every_face)
+      if(NOT part_missing AND NOT every_face)
+        string(JSON part_measured GET "${report}" designs 0 bodies ${b} deviation_in_part measured)
+        string(JSON part_points GET "${report}" designs 0 bodies ${b} deviation_in_part points)
+        list(APPEND problems "${id}: the stored body ${file} was measured in part only (${part_measured} of ${part_points} points, not every face) before the comparison's time ran out")
+      endif()
     endif()
     # The face counts (mitcad#4794): a body with none on either side (no
     # body in the import for it) is the volume check's.

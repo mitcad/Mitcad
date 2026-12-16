@@ -169,7 +169,10 @@ fn format(edit: bool) -> Value {
             "prefix": {"type": ["string", "null"], "description": "In place of the kind's (Ø, R); \"\" for none"},
             "before": text("Own text before the value (4 x)"),
             "after": text("Own text after the value (THRU)"),
-            "replace": {"type": ["string", "null"], "description": "A text in place of the value and its tolerance"}
+            "replace": {"type": ["string", "null"], "description": "A text in place of the value and its tolerance"},
+            "length_display": {"type": ["string", "null"], "enum": ["decimal", "fractional_inches", "feet_inches", "mm", "cm", "m", "in", "ft", null], "description": "Its own Length Display over its sheet's: decimals of the sheet's unit, fractional inches (122 1/2\"), feet and fractional inches (10' 2 1/2\") or decimals of a unit; null: the sheet's (a drawing's Length Display on an inch or foot sheet)"},
+            "fraction_precision": {"type": ["integer", "null"], "enum": [2, 4, 8, 16, 32, 64, null], "description": "The denominator its fractions are rounded to (1/2 to 1/64 inch); null: the drawing's"},
+            "alternate_units": {"type": ["string", "null"], "enum": ["fractional_inches", "feet_inches", "mm", "cm", "m", "in", "ft", null], "description": "Display alternate units: the length again after its own, 12 mm / .47 in or 12 mm / 1/2\"; null: none"}
         },
         "additionalProperties": false
     })

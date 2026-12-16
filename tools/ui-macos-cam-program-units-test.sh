@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/cam/CamProgramUnits.hpp app/cam/MainWindowCam.cpp tools/cli
+# check-all sources: app/cam/CamProgramUnits.hpp app/cam/MainWindowCam.cpp tools/cli core/model/src/cam/setup_post.rs
 # check-all sources: tools/ui-scripts/cam-program-units.mitcad-ui tools/ui-scripts/cam-default-machine.json
 # New Setup's Program Units from the design's length unit (mitcad#3314) on
 # macOS, through the test driver (tools/ui-scripts/cam-program-units.mitcad-ui,
 # the same script as the Linux test's): Inches in an inch or foot design,
 # Millimeters in a millimetre or centimetre one; an edit loads the setup's
-# own units.
+# own units; New Setup takes the last setup's units when it chose them
+# (mitcad#5152).
 # Usage: tools/ui-macos-cam-program-units-test.sh <app> <mitcad-cli> [output directory]
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

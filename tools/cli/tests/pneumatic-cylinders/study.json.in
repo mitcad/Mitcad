@@ -1,0 +1,20 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Configured by pneumatic-cylinders-library-test.cmake (mitcad#4955), run on mount-b.json.in's design: a motion study keys the cylinder's slider Rod stroke for the flexible occurrence Cylinder:1 alone (a key with an occurrence), 0 at step 0 to 80 mm at step 10. Played to step 5 and to step 10, the rod and the rod clevis on its end frame move out 40 and 80 mm (the clevis' face from z = 240). The key at step 10 made 150 mm, past the stroke: played, the rod stops at the stroke, 100 mm."},
+  {"cmd": "add_motion_study", "name": "Out", "steps": 10,
+   "keys": [{"joint": "Rod stroke", "occurrence": "Cylinder:1", "motion": "tz", "points": [[0, 0], [10, 80]]}]},
+  {"expect": {"query": {"query": "motion_studies"},
+              "result": [{"name": "Out", "keys": [{"joint_name": "Rod stroke", "occurrence_name": "Cylinder:1",
+                                                    "motion": "tz"}]}]}},
+  {"cmd": "play_study", "study": "Out", "step": 5},
+  {"expect": {"occurrence": "Rod clevis:1", "body": "@CLEVIS_BODY@", "min": [-10, -10, 280], "max": [10, 10, 330],
+              "tolerance": 1e-4}},
+  {"cmd": "play_study", "study": "Out", "step": 10},
+  {"expect": {"occurrence": "Rod clevis:1", "body": "@CLEVIS_BODY@", "min": [-10, -10, 320], "max": [10, 10, 370],
+              "tolerance": 1e-4}},
+  {"cmd": "set_study_key", "study": "Out", "joint": "Rod stroke", "occurrence": "Cylinder:1", "motion": "tz",
+   "step": 10, "value": 150},
+  {"cmd": "play_study", "study": "Out", "step": 10},
+  {"expect": {"occurrence": "Rod clevis:1", "body": "@CLEVIS_BODY@", "min": [-10, -10, 340], "max": [10, 10, 390],
+              "tolerance": 1e-4}}
+]

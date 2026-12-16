@@ -42,7 +42,7 @@ use std::collections::BTreeMap;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
@@ -439,6 +439,13 @@ pub(crate) fn board_design<K: Kernel>(
     let mut layers_left_out = Vec::new();
     let mut fonts = Fonts::of_board(&board);
     if options.copper {
+        // The two sides' outlines, then their bodies built beside each
+        // other (side_by_side, mitcad#5043: the union of each side's
+        // outlines is most of a board's insert) and added in turn, the top
+        // first, as when they were built one after the other. (With them
+        // beside each other, the step `copper_top` times both sides'
+        // building, `copper_bottom` only the adding of its body.)
+        let mut sides = Vec::new();
         for (top, layer) in [
             (true, BoardLayer::CopperTop),
             (false, BoardLayer::CopperBottom),
@@ -452,8 +459,13 @@ pub(crate) fn board_design<K: Kernel>(
             } else {
                 [-COPPER_THICKNESS, 0.0]
             };
-            let parts = layer_parts(areas, knockouts, &holes);
-            if let Err(why) = b.thin_body(kernel, parts, z, layer, "copper") {
+            sides.push((layer, z, layer_parts(areas, knockouts, &holes)));
+        }
+        let built = side_by_side(kernel, sides, |kernel, (layer, z, parts)| {
+            (layer, thin_layer(kernel, parts, z, layer, &steps))
+        });
+        for (layer, made) in built {
+            if let Err(why) = made.and_then(|made| b.add_thin_layer(made, layer, "copper")) {
                 b.messages.push(layer.left_out(&why));
                 layers_left_out.push(layer.key());
             }
@@ -478,7 +490,7 @@ pub(crate) fn board_design<K: Kernel>(
                 [-COPPER_THICKNESS - SILKSCREEN_THICKNESS, -COPPER_THICKNESS]
             };
             let parts = layer_parts(areas, knockouts, &holes);
-            if let Err(why) = b.thin_body(kernel, parts, z, layer, "paint_white") {
+            if let Err(why) = b.thin_body(kernel, parts, z, layer, "paint_white", &steps) {
                 b.messages.push(layer.left_out(&why));
                 layers_left_out.push(layer.key());
             }
@@ -499,7 +511,7 @@ pub(crate) fn board_design<K: Kernel>(
                 [-COPPER_THICKNESS - MASK_THICKNESS, -COPPER_THICKNESS]
             };
             let parts = layer_parts(areas, knockouts, &holes);
-            if let Err(why) = b.thin_body(kernel, parts, z, layer, MASK_LOOK) {
+            if let Err(why) = b.thin_body(kernel, parts, z, layer, MASK_LOOK, &steps) {
                 b.messages.push(layer.left_out(&why));
                 layers_left_out.push(layer.key());
             }
@@ -731,6 +743,17 @@ impl BoardSteps {
         let now = Instant::now();
         let ms = now.duration_since(self.last).as_secs_f64() * 1000.0;
         self.last = now;
+        stderr_line!("Timing board {what}: {ms:.2} ms");
+    }
+
+    /// A part of the step under way that took `took`: its line (`Timing
+    /// board copper_top.union: 1234.56 ms`, mitcad#5043), the step's own
+    /// line still timing the whole step.
+    pub(crate) fn part(&self, what: &str, took: Duration) {
+        if !self.on {
+            return;
+        }
+        let ms = took.as_secs_f64() * 1000.0;
         stderr_line!("Timing board {what}: {ms:.2} ms");
     }
 }
@@ -1255,105 +1278,31 @@ impl Builder {
         &mut self,
         kernel: &K,
         parts: Vec<mitcad_pcb::LayerPart>,
-        [z0, z1]: [f64; 2],
+        z: [f64; 2],
+        layer: BoardLayer,
+        appearance: &str,
+        steps: &BoardSteps,
+    ) -> Result<(), String> {
+        let made = thin_layer(kernel, parts, z, layer, steps)?;
+        self.add_thin_layer(made, layer, appearance)
+    }
+
+    /// A thin layer's body built by [`thin_layer`] added: the line of its
+    /// outlines the body misses, then its base feature (nothing for a
+    /// layer without one).
+    fn add_thin_layer(
+        &mut self,
+        made: Option<ThinLayer>,
         layer: BoardLayer,
         appearance: &str,
     ) -> Result<(), String> {
-        if parts.is_empty() {
+        let Some(made) = made else {
             return Ok(());
-        }
-        let total = parts.len();
-        let mut next = 1u32;
-        let sweep = |regions: &[ProfileRegion], start: f64, end: f64| {
-            kernel.extrude(&ExtrudeSpec {
-                feature: FeatureUid(0),
-                frame: SketchFrame::XY,
-                regions,
-                direction: [0.0, 0.0, 1.0],
-                start,
-                end,
-            })
         };
-        // Each outline's solids, and the points inside the outlines built.
-        let mut solids = Vec::new();
-        let mut probes = Vec::new();
-        let mut lost = 0usize;
-        // Why the first outline that could not be built could not.
-        let mut why: Option<String> = None;
-        for part in &parts {
-            let Some(profile) = region(&part.area, &mut next) else {
-                lost += 1;
-                why.get_or_insert_with(|| "an outline has no curves".to_owned());
-                continue;
-            };
-            let shape = match sweep(std::slice::from_ref(&profile), z0, z1) {
-                Ok(shape) => shape,
-                Err(e) => {
-                    lost += 1;
-                    why.get_or_insert_with(|| e.to_string());
-                    continue;
-                }
-            };
-            if part.cut_by.is_empty() && part.knocked_out.is_empty() {
-                solids.push(shape);
-            } else {
-                // The holes that cross its edge, and a knockout text's
-                // letters, through it.
-                let tools: Vec<ProfileRegion> = part
-                    .cut_by
-                    .iter()
-                    .chain(&part.knocked_out)
-                    .filter_map(|a| region(a, &mut next))
-                    .collect();
-                let cut = sweep(tools.as_slice(), z0 - 1.0, z1 + 1.0)
-                    .and_then(|tool| kernel.boolean(BooleanOp::Cut, &[&shape], &tool));
-                let cut = match cut {
-                    Ok(cut) => cut,
-                    Err(e) => {
-                        lost += 1;
-                        why.get_or_insert_with(|| e.to_string());
-                        continue;
-                    }
-                };
-                if cut.touched.first().copied().unwrap_or(false) {
-                    solids.extend(
-                        cut.pieces
-                            .into_iter()
-                            .filter(|p| p.sources.contains(&0))
-                            .map(|p| p.shape),
-                    );
-                } else {
-                    solids.push(shape);
-                }
-            }
-            if let Some(p) = part.probe {
-                probes.push([p[0], p[1], (z0 + z1) / 2.0]);
-            }
+        if made.lost > 0 {
+            self.messages.push(layer.missing(made.lost, made.total));
         }
-        if solids.is_empty() {
-            // None could be built (all drilled away is no body either).
-            return match why {
-                Some(why) => Err(why),
-                None => Ok(()),
-            };
-        }
-        let shape = if solids.len() == 1 {
-            solids.pop().expect("one solid")
-        } else {
-            let all: Vec<&K::Shape> = solids.iter().collect();
-            kernel.unite(&all).map_err(|e| e.to_string())?
-        };
-        // Every outline built must be in the body; a kernel that cannot
-        // tell where a point lies leaves this check out.
-        if !probes.is_empty()
-            && let Ok(inside) = kernel.points_inside(&shape, &probes)
-        {
-            lost += inside.iter().filter(|i| !**i).count();
-        }
-        if lost > 0 {
-            self.messages.push(layer.missing(lost, total));
-        }
-        let data = kernel.brep_data(&shape).map_err(|e| e.to_string())?;
+        let data = made.data?;
         let body = BaseBody {
             name: Some(layer.name().to_owned()),
             color: None,
@@ -1380,7 +1329,215 @@ impl Builder {
         self.state.body_names.insert(body, layer.name().to_owned());
         Ok(())
     }
+}
 
+/// A thin layer's body as [`thin_layer`] builds it, not yet added: its
+/// B-rep data (or why the kernel could not give it), and how many of its
+/// `total` outlines it misses (`lost`).
+struct ThinLayer {
+    data: Result<Vec<u8>, String>,
+    lost: usize,
+    total: usize,
+}
+
+/// The kernel's work of [`Builder::thin_body`] (mitcad#5043: on the kernel
+/// alone, so that the two sides' copper can be built beside each other,
+/// [`side_by_side`]): the layer's outlines swept between `z0` and `z1`, the
+/// holes and letters cut out, their union checked by a point inside each
+/// outline, and its B-rep data. None for a layer without outlines, or
+/// none built without a reason; an error (why) when none can be built or
+/// they cannot be united.
+fn thin_layer<K: Kernel>(
+    kernel: &K,
+    parts: Vec<mitcad_pcb::LayerPart>,
+    [z0, z1]: [f64; 2],
+    layer: BoardLayer,
+    steps: &BoardSteps,
+) -> Result<Option<ThinLayer>, String> {
+    if parts.is_empty() {
+        return Ok(None);
+    }
+    // The parts of the layer's step, timed (BoardSteps::part,
+    // mitcad#5043): the outlines' sweeps, the holes' and letters' cuts,
+    // the union, the check of the points inside, the body's B-rep.
+    let key = layer.key();
+    let (mut sweeps, mut cuts) = (Duration::ZERO, Duration::ZERO);
+    let total = parts.len();
+    let mut next = 1u32;
+    let sweep = |regions: &[ProfileRegion], start: f64, end: f64| {
+        kernel.extrude(&ExtrudeSpec {
+            feature: FeatureUid(0),
+            frame: SketchFrame::XY,
+            regions,
+            direction: [0.0, 0.0, 1.0],
+            start,
+            end,
+        })
+    };
+    // Each outline's solids, and the points inside the outlines built.
+    let mut solids = Vec::new();
+    let mut probes = Vec::new();
+    let mut lost = 0usize;
+    // Why the first outline that could not be built could not.
+    let mut why: Option<String> = None;
+    for part in &parts {
+        let Some(profile) = region(&part.area, &mut next) else {
+            lost += 1;
+            why.get_or_insert_with(|| "an outline has no curves".to_owned());
+            continue;
+        };
+        let swept = Instant::now();
+        let shape = sweep(std::slice::from_ref(&profile), z0, z1);
+        sweeps += swept.elapsed();
+        let shape = match shape {
+            Ok(shape) => shape,
+            Err(e) => {
+                lost += 1;
+                why.get_or_insert_with(|| e.to_string());
+                continue;
+            }
+        };
+        if part.cut_by.is_empty() && part.knocked_out.is_empty() {
+            solids.push(shape);
+        } else {
+            // The holes that cross its edge, and a knockout text's
+            // letters, through it.
+            let cutting = Instant::now();
+            let tools: Vec<ProfileRegion> = part
+                .cut_by
+                .iter()
+                .chain(&part.knocked_out)
+                .filter_map(|a| region(a, &mut next))
+                .collect();
+            let cut = sweep(tools.as_slice(), z0 - 1.0, z1 + 1.0)
+                .and_then(|tool| kernel.boolean(BooleanOp::Cut, &[&shape], &tool));
+            cuts += cutting.elapsed();
+            let cut = match cut {
+                Ok(cut) => cut,
+                Err(e) => {
+                    lost += 1;
+                    why.get_or_insert_with(|| e.to_string());
+                    continue;
+                }
+            };
+            if cut.touched.first().copied().unwrap_or(false) {
+                solids.extend(
+                    cut.pieces
+                        .into_iter()
+                        .filter(|p| p.sources.contains(&0))
+                        .map(|p| p.shape),
+                );
+            } else {
+                solids.push(shape);
+            }
+        }
+        if let Some(p) = part.probe {
+            probes.push([p[0], p[1], (z0 + z1) / 2.0]);
+        }
+    }
+    steps.part(&format!("{key}.sweeps"), sweeps);
+    steps.part(&format!("{key}.cuts"), cuts);
+    if solids.is_empty() {
+        // None could be built (all drilled away is no body either).
+        return match why {
+            Some(why) => Err(why),
+            None => Ok(None),
+        };
+    }
+    let uniting = Instant::now();
+    let shape = if solids.len() == 1 {
+        solids.pop().expect("one solid")
+    } else {
+        let all: Vec<&K::Shape> = solids.iter().collect();
+        let united = kernel.unite(&all).map_err(|e| e.to_string());
+        steps.part(&format!("{key}.union"), uniting.elapsed());
+        united?
+    };
+    // Every outline built must be in the body; a kernel that cannot
+    // tell where a point lies leaves this check out.
+    let checking = Instant::now();
+    if !probes.is_empty()
+        && let Ok(inside) = kernel.points_inside(&shape, &probes)
+    {
+        lost += inside.iter().filter(|i| !**i).count();
+    }
+    steps.part(&format!("{key}.inside_check"), checking.elapsed());
+    let writing = Instant::now();
+    let data = kernel.brep_data(&shape).map_err(|e| e.to_string());
+    steps.part(&format!("{key}.brep"), writing.elapsed());
+    Ok(Some(ThinLayer { data, lost, total }))
+}
+
+/// The stack of a thread that builds a layer beside the insert's own
+/// (the geometry kernel recurses deeply), as the recompute's workers'.
+const LAYER_STACK: usize = 64 << 20;
+
+/// `work` done on each item, the first on this thread with `kernel`, each
+/// other on a thread of its own with a fork of it ([`Kernel::fork`]), all
+/// beside each other (mitcad#5043: the two sides' copper of a reported
+/// board, united one after the other, took 150 to 200 s each); the results
+/// in the items' order. Where the kernel has no fork for each, one after
+/// another on this thread; an item whose thread did not start, on this
+/// thread after the first. A panic in `work` goes on in the caller.
+fn side_by_side<K: Kernel, T: Send, R: Send>(
+    kernel: &K,
+    items: Vec<T>,
+    work: impl Fn(&K, T) -> R + Sync,
+) -> Vec<R> {
+    let mut items = items.into_iter();
+    let Some(first) = items.next() else {
+        return Vec::new();
+    };
+    let rest: Vec<T> = items.collect();
+    let forks: Vec<K> = rest.iter().map_while(|_| kernel.fork()).collect();
+    if forks.len() < rest.len() {
+        let mut done = vec![work(kernel, first)];
+        done.extend(rest.into_iter().map(|item| work(kernel, item)));
+        return done;
+    }
+    // Each other item in a slot of its own, taken by its thread, or here
+    // where the thread did not start.
+    let slots: Vec<std::sync::Mutex<Option<T>>> = rest
+        .into_iter()
+        .map(|item| std::sync::Mutex::new(Some(item)))
+        .collect();
+    let take = |slot: &std::sync::Mutex<Option<T>>| {
+        slot.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
+    };
+    std::thread::scope(|scope| {
+        let (work, take) = (&work, &take);
+        let threads: Vec<_> = forks
+            .into_iter()
+            .zip(&slots)
+            .map(|(fork, slot)| {
+                std::thread::Builder::new()
+                    .name("mitcad-board-layer".to_owned())
+                    .stack_size(LAYER_STACK)
+                    .spawn_scoped(scope, move || {
+                        fork.worker_thread(|| take(slot).map(|item| work(&fork, item)))
+                    })
+                    .ok()
+            })
+            .collect();
+        let mut done = vec![work(kernel, first)];
+        for (thread, slot) in threads.into_iter().zip(&slots) {
+            let made = thread.and_then(|thread| {
+                thread
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            });
+            done.push(match made {
+                Some(made) => made,
+                None => work(kernel, take(slot).expect("an item no thread took")),
+            });
+        }
+        done
+    })
+}
+
+impl Builder {
     /// A stand-in of a footprint without a model in its component
     /// (mitcad#3193): the first of its outlines
     /// ([`Footprint::stand_in_outlines`]: its courtyard, fabrication

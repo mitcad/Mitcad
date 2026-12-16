@@ -54,6 +54,7 @@
 #include "../framework/QuickAccess.hpp"
 #include "../framework/RibbonLabels.hpp"
 #include "../framework/SettingsTransfer.hpp"
+#include "../files/OwnDesignPresets.hpp"
 #include "../print/MaterialProperties.hpp"
 #include "../render/RenderDevice.hpp"
 #include "../render/RenderMode.hpp"
@@ -566,6 +567,9 @@ void ViewController::applyImportedSettings(const SettingsBeforeImport& was, cons
     if (generalNow.temperatureUnit != was.general.temperatureUnit) {
       applyTemperaturePreference();
     }
+    // The own design presets imported (mitcad#4973), which the model reads
+    // for the whole process.
+    applyOwnDesignPresets();
     // Sketch: which features hide a sketch they use (mitcad#2393, mitcad#3414),
     // which the model reads for the whole process.
     sketch::applyUsedSketchHiding();

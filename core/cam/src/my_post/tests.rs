@@ -57,6 +57,7 @@ fn program(coolant: Coolant) -> Program {
             ],
             ..Toolpath::default()
         },
+        notes: String::new(),
     });
     p.operations.push(ProgramOp {
         copy: None,
@@ -80,6 +81,7 @@ fn program(coolant: Coolant) -> Program {
             ],
             ..Toolpath::default()
         },
+        notes: String::new(),
     });
     p
 }
@@ -106,7 +108,9 @@ fn machine(changer: ToolChanger) -> Machine {
         zones: vec![],
         tool_changer: changer,
         park: Some([5.0, 790.0, -2.0]),
+        table: None,
         lathe: None,
+        tool_change_z: None,
     }
 }
 
@@ -721,8 +725,8 @@ fn a_new_linuxcnc_copy_selects_the_next_tool_and_older_copies_keep_none() {
     let controller = machine(ToolChanger::Controller);
     let p = program(Coolant::Flood);
     let text = post_milling(&p, &copy, &PostSettings::default(), Some(&controller)).unwrap();
-    assert!(text.contains("\nT1 M6\nG43 H1\nT2\nG0 Z15\n"), "{text}");
-    assert!(text.contains("\nT2 M6\nG43 H2\nG0 Z15\n"), "{text}");
+    assert!(text.contains("\nT1 M6\nG43 H1\nT2\nS18000 M3\n"), "{text}");
+    assert!(text.contains("\nT2 M6\nG43 H2\nS10000 M3\n"), "{text}");
     let off = PostSettings {
         preload_next_tool: Some(false),
         ..PostSettings::default()
@@ -752,7 +756,7 @@ fn a_new_linuxcnc_copy_selects_the_next_tool_and_older_copies_keep_none() {
     edited.preload = vec!["(Next: {name})".into(), "T{tool}".into()];
     let named = post_milling(&p, &edited, &PostSettings::default(), Some(&controller)).unwrap();
     assert!(
-        named.contains("\nG43 H1\n(Next: 3 mm flat end mill)\nT2\nG0 Z15\n"),
+        named.contains("\nG43 H1\n(Next: 3 mm flat end mill)\nT2\nS18000 M3\n"),
         "{named}"
     );
     // A value a tool change does not have is refused in words.

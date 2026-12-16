@@ -2,8 +2,10 @@
 #include "taper_events.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -631,6 +633,7 @@ ShapePtr resolved_taper(const Shape& solid, const std::vector<bool>& leaned, int
     return nullptr;
   }
 
+  taper_trace("resolved taper: the bands and mitres");
   std::vector<ShapePtr> pieces;
   pieces.push_back(std::make_shared<Shape>(solid));
   try {
@@ -701,6 +704,7 @@ ShapePtr resolved_taper(const Shape& solid, const std::vector<bool>& leaned, int
     return nullptr;
   }
 
+  taper_trace("resolved taper: " + std::to_string(pieces.size()) + " pieces checked");
   // Every piece a valid solid before the booleans meet them (a curve's
   // offset that loops, where the curve bends tighter than the offset,
   // makes a band whose top crosses itself): else as before.
@@ -735,6 +739,9 @@ ShapePtr resolved_taper(const Shape& solid, const std::vector<bool>& leaned, int
   }
   ShapePtr result;
   for (const auto& [united, fuzzy] : attempts) {
+    taper_trace(std::string("resolved taper: ") +
+                (d > 0.0 ? "the fuse" : united ? "the cut of the bands' union" : "the cut") +
+                (fuzzy > 0.0 ? " within " + number_text(fuzzy) + " mm" : ", exact"));
     ShapePtr built;
     try {
       OCC_CATCH_SIGNALS
@@ -758,6 +765,7 @@ ShapePtr resolved_taper(const Shape& solid, const std::vector<bool>& leaned, int
     if (!built || built->occt().IsNull()) {
       continue;
     }
+    taper_trace("resolved taper: its result checked");
     int solids = 0;
     for (TopExp_Explorer it(built->occt(), TopAbs_SOLID); it.More(); it.Next()) {
       ++solids;
@@ -775,6 +783,7 @@ ShapePtr resolved_taper(const Shape& solid, const std::vector<bool>& leaned, int
     if (!is_valid(built->occt())) {
       continue;
     }
+    taper_trace("resolved taper: the points inside the bands");
     bool held = false;
     try {
       OCC_CATCH_SIGNALS
@@ -803,6 +812,29 @@ ShapePtr resolved_taper(const Shape& solid, const std::vector<bool>& leaned, int
     break;
   }
   return result;
+}
+
+void taper_trace(const std::string& what) {
+  static const bool on = [] {
+#ifdef _MSC_VER
+    char* value = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&value, &length, "MITCAD_TAPER_TRACE") != 0 || value == nullptr) {
+      return false;
+    }
+    std::free(value);
+    return true;
+#else
+    return std::getenv("MITCAD_TAPER_TRACE") != nullptr;
+#endif
+  }();
+  if (!on) {
+    return;
+  }
+  static const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+  const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  std::fprintf(stderr, "taper-trace: %.3f s: %s\n", seconds, what.c_str());
+  std::fflush(stderr);
 }
 
 } // namespace mitcad::geometry::detail

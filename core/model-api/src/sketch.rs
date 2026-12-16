@@ -2582,6 +2582,14 @@ impl<K: Kernel> SketchOps<K> for Document<K> {
                 value["points"] = json!(inserted.points);
                 value["text_count"] = json!(inserted.texts);
                 value["warnings"] = json!(warnings);
+                // How many profiles the sketch has now (mitcad#4966): the
+                // window logged them from a whole `sketch` query, read on
+                // its own thread after a drawing of tens of thousands of
+                // curves.
+                value["region_count"] = json!(
+                    self.sketch_output(sketch)
+                        .map_or(0, |o| o.region_info.len())
+                );
                 value
             }
             SketchCommand::CleanUpProjections { sketch, merge } => {
@@ -3059,6 +3067,21 @@ impl<K: Kernel> SketchApi<K> for Document<K> {
                     .iter()
                     .flat_map(mitcad_model::sketch::text::letter_contours)
                     .collect();
+                // The projected curves (reference ones and those a
+                // projection lists), gathered once (mitcad#4966: looked up
+                // for each segment of each region, they took the square of
+                // an inserted drawing's curves).
+                let projected: BTreeSet<EntityUid> = def
+                    .entities
+                    .iter()
+                    .filter(|e| e.reference)
+                    .map(|e| e.id)
+                    .chain(
+                        def.projections
+                            .iter()
+                            .flat_map(|p| p.entities.iter().map(|e| e.uid())),
+                    )
+                    .collect();
                 o.region_info
                     .iter()
                     .map(|r| {
@@ -3090,13 +3113,7 @@ impl<K: Kernel> SketchApi<K> for Document<K> {
                             .iter()
                             .flat_map(|l| &l.segments)
                             .filter_map(|s| s.key.curve.entity())
-                            .any(|id| {
-                                def.entity(id).is_some_and(|e| e.reference)
-                                    || def
-                                        .projections
-                                        .iter()
-                                        .any(|p| p.entities.iter().any(|e| e.uid() == id))
-                            })
+                            .any(|id| projected.contains(&id))
                         {
                             value["projected"] = json!(true);
                         }
@@ -4135,6 +4152,11 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
         value["filled"] = json!(filled);
         value["size"] = json!(drawing.size);
         value["warnings"] = json!(inserted.skipped);
+        // As Insert DXF's (mitcad#4966).
+        value["region_count"] = json!(
+            self.sketch_output(sketch)
+                .map_or(0, |o| o.region_info.len())
+        );
         Ok(value)
     }
 

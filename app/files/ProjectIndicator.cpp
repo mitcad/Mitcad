@@ -15,6 +15,7 @@
 
 #include "../framework/TestSync.hpp"
 #include "../framework/ChromeStyle.hpp"
+#include "../framework/CompactCaret.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UiSizes.hpp"
@@ -40,15 +41,14 @@ ProjectIndicator::ProjectIndicator(std::function<void(const QString& id)> trigge
 namespace {
 
 // The compact button's parts (setCompact): the icon's room, as wide as the
-// top bar's other icon buttons, and the caret's after it.
+// top bar's other icon buttons, and the caret's after it (kCompactCaretRoom).
 int compactIconRoom() { return uiIconSize(18) + 10; }
-constexpr int kCompactCaret = 12;
 
 } // namespace
 
 QSize ProjectIndicator::sizeHint() const {
   if (m_compact) {
-    return QSize(compactIconRoom() + kCompactCaret, std::max(minimumHeight(), compactIconRoom()));
+    return QSize(compactIconRoom() + kCompactCaretRoom, std::max(minimumHeight(), compactIconRoom()));
   }
   if (chromeStyle() != ChromeStyle::Floating) {
     return QToolButton::sizeHint();
@@ -83,16 +83,8 @@ void ProjectIndicator::paintEvent(QPaintEvent* event) {
                                                         isEnabled() ? QIcon::Normal : QIcon::Disabled);
     const QSizeF size = pixmap.deviceIndependentSize();
     painter.drawPixmap(QPointF((compactIconRoom() - size.width()) / 2, (height() - size.height()) / 2), pixmap);
-    QColor ink = pal.color(QPalette::WindowText);
-    ink.setAlpha(190);
-    painter.setPen(QPen(ink, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    painter.setBrush(Qt::NoBrush);
-    const QPointF center(compactIconRoom() + kCompactCaret / 2.0 - 2, height() / 2.0);
-    QPainterPath caret;
-    caret.moveTo(center + QPointF(-3, -1.5));
-    caret.lineTo(center + QPointF(0, 1.5));
-    caret.lineTo(center + QPointF(3, -1.5));
-    painter.drawPath(caret);
+    // The top bar's shared caret (mitcad#5008).
+    paintCompactCaret(painter, pal, QPointF(compactIconRoom() + kCompactCaretRoom / 2.0 - 2, height() / 2.0));
     return;
   }
   if (chromeStyle() != ChromeStyle::Floating) {
@@ -112,12 +104,7 @@ void ProjectIndicator::paintEvent(QPaintEvent* event) {
                    fontMetrics().elidedText(text(), Qt::ElideRight, label.width()));
   QPen pen(palette().color(QPalette::WindowText), 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
   painter.setPen(pen);
-  const QPointF center(width() - 15, height() / 2.0);
-  QPainterPath arrow;
-  arrow.moveTo(center + QPointF(-3, -1.5));
-  arrow.lineTo(center + QPointF(0, 1.5));
-  arrow.lineTo(center + QPointF(3, -1.5));
-  painter.drawPath(arrow);
+  painter.drawPath(compactCaretPath(QPointF(width() - 15, height() / 2.0)));
 }
 
 void ProjectIndicator::setProject(const ProjectState& project) {

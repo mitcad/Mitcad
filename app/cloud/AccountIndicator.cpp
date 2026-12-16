@@ -7,10 +7,10 @@
 #include <QAction>
 #include <QMenu>
 #include <QPainter>
-#include <QPainterPath>
 #include <QStringList>
 #include <QtLogging>
 
+#include "../framework/CompactCaret.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/UiSizes.hpp"
@@ -19,9 +19,9 @@
 namespace mitcad {
 namespace {
 
-// The compact button's parts, as the project indicator's.
+// The compact button's parts, as the project indicator's: the icon's room
+// and the caret's after it (kCompactCaretRoom).
 int compactIconRoom() { return uiIconSize(18) + 10; }
-constexpr int kCompactCaret = 12;
 
 QString iconName(const AccountIndicator::State& state) {
   return !state.on ? QStringLiteral("cloud-offline") : state.signedIn ? QStringLiteral("cloud-synced")
@@ -97,7 +97,7 @@ void AccountIndicator::setState(const State& state) {
 
 QSize AccountIndicator::sizeHint() const {
   if (m_compact) {
-    return QSize(compactIconRoom() + kCompactCaret, std::max(minimumHeight(), compactIconRoom()));
+    return QSize(compactIconRoom() + kCompactCaretRoom, std::max(minimumHeight(), compactIconRoom()));
   }
   return QToolButton::sizeHint();
 }
@@ -154,16 +154,8 @@ void AccountIndicator::paintEvent(QPaintEvent* event) {
                                        isEnabled() ? QIcon::Normal : QIcon::Disabled);
   const QSizeF size = pixmap.deviceIndependentSize();
   painter.drawPixmap(QPointF((compactIconRoom() - size.width()) / 2, (height() - size.height()) / 2), pixmap);
-  QColor ink = pal.color(QPalette::WindowText);
-  ink.setAlpha(190);
-  painter.setPen(QPen(ink, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-  painter.setBrush(Qt::NoBrush);
-  const QPointF center(compactIconRoom() + kCompactCaret / 2.0 - 2, height() / 2.0);
-  QPainterPath caret;
-  caret.moveTo(center + QPointF(-3, -1.5));
-  caret.lineTo(center + QPointF(0, 1.5));
-  caret.lineTo(center + QPointF(3, -1.5));
-  painter.drawPath(caret);
+  // The top bar's shared caret (mitcad#5008).
+  paintCompactCaret(painter, pal, QPointF(compactIconRoom() + kCompactCaretRoom / 2.0 - 2, height() / 2.0));
 }
 
 void AccountIndicator::moveEvent(QMoveEvent* event) {

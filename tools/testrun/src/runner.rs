@@ -1063,6 +1063,7 @@ impl<'o> Runner<'o> {
             pair_window: 0.6,
             pair_weight: 0.5,
             memory_floor: o.memory_floor,
+            full_cores: crate::processor::whole_cores_here(cores),
         };
         let cwd = std::env::current_dir().unwrap_or_default();
         // The crates' tests by crate (mitcad#2906): a dry run asks no cargo.
@@ -1407,17 +1408,19 @@ impl<'o> Runner<'o> {
     }
 
     /// What decides whether the test may run on a node now (`Test::movable`):
-    /// a long test waits for a node while this machine is above its CPU
-    /// gate (mitcad#3963) or one of the nodes (`hosts`, `caps`:
-    /// `node_hosts`) will take it (`cluster::for_a_node`, mitcad#4067).
+    /// a test of `cluster::node_wall` or more waits for a node while this
+    /// machine is above its CPU gate (mitcad#3963) or one of the nodes
+    /// (`hosts`, `caps`: `node_hosts`) will take it (`cluster::for_a_node`,
+    /// mitcad#4067, mitcad#4906).
     fn movable_now(&self, i: usize, hosts: &[Option<Host>], caps: &[u64]) -> Movable {
         let t = &self.tests[i];
         let movable = t.movable();
-        let long = t.prediction.wall >= schedule::LONG_WALL;
+        let long = t.prediction.wall >= cluster::node_wall(t.ui);
         let node_will_take = long && cluster::will_take_any(&t.candidate(), &movable, hosts, caps);
         Movable {
             for_a_node: cluster::for_a_node(
                 t.prediction.wall,
+                t.ui,
                 self.load,
                 self.limits.cpu_gate,
                 node_will_take,
@@ -2275,6 +2278,7 @@ impl<'o> Runner<'o> {
                 .as_ref()
                 .map_or(self.o.node_reserve, |c| c.reserve),
             local_first: self.local_first,
+            full_cores: self.limits.full_cores,
         }
     }
 
@@ -2459,6 +2463,16 @@ impl<'o> Runner<'o> {
         };
         if let Some(scratch) = &scratch {
             spec.env.extend(scratch.vars());
+            // ctest's `Testing/` in that folder too, not in the build tree
+            // (mitcad#5011: a corpus step's runner on a node runs its tests
+            // here, on the shared file system); the node's side does the
+            // same for a test on a node. When it cannot be made, the test
+            // runs as before, as it does without a folder of its own.
+            if let Ok(Some(args)) =
+                ctest::own_test_dir(&spec.program, &spec.args, &self.cwd, scratch.path())
+            {
+                spec.args = args;
+            }
         }
         let spawned = match &node {
             None => sys::spawn(&spec).map(Proc::Here),

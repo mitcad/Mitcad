@@ -44,12 +44,32 @@ void TestDriver::testRibbonLabels(const QStringList& expected) {
   whenReady([this, expected] {
     auto* ribbon = m_main ? m_main->findChild<Ribbon*>() : nullptr;
     QTabBar* tabs = ribbon ? ribbon->tabBar() : nullptr;
-    if (tabs == nullptr || tabs->count() != expected.size()) return false;
+    // The failing line names the tab that differs (mitcad#5123: a catalogue
+    // that renamed a tab failed with no word of which one).
+    if (tabs == nullptr) {
+      m_waitDetail = QStringLiteral("no ribbon tab bar");
+      return false;
+    }
+    if (tabs->count() != expected.size()) {
+      QStringList shown;
+      for (int i = 0; i < tabs->count(); ++i) shown << tabs->tabText(i);
+      m_waitDetail = QStringLiteral("%1 tabs, expected %2: %3")
+                         .arg(tabs->count()).arg(expected.size()).arg(shown.join(QStringLiteral(", ")));
+      return false;
+    }
     QAccessibleInterface* accessible = QAccessible::queryAccessibleInterface(tabs);
     for (int i = 0; i < tabs->count(); ++i) {
-      if (tabs->tabText(i) != expected.at(i)) return false;
+      if (tabs->tabText(i) != expected.at(i)) {
+        m_waitDetail = QStringLiteral("tab %1 is '%2', expected '%3'").arg(i).arg(tabs->tabText(i), expected.at(i));
+        return false;
+      }
       QAccessibleInterface* tab = accessible ? accessible->child(i) : nullptr;
-      if (tab == nullptr || tab->text(QAccessible::Name) != expected.at(i)) return false;
+      if (tab == nullptr || tab->text(QAccessible::Name) != expected.at(i)) {
+        m_waitDetail = QStringLiteral("tab %1's accessible name is '%2', expected '%3'")
+                           .arg(i)
+                           .arg(tab != nullptr ? tab->text(QAccessible::Name) : QStringLiteral("missing"), expected.at(i));
+        return false;
+      }
     }
     for (QToolButton* button : ribbon->findChildren<QToolButton*>()) {
       if (!button->objectName().startsWith(QLatin1String("ribbonMenu_"))) continue;

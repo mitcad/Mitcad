@@ -401,6 +401,7 @@ fn operation(name: &str, tool: Tool, moves: Vec<Move>) -> ProgramOp {
             moves,
             cycles: vec![],
         },
+        notes: String::new(),
     }
 }
 
@@ -630,5 +631,62 @@ fn the_stock_given_is_where_the_check_starts() {
             .collisions
             .iter()
             .any(|c| c.part == PartKind::Holder)
+    );
+}
+
+#[test]
+fn a_part_closer_than_its_clearance_is_a_problem() {
+    // Idea HA1: a wall 0.5 mm beside the nut (radius 15) as the tool
+    // passes it, the cutter and shank far from it. No touch, but within a
+    // 1 mm holder clearance.
+    let wall = Obstacle::stock_box(Bounds {
+        min: [65.5, 0.0, -30.0],
+        max: [100.0, 60.0, 40.0],
+    });
+    let p = program(
+        "Pocket 1",
+        15.0,
+        vec![rapid(50.0, 30.0, 10.0), line(50.0, 50.0, 10.0)],
+    );
+    let plain = check_collisions(
+        &p,
+        &spindle(),
+        std::slice::from_ref(&wall),
+        &CollisionOptions::before_cut(),
+    );
+    assert!(plain.collisions.is_empty(), "{:?}", plain.collisions);
+    let close = CollisionOptions {
+        holder_clearance: 1.0,
+        ..CollisionOptions::before_cut()
+    };
+    let r = check_collisions(&p, &spindle(), std::slice::from_ref(&wall), &close);
+    assert_eq!(r.collisions.len(), 1, "{:?}", r.collisions);
+    assert_eq!(r.collisions[0].part, PartKind::Nut);
+    assert!(
+        r.collisions[0].message.contains("comes within 1 mm of"),
+        "{}",
+        r.collisions[0].message
+    );
+    // A wall the nut really meets is still said so, with the clearance.
+    let touching = Obstacle::stock_box(Bounds {
+        min: [64.0, 0.0, -30.0],
+        max: [100.0, 60.0, 40.0],
+    });
+    let r = check_collisions(&p, &spindle(), std::slice::from_ref(&touching), &close);
+    assert_eq!(r.collisions.len(), 1, "{:?}", r.collisions);
+    assert!(
+        r.collisions[0].message.ends_with("runs into the stock."),
+        "{}",
+        r.collisions[0].message
+    );
+    // The shank's clearance is its own: the shank is 12 mm from the wall.
+    let shank = CollisionOptions {
+        shank_clearance: 1.0,
+        ..CollisionOptions::before_cut()
+    };
+    assert!(
+        check_collisions(&p, &spindle(), std::slice::from_ref(&wall), &shank)
+            .collisions
+            .is_empty()
     );
 }

@@ -146,3 +146,12 @@ mod shared_copies_4905_tests;
 // Why a copy that shares the components below it copies one of them
 // (mitcad#4979).
 mod shared_copies_4979_tests;
+
+// A project's design policy in an open design, and own presets
+// (mitcad#4973).
+mod project_policy_4973_tests;
+
+// Copies that share a component whose occurrences a captured position
+// places alike in every copy, and keep apart those placed differently
+// (mitcad#5174).
+mod shared_copies_5174_tests;

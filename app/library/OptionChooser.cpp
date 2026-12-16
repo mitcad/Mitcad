@@ -17,12 +17,18 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
-#include "../framework/Json.hpp"
 #include "../framework/Theme.hpp"
 #include "PartSuppliers.hpp"
 
 namespace mitcad {
 namespace {
+
+// A string member of a JSON object; empty when the key is missing or not a
+// string. Kept here, not taken from framework/Json.hpp, so that the chooser
+// builds without the model's bridge headers (its unit test, mitcad#4462).
+QString str(const QJsonObject& object, const char* key) {
+  return object.value(QLatin1String(key)).toString();
+}
 
 QString kindOf(const PartOption& option) {
   if (option.driven) {
@@ -337,6 +343,15 @@ void OptionChooser::applyTable(const QJsonObject& configurations, const QString&
     const QJsonObject shown = filteredTable(configurations, m_filter);
     m_rows = shown.value(QStringLiteral("rows")).toArray();
     setRows(shown, row);
+    // No rows to choose instead (mitcad#4462: a part cut to length): why
+    // nothing is offered, where the options would be.
+    if (configurations.value(QStringLiteral("rows")).toArray().isEmpty()) {
+      const QString why = m_answer.ok() ? m_answer.refused : m_answer.error;
+      qInfo().noquote() << QStringLiteral("%1 options not read and no rows: the reason shown").arg(m_logName);
+      say(why.isEmpty() ? tr("The options of this component cannot be read, so none are offered.")
+                        : tr("The options of this component cannot be read, so none are offered: %1").arg(why),
+          true);
+    }
   }
 }
 

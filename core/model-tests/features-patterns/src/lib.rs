@@ -60,3 +60,6 @@ mod faces_on_themselves_4476_tests;
 mod surface_feature_copies_4557_tests;
 // A pattern's or mirror's copies of features in timeline order (mitcad#4910).
 mod timeline_order_4910_tests;
+// An optimized pattern leaves out a copy of a piece of a tool that does not
+// fit (mitcad#5012).
+mod optimized_piece_fit_5012_tests;

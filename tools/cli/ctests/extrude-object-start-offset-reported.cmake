@@ -5,8 +5,9 @@
 # (extrude-object-start-offset-reported-test.py): the preview and the
 # extrusion build, Body1 stays one valid solid, the start moves along the
 # sketch normal by Offset, the saved design computes the same opened again,
-# and the 3D view's meshing gives every face a triangulation (skipped
-# without the design).
+# the 3D view's meshing gives every face a triangulation, and the reported
+# case's booleans keep their face merge (mitcad#5052; skipped without the
+# design).
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
   add_test(NAME cli.extrude_object_start_offset_reported

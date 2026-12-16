@@ -35,6 +35,12 @@ void installTypedTextLogIfRequested();
 // the key is logged: the application reads them when it handles the key,
 // which a model job's wait puts off (its event loop keeps the input for
 // later), so a fixed wait could release them too early (mitcad#271).
+//
+// A key that types a letter of a non-Latin script (KeyPosition's
+// isOtherScriptLetter) gets a second line with every native code
+// (mitcad#5001): "Key of another script: U+041F (п), native scan code 42,
+// native virtual key 1744, at the place of G" — the record of what a
+// platform's real layout gives, for the key-position match's tables.
 void installKeyLogIfRequested();
 
 // The shortcut diagnosis in the log (MITCAD_LOG_SHORTCUTS=1, mitcad#1016:

@@ -278,6 +278,16 @@ fn invalid(message: impl Into<String>) -> ModelError {
     ModelError::Invalid(message.into())
 }
 
+/// The base of a new feature's default name: its type's, but
+/// `ProjectedCurve` for an Intersection Curve that projects sketch curves
+/// onto faces or bodies (mitcad#4962).
+fn name_base<P>(def: &FeatureDef<P>) -> &'static str {
+    match def {
+        FeatureDef::IntersectionCurve(curve) => curve.name_base(),
+        _ => def.base_name(),
+    }
+}
+
 /// A sketch's value by its slot, in words for a refusal (mitcad#2057):
 /// `offsets[k5].distance` is its "offset distance".
 fn sketch_value_words(slot: &str) -> &'static str {
@@ -739,7 +749,7 @@ impl DocState {
         let count = self
             .features
             .iter()
-            .filter(|f| f.def.base_name() == base)
+            .filter(|f| name_base(&f.def) == base)
             .count();
         (count + 1..)
             .map(|n| format!("{base}{n}"))
@@ -930,6 +940,11 @@ impl DocState {
         // finished tools until they are edited.
         if let FeatureDef::Mirror(mirror) = &mut resolved {
             mirror.settle_compute();
+            // And a mirror of components turns its copies about the
+            // centre of their contents (mitcad#5135); mirrors saved before
+            // keep turning them about the component's origin until they
+            // are edited.
+            mirror.settle_about_centre();
         }
         // A rectangular or circular pattern that names the copies of a grid
         // by their cells (`cell_names`, mitcad#2694) keeps doing so when an
@@ -1655,7 +1670,7 @@ impl DocState {
                 self.check_feature_name(name)?;
                 name.to_owned()
             }
-            None => self.default_name(def.base_name()),
+            None => self.default_name(name_base(def)),
         };
         let (def, parameters, _) = self.resolve(def, uid, &name, None)?;
         let entry = FeatureEntry {
@@ -2250,6 +2265,10 @@ pub struct PreviewReport {
     /// from the root, its placement in the design and whether every
     /// occurrence on the path is shown. Empty without a tool.
     pub tool_instances: Vec<(Vec<OccurrenceUid>, crate::transform::Transform, bool)>,
+    /// The outlines of the areas a Support Regions feature marks
+    /// (mitcad#4406), in its component's coordinates: what its panel draws
+    /// while it is open. Empty for other features.
+    pub support_outlines: Vec<Vec<[f64; 3]>>,
 }
 
 struct Preview<S> {
@@ -2346,12 +2365,22 @@ pub struct Document<K: Kernel> {
     /// Policy checks are off even in commands (an importer replaying a
     /// file's design, [`Document::without_policy_checks`]).
     policy_suspended: bool,
+    /// The design policy of the project the design is in (mitcad#4973,
+    /// [`Document::set_project_policy`]): an enforced one holds the root's
+    /// policy. Runtime context only.
+    project_policy: Option<crate::project_policy::ProjectPolicy>,
     /// The component BUILD places parts in while a timber frame drives the
     /// fasteners of its own component (mitcad#522). Runtime context only.
     build_host_override: Option<ComponentUid>,
     /// The last answers of the `sketch` query with what they were made
     /// from (mitcad#679), the newest first. Runtime context only.
     sketch_answers: std::sync::Mutex<Vec<SketchAnswer>>,
+    /// The holes found in a setup's bodies last (`cam_holes`, H1a), with
+    /// what they were found from (the revision, the setup without its
+    /// operations, the frame): an operation panel asks often, and finding
+    /// them takes a while (user 2026-12-14). Runtime context only.
+    pub(crate) cam_holes_found:
+        std::sync::Mutex<Option<(String, Vec<crate::document::cam::holes::FoundHole>)>>,
     /// The options the cascade of configuration rules moved in the command
     /// that made the revision kept with them (mitcad#799,
     /// [`Document::configuration_moves`]). Runtime context only.
@@ -2423,6 +2452,10 @@ pub struct Document<K: Kernel> {
     /// computed), so that the file does not depend on the marker. A
     /// design opened afresh starts with the places its file kept.
     needed_edge_places: BTreeMap<FeatureUid, BTreeSet<crate::topo::EdgeName>>,
+    /// The results from before a sketch edit rolled the timeline back,
+    /// held until it rolls forward again (mitcad#4952,
+    /// [`Document::set_marker_holding`]). Runtime context only.
+    held_results: Option<held_results::HeldResults<K::Shape>>,
 }
 
 /// A `sketch` query's answer with what it was made from (mitcad#679): the
@@ -2493,8 +2526,10 @@ impl<K: Kernel> Document<K> {
             import_focus: Default::default(),
             policy_checks: false,
             policy_suspended: false,
+            project_policy: None,
             build_host_override: None,
             sketch_answers: Default::default(),
+            cam_holes_found: Default::default(),
             configuration_moves: (0, Vec::new()),
             statistics: RwLock::new(crate::file::KeptStatistics::new_design()),
             unknown_fields: RwLock::new(Default::default()),
@@ -2514,6 +2549,7 @@ impl<K: Kernel> Document<K> {
             keep_unlinked_sources: false,
             link_messages: Vec::new(),
             needed_edge_places,
+            held_results: None,
         }
     }
 
@@ -2752,6 +2788,9 @@ impl<K: Kernel> Document<K> {
         let result = recompute(&self.kernel, &self.state, &mut fresh, monitor)?;
         fresh.store = self.cache.store.take();
         self.cache = fresh;
+        // The fresh cache has none of a sketch edit's held results
+        // (mitcad#4952): they would only take memory.
+        self.release_held_results();
         let mut next = self.state.clone();
         next.take_measured(&result.measured);
         next.take_flex_places(&result);
@@ -2806,6 +2845,9 @@ impl<K: Kernel> Document<K> {
         self.note_needed_edge_places();
         // Results only the last ones held may go now (a memory budget).
         self.cache.trim();
+        // A sketch edit's rolled-back results go once the timeline rolled
+        // forward again (mitcad#4952).
+        self.settle_held_results();
         // The views of a design file written before mitcad#1293 keep what
         // they show now.
         self.pin_drawing_subjects();
@@ -3118,8 +3160,10 @@ impl<K: Kernel> Document<K> {
             import_focus: self.import_focus.clone(),
             policy_checks: false,
             policy_suspended: self.policy_suspended,
+            project_policy: self.project_policy.clone(),
             build_host_override: None,
             sketch_answers: Default::default(),
+            cam_holes_found: Default::default(),
             configuration_moves: (0, Vec::new()),
             statistics: RwLock::new(self.kept_statistics()),
             unknown_fields: RwLock::new(self.kept_unknown_fields()),
@@ -3139,6 +3183,7 @@ impl<K: Kernel> Document<K> {
             keep_unlinked_sources: false,
             link_messages: Vec::new(),
             needed_edge_places: self.needed_edge_places.clone(),
+            held_results: None,
         })
     }
 
@@ -3993,6 +4038,17 @@ impl<K: Kernel> Document<K> {
         // bindings above), their sources and the patterns they follow,
         // whatever the edit changed (mitcad#3111).
         recompute |= next.sync_component_patterns();
+        // A change of parameters that no feature's last evaluation read
+        // (only bindings of looks, name formulas or forms use them,
+        // mitcad#5094): the looks the bindings settled above are the
+        // change, the results stay as they are and no feature is
+        // evaluated (`history_reuse::evaluates_alike`).
+        let kept = recompute
+            && next.parameters != self.state.parameters
+            && history_reuse::evaluates_alike(&self.state, &next, &self.result);
+        if kept {
+            recompute = false;
+        }
         let mut result = if recompute {
             Some(self.compute_after(&next)?)
         } else {
@@ -4017,6 +4073,10 @@ impl<K: Kernel> Document<K> {
             // A BUILD part's automatic name follows its designation, in
             // this undo step (mitcad#2030): after the measured values, so
             // that a bound length's new value counts.
+            next.follow_build_designations(&self.state);
+        } else if kept {
+            // (Also when the parameters it may read are read by no
+            // feature, mitcad#5094.)
             next.follow_build_designations(&self.state);
         }
         // An edited definition that builds clears its import note
@@ -4044,7 +4104,7 @@ impl<K: Kernel> Document<K> {
         // instead of going through the timeline from the start.
         if result.is_none()
             && next.assembly != self.state.assembly
-            && history_reuse::evaluates_alike(&self.state, &next, &self.result)
+            && (kept || history_reuse::evaluates_alike(&self.state, &next, &self.result))
         {
             self.result
                 .take_alike_assembly(&self.state.assembly, &next.assembly);
@@ -4055,6 +4115,8 @@ impl<K: Kernel> Document<K> {
         if let Some(result) = result {
             self.set_result(result);
             self.name_new_bodies();
+        } else if kept {
+            self.note_result_kept();
         }
         Ok(value)
     }
@@ -6864,6 +6926,16 @@ impl<K: Kernel> Document<K> {
             tool,
             placements: self.moved_occurrences(&state, &result),
             tool_instances,
+            // The areas a Support Regions feature marks (mitcad#4406).
+            support_outlines: match state.entry(uid).map(|f| &f.def) {
+                Some(crate::features::FeatureDef::SupportRegions(_)) => result
+                    .result(uid)
+                    .and_then(|r| r.output.as_ref())
+                    .and_then(|o| o.inputs.as_ref())
+                    .map(|inputs| inputs.edges.clone())
+                    .unwrap_or_default(),
+                _ => Vec::new(),
+            },
         };
         self.preview = Some(Preview { uid, state, result });
         Ok(report)
@@ -7531,7 +7603,10 @@ mod datum_projections;
 // How the design shows lengths: decimals, fractional inches or feet and
 // fractional inches (mitcad#3252).
 mod length_display;
-pub use length_display::LengthDisplay;
+pub use length_display::{
+    DEFAULT_FRACTION_PRECISION, DIMENSION_UNITS, DimensionDisplay, FRACTION_PRECISIONS,
+    LengthDisplay, check_fraction_precision, fractional_length_text,
+};
 
 // The decimal places sketch lengths are shown with, one choice for each
 // length unit of the design (mitcad#3401).
@@ -7706,3 +7781,7 @@ pub use parameter_moves::MovedParameter;
 mod shared_copies;
 // Why such a copy copies a component (mitcad#4979).
 pub use shared_copies::SharingBlocker;
+
+// The results a sketch edit rolls back, held until the timeline rolls
+// forward again (mitcad#4952, GitHub mitcad/Mitcad#1676).
+mod held_results;

@@ -14,6 +14,7 @@
 #include "framework/InterfaceSize.hpp"
 #include "framework/MenuBarReveal.hpp"
 #include "framework/PlaceWatcher.hpp"
+#include "framework/KeyPosition.hpp"
 #include "framework/Theme.hpp"
 #include "framework/TitleBar.hpp"
 #include "framework/UiSizes.hpp"
@@ -699,8 +700,9 @@ DocumentFrame::DocumentFrame(WindowManager& manager)
   // The open designs' ˅ after the tabs in the title row (mitcad#4515): the
   // window's designs and the other windows', with a search
   // (openDesignsList); hosted with the tabs (placeTabs), shown while two or
-  // more designs share the window.
-  QToolButton* listButton = TitleBar::createRowTextButton(QStringLiteral("˅"), root);
+  // more designs share the window. Its ˅ is the indicators' thin caret, not
+  // the font's character (mitcad#5008).
+  QToolButton* listButton = TitleBar::createRowCaretButton(root);
   m_listButton = listButton;
   listButton->setObjectName(QStringLiteral("documentTabsList"));
   listButton->setToolTip(tr("Open designs: every open design in a list, with a search"));
@@ -1288,7 +1290,8 @@ bool DocumentFrame::eventFilter(QObject* watched, QEvent* event) {
     // (WindowManager::closeDesign, mitcad#2142).
     if (showsDocumentTabs(int(m_stack->count())) && widget && widget->window() == this &&
         (modifiers & Qt::ControlModifier) && !(modifiers & (Qt::AltModifier | Qt::MetaModifier)) &&
-        key->key() == Qt::Key_W) {
+        // Or a non-Latin layout's key at W's place (mitcad#5001).
+        (key->key() == Qt::Key_W || keyAtPosition(*key) == Qt::Key_W)) {
       if (type == QEvent::KeyPress) {
         if (auto* document = activeDocument(); document && m_manager) m_manager->closeDesign(document);
       }
@@ -1441,6 +1444,15 @@ QString DocumentFrame::switchCommandFor(const QKeyEvent& key) const {
   for (const QString& id : {kOpenDesigns, kNextDesign, kPreviousDesign, kNextTab, kPreviousTab}) {
     for (const QKeySequence& binding : document->installedCommandKeys(id)) {
       if (designSwitchKeyMatches(binding, key.key(), key.modifiers())) return id;
+    }
+  }
+  // A non-Latin layout's key that is none of them: the Latin key at its
+  // place (mitcad#5001).
+  if (const int placed = keyAtPosition(key); placed != 0) {
+    for (const QString& id : {kOpenDesigns, kNextDesign, kPreviousDesign, kNextTab, kPreviousTab}) {
+      for (const QKeySequence& binding : document->installedCommandKeys(id)) {
+        if (designSwitchKeyMatches(binding, placed, key.modifiers())) return id;
+      }
     }
   }
   return {};

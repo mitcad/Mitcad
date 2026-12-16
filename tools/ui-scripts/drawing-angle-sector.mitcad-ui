@@ -34,9 +34,10 @@ wait-log '^Drawing tool: Line'
 wait-idle
 drawing-sheet-click 160.3 161.3
 wait-log '^Drawing point 1 at 160[.]0,161[.]0 [(]snapped[)]$'
-# Near nothing, it lands on the pixel's place: a tenth or two off.
+# Near nothing, it lands on the pixel's place, a tenth or two off, and
+# turns upright from the first (mitcad#5003: within 4 degrees of 90).
 drawing-sheet-click 160 180
-wait-log '^Drawing point 2 at (159[.]9|160[.]0),(179[.]8|179[.]9|180[.]0)$'
+wait-log '^Drawing point 2 at (159[.]9|160[.]0),(179[.]8|179[.]9|180[.]0)( [(]at 90 degrees[)])?$'
 wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"type":"line")(?=.*"refs":\[\{"body":"F1[.]b0")'
 expect-no-log '^Drawing command refused'
 wait-idle

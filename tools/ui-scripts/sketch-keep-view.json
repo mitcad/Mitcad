@@ -1,0 +1,7 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/sketch-keep-view.mitcad-ui (mitcad#5163): Box F1 (body F1.b0, 60 x 40 x 10 at the origin, its top face F1:top at z 10), then Sketch1 (F2) on XY with a 20 x 10 rectangle at (5, 5), shown, for Edit Sketch."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 60, "width": 40, "height": 10, "operation": "new_body"}},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F2", "corner": [5, 5], "width": 20, "height": 10}
+]

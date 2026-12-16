@@ -24,7 +24,7 @@ New-Item -ItemType Directory -Force $work | Out-Null
 # The file, written in the folder the script's relative path is in.
 Push-Location $work
 try {
-  $output = & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/3mf-import.json') 2>&1
+  $output = Ui-Run $Cli run (Join-Path $PSScriptRoot 'ui-scripts/3mf-import.json')
   $status = $LASTEXITCODE
 } finally {
   Pop-Location

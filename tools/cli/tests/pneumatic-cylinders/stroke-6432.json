@@ -1,0 +1,26 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "An ISO 6432 cylinder linked with its options (mitcad#4955), run in the folder where tools/libraries/script_designs.py put the library's designs (pneumatic-cylinders-library-test.cmake): bore 16, stroke 50. It keeps its Barrel (with the nose nut, a body of its own) and its Rod and its frames: the head's front face and the rear clevis (a hole frame) on the cylinder, the rod end's on the Rod. Its rod is driven in the flexible occurrence to the stroke; past it is refused. A longer stroke (Edit Options) moves the limit. The rod's direction (mitcad#5108): the cylinder at the origin, its head's face at z = 0, the rear pin at WF 22 - XC 82 - 50 = -110, the rear cap's face L 9 behind it; retracted, the Rod reaches from its piston (Bore - 0.4 = 15.6 across, the cap's length 12 + 0.5 in front of the cap's face) to the end of its thread at WF 22 + AM 16 = 38; driven to the stroke, it is 50 mm further out along +z, out of the head."},
+  {"cmd": "insert_component", "path": "iso6432-cylinder.mitcad", "parameters": {"Bore": "16", "Stroke": "50 mm"},
+   "name": "Cylinder"},
+  {"expect": {"instances": 3}},
+  {"expect": {"query": {"query": "mount_frames", "occurrence": "Cylinder:1"}, "result": {"frames": [
+    {"name": "front", "kind": "face", "occurrence": "Cylinder:1",
+     "frame": {"origin": [0, 0, 0], "z_axis": [0, 0, 1]}},
+    {"name": "clevis", "kind": "hole", "joint": "revolute", "occurrence": "Cylinder:1",
+     "frame": {"origin": [0, 0, -110], "z_axis": [0, 1, 0]}},
+    {"name": "rod", "kind": "shaft", "occurrence": "Cylinder:1/Rod:1",
+     "frame": {"origin": [0, 0, 22], "z_axis": [0, 0, 1]}}]}}},
+  {"expect": {"occurrence": "Cylinder:1/Rod:1", "body": "Rod", "min": [-7.8, -7.8, -88.5], "max": [7.8, 7.8, 38],
+              "tolerance": 1e-4}},
+  {"cmd": "set_occurrence_flexible", "occurrence": "Cylinder:1"},
+  {"cmd": "drive_joint", "joint": "Rod stroke", "occurrence": "Cylinder:1", "values": {"tz": 50}},
+  {"expect": {"occurrence": "Cylinder:1/Rod:1", "body": "Rod", "min": [-7.8, -7.8, -38.5], "max": [7.8, 7.8, 88],
+              "tolerance": 1e-4}},
+  {"expect": {"command": {"cmd": "drive_joint", "joint": "Rod stroke", "occurrence": "Cylinder:1",
+                          "values": {"tz": 51}}, "error_contains": "outside its limits"}},
+  {"cmd": "set_component_parameters", "component": "Cylinder", "parameters": {"Stroke": "80 mm"}},
+  {"cmd": "drive_joint", "joint": "Rod stroke", "occurrence": "Cylinder:1", "values": {"tz": 80}},
+  {"expect": {"command": {"cmd": "drive_joint", "joint": "Rod stroke", "occurrence": "Cylinder:1",
+                          "values": {"tz": 81}}, "error_contains": "outside its limits"}}
+]

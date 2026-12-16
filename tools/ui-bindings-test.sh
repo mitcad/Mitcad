@@ -119,7 +119,7 @@ ui_expect_new "Context menu: " "the row's menu"
 last_menu | grep -qF "Show When" || ui_fail "Show When... is not in the body's menu"
 echo "ok   the body's menu has Show When..."
 no_follow_option "the body's menu"
-ui_step "choose Appearance..."             ui_menu_choose "Appearance..."
+ui_step "Appearance > More..."             ui_menu_choose "Appearance" "More..."
 ui_expect_new "Appearance tool for F1.b0" "the Appearance tool for Body1"
 ui_expect_new "Panel Appearance input value_fx at" "the fx button is logged"
 ui_step "fx"                               ui_click_logged "Panel Appearance input value_fx"
@@ -189,8 +189,8 @@ expect_file '.bodies[1] | [.material, .material_expr]' \
 echo "--- Body1: the fx off keeps the appearance shown; undo brings the binding back"
 ui_mark
 ui_step "right-click Body1"                ui_click_logged "Browser Root/Bodies/Body1" 3
-ui_expect_new "Context menu fx: Appearance..." "the menu marks Appearance... (fx)"
-ui_step "choose Appearance..."             ui_menu_choose "Appearance..."
+ui_expect_new "Context menu fx: Appearance" "the menu marks Appearance (fx)"
+ui_step "Appearance > More..."             ui_menu_choose "Appearance" "More..."
 ui_expect_new "Appearance tool: the targets follow $SWITCH_1" "the tool shows Body1's binding"
 ui_expect_new "Panel Appearance label row1: Red (now)" "Red is marked as the value now"
 ui_expect_new "Panel Appearance tile value: Paint - Red (" "the picker shows what Body1 has now"
@@ -220,7 +220,7 @@ ui_step "Ctrl+click Body3"                 xdotool mousemove $(ui_logged_at "Bro
 ui_expect_new "Browser selected: Root/Bodies/Body1, Root/Bodies/Body2, Root/Bodies/Body3" "the three bodies selected"
 ui_mark
 ui_step "right-click Body1"                ui_click_logged "Browser Root/Bodies/Body1" 3
-ui_step "choose Appearance..."             ui_menu_choose "Appearance..."
+ui_step "Appearance > More..."             ui_menu_choose "Appearance" "More..."
 ui_expect_new "Appearance tool: the targets follow $SWITCH_1" "the table shows Body1's state"
 ui_expect_new "Panel Appearance input row0 at" "the rows' places are logged"
 ui_mark

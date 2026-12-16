@@ -1,0 +1,596 @@
+// SPDX-License-Identifier: MIT
+//! A project's design policy and the user's own design presets
+//! (mitcad#4973).
+//!
+//! - **Own presets**: a set of the nine settings of a design policy
+//!   ([`Policy`]) saved under a name, used wherever a preset is chosen
+//!   besides the three built-in ones (`hybrid`, `assembly`, `part`). The
+//!   application keeps them (the user's own) and hands them to the model
+//!   with [`set_own_presets`]; a name never equals a built-in preset's id or
+//!   label.
+//! - **A project's design policy** ([`ProjectPolicy`], a shared setting of
+//!   the project, `design_policy` in its marker): the default preset of its
+//!   new designs and whether the policy is enforced. Soft: only the
+//!   template of new designs. Enforced: the root of every design of the
+//!   project keeps a policy within one of the allowed presets
+//!   ([`ProjectPolicy::fits`]); a root may be stricter than its preset,
+//!   and a change that loosens it beyond them is refused
+//!   ([`ProjectPolicy::refusal`]). The own presets the project uses are
+//!   stored in it by value, so that everyone who opens the project has
+//!   them. A design that does not match stays as it is; from then on only
+//!   changes toward the policy are accepted in it.
+//!
+//! The model knows no project: the document is given its project's policy
+//! (`Document::set_project_policy`, the bridge reads it from the marker of
+//! the project a design file is in, [`of_file`]).
+
+use std::path::Path;
+use std::sync::RwLock;
+
+use serde_json::{Map, Value, json};
+
+use crate::policy::{DesignPreset, Policy, Setting};
+
+/// The built-in presets' ids, in the order the application lists them.
+pub const BUILT_IN: [&str; 3] = ["hybrid", "assembly", "part"];
+/// The longest name of an own preset, in characters.
+pub const MAX_PRESET_NAME: usize = 80;
+/// The most own presets kept (the user's, and those a project stores).
+pub const MAX_OWN_PRESETS: usize = 200;
+
+/// A set of the nine settings saved under a name (mitcad#4973).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnPreset {
+    pub name: String,
+    pub policy: Policy,
+}
+
+/// What a new design starts with: a built-in preset's layout, or an own
+/// preset's settings on the root alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StartPreset {
+    BuiltIn(DesignPreset),
+    Own(Policy),
+}
+
+impl StartPreset {
+    /// The root's policy of a design that starts with it.
+    pub fn root_policy(self) -> Policy {
+        match self {
+            Self::BuiltIn(DesignPreset::Hybrid) => Policy::GENERAL,
+            Self::BuiltIn(DesignPreset::Assembly) => Policy::ASSEMBLY,
+            Self::BuiltIn(DesignPreset::Component) => Policy::PART,
+            Self::Own(policy) => policy,
+        }
+    }
+}
+
+/// A built-in preset's label as the application shows it.
+pub fn built_in_label(id: &str) -> Option<&'static str> {
+    match id {
+        "hybrid" | "defaults" => Some("Hybrid"),
+        "assembly" => Some("Assembly"),
+        "part" => Some("Component"),
+        _ => None,
+    }
+}
+
+/// How a preset is named in messages: a built-in one by its label, an own
+/// one by its name.
+pub fn preset_label(id: &str) -> String {
+    built_in_label(id).map_or_else(|| id.to_owned(), str::to_owned)
+}
+
+/// An own preset's name, trimmed and checked: not empty, at most
+/// [`MAX_PRESET_NAME`] characters, no control characters, and not a
+/// built-in preset's id or label (in any case) nor `Custom`.
+pub fn check_preset_name(name: &str) -> Result<String, String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("a preset needs a name".to_owned());
+    }
+    if name.chars().count() > MAX_PRESET_NAME {
+        return Err(format!(
+            "a preset's name is at most {MAX_PRESET_NAME} characters"
+        ));
+    }
+    if name.chars().any(char::is_control) {
+        return Err("a preset's name cannot hold line breaks or tabs".to_owned());
+    }
+    let lower = name.to_lowercase();
+    let taken = BUILT_IN
+        .iter()
+        .chain(["defaults", "custom", "component"].iter())
+        .any(|id| *id == lower)
+        || BUILT_IN
+            .iter()
+            .filter_map(|id| built_in_label(id))
+            .any(|label| label.to_lowercase() == lower);
+    if taken {
+        return Err(format!(
+            "{name} is the name of a built-in preset; choose another name"
+        ));
+    }
+    Ok(name.to_owned())
+}
+
+/// A list of own presets as JSON: `[{"name", "policy": {nine settings}}]`.
+pub fn presets_to_json(presets: &[OwnPreset]) -> Value {
+    Value::Array(
+        presets
+            .iter()
+            .map(|p| json!({"name": p.name, "policy": p.policy}))
+            .collect(),
+    )
+}
+
+/// Reads a list of own presets (`[{"name", "policy"}]`): names checked
+/// ([`check_preset_name`]) and unique (in any case), at most
+/// [`MAX_OWN_PRESETS`], each policy's settings true or false (missing ones
+/// are their general default).
+pub fn presets_from_json(value: &Value) -> Result<Vec<OwnPreset>, String> {
+    let list = match value {
+        Value::Null => return Ok(Vec::new()),
+        Value::Array(list) => list,
+        _ => return Err("own presets must be a list".to_owned()),
+    };
+    if list.len() > MAX_OWN_PRESETS {
+        return Err(format!("at most {MAX_OWN_PRESETS} own presets are kept"));
+    }
+    let mut out: Vec<OwnPreset> = Vec::new();
+    for item in list {
+        let name = item
+            .get("name")
+            .and_then(Value::as_str)
+            .ok_or("an own preset needs a \"name\"")?;
+        let name = check_preset_name(name)?;
+        if out
+            .iter()
+            .any(|p| p.name.to_lowercase() == name.to_lowercase())
+        {
+            return Err(format!("two own presets are named {name}"));
+        }
+        let policy = policy_from_json(item.get("policy").unwrap_or(&Value::Null))
+            .map_err(|e| format!("the preset {name}: {e}"))?;
+        out.push(OwnPreset { name, policy });
+    }
+    Ok(out)
+}
+
+/// A policy from an object of settings (missing ones are their general
+/// default, true).
+fn policy_from_json(value: &Value) -> Result<Policy, String> {
+    let object = value
+        .as_object()
+        .ok_or("its \"policy\" must be an object of settings")?;
+    let mut policy = Policy::GENERAL;
+    for (key, value) in object {
+        let setting = Setting::ALL
+            .into_iter()
+            .find(|s| s.key() == key.as_str())
+            .ok_or_else(|| format!("unknown setting `{key}`"))?;
+        let Value::Bool(on) = value else {
+            return Err(format!("`{key}` must be true or false"));
+        };
+        *setting_mut(&mut policy, setting) = *on;
+    }
+    Ok(policy)
+}
+
+/// The field of `policy` that holds `setting`.
+pub fn setting_mut(policy: &mut Policy, setting: Setting) -> &mut bool {
+    match setting {
+        Setting::Sketches => &mut policy.sketches,
+        Setting::Features => &mut policy.features,
+        Setting::Components => &mut policy.components,
+        Setting::AttachToOthers => &mut policy.attach_to_others,
+        Setting::AttachmentsFromOthers => &mut policy.attachments_from_others,
+        Setting::FirstSketchAttaches => &mut policy.first_sketch_attaches,
+        Setting::FirstSketchAttachmentsFromOthers => {
+            &mut policy.first_sketch_attachments_from_others
+        }
+        Setting::ReferenceOthers => &mut policy.reference_others,
+        Setting::ReferencesFromOthers => &mut policy.references_from_others,
+    }
+}
+
+/// The user's own presets, as the application gave them last.
+static OWN_PRESETS: RwLock<Vec<OwnPreset>> = RwLock::new(Vec::new());
+
+/// Sets the user's own presets (the application, at start and when they
+/// change): every document and project command of the process uses them.
+pub fn set_own_presets(presets: Vec<OwnPreset>) {
+    *OWN_PRESETS.write().unwrap_or_else(|e| e.into_inner()) = presets;
+}
+
+/// The user's own presets ([`set_own_presets`]).
+pub fn own_presets() -> Vec<OwnPreset> {
+    OWN_PRESETS
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+}
+
+/// The own preset named `name` (in any case): the project's stored ones
+/// first, then the user's.
+pub fn own_preset(name: &str, project: Option<&ProjectPolicy>) -> Option<OwnPreset> {
+    let lower = name.trim().to_lowercase();
+    project
+        .into_iter()
+        .flat_map(|p| p.presets.iter().cloned())
+        .chain(own_presets())
+        .find(|p| p.name.to_lowercase() == lower)
+}
+
+/// The policy of a preset by its id (`hybrid`, alias `defaults`, `part`,
+/// `assembly`) or an own preset's name ([`own_preset`]).
+pub fn preset_policy(name: &str, project: Option<&ProjectPolicy>) -> Option<Policy> {
+    Policy::preset(name).or_else(|| own_preset(name, project).map(|p| p.policy))
+}
+
+/// What a new design with the preset `name` starts with: a built-in
+/// preset's layout, or an own preset's settings ([`own_preset`]). An own
+/// preset with exactly a built-in one's settings starts as that one.
+pub fn start_preset(name: &str, project: Option<&ProjectPolicy>) -> Option<StartPreset> {
+    if let Some(preset) = DesignPreset::from_id(name) {
+        return Some(StartPreset::BuiltIn(preset));
+    }
+    let policy = own_preset(name, project)?.policy;
+    Some(
+        match [Policy::GENERAL, Policy::ASSEMBLY, Policy::PART]
+            .iter()
+            .position(|p| *p == policy)
+        {
+            Some(0) => StartPreset::BuiltIn(DesignPreset::Hybrid),
+            Some(1) => StartPreset::BuiltIn(DesignPreset::Assembly),
+            Some(2) => StartPreset::BuiltIn(DesignPreset::Component),
+            _ => StartPreset::Own(policy),
+        },
+    )
+}
+
+/// The own preset whose settings `policy` has exactly, if any: the
+/// project's first, then the user's (what the dialogs show as the preset).
+pub fn own_preset_name(policy: &Policy, project: Option<&ProjectPolicy>) -> Option<String> {
+    project
+        .into_iter()
+        .flat_map(|p| p.presets.iter().cloned())
+        .chain(own_presets())
+        .find(|p| p.policy == *policy)
+        .map(|p| p.name)
+}
+
+/// The settings `policy` allows and `preset` does not: what takes a root
+/// beyond the preset. Without sketches the first sketch's own attachment
+/// governs nothing and is not counted (as [`Policy::preset_name`]).
+pub fn beyond(policy: &Policy, preset: &Policy) -> Vec<Setting> {
+    Setting::ALL
+        .into_iter()
+        .filter(|s| policy.allows(*s) && !preset.allows(*s))
+        .filter(|s| policy.sketches || *s != Setting::FirstSketchAttaches)
+        .collect()
+}
+
+/// Whether `policy` is within `preset`: it allows nothing the preset does
+/// not (it may be stricter).
+pub fn within(policy: &Policy, preset: &Policy) -> bool {
+    beyond(policy, preset).is_empty()
+}
+
+/// A setting allowed, in words, for a refusal: what the root would allow.
+fn allowance_text(setting: Setting) -> &'static str {
+    match setting {
+        Setting::Sketches => "sketches in the root",
+        Setting::Features => "modeling features in the root",
+        Setting::Components => "components in the root",
+        Setting::AttachToOthers => "the root's sketches attached to other components",
+        Setting::AttachmentsFromOthers => "other components' sketches attached to the root",
+        Setting::FirstSketchAttaches => "the root's first sketch attached to other components",
+        Setting::FirstSketchAttachmentsFromOthers => {
+            "other components' first sketches attached to the root"
+        }
+        Setting::ReferenceOthers => "the root's references to other components",
+        Setting::ReferencesFromOthers => "references from other components to the root",
+    }
+}
+
+/// Words joined as a list: `a`, `a and b`, `a, b and c`.
+fn listed(words: &[String], last: &str) -> String {
+    match words {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., end] => format!("{} {last} {end}", rest.join(", ")),
+    }
+}
+
+/// A project's design policy (mitcad#4973): a shared setting of the
+/// project.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectPolicy {
+    /// The preset new designs start with: a built-in preset's id or the
+    /// name of one of `presets`.
+    pub default: String,
+    /// Enforced: the roots of the project's designs keep within `allowed`.
+    /// Soft: the policy is only the template of new designs.
+    pub enforced: bool,
+    /// The presets an enforced policy allows (the default one of them);
+    /// empty when soft.
+    pub allowed: Vec<String>,
+    /// The own presets the policy uses, by value.
+    pub presets: Vec<OwnPreset>,
+}
+
+impl ProjectPolicy {
+    /// `{"default", "enforced", "allowed": [...], "presets": [{"name",
+    /// "policy"}]}`.
+    pub fn to_json(&self) -> Value {
+        json!({
+            "default": self.default,
+            "enforced": self.enforced,
+            "allowed": self.allowed,
+            "presets": presets_to_json(&self.presets),
+        })
+    }
+
+    /// Reads a project's design policy. `default` is a built-in preset's id
+    /// or an own preset's name: one of `presets` (stored by value), else one
+    /// of the user's own presets ([`own_presets`]), which is then stored
+    /// with the policy. `enforced` (default false) with `allowed`, the
+    /// presets allowed (default: the default one alone; the default must be
+    /// one of them). Soft keeps no list. Own presets nothing names are not
+    /// kept.
+    pub fn from_json(value: &Value) -> Result<Self, String> {
+        let object = value
+            .as_object()
+            .ok_or("\"design_policy\" must be an object")?;
+        for key in object.keys() {
+            if !["default", "enforced", "allowed", "presets"].contains(&key.as_str()) {
+                return Err(format!("the design policy has no setting `{key}`"));
+            }
+        }
+        let given = presets_from_json(object.get("presets").unwrap_or(&Value::Null))?;
+        let mut presets: Vec<OwnPreset> = Vec::new();
+        let mut resolve = |name: &str| -> Result<String, String> {
+            let name = name.trim();
+            if let Some(id) = BUILT_IN
+                .iter()
+                .find(|id| **id == name || (name == "defaults" && **id == "hybrid"))
+            {
+                return Ok((*id).to_owned());
+            }
+            let lower = name.to_lowercase();
+            let found = given
+                .iter()
+                .find(|p| p.name.to_lowercase() == lower)
+                .cloned()
+                .or_else(|| {
+                    own_presets()
+                        .into_iter()
+                        .find(|p| p.name.to_lowercase() == lower)
+                })
+                .ok_or_else(|| {
+                    format!(
+                        "the design policy names the preset {name}, which is neither built in \
+                         nor stored with it"
+                    )
+                })?;
+            if !presets.iter().any(|p| p.name == found.name) {
+                presets.push(found.clone());
+            }
+            Ok(found.name)
+        };
+        let default = object
+            .get("default")
+            .and_then(Value::as_str)
+            .ok_or("the design policy needs a \"default\" preset")?;
+        let default = resolve(default)?;
+        let enforced = match object.get("enforced") {
+            None | Some(Value::Null) => false,
+            Some(Value::Bool(on)) => *on,
+            Some(_) => return Err("\"enforced\" of the design policy must be true or false".into()),
+        };
+        let mut allowed = Vec::new();
+        if enforced {
+            match object.get("allowed") {
+                None | Some(Value::Null) => allowed.push(default.clone()),
+                Some(Value::Array(list)) => {
+                    for item in list {
+                        let name = item
+                            .as_str()
+                            .ok_or("the allowed presets are names of presets")?;
+                        let id = resolve(name)?;
+                        if !allowed.contains(&id) {
+                            allowed.push(id);
+                        }
+                    }
+                }
+                Some(_) => return Err("\"allowed\" of the design policy must be a list".into()),
+            }
+            if !allowed.contains(&default) {
+                return Err(format!(
+                    "the default preset {} must be one of the allowed presets",
+                    preset_label(&default)
+                ));
+            }
+        }
+        Ok(Self {
+            default,
+            enforced,
+            allowed,
+            presets,
+        })
+    }
+
+    /// The policy of a preset of the project: built in, stored with it, or
+    /// one of the user's own.
+    pub fn policy_of(&self, id: &str) -> Option<Policy> {
+        preset_policy(id, Some(self))
+    }
+
+    /// What its new designs start with.
+    pub fn default_start(&self) -> StartPreset {
+        start_preset(&self.default, Some(self))
+            .unwrap_or(StartPreset::BuiltIn(DesignPreset::Hybrid))
+    }
+
+    /// The policies of the allowed presets, with their ids.
+    fn allowed_policies(&self) -> Vec<(&str, Policy)> {
+        self.allowed
+            .iter()
+            .filter_map(|id| Some((id.as_str(), self.policy_of(id)?)))
+            .collect()
+    }
+
+    /// Whether a root with `root` keeps to the policy: always when soft;
+    /// enforced, within one of the allowed presets ([`within`]).
+    pub fn fits(&self, root: &Policy) -> bool {
+        !self.enforced
+            || self
+                .allowed_policies()
+                .iter()
+                .any(|(_, preset)| within(root, preset))
+    }
+
+    /// Whether a new design may start with `preset` (an id or an own
+    /// preset's name): soft, any; enforced, one whose root fits.
+    pub fn allows_start(&self, preset: &str) -> bool {
+        !self.enforced || self.policy_of(preset).is_some_and(|p| self.fits(&p))
+    }
+
+    /// How far `root` is beyond the nearest allowed preset (the settings it
+    /// allows that the preset does not), and that preset.
+    fn nearest(&self, root: &Policy) -> Option<(usize, &str, Vec<Setting>)> {
+        self.allowed_policies()
+            .into_iter()
+            .map(|(id, preset)| {
+                let beyond = beyond(root, &preset);
+                (beyond.len(), id, beyond)
+            })
+            .min_by_key(|(n, _, _)| *n)
+    }
+
+    /// The allowed presets in words: `Assembly or Component`.
+    pub fn allowed_text(&self) -> String {
+        let labels: Vec<String> = self.allowed.iter().map(|id| preset_label(id)).collect();
+        listed(&labels, "or")
+    }
+
+    /// Why a change of a design's root policy from `before` to `after` is
+    /// refused, or None. Soft refuses nothing. Enforced accepts a root that
+    /// fits, one at least as strict as before, and one nearer to the
+    /// allowed presets than before (a design that does not match yet,
+    /// brought toward the policy); it refuses the rest: a root loosened
+    /// beyond every allowed preset.
+    pub fn refusal(&self, before: &Policy, after: &Policy) -> Option<String> {
+        if !self.enforced || before == after || self.fits(after) || within(after, before) {
+            return None;
+        }
+        let (distance, preset, settings) = self.nearest(after)?;
+        let was = self.nearest(before).map_or(usize::MAX, |(n, _, _)| n);
+        if distance < was {
+            return None;
+        }
+        let what: Vec<String> = settings
+            .iter()
+            .map(|s| allowance_text(*s).to_owned())
+            .collect();
+        let mut message = format!(
+            "The project's design policy allows only designs of the {} {}: this change would \
+             allow {}, which the {} preset does not.",
+            self.allowed_text(),
+            if self.allowed.len() == 1 {
+                "preset"
+            } else {
+                "presets"
+            },
+            listed(&what, "and"),
+            preset_label(preset),
+        );
+        if !self.fits(before) {
+            message.push_str(
+                " This design does not match the policy yet, so only changes toward it are \
+                 accepted.",
+            );
+        }
+        Some(message)
+    }
+
+    /// The policy in words for a version's message and the settings'
+    /// text: `Assembly, enforced: Assembly or Component`, `Hybrid (soft)`.
+    pub fn summary(&self) -> String {
+        if self.enforced {
+            format!(
+                "{}, enforced: {}",
+                preset_label(&self.default),
+                self.allowed_text()
+            )
+        } else {
+            format!("{} (soft)", preset_label(&self.default))
+        }
+    }
+}
+
+/// The root's policy saved in a design file's text, read without loading
+/// the design: its `root_policy`, the general defaults when it has none.
+/// An error when the text is not a design file.
+pub fn root_policy_of_text(text: &str) -> Result<Policy, String> {
+    let value: Value = serde_json::from_str(text).map_err(|e| format!("not a design file: {e}"))?;
+    if value.get("format").and_then(Value::as_str) != Some(crate::file::FORMAT) {
+        return Err("not a design file".to_owned());
+    }
+    match value.get("root_policy") {
+        None | Some(Value::Null) => Ok(Policy::GENERAL),
+        Some(policy) => {
+            serde_json::from_value(policy.clone()).map_err(|e| format!("its root's policy: {e}"))
+        }
+    }
+}
+
+/// The design policy of the project the file or folder at `path` is in,
+/// read from the project's marker; None outside a project and when the
+/// project has none.
+pub fn of_file(path: &Path) -> Option<ProjectPolicy> {
+    let project = crate::file::Project::find(path)?;
+    let (settings, _) = crate::file::settings::ProjectSettings::read(project.root());
+    settings.shared.design_policy
+}
+
+/// The preset a root's policy is, by name: a built-in preset's id or the
+/// name of an own preset of the project or the user; None for another set
+/// of settings.
+pub fn preset_of(root: &Policy, project: Option<&ProjectPolicy>) -> Option<String> {
+    root.preset_name()
+        .map(str::to_owned)
+        .or_else(|| own_preset_name(root, project))
+}
+
+/// The design policy as the settings' answer shows it, with the own
+/// presets' settings: `to_json` and `summary`.
+pub fn project_policy_json(policy: Option<&ProjectPolicy>) -> Value {
+    match policy {
+        None => Value::Null,
+        Some(policy) => {
+            let mut value = policy.to_json();
+            if let Value::Object(map) = &mut value {
+                map.insert("summary".to_owned(), json!(policy.summary()));
+            }
+            value
+        }
+    }
+}
+
+/// Reads `{"presets": [...]}` or a bare list of own presets.
+pub fn presets_from_any(value: &Value) -> Result<Vec<OwnPreset>, String> {
+    match value {
+        Value::Object(map) => presets_from_json(map.get("presets").unwrap_or(&Value::Null)),
+        other => presets_from_json(other),
+    }
+}
+
+/// An object of settings (the nine) from a policy, for the answers.
+pub fn policy_object(policy: &Policy) -> Map<String, Value> {
+    match serde_json::to_value(policy) {
+        Ok(Value::Object(map)) => map,
+        _ => Map::new(),
+    }
+}

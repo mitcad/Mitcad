@@ -218,9 +218,102 @@ impl SegmentKey {
 /// the cap's name, so a profile of 800 segments made 1 600 copies of an
 /// 800-segment set at each build. Equal keys that share their segments
 /// compare equal without going through them.
+///
+/// Its text is made once for the copies that share the segments
+/// (mitcad#4966): names that hold a long outline's key (an extrusion's cap,
+/// each edge and vertex on it) are written out to be ordered, matched and
+/// handed to the geometry library, and writing 800 segments each time took
+/// far longer than copying the text.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct RegionKey {
-    segments: Arc<BTreeSet<SegmentKey>>,
+    segments: Arc<Segments>,
+}
+
+/// A region key's segments, with its text written when the key is made
+/// (mitcad#4966). Equal, ordered, hashed and shown by the segments alone.
+struct Segments {
+    set: BTreeSet<SegmentKey>,
+    text: String,
+}
+
+impl Segments {
+    fn new(set: BTreeSet<SegmentKey>) -> Self {
+        let text = written(&set);
+        Self { set, text }
+    }
+}
+
+/// The text of a region key with these segments: `r{t<n>}` for a whole
+/// text's mark, else `r{<segment>,…}`.
+fn written(set: &BTreeSet<SegmentKey>) -> String {
+    use fmt::Write as _;
+    let mut segments = set.iter();
+    if let (
+        Some(SegmentKey {
+            curve:
+                CurveId::Glyph {
+                    text,
+                    glyph: u32::MAX,
+                    contour: u32::MAX,
+                },
+            ends: None,
+            occurrence: None,
+        }),
+        None,
+    ) = (segments.next(), segments.next())
+    {
+        return format!("r{{t{}}}", text.0);
+    }
+    let mut text = String::from("r{");
+    for (i, segment) in set.iter().enumerate() {
+        if i > 0 {
+            text.push(',');
+        }
+        // Writing into a String does not fail.
+        let _ = write!(text, "{segment}");
+    }
+    text.push('}');
+    text
+}
+
+impl std::ops::Deref for Segments {
+    type Target = BTreeSet<SegmentKey>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.set
+    }
+}
+
+impl PartialEq for Segments {
+    fn eq(&self, other: &Self) -> bool {
+        self.set == other.set
+    }
+}
+
+impl Eq for Segments {}
+
+impl std::hash::Hash for Segments {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.set.hash(state);
+    }
+}
+
+impl PartialOrd for Segments {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Segments {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.set.cmp(&other.set)
+    }
+}
+
+impl fmt::Debug for Segments {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.set.fmt(f)
+    }
 }
 
 impl RegionKey {
@@ -228,14 +321,14 @@ impl RegionKey {
     pub fn new(segments: impl IntoIterator<Item = SegmentKey>) -> Option<Self> {
         let segments: BTreeSet<_> = segments.into_iter().collect();
         (!segments.is_empty()).then(|| Self {
-            segments: Arc::new(segments),
+            segments: Arc::new(Segments::new(segments)),
         })
     }
 
     /// The whole text `text` of the sketch (mitcad#4339): `r{t<n>}`.
     pub fn whole_text(text: EntityUid) -> Self {
         Self {
-            segments: Arc::new(BTreeSet::from([Self::whole_text_mark(text)])),
+            segments: Arc::new(Segments::new(BTreeSet::from([Self::whole_text_mark(text)]))),
         }
     }
 
@@ -523,17 +616,9 @@ impl fmt::Display for SegmentKey {
 
 impl fmt::Display for RegionKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if let Some(text) = self.text() {
-            return write!(f, "r{{t{}}}", text.0);
-        }
-        f.write_str("r{")?;
-        for (i, segment) in self.segments.iter().enumerate() {
-            if i > 0 {
-                f.write_str(",")?;
-            }
-            segment.fmt(f)?;
-        }
-        f.write_str("}")
+        // Written when the key was made, for the copies that share its
+        // segments (mitcad#4966).
+        f.write_str(&self.segments.text)
     }
 }
 
@@ -641,6 +726,41 @@ impl std::error::Error for TopoError {}
 struct Parser<'a> {
     text: &'a str,
     pos: usize,
+}
+
+/// Region keys at least this long (characters) are kept as read, so that
+/// the same text read again shares them (mitcad#4966, `Parser::region`).
+const READ_REGIONS_FROM: usize = 512;
+/// How many such keys a thread keeps; all are let go when there are more.
+const READ_REGIONS_KEPT: usize = 64;
+
+thread_local! {
+    /// The long region keys read on this thread, by their text as read.
+    static READ_REGIONS: std::cell::RefCell<std::collections::HashMap<String, RegionKey>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// Where the region key at `start` (`r{…}`) ends: after the `}` that
+/// closes its `{`, braces within it in pairs (`E{…}`, `V{…}` of curves on
+/// a face's edges); none when it does not start there or is not closed.
+fn region_end(text: &[u8], start: usize) -> Option<usize> {
+    if !text.get(start..)?.starts_with(b"r{") {
+        return None;
+    }
+    let mut depth = 0usize;
+    for (i, b) in text.iter().enumerate().skip(start + 1) {
+        match b {
+            b'{' => depth += 1,
+            b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i + 1);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 impl<'a> Parser<'a> {
@@ -785,6 +905,34 @@ impl<'a> Parser<'a> {
     }
 
     fn region(&mut self) -> Result<RegionKey, TopoError> {
+        // A long key read before on this thread, the same text (mitcad#4966):
+        // the names of a long outline's cap, its edges and vertices each
+        // hold the cap's key, and reading 800 segments for each edge built
+        // as many sets of them.
+        let start = self.pos;
+        let end = region_end(self.text.as_bytes(), start);
+        if let Some(end) = end.filter(|end| end - start >= READ_REGIONS_FROM) {
+            let found =
+                READ_REGIONS.with(|read| read.borrow().get(&self.text[start..end]).cloned());
+            if let Some(region) = found {
+                self.pos = end;
+                return Ok(region);
+            }
+        }
+        let region = self.region_read()?;
+        if let Some(end) = end.filter(|end| *end == self.pos && end - start >= READ_REGIONS_FROM) {
+            READ_REGIONS.with(|read| {
+                let mut read = read.borrow_mut();
+                if read.len() >= READ_REGIONS_KEPT {
+                    read.clear();
+                }
+                read.insert(self.text[start..end].to_owned(), region.clone());
+            });
+        }
+        Ok(region)
+    }
+
+    fn region_read(&mut self) -> Result<RegionKey, TopoError> {
         self.expect("r{", "'r{'")?;
         // A whole text (mitcad#4339): `r{t<n>}`, a text and no contour.
         if self.peek() == Some(b't') {
@@ -1278,5 +1426,81 @@ mod tests {
             FaceName::replaced(FeatureUid(9), "F3:import(2)".parse().unwrap()),
         );
         assert_eq!(edge.features(), BTreeSet::from([FeatureUid(9)]));
+    }
+
+    /// Line i of a closed outline of `n` lines c1..cn.
+    fn outline_line(n: u32, i: u32) -> SegmentKey {
+        let k = |j: u32| c(1 + (j + n) % n);
+        SegmentKey::between(k(i), k(i + n - 1), k(i + 1))
+    }
+
+    /// A long outline's key (mitcad#4966, GitHub mitcad/Mitcad#1285): its
+    /// text is written once for the copies that share it and stays what
+    /// the segments write; the cap's edge names read back share one key, as
+    /// equal as before, and a key whose curves are a face's edges (braces
+    /// within it) reads back the same.
+    #[test]
+    fn a_long_outline_key_is_written_once_and_read_back_shared() {
+        let n = 800;
+        let key = RegionKey::new((0..n).map(|i| outline_line(n, i))).unwrap();
+        let written: Vec<String> = key.segments().map(|s| s.to_string()).collect();
+        let text = format!("r{{{}}}", written.join(","));
+        assert!(text.len() > READ_REGIONS_FROM);
+        assert_eq!(key.to_string(), text);
+        assert_eq!(key.clone().to_string(), text);
+        assert_eq!(text.parse::<RegionKey>().unwrap(), key);
+
+        let f2 = FeatureUid(2);
+        let cap = FaceName::start(f2, key.clone());
+        let edges: Vec<EdgeName> = (0..n)
+            .map(|i| EdgeName::new(cap.clone(), FaceName::side(f2, outline_line(n, i))))
+            .collect();
+        let read: Vec<EdgeName> = edges
+            .iter()
+            .map(|e| e.to_string().parse().unwrap())
+            .collect();
+        assert_eq!(read, edges);
+        let keys: Vec<&RegionKey> = read
+            .iter()
+            .flat_map(|e| e.faces.iter())
+            .filter_map(|f| match &f.key {
+                Some(RoleKey::Region(region)) => Some(region),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(keys.len(), n as usize);
+        assert!(
+            keys.iter()
+                .all(|k| Arc::ptr_eq(&k.segments, &keys[0].segments))
+        );
+        // Ordered as their texts, as before.
+        let mut sorted = edges.clone();
+        sorted.sort();
+        let mut texts: Vec<String> = edges.iter().map(|e| e.to_string()).collect();
+        texts.sort();
+        assert_eq!(
+            sorted.iter().map(|e| e.to_string()).collect::<Vec<_>>(),
+            texts
+        );
+
+        // Curves on a face's edges: braces within the key.
+        let on_edges = RegionKey::new((0..40).map(|i| SegmentKey {
+            curve: CurveId::FaceEdge(Box::new(FaceBoundaryRef::Named(EdgeName::new(
+                FaceName::side(f2, outline_line(n, i)),
+                cap.clone(),
+            )))),
+            ends: None,
+            occurrence: None,
+        }))
+        .unwrap();
+        let text = on_edges.to_string();
+        let first: RegionKey = text.parse().unwrap();
+        let again: RegionKey = text.parse().unwrap();
+        assert_eq!(first, on_edges);
+        assert!(Arc::ptr_eq(&first.segments, &again.segments));
+        let face: FaceName = format!("F5:start({text})#1").parse().unwrap();
+        assert_eq!(face.to_string(), format!("F5:start({text})#1"));
+        // Not closed: refused as before, also after the key was read.
+        assert!(text[..text.len() - 1].parse::<RegionKey>().is_err());
     }
 }

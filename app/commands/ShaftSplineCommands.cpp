@@ -165,25 +165,33 @@ CommandDef shaftSplineCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("A face of a shaft's spline, in this component or another, whose sizes the bore's spline takes"))
           .withoutMeshes()
           .withActiveAfterPreselection(), // after a face selected before (mitcad#3168)
-      choiceInput(QStringLiteral("standard"), QObject::tr("Standard"), kStandards, kIso4156).withVisible(unmated),
+      choiceInput(QStringLiteral("standard"), QObject::tr("Standard"), kStandards, kIso4156)
+          .withTooltip(QObject::tr("Involute teeth of ISO 4156 or DIN 5480, or ISO 14's straight-sided keys"))
+          .withVisible(unmated),
       // The sizes are numbers, not words: options the panel shows as they
       // are, without a translation (withChoices).
       choiceInput(QStringLiteral("size"), QObject::tr("Size"), {}, QStringLiteral("6x23x26"))
           .withChoices([](const CommandState&) { return iso14Sizes(); })
+          .withTooltip(QObject::tr("The number of keys, the minor and the major diameter, light or medium series"))
           .withVisible(standardIn({kIso14})),
       valueInput(QStringLiteral("reference_diameter"), QObject::tr("Reference Diameter"), ValueKind::Length,
                  QStringLiteral("25 mm"))
           .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The first number of the DIN 5480 size; a shaft's face fills it in"))
           .withVisible(standardIn({kDin5480})),
       valueInput(QStringLiteral("module"), QObject::tr("Module"), ValueKind::Length, QStringLiteral("1.25 mm"))
           .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The tooth size: the pitch is pi times it"))
           .withVisible(involute),
       valueInput(QStringLiteral("teeth"), QObject::tr("Teeth"), ValueKind::Unitless, QStringLiteral("24"))
           .withStepMinimum(6)
+          .withTooltip(QObject::tr("The number of teeth, 6 to 100; picking the face fills it in from its diameter"))
           .withVisible(involute),
       choiceInput(QStringLiteral("pressure_angle"), QObject::tr("Pressure Angle"), kAngles, QStringLiteral("30"))
+          .withTooltip(QObject::tr("The flanks' angle; only 30° offers a choice of root"))
           .withVisible(iso4156),
       choiceInput(QStringLiteral("root"), QObject::tr("Root"), kRoots, QStringLiteral("flat"))
+          .withTooltip(QObject::tr("The shape of the spaces' bottom: flat or rounded"))
           .withVisible([iso4156](const CommandState& state) {
             return iso4156(state) && state.choice(QStringLiteral("pressure_angle")) == QStringLiteral("30");
           }),
@@ -202,6 +210,7 @@ CommandDef shaftSplineCommand(const CommandContext& context) {
       checkInput(QStringLiteral("flip"), QObject::tr("Flip"), false)
           .withTooltip(QObject::tr("Start from the face's other end")),
       valueInput(QStringLiteral("angle"), QObject::tr("Angle"), ValueKind::Angle, QStringLiteral("0 deg"))
+          .withTooltip(QObject::tr("Turns the first tooth about the axis"))
           .withVisible(unmated),
   };
   def.enabled = [&context] { return hasBodies(context); };

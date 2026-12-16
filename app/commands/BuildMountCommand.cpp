@@ -1655,7 +1655,9 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
       valueInput(kAcross, QObject::tr("Across"), ValueKind::Length, QStringLiteral("0 mm"))
           .withVisible(profileMount)
           .withTooltip(QObject::tr("Across the side from its middle")),
-      choiceInput(kRotate, QObject::tr("Rotate"), kTurns, QStringLiteral("0")).withVisible(profileMount),
+      choiceInput(kRotate, QObject::tr("Rotate"), kTurns, QStringLiteral("0"))
+          .withVisible(profileMount)
+          .withTooltip(QObject::tr("Turns the component in quarter turns about the side's normal")),
       checkInput(kFlip, QObject::tr("Flip"))
           .withVisible(profileMount)
           .withTooltip(QObject::tr("End for end along the profile")),
@@ -1678,14 +1680,16 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
           .withVisible([](const CommandState& state) { return rivetNuts(state) && profileMount(state); })
           .withTooltip(QObject::tr("The rivet nut's head: a flat collar or a thin reduced one")),
       choiceInput(kRivetMaterial, QObject::tr("Material"), kRivetMaterials, QStringLiteral("steel"))
-          .withVisible([](const CommandState& state) { return rivetNuts(state) && profileMount(state); }),
+          .withVisible([](const CommandState& state) { return rivetNuts(state) && profileMount(state); })
+          .withTooltip(QObject::tr("What the rivet nuts set in the tube's wall are made of")),
       choiceInput(kDepth, QObject::tr("Depth"), kDepths, QStringLiteral("first_wall"))
           .withChoiceIcons(kDepthIcons)
           .withVisible([](const CommandState& state) { return !rivetNuts(state) && profileMount(state); })
           .withTooltip(QObject::tr("How deep the profile's holes go: through its first wall, through the whole "
                                    "profile, or the Distance")),
       valueInput(kDistance, QObject::tr("Distance"), ValueKind::Length, QStringLiteral("10 mm"))
-          .withVisible([](const CommandState& state) { return !rivetNuts(state) && profileMount(state); }),
+          .withVisible([](const CommandState& state) { return !rivetNuts(state) && profileMount(state); })
+          .withTooltip(QObject::tr("How deep the profile's holes go into it from the side's face")),
       checkInput(kScrews, QObject::tr("Screws"))
           .withVisible(profileMount)
           .withTooltip(QObject::tr("Library screws in the holes, their length chosen for the component and hole")),
@@ -1720,7 +1724,9 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
           .withVisible(profileMount)
           .withTooltip(QObject::tr("Auto: the size the component's holes clear; "
                                    "or a size for the profile's holes and screws")),
-      checkInput(kWasher, QObject::tr("Washer"), true).withVisible(profileMount),
+      checkInput(kWasher, QObject::tr("Washer"), true)
+          .withVisible(profileMount)
+          .withTooltip(QObject::tr("A washer under each screw's head; none under a countersunk head")),
       checkInput(kNut, QObject::tr("Nut"))
           .withVisible(profileMount)
           .withTooltip(QObject::tr("A nut behind a drilled hole")),

@@ -22,6 +22,7 @@
 #include "ToolbarPins.hpp"
 
 class QAction;
+class QContextMenuEvent;
 class QEvent;
 class QHBoxLayout;
 class QMenu;
@@ -192,6 +193,12 @@ public:
   // while the group has the command (QuickAccessSettings::choose). Off (no
   // Qt quick-access group), no such entry.
   void setQuickAccessEntries(bool on) { m_quickAccessEntries = on; }
+  // The window's menu of its panels (mitcad#5007, the Docked layout): with
+  // it set, the tabs' menu that a right-click on an empty part of the
+  // toolbar panel opens ends with a separator and the entries of the menu
+  // it returns (a new menu the ribbon owns, or none). Unset (Floating), the
+  // tabs' menu alone.
+  void setPanelMenu(std::function<QMenu*()> panels) { m_panelMenu = std::move(panels); }
 
   Presentation presentation() const { return m_presentation; }
   // The workspace tabs. In the Mac presentation the bar is not part of the
@@ -328,7 +335,9 @@ public:
   // each entry's place, "Ribbon workspace entry MAKE at x,y".
   void openWorkspaceMenu();
   // setPanel: the model's workspace's tab shown last (the Start page left
-  // by the design's tab), else the first tab there.
+  // by the design's tab), else the first tab there; never START (the first
+  // model tab instead, mitcad#5067). The tab bar's current tab; no
+  // tabChanged when it is that tab already (MainWindow::keepStartPageInStep).
   void showWorkspaceTab();
   // The title row's Home (setPanel): where the Start tab is shown from, so
   // logged as the START tab's place ("Ribbon tab START at x,y").
@@ -386,8 +395,11 @@ public:
   // the + button, the one shown: the model tabs with ticks, Customize
   // Toolbar… and Reset Toolbar. Logged as "Ribbon tabs menu SOLID: Solid |
   // Surface | ... | - | Customize Toolbar… | Reset Toolbar" and, with the
-  // ticks, "Ribbon tabs menu shown: SOLID, SURFACE, ...".
-  void showTabsMenu(const QString& tab, const QPoint& global);
+  // ticks, "Ribbon tabs menu shown: SOLID, SURFACE, ...". From an empty part
+  // of the toolbar panel (`fromPanel`, mitcad#5007) the window's panels
+  // follow when setPanelMenu gave them, logged as "Ribbon panel menu SOLID:
+  // Solid | ... | Reset Toolbar | - | Browser | ...".
+  void showTabsMenu(const QString& tab, const QPoint& global, bool fromPanel = false);
   // Customize Toolbar… of a tab: a dialog of every command of its groups
   // (in a submenu as "Pattern › Rectangular Pattern"), each with a check
   // box, ticked when the command has a button on the toolbar (its own in
@@ -497,6 +509,9 @@ public:
 
 protected:
   void showEvent(QShowEvent* event) override;
+  // A right-click on an empty part of the toolbar panel (mitcad#5007): the
+  // tabs' menu of the tab shown; elsewhere (a control) ignored, as before.
+  void contextMenuEvent(QContextMenuEvent* event) override;
 
 private:
   // A group and the widths needed to collapse its complete pinned row.
@@ -663,6 +678,15 @@ private:
   // Customize Toolbar… and Reset Toolbar of `tab` in a menu (the tabs' menu,
   // a command row's menu).
   void addToolbarEntries(QMenu* menu, const QString& tab);
+  // Whether `at` (the ribbon's coordinates) is an empty part of the toolbar
+  // panel (mitcad#5007): the tab row's free room, the page around and
+  // between the group cards, a card's room that is no button or name; not
+  // a control (a button, the tabs, the search field, the workspace
+  // selector, a tab's own row or content).
+  bool isEmptyPart(const QPoint& at) const;
+  // An empty spot of the shown page, in the ribbon's coordinates, or (-1,
+  // -1): the room after the last group, else the margin under the groups.
+  QPoint pageFreePoint() const;
   // The places logLayout logs: the tabs, the group menus, the split buttons.
   QStringList layoutLines() const;
   // When groups do not fit, collapse pinned rows from the right. Complete
@@ -797,6 +821,7 @@ private:
   ToolbarPins m_pins;         // mitcad#1001
   std::function<bool(const QString&)> m_navigationBarPinned; // mitcad#1589
   bool m_quickAccessEntries = false;                         // setQuickAccessEntries
+  std::function<QMenu*()> m_panelMenu;                       // setPanelMenu (mitcad#5007)
   QHash<QString, QWidget*> m_pageOfTab;        // the row of groups, by tab
   QPointer<QToolButton> m_pinDrag;             // the pinned button pressed
   QPoint m_pinDragStart;                       // where (global)

@@ -29,7 +29,7 @@
 //! Where SolidCraft's frame is not stored or derived exactly (a midplane's
 //! or a tangent plane's), MitCad's frame is taken, with a note.
 
-use mitcad_model::{ComponentUid, Datum, GeomRef, Kernel};
+use mitcad_model::{ComponentUid, Datum, GeomRef, Kernel, Transform};
 use mitcad_solidcraft::Feature;
 use mitcad_solidcraft::document::{Mat, apply_point, apply_vector, mat_mul};
 use mitcad_solidcraft::inputs::Kind;
@@ -178,10 +178,13 @@ impl<K: Kernel> Importer<'_, '_, K> {
         let g: GeomRef =
             serde_json::from_value(geom.clone()).map_err(|e| format!("plane {geom}: {e}"))?;
         let p = self.doc.resolve_plane(&g)?;
+        // A face of another component's body is found in that component's
+        // coordinates; the sketch sees it moved into its own (mitcad#4893).
+        let t = self.cross_transform(geom).unwrap_or(Transform::IDENTITY);
         Ok(Frame {
-            o: p.origin,
-            x: p.x_axis,
-            y: p.y_axis,
+            o: t.apply_point(p.origin),
+            x: t.apply_vector(p.x_axis),
+            y: t.apply_vector(p.y_axis),
         })
     }
 
@@ -442,6 +445,9 @@ impl<K: Kernel> Importer<'_, '_, K> {
                     .get(&f.id)
                     .and_then(|m| m.last())
                     .ok_or_else(|| format!("construction plane {} did not come in", f.name))?;
+                // A plane of another component (the root's, for a sketch of
+                // a component) is linked (mitcad#5088).
+                self.datum_elsewhere(uid, self.component_of(f.component), component);
                 let world = self.planes.get(&f.id).copied();
                 if let Some(n) = final_name {
                     let def = json!({"type": "construction_plane",
@@ -844,6 +850,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
                     .get(&f.id)
                     .and_then(|m| m.last())
                     .ok_or_else(|| format!("{name} did not come in"))?;
+                self.datum_elsewhere(uid, self.component_of(f.component), component);
                 json!(uid.to_string())
             }
             // A 3D curve's node (`w3:1`, format 52) and a 3D curve are

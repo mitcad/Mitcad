@@ -1099,6 +1099,7 @@ pub fn rapid_cuts_alone(program: &Program, stock: &HeightMap) -> Vec<RapidCut> {
             safe_z: program.safe_z,
             operations: vec![op.clone()],
             manual: Vec::new(),
+            failed_checks: Vec::new(),
         };
         simulate(&one, stock.clone(), None, |_, _| {})
             .rapid_cuts
@@ -1253,6 +1254,14 @@ fn lowest_around(part: &HeightMap, k: usize) -> f64 {
     let g = part.grid;
     let (i, j) = (k % g.nx, k / g.nx);
     let mut low = part.z[k];
+    // On the grid's edge the neighbour beyond is beside the part: the grid
+    // covers the stock, so a part as wide as its stock has its walls there,
+    // and a tool along such a wall (an outside contour on stock without a
+    // side margin) only touches it. The nodes a step inside still tell a
+    // cut into the part.
+    if i == 0 || j == 0 || i + 1 == g.nx || j + 1 == g.ny {
+        low = low.min(part.bottom);
+    }
     for jj in j.saturating_sub(1)..=(j + 1).min(g.ny - 1) {
         for ii in i.saturating_sub(1)..=(i + 1).min(g.nx - 1) {
             low = low.min(part.z[g.index(ii, jj)]);

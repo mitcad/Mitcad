@@ -108,9 +108,11 @@ impl<K: Kernel> Document<K> {
         }
         let room = self.cache.budget().map(|budget| {
             let preview = self.preview.iter().flat_map(|p| p.result.results.iter());
+            // And a sketch edit's results from before it (mitcad#4952).
+            let before_edit = self.held_results.iter().flat_map(|h| h.results().iter());
             let held = self
                 .cache
-                .held_bytes(self.result.results.iter().chain(preview));
+                .held_bytes(self.result.results.iter().chain(preview).chain(before_edit));
             budget.saturating_sub(held)
         });
         let adopted = self

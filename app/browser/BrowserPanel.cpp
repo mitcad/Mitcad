@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdlib>
 #include <functional>
 #include <iterator>
 #include <optional>
@@ -58,6 +59,7 @@
 #include "../files/DesignPresetIcons.hpp"
 #include "Bindings.hpp"
 #include "BrowserVariants.hpp"
+#include "EyeSwipe.hpp"
 #include "ComponentColors.hpp"
 #include "ComponentOrigin.hpp"
 #include "FeatureStatus.hpp"
@@ -157,8 +159,12 @@ constexpr int kSketchButtonsRole = Qt::UserRole + 22;
 // A body's or a sketch's row whose Selectable is off in its occurrence
 // (mitcad#3244): the unselectable marker, the crossed pointer in the accent
 // colour, left of its eye, in the isolated marker's place; left of the
-// isolated marker on a row that has both (mitcad#3604).
+// isolated marker on a row that has both (mitcad#3604). Its value says why
+// (mitcad#5140): kUnselectableOwn for the row's own entry, kUnselectableInside
+// for a placed component's row with something inside it left out.
 constexpr int kUnselectableRole = Qt::UserRole + 23;
+constexpr int kUnselectableOwn = 1;
+constexpr int kUnselectableInside = 2;
 // A row at one end of a geometry link between components (mitcad#3288): the
 // lines its marker's tooltip lists ("Uses Extrude1 in Bracket:1", "Used by
 // Sketch2 in Plate:1"), one per counterpart; none without one.
@@ -383,6 +389,13 @@ QStringList rowMarkers(const QModelIndex& index) {
     }
   }
   return markers;
+}
+
+// The unselectable marker's tooltip (mitcad#3244, mitcad#5140): the row's
+// own Selectable off, or (a component's row) something inside it.
+QString unselectableMarkerTip(const QVariant& role) {
+  return role.toInt() == kUnselectableInside ? BrowserPanel::tr("Something in it is not selectable in the view")
+                                             : BrowserPanel::tr("Not selectable in the view");
 }
 
 // Whether a row's marker is its Assembly Pose marker (mitcad#3494), which a
@@ -1206,7 +1219,9 @@ public:
         // component" or "Isolated body" (mitcad#3243, mitcad#3604).
         tip = isolatedMarkerTip(index);
       } else if (at.unselectable.contains(event->pos())) {
-        tip = BrowserPanel::tr("Not selectable in the view"); // mitcad#3244: Selectable off in its menu
+        // mitcad#3244: Selectable off in its menu; mitcad#5140: something
+        // inside a component's row.
+        tip = unselectableMarkerTip(index.data(kUnselectableRole));
       } else if (at.eye.contains(event->pos())) {
         // A conditioned row's bulb says what a click does to it (mitcad#863).
         // Left out by Isolate alone (mitcad#1700): a click shows it too and
@@ -1871,6 +1886,31 @@ QString analysisIcon(const QString& type) {
 // mitcad#2664): no light bulb, never dimmed as hidden.
 bool analysisDrawn(const QString& type) { return type != QStringLiteral("interference"); }
 
+// Esc during an eye swipe (mitcad#5167), wherever the keyboard is: it
+// cancels the swipe and goes nowhere else (no command's panel, no shortcut
+// takes it). Installed on the application while the swipe goes on.
+class EyeSwipeKeys : public QObject {
+public:
+  EyeSwipeKeys(QObject* parent, std::function<void()> cancel) : QObject(parent), m_cancel(std::move(cancel)) {}
+
+protected:
+  bool eventFilter(QObject* watched, QEvent* event) override {
+    if (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress) {
+      if (static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
+        event->accept();
+        if (event->type() == QEvent::KeyPress) {
+          m_cancel();
+        }
+        return true;
+      }
+    }
+    return QObject::eventFilter(watched, event);
+  }
+
+private:
+  std::function<void()> m_cancel;
+};
+
 } // namespace
 
 SelectionItem BrowserNode::item() const {
@@ -1956,6 +1996,10 @@ public:
     m_renameTimer.setSingleShot(true);
     QObject::connect(&m_renameTimer, &QTimer::timeout, this, [this] { emit m_panel.renameClicked(m_renameNode); });
     TestSync::watch(&m_renameTimer); // UI tests wait for the rename to start
+    // The eye swipe at the rows' edges scrolls them (mitcad#5167).
+    m_swipeScroll.setInterval(60);
+    QObject::connect(&m_swipeScroll, &QTimer::timeout, this, [this] { scrollSwipe(); });
+    m_swipeKeys = new EyeSwipeKeys(this, [this] { cancelSwipe(); });
   }
 
   QSize minimumSizeHint() const override { return dockedTreeMinimumSize(this, QTreeWidget::minimumSizeHint()); }
@@ -2376,9 +2420,26 @@ protected:
   // name is edited: they open and fold the current row before any shortcut
   // of the window takes them (a rename's editor has the keyboard then, and
   // the 3D view's keys never come here).
+  // Copy or Paste on a CAM folder, setup or operation row.
+  bool camClipboardKey(QKeyEvent* key) const {
+    QTreeWidgetItem* item = currentItem();
+    if (item == nullptr || !(key->matches(QKeySequence::Copy) || key->matches(QKeySequence::Paste))) {
+      return false;
+    }
+    const BrowserNode::Type type = m_panel.nodeOf(item).type;
+    return type == BrowserNode::Type::CamFolder || type == BrowserNode::Type::CamSetup ||
+           type == BrowserNode::Type::CamOperation;
+  }
+
   bool event(QEvent* event) override {
     if (event->type() == QEvent::ShortcutOverride && state() != QAbstractItemView::EditingState &&
         isFoldKey(static_cast<QKeyEvent*>(event))) {
+      event->accept();
+      return true;
+    }
+    // Ctrl+C and Ctrl+V on a CAM row are the Browser's, not sketch Copy's.
+    if (event->type() == QEvent::ShortcutOverride && state() != QAbstractItemView::EditingState &&
+        camClipboardKey(static_cast<QKeyEvent*>(event))) {
       event->accept();
       return true;
     }
@@ -2406,6 +2467,8 @@ protected:
     const QPoint at = event->position().toPoint();
     m_partPress = false;
     m_pressedBinding = QPersistentModelIndex();
+    endSwipe(false); // a release that never came (mitcad#5167)
+    m_eyePress = BrowserNode();
     // A right click on a selection set's row keeps the selection
     // (mitcad#2192): its menu's Add Selection and Replace with Selection
     // take it; selecting the row would select the set's members instead.
@@ -2479,6 +2542,17 @@ protected:
 
   void mouseMoveEvent(QMouseEvent* event) override {
     if (m_partPress) {
+      // A press on an eye moved past the drag distance: the eye swipe
+      // (mitcad#5167) over the rows the pointer passes.
+      if (m_eyePress.isValid() && (event->buttons() & Qt::LeftButton)) {
+        const QPoint at = event->position().toPoint();
+        if (!m_swiping && (at - m_eyePressAt).manhattanLength() >= QApplication::startDragDistance()) {
+          startSwipe();
+        }
+        if (m_swiping) {
+          swipeTo(at);
+        }
+      }
       event->accept();
       return;
     }
@@ -2504,6 +2578,11 @@ protected:
     if (m_partPress) {
       if (event->button() == Qt::LeftButton) {
         m_partPress = false;
+        if (m_swiping) {
+          swipeTo(event->position().toPoint());
+          endSwipe(false);
+        }
+        m_eyePress = BrowserNode();
         const QPersistentModelIndex pressed = std::exchange(m_pressedBinding, QPersistentModelIndex());
         const QPoint at = event->position().toPoint();
         if (QTreeWidgetItem* item = itemFromIndex(pressed); item != nullptr && item == itemAt(at)) {
@@ -2593,6 +2672,8 @@ protected:
   void mouseDoubleClickEvent(QMouseEvent* event) override {
     // A double-click keeps its own action: no slow second click.
     cancelSlowClick();
+    endSwipe(false);
+    m_eyePress = BrowserNode();
     // A quick second click on a light bulb or a fold control (mitcad#3257:
     // it folds the row again, and runs no row's double-click) is a click of
     // its own.
@@ -2632,6 +2713,10 @@ protected:
       // as it is, and the keys start no search for a name.
       if (isFoldKey(event)) {
         foldRow(item, event->key() == Qt::Key_Plus);
+        return;
+      }
+      if (camClipboardKey(event)) {
+        emit m_panel.camClipboardRequested(m_panel.nodeOf(item), event->matches(QKeySequence::Paste));
         return;
       }
       if (isDeleteKey(event->key())) {
@@ -2958,6 +3043,10 @@ private:
                                 .arg(node.path.isEmpty() ? node.name : node.path,
                                      doubleClick ? QStringLiteral("double-click") : QStringLiteral("press"));
       emit m_panel.eyeClicked(node);
+      // Moved past the drag distance, the press becomes an eye swipe
+      // (mitcad#5167, mouseMoveEvent), from this row as it was.
+      m_eyePress = node;
+      m_eyePressAt = at;
       return true;
     }
     if (node.type == BrowserNode::Type::Component && parts.radio.contains(at)) {
@@ -3005,6 +3094,97 @@ private:
     return false;
   }
 
+  // The eye swipe (mitcad#5167, GitHub mitcad/Mitcad#1700): the press on
+  // an eye (m_eyePress) moved past the drag distance. The rows whose eyes
+  // the pointer passes, up or down, across folders and levels, go to the
+  // controller each once (eyeSwipePassed), which sets them to the first
+  // row's new state; the release ends it, Esc (anywhere) cancels it. At the
+  // rows' top or bottom edge the rows scroll.
+  void startSwipe() {
+    m_swiping = true;
+    const QString key = m_panel.keyOf(m_eyePress);
+    m_swipePassed.start(key);
+    m_swipeY = m_eyePressAt.y();
+    m_swipeAt = m_eyePressAt;
+    m_swipeHeading = 0;
+    emit m_panel.eyeSwipeStarted(m_eyePress, key);
+    QCoreApplication::instance()->installEventFilter(m_swipeKeys);
+    m_swipeScroll.start();
+  }
+
+  // The rows from the last place to `at`, those with an eye passed.
+  void swipeTo(const QPoint& at) {
+    if (at.y() != m_swipeAt.y()) {
+      m_swipeHeading = at.y() < m_swipeAt.y() ? -1 : 1;
+    }
+    m_swipeAt = at;
+    const int bottom = std::max(0, viewport()->height() - 1);
+    const int to = std::clamp(at.y(), 0, bottom);
+    const int from = std::clamp(m_swipeY, 0, bottom);
+    m_swipeY = to;
+    // Every few pixels between them: a fast move passes every row.
+    QStringList keys;
+    const int steps = std::abs(to - from) / 4 + 1;
+    for (int i = 0; i <= steps; ++i) {
+      const int y = i == steps ? to : from + (to - from) * i / steps;
+      const QModelIndex index = indexAt(QPoint(columnViewportPosition(kName) + 1, y));
+      QTreeWidgetItem* const item = index.isValid() ? itemFromIndex(index.siblingAtColumn(kName)) : nullptr;
+      if (item == nullptr) {
+        continue;
+      }
+      const BrowserNode node = m_panel.nodeOf(item);
+      if (node.hasEye) {
+        const QString key = m_panel.keyOf(node);
+        if (keys.isEmpty() || keys.last() != key) {
+          keys << key;
+        }
+      }
+    }
+    // Each passed once; the controller reads the row as it is when it
+    // comes to it (an earlier row's change may hide it with its parent).
+    for (const QString& key : m_swipePassed.take(keys)) {
+      emit m_panel.eyeSwipePassed(key);
+    }
+  }
+
+  // The rows scrolled while the pointer is at their top or bottom edge,
+  // one step at a time, and the rows coming under it passed.
+  void scrollSwipe() {
+    if (!m_swiping) {
+      m_swipeScroll.stop();
+      return;
+    }
+    const int band = std::max(12, fontMetrics().height());
+    const int direction = eye_swipe::scrollDirection(m_swipeAt.y(), viewport()->height(), band);
+    // Inside the rows' edge band only the way the pointer last moved (a
+    // swipe from a row at the top that goes down does not scroll up);
+    // beyond the edge always.
+    const bool beyond = m_swipeAt.y() < 0 || m_swipeAt.y() >= viewport()->height();
+    if (direction == 0 || (!beyond && direction != m_swipeHeading)) {
+      return;
+    }
+    QScrollBar* const bar = verticalScrollBar();
+    const int before = bar->value();
+    bar->setValue(before + direction * std::max(1, bar->singleStep()));
+    if (bar->value() != before) {
+      swipeTo(m_swipeAt);
+    }
+  }
+
+  // The swipe ended by the release, or cancelled by Esc (the press stays
+  // consumed until its release).
+  void endSwipe(bool cancelled) {
+    if (!m_swiping) {
+      return;
+    }
+    m_swiping = false;
+    m_eyePress = BrowserNode();
+    m_swipeScroll.stop();
+    QCoreApplication::instance()->removeEventFilter(m_swipeKeys);
+    emit m_panel.eyeSwipeEnded(cancelled);
+  }
+  void cancelSwipe() { endSwipe(true); }
+
   // A rectangle of the viewport in global coordinates.
   QRect globalRect(const QRect& rect) const { return QRect(viewport()->mapToGlobal(rect.topLeft()), rect.size()); }
 
@@ -3025,6 +3205,18 @@ private:
   // moves and release are consumed too (mitcad#344).
   bool m_partPress = false;
   QPersistentModelIndex m_pressedBinding;
+  // The eye swipe (mitcad#5167): the row whose eye was pressed, as it was,
+  // and where; the swipe, the rows it passed, the last row place taken and
+  // the pointer's place, its scrolling at the edges and its Esc.
+  BrowserNode m_eyePress;
+  QPoint m_eyePressAt;
+  bool m_swiping = false;
+  eye_swipe::Passed m_swipePassed;
+  int m_swipeY = 0;
+  QPoint m_swipeAt;
+  int m_swipeHeading = 0; // the way the pointer last moved: -1 up, 1 down
+  QTimer m_swipeScroll;
+  QObject* m_swipeKeys = nullptr;
   // A slow second click (mitcad#177): the press that may be one, where it
   // was, and the row it renames when the timer fires.
   bool m_renamePress = false;
@@ -3980,16 +4172,30 @@ void BrowserPanel::addCurveRows(QTreeWidgetItem* sketchRow) {
 }
 
 void BrowserPanel::hoverFeature(const BrowserNode& node) {
-  // A feature's, a sketch's or a construction feature's row: the places
-  // its notices name (mitcad#1327).
-  const bool feature = node.type == BrowserNode::Type::Feature || node.type == BrowserNode::Type::Sketch ||
-                       node.type == BrowserNode::Type::Datum;
-  const QString uid = feature ? node.uid : QString();
-  if (uid == m_hoveredFeature) {
+  // A feature's or a construction feature's row: the places its notices
+  // name (mitcad#1327). A sketch's row (mitcad#4947): the sketch itself
+  // with its notices' places, one row at a time (the same sketch under
+  // another feature or in another occurrence is another row).
+  const bool sketch = node.type == BrowserNode::Type::Sketch;
+  const bool feature = node.type == BrowserNode::Type::Feature || node.type == BrowserNode::Type::Datum;
+  static const QString kSketchRow = QStringLiteral("sketch-row:");
+  const QString key = sketch ? kSketchRow + keyOf(node) : feature ? node.uid : QString();
+  if (key == m_hoveredFeature) {
     return;
   }
-  m_hoveredFeature = uid;
-  emit featureHovered(uid);
+  const bool wasSketch = m_hoveredFeature.startsWith(kSketchRow);
+  m_hoveredFeature = key;
+  if (sketch) {
+    emit sketchHovered(node);
+    return;
+  }
+  if (wasSketch) {
+    emit sketchHovered(BrowserNode());
+    if (!feature) {
+      return; // left: nothing more to clear
+    }
+  }
+  emit featureHovered(feature ? node.uid : QString());
 }
 
 void BrowserPanel::hoverJoint(const BrowserNode& node) {
@@ -4169,6 +4375,8 @@ QString BrowserPanel::keyOf(const BrowserNode& node) const {
     return QStringLiteral("cam-profile:") + node.uid;
   case BrowserNode::Type::CamPattern: // PT2: by its place in its setup's patterns
     return QStringLiteral("cam-pattern:") + node.uid;
+  case BrowserNode::Type::CamOperationTool: // 2026-12-12: by its operation
+    return QStringLiteral("cam-op-tool:") + node.uid;
   case BrowserNode::Type::BodyFolder: // mitcad#1802
     return QStringLiteral("body-folder:") + node.uid + at;
   case BrowserNode::Type::SketchCurve: // mitcad#1978: under each of its sketch's rows
@@ -4191,6 +4399,10 @@ QString BrowserPanel::keyOf(const BrowserNode& node) const {
     return QStringLiteral("positions");
   case BrowserNode::Type::Position:
     return QStringLiteral("position:") + node.uid;
+  case BrowserNode::Type::PurchasedItems: // mitcad#5005
+    return QStringLiteral("purchased-items");
+  case BrowserNode::Type::PurchasedItem:
+    return QStringLiteral("purchased-item:") + node.uid;
   case BrowserNode::Type::None:
     break;
   }
@@ -4351,14 +4563,17 @@ QTreeWidgetItem* BrowserPanel::addRow(QTreeWidgetItem* parent, const BrowserNode
   // it comes and goes ("Browser unselectable marker Root/Bodies/Body1:
   // shown", "...: hidden").
   // A placed component's row whose whole occurrence is left out
-  // (mitcad#3292) has the same marker.
+  // (mitcad#3292) has the same marker, and so has one with anything inside
+  // it left out (mitcad#5140: a body, a sketch or an occurrence in it), also
+  // collapsed; the role says which (kUnselectableInside) for the tooltip.
   const bool placedComponent = node.type == BrowserNode::Type::Component && !node.occurrence.isEmpty();
   if (node.type == BrowserNode::Type::Body || node.type == BrowserNode::Type::Sketch || placedComponent) {
-    stored.unselectable = placedComponent
-                              ? DocumentSnapshot::unselectableOccurrence(m_unselectable, node.occurrence)
-                              : DocumentSnapshot::unselectableHas(m_unselectable, node.uid, node.occurrence);
+    const bool own = placedComponent ? DocumentSnapshot::unselectableOccurrence(m_unselectable, node.occurrence)
+                                     : DocumentSnapshot::unselectableHas(m_unselectable, node.uid, node.occurrence);
+    stored.unselectable =
+        own || (placedComponent && DocumentSnapshot::unselectableInside(m_unselectable, node.occurrence));
     if (node.hasEye && stored.unselectable) {
-      item->setData(kName, kUnselectableRole, true);
+      item->setData(kName, kUnselectableRole, own ? kUnselectableOwn : kUnselectableInside);
     }
     if (stored.unselectable != m_loggedUnselectable.contains(stored.path)) {
       if (stored.unselectable) {
@@ -4477,7 +4692,8 @@ QTreeWidgetItem* BrowserPanel::addRow(QTreeWidgetItem* parent, const BrowserNode
                     node.type == BrowserNode::Type::Decals || node.type == BrowserNode::Type::ExplodeViews ||
                     node.type == BrowserNode::Type::ConstructionSet || // mitcad#2514: its new items in sight
                     node.type == BrowserNode::Type::ComponentVariants || // mitcad#2691: its occurrences' values
-                    node.type == BrowserNode::Type::Positions;           // mitcad#3705
+                    node.type == BrowserNode::Type::Positions ||         // mitcad#3705
+                    node.type == BrowserNode::Type::PurchasedItems;      // mitcad#5005
   item->setExpanded(m_expanded.value(key, open));
   return item;
 }
@@ -6398,6 +6614,25 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
                                               .arg(opTool);
         }
         QTreeWidgetItem* opItem = addRow(opParent, op, icon, opTip);
+        // Its tool under it (2026-12-12): which tool cuts it, without
+        // opening it.
+        {
+          BrowserNode toolRow;
+          toolRow.type = BrowserNode::Type::CamOperationTool;
+          toolRow.component = rootNode.uid;
+          toolRow.uid = op.uid;
+          toolRow.camSetup = row.uid;
+          const QString toolName = operation.value(QStringLiteral("tool_name")).toString();
+          toolRow.name = toolName.isEmpty() ? QStringLiteral("T%1").arg(opTool)
+                                            : QStringLiteral("T%1 %2").arg(opTool).arg(toolName);
+          QTreeWidgetItem* toolItem =
+              addRow(opItem, toolRow, QStringLiteral("cnc-tool-library"),
+                     toolName.isEmpty() ? tr("T%1: not in the setup's machine's tools").arg(opTool)
+                                        : tr("%1: the tool of %2").arg(toolRow.name, op.name));
+          if (toolName.isEmpty() || toolChanged) {
+            setNameRole(toolItem, ColorRole::WarningText);
+          }
+        }
         if (suppressed) {
           setNameRole(opItem, ColorRole::TextHidden);
         } else if (!problem.isEmpty() || failed) {
@@ -6625,6 +6860,61 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
       addRow(positions, row, QStringLiteral("position"),
              tr("%1: keeps %2; %n sketch(es) project in it", nullptr, users)
                  .arg(row.name, kept.isEmpty() ? tr("nothing") : kept.join(QStringLiteral(", "))));
+    }
+  }
+
+  // The design's purchased items (mitcad#5005): the Purchased Items folder
+  // as the root's last row, apart from the modeled parts, a row per item in
+  // the secondary text color (its designation, and its quantity when more
+  // than 1); an item turned off (quantity 0) grayed, one whose expressions
+  // give nothing in the error's color. No folder without items.
+  {
+    QStringList logged;
+    if (!snapshot.purchasedItems.isEmpty()) {
+      BrowserNode folder;
+      folder.type = BrowserNode::Type::PurchasedItems;
+      folder.component = rootNode.uid;
+      folder.name = tr("Purchased Items");
+      QTreeWidgetItem* items =
+          addRow(rootItem, folder, QStringLiteral("folder"),
+                 tr("Bought but not modeled: rows of the Bill of Materials after the components"));
+      for (const QJsonValue& value : snapshot.purchasedItems) {
+        const QJsonObject purchased = value.toObject();
+        BrowserNode row;
+        row.type = BrowserNode::Type::PurchasedItem;
+        row.component = rootNode.uid;
+        row.uid = purchased.value(QStringLiteral("designation")).toString();
+        const QJsonValue count =
+            purchased.value(QStringLiteral("value")).toObject().value(QStringLiteral("quantity"));
+        const qint64 quantity = count.isDouble() ? count.toInteger() : -1;
+        row.name = quantity > 1 ? tr("%1 × %2").arg(row.uid).arg(quantity) : row.uid;
+        const QString error = mitcad::modelMessage(purchased.value(QStringLiteral("error")).toString());
+        const QString partNumber = purchased.value(QStringLiteral("part_number")).toString();
+        QString about = error.isEmpty() ? tr("Quantity %1").arg(quantity) : error;
+        if (!partNumber.isEmpty()) {
+          about = tr("%1, part number %2").arg(about, partNumber);
+        }
+        QTreeWidgetItem* item = addRow(items, row, QStringLiteral("parts-list"),
+                                       QStringLiteral("%1: %2").arg(row.uid, about));
+        if (!error.isEmpty()) {
+          setNameRole(item, ColorRole::ErrorText);
+        } else if (quantity == 0) {
+          setNameRole(item, ColorRole::TextHidden);
+        } else {
+          setNameRole(item, ColorRole::TextSecondary);
+        }
+        logged << row.name;
+      }
+      if (rootItem->indexOfChild(items) == rootItem->childCount() - 1) {
+        logged.prepend(QStringLiteral("(last row of the root)"));
+      }
+    }
+    // For the UI tests: the folder's rows, or none.
+    const QString line = QStringLiteral("Browser purchased items: %1")
+                             .arg(logged.isEmpty() ? QStringLiteral("none") : logged.join(QStringLiteral("; ")));
+    if (line != m_loggedPurchasedItems) {
+      m_loggedPurchasedItems = line;
+      qDebug().noquote() << line;
     }
   }
 
@@ -7053,7 +7343,9 @@ void BrowserPanel::logRowColours() {
                                                      {ColorRole::ErrorText, "error"},
                                                      {ColorRole::WarningText, "warning"},
                                                      {ColorRole::SuccessText, "success"},
-                                                     {ColorRole::InfoText, "info"}};
+                                                     {ColorRole::InfoText, "info"},
+                                                     // Purchased items (mitcad#5005).
+                                                     {ColorRole::TextSecondary, "secondary"}};
   QHash<int, QStringList> paths;
   for (auto it = m_nodes.cbegin(); it != m_nodes.cend(); ++it) {
     if (const QVariant role = it.key()->data(kName, kTextRole); role.isValid()) {
@@ -7970,6 +8262,30 @@ bool BrowserPanel::eyeShown(const BrowserNode& node) {
   return node.visible && !node.isolatedOut && node.hiddenWith.isEmpty();
 }
 
+BrowserNode BrowserPanel::nodeOfKey(const QString& key) const {
+  if (key.isEmpty()) {
+    return BrowserNode();
+  }
+  for (auto it = m_nodes.cbegin(); it != m_nodes.cend(); ++it) {
+    if (keyOf(it.value()) == key) {
+      return it.value();
+    }
+  }
+  return BrowserNode();
+}
+
+void BrowserPanel::previewEye(const QString& key, bool shown) {
+  for (auto it = m_nodes.cbegin(); it != m_nodes.cend(); ++it) {
+    if (keyOf(it.value()) == key) {
+      it.key()->setData(kName, kEyeRole, shown);
+      it.key()->setData(kName, kEyeIsolatedRole, QVariant());
+      it.key()->setData(kName, kEyeParentRole, QVariant());
+      m_tree->viewport()->update();
+      return;
+    }
+  }
+}
+
 void BrowserPanel::applySetEyes() {
   QVector<QTreeWidgetItem*> setRows;
   for (auto it = m_nodes.cbegin(); it != m_nodes.cend(); ++it) {
@@ -8410,7 +8726,8 @@ void BrowserPanel::logLayout() {
       placeMarker(QStringLiteral("isolated"), parts.isolated, isolatedMarkerTip([item](int role) { return item->data(kName, role); }));
     }
     if (!parts.unselectable.isEmpty()) {
-      placeMarker(QStringLiteral("unselectable"), parts.unselectable, tr("Not selectable in the view"));
+      placeMarker(QStringLiteral("unselectable"), parts.unselectable,
+                  unselectableMarkerTip(item->data(kName, kUnselectableRole)));
     }
     if (!parts.radio.isEmpty()) {
       place(QStringLiteral("Browser radio %1").arg(node.path), parts.radio);

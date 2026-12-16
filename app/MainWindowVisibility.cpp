@@ -73,6 +73,52 @@ bool MainWindow::runVisibilityCommands(const QJsonArray& commands, const QString
   return done;
 }
 
+// The Browser's eye swipe (mitcad#5167): outside a command's panel each
+// row's light bulb is an undo step of its own while the swipe goes on (the
+// view shows it at once); at the swipe's end they become one step, on Esc
+// they are taken back. A command's panel keeps light bulbs outside its undo
+// range (CommandSession::runVisibility): -1, the swipe runs them at its end.
+int MainWindow::visibilityMark() const {
+  if (m_mode == Mode::Command && m_session) {
+    return -1;
+  }
+  return undoDepth();
+}
+
+bool MainWindow::joinVisibilitySteps(int mark, const QString& label) {
+  if (mark < 0) {
+    return false;
+  }
+  const int depth = undoDepth();
+  if (depth <= mark) {
+    return false;
+  }
+  if (depth > mark + 1) {
+    runCommand({{QStringLiteral("cmd"), QStringLiteral("merge_undo")},
+                {QStringLiteral("depth"), mark},
+                {QStringLiteral("label"), label}});
+  }
+  updateActions();
+  return true;
+}
+
+void MainWindow::takeBackVisibilitySteps(int mark) {
+  if (mark < 0) {
+    return;
+  }
+  int undone = 0;
+  for (int guard = undoDepth() - mark + 4; undoDepth() > mark && guard > 0; --guard) {
+    if (!runCommand({{QStringLiteral("cmd"), QStringLiteral("undo")}})) {
+      break;
+    }
+    ++undone;
+  }
+  if (undone > 0) {
+    refreshScene();
+  }
+  updateActions();
+}
+
 QString MainWindow::activeCommandName() const {
   switch (m_mode) {
   case Mode::Command:

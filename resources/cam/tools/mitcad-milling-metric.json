@@ -1,0 +1,6556 @@
+{
+  "format": "mitcad-cam-tool-library",
+  "version": 1,
+  "name": "Milling (metric)",
+  "tools": [
+    {
+      "id": "t-mm-em3a-2",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "2 mm 3F aluminium end mill",
+        "shape": {
+          "kind": "flat"
+        },
+        "diameter": 2,
+        "flute_length": 6,
+        "length": 8,
+        "shank_diameter": 4,
+        "flutes": 3,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "2 x 6 x 4 x 50",
+          "notes": "Aluminium end mill 3F; uncoated/DLC, high helix; aluminium, plastics Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 10000,
+            "feed": 300,
+            "plunge_feed": 90
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 10000,
+            "feed": 240,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 10000,
+            "feed": 240,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 10000,
+            "feed": 210,
+            "plunge_feed": 63
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 420,
+            "plunge_feed": 126
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 10000,
+            "feed": 360,
+            "plunge_feed": 108
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 10000,
+            "feed": 360,
+            "plunge_feed": 108
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 10000,
+            "feed": 480,
+            "plunge_feed": 144
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 10000,
+          "feed": 300,
+          "plunge_feed": 90
+        }
+      }
+    },
+    {
+      "id": "t-mm-em3a-3",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "3 mm 3F aluminium end mill",
+        "shape": {
+          "kind": "flat"
+        },
+        "diameter": 3,
+        "flute_length": 8,
+        "length": 12,
+        "shank_diameter": 4,
+        "flutes": 3,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "3 x 8 x 4 x 50",
+          "notes": "Aluminium end mill 3F; uncoated/DLC, high helix; aluminium, plastics Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 10000,
+            "feed": 450,
+            "plunge_feed": 135
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 10000,
+            "feed": 360,
+            "plunge_feed": 108
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 10000,
+            "feed": 360,
+            "plunge_feed": 108
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 9010,
+            "feed": 283,
+            "plunge_feed": 84
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 630,
+            "plunge_feed": 189
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 10000,
+            "feed": 540,
+            "plunge_feed": 162
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 10000,
+            "feed": 540,
+            "plunge_feed": 162
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 10000,
+            "feed": 720,
+            "plunge_feed": 216
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 10000,
+          "feed": 450,
+          "plunge_feed": 135
+        }
+      }
+    },
+    {
+      "id": "t-mm-em3a-4",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "4 mm 3F aluminium end mill",
+        "shape": {
+          "kind": "flat"
+        },
+        "diameter": 4,
+        "flute_length": 10,
+        "length": 16,
+        "shank_diameter": 4,
+        "flutes": 3,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "4 x 10 x 4 x 50",
+          "notes": "Aluminium end mill 3F; uncoated/DLC, high helix; aluminium, plastics Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 10000,
+            "feed": 600,
+            "plunge_feed": 180
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 10000,
+            "feed": 480,
+            "plunge_feed": 144
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 7950,
+            "feed": 381,
+            "plunge_feed": 114
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 6760,
+            "feed": 283,
+            "plunge_feed": 84
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 840,
+            "plunge_feed": 252
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 10000,
+            "feed": 720,
+            "plunge_feed": 216
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 10000,
+            "feed": 720,
+            "plunge_feed": 216
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 10000,
+            "feed": 960,
+            "plunge_feed": 288
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 10000,
+          "feed": 600,
+          "plunge_feed": 180
+        }
+      }
+    },
+    {
+      "id": "t-mm-em3a-5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "5 mm 3F aluminium end mill",
+        "shape": {
+          "kind": "flat"
+        },
+        "diameter": 5,
+        "flute_length": 13,
+        "length": 20,
+        "shank_diameter": 5,
+        "flutes": 3,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "5 x 13 x 5 x 50",
+          "notes": "Aluminium end mill 3F; uncoated/DLC, high helix; aluminium, plastics Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 9540,
+            "feed": 715,
+            "plunge_feed": 214
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 8270,
+            "feed": 496,
+            "plunge_feed": 148
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 6360,
+            "feed": 381,
+            "plunge_feed": 114
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 5410,
+            "feed": 284,
+            "plunge_feed": 85
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 1050,
+            "plunge_feed": 315
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 10000,
+            "feed": 900,
+            "plunge_feed": 270
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 10000,
+            "feed": 900,
+            "plunge_feed": 270
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 10000,
+            "feed": 1200,
+            "plunge_feed": 360
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 9540,
+          "feed": 715,
+          "plunge_feed": 214
+        }
+      }
+    },
+    {
+      "id": "t-mm-em3a-6",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "6 mm 3F aluminium end mill",
+        "shape": {
+          "kind": "flat"
+        },
+        "diameter": 6,
+        "flute_length": 15,
+        "length": 24,
+        "shank_diameter": 6,
+        "flutes": 3,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "6 x 15 x 6 x 50",
+          "notes": "Aluminium end mill 3F; uncoated/DLC, high helix; aluminium, plastics Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 7950,
+            "feed": 715,
+            "plunge_feed": 214
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 6890,
+            "feed": 496,
+            "plunge_feed": 148
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 5300,
+            "feed": 381,
+            "plunge_feed": 114
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 4500,
+            "feed": 283,
+            "plunge_feed": 84
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 1260,
+            "plunge_feed": 378
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 10000,
+            "feed": 1080,
+            "plunge_feed": 324
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 10000,
+            "feed": 1080,
+            "plunge_feed": 324
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 10000,
+            "feed": 1440,
+            "plunge_feed": 432
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 7950,
+          "feed": 715,
+          "plunge_feed": 214
+        }
+      }
+    },
+    {
+      "id": "t-mm-em3a-8",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "8 mm 3F aluminium end mill",
+        "shape": {
+          "kind": "flat"
+        },
+        "diameter": 8,
+        "flute_length": 20,
+        "length": 32,
+        "shank_diameter": 8,
+        "flutes": 3,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "8 x 20 x 8 x 60",
+          "notes": "Aluminium end mill 3F; uncoated/DLC, high helix; aluminium, plastics Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 5960,
+            "feed": 715,
+            "plunge_feed": 214
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 5170,
+            "feed": 496,
+            "plunge_feed": 148
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 3970,
+            "feed": 381,
+            "plunge_feed": 114
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 3380,
+            "feed": 283,
+            "plunge_feed": 84
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 1680,
+            "plunge_feed": 504
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 9940,
+            "feed": 1431,
+            "plunge_feed": 429
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 7950,
+            "feed": 1144,
+            "plunge_feed": 343
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 9940,
+            "feed": 1908,
+            "plunge_feed": 572
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 5960,
+          "feed": 715,
+          "plunge_feed": 214
+        }
+      }
+    },
+    {
+      "id": "t-mm-em3a-10",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "10 mm 3F aluminium end mill",
+        "shape": {
+          "kind": "flat"
+        },
+        "diameter": 10,
+        "flute_length": 25,
+        "length": 40,
+        "shank_diameter": 10,
+        "flutes": 3,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "10 x 25 x 10 x 75",
+          "notes": "Aluminium end mill 3F; uncoated/DLC, high helix; aluminium, plastics Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 4770,
+            "feed": 715,
+            "plunge_feed": 214
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 4130,
+            "feed": 495,
+            "plunge_feed": 148
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 3180,
+            "feed": 381,
+            "plunge_feed": 114
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 2700,
+            "feed": 283,
+            "plunge_feed": 84
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 9540,
+            "feed": 2003,
+            "plunge_feed": 600
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 7950,
+            "feed": 1431,
+            "plunge_feed": 429
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 6360,
+            "feed": 1144,
+            "plunge_feed": 343
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 7950,
+            "feed": 1908,
+            "plunge_feed": 572
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 4770,
+          "feed": 715,
+          "plunge_feed": 214
+        }
+      }
+    },
+    {
+      "id": "t-mm-em3a-12",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "12 mm 3F aluminium end mill",
+        "shape": {
+          "kind": "flat"
+        },
+        "diameter": 12,
+        "flute_length": 30,
+        "length": 48,
+        "shank_diameter": 12,
+        "flutes": 3,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "12 x 30 x 12 x 75",
+          "notes": "Aluminium end mill 3F; uncoated/DLC, high helix; aluminium, plastics Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 3970,
+            "feed": 595,
+            "plunge_feed": 178
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 3440,
+            "feed": 412,
+            "plunge_feed": 123
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 2650,
+            "feed": 318,
+            "plunge_feed": 95
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 2250,
+            "feed": 236,
+            "plunge_feed": 70
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 7950,
+            "feed": 1669,
+            "plunge_feed": 500
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 6630,
+            "feed": 1193,
+            "plunge_feed": 357
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 5300,
+            "feed": 954,
+            "plunge_feed": 286
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 6630,
+            "feed": 1591,
+            "plunge_feed": 477
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 3970,
+          "feed": 595,
+          "plunge_feed": 178
+        }
+      }
+    },
+    {
+      "id": "t-mm-em3a-16",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "16 mm 3F aluminium end mill",
+        "shape": {
+          "kind": "flat"
+        },
+        "diameter": 16,
+        "flute_length": 40,
+        "length": 64,
+        "shank_diameter": 16,
+        "flutes": 3,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "16 x 40 x 16 x 100",
+          "notes": "Aluminium end mill 3F; uncoated/DLC, high helix; aluminium, plastics Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 2980,
+            "feed": 536,
+            "plunge_feed": 160
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 2580,
+            "feed": 371,
+            "plunge_feed": 111
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 1980,
+            "feed": 285,
+            "plunge_feed": 85
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 1690,
+            "feed": 212,
+            "plunge_feed": 63
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 5960,
+            "feed": 1501,
+            "plunge_feed": 450
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 4970,
+            "feed": 1073,
+            "plunge_feed": 321
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 3970,
+            "feed": 857,
+            "plunge_feed": 257
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 4970,
+            "feed": 1431,
+            "plunge_feed": 429
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 2980,
+          "feed": 536,
+          "plunge_feed": 160
+        }
+      }
+    },
+    {
+      "id": "t-mm-em3a-20",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "20 mm 3F aluminium end mill",
+        "shape": {
+          "kind": "flat"
+        },
+        "diameter": 20,
+        "flute_length": 45,
+        "length": 70,
+        "shank_diameter": 20,
+        "flutes": 3,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "20 x 45 x 20 x 100",
+          "notes": "Aluminium end mill 3F; uncoated/DLC, high helix; aluminium, plastics. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 2380,
+            "feed": 499,
+            "plunge_feed": 149
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 2060,
+            "feed": 346,
+            "plunge_feed": 103
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 1590,
+            "feed": 267,
+            "plunge_feed": 80
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 1350,
+            "feed": 198,
+            "plunge_feed": 59
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 4770,
+            "feed": 1402,
+            "plunge_feed": 420
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 3970,
+            "feed": 1000,
+            "plunge_feed": 300
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 3180,
+            "feed": 801,
+            "plunge_feed": 240
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 3970,
+            "feed": 1333,
+            "plunge_feed": 399
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 2380,
+          "feed": 499,
+          "plunge_feed": 149
+        }
+      }
+    },
+    {
+      "id": "t-mm-em4-2",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "2 mm 4F end mill",
+        "shape": {
+          "kind": "flat"
+        },
+        "diameter": 2,
+        "flute_length": 6,
+        "length": 8,
+        "shank_diameter": 4,
+        "flutes": 4,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "2 x 6 x 4 x 50",
+          "notes": "General end mill 4F; AlTiN class; steel, stainless, cast iron Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 10000,
+            "feed": 400,
+            "plunge_feed": 120
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 10000,
+            "feed": 320,
+            "plunge_feed": 96
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 10000,
+            "feed": 320,
+            "plunge_feed": 96
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 10000,
+            "feed": 280,
+            "plunge_feed": 84
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 560,
+            "plunge_feed": 168
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 10000,
+            "feed": 480,
+            "plunge_feed": 144
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 10000,
+            "feed": 480,
+            "plunge_feed": 144
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 10000,
+            "feed": 640,
+            "plunge_feed": 192
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 10000,
+          "feed": 400,
+          "plunge_feed": 120
+        }
+      }
+    },
+    {
+      "id": "t-mm-em4-3",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "3 mm 4F end mill",
+        "shape": {
+          "kind": "flat"
+        },
+        "diameter": 3,
+        "flute_length": 8,
+        "length": 12,
+        "shank_diameter": 4,
+        "flutes": 4,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "3 x 8 x 4 x 50",
+          "notes": "General end mill 4F; AlTiN class; steel, stainless, cast iron Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 10000,
+            "feed": 600,
+            "plunge_feed": 180
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 10000,
+            "feed": 480,
+            "plunge_feed": 144
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 10000,
+            "feed": 480,
+            "plunge_feed": 144
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 9010,
+            "feed": 378,
+            "plunge_feed": 113
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 840,
+            "plunge_feed": 252
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 10000,
+            "feed": 720,
+            "plunge_feed": 216
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 10000,
+            "feed": 720,
+            "plunge_feed": 216
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 10000,
+            "feed": 960,
+            "plunge_feed": 288
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 10000,
+          "feed": 600,
+          "plunge_feed": 180
+        }
+      }
+    },
+    {
+      "id": "t-mm-em4-4",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "4 mm 4F end mill",
+        "shape": {
+          "kind": "flat"
+        },
+        "diameter": 4,
+        "flute_length": 10,
+        "length": 16,
+        "shank_diameter": 4,
+        "flutes": 4,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "4 x 10 x 4 x 50",
+          "notes": "General end mill 4F; AlTiN class; steel, stainless, cast iron Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 10000,
+            "feed": 800,
+            "plunge_feed": 240
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 10000,
+            "feed": 640,
+            "plunge_feed": 192
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 7950,
+            "feed": 508,
+            "plunge_feed": 152
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 6760,
+            "feed": 378,
+            "plunge_feed": 113
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 1120,
+            "plunge_feed": 336
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 10000,
+            "feed": 960,
+            "plunge_feed": 288
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 10000,
+            "feed": 960,
+            "plunge_feed": 288
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 10000,
+            "feed": 1280,
+            "plunge_feed": 384
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 10000,
+          "feed": 800,
+          "plunge_feed": 240
+        }
+      }
+    },
+    {
+      "id": "t-mm-em4-5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "5 mm 4F end mill",
+        "shape": {
+          "kind": "flat"
+        },
+        "diameter": 5,
+        "flute_length": 13,
+        "length": 20,
+        "shank_diameter": 5,
+        "flutes": 4,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "5 x 13 x 5 x 50",
+          "notes": "General end mill 4F; AlTiN class; steel, stainless, cast iron Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 9540,
+            "feed": 954,
+            "plunge_feed": 286
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 8270,
+            "feed": 661,
+            "plunge_feed": 198
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 6360,
+            "feed": 508,
+            "plunge_feed": 152
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 5410,
+            "feed": 378,
+            "plunge_feed": 113
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 1400,
+            "plunge_feed": 420
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 10000,
+            "feed": 1200,
+            "plunge_feed": 360
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 10000,
+            "feed": 1200,
+            "plunge_feed": 360
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 10000,
+            "feed": 1600,
+            "plunge_feed": 480
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 9540,
+          "feed": 954,
+          "plunge_feed": 286
+        }
+      }
+    },
+    {
+      "id": "t-mm-em4-6",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "6 mm 4F end mill",
+        "shape": {
+          "kind": "flat"
+        },
+        "diameter": 6,
+        "flute_length": 15,
+        "length": 24,
+        "shank_diameter": 6,
+        "flutes": 4,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "6 x 15 x 6 x 50",
+          "notes": "General end mill 4F; AlTiN class; steel, stainless, cast iron Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 7950,
+            "feed": 954,
+            "plunge_feed": 286
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 6890,
+            "feed": 661,
+            "plunge_feed": 198
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 5300,
+            "feed": 508,
+            "plunge_feed": 152
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 4500,
+            "feed": 378,
+            "plunge_feed": 113
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 1680,
+            "plunge_feed": 504
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 10000,
+            "feed": 1440,
+            "plunge_feed": 432
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 10000,
+            "feed": 1440,
+            "plunge_feed": 432
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 10000,
+            "feed": 1920,
+            "plunge_feed": 576
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 7950,
+          "feed": 954,
+          "plunge_feed": 286
+        }
+      }
+    },
+    {
+      "id": "t-mm-em4-8",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "8 mm 4F end mill",
+        "shape": {
+          "kind": "flat"
+        },
+        "diameter": 8,
+        "flute_length": 20,
+        "length": 32,
+        "shank_diameter": 8,
+        "flutes": 4,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "8 x 20 x 8 x 60",
+          "notes": "General end mill 4F; AlTiN class; steel, stainless, cast iron Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 5960,
+            "feed": 953,
+            "plunge_feed": 285
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 5170,
+            "feed": 661,
+            "plunge_feed": 198
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 3970,
+            "feed": 508,
+            "plunge_feed": 152
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 3380,
+            "feed": 378,
+            "plunge_feed": 113
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 2240,
+            "plunge_feed": 672
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 9940,
+            "feed": 1908,
+            "plunge_feed": 572
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 7950,
+            "feed": 1526,
+            "plunge_feed": 457
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 9940,
+            "feed": 2544,
+            "plunge_feed": 763
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 5960,
+          "feed": 953,
+          "plunge_feed": 285
+        }
+      }
+    },
+    {
+      "id": "t-mm-em4-10",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "10 mm 4F end mill",
+        "shape": {
+          "kind": "flat"
+        },
+        "diameter": 10,
+        "flute_length": 25,
+        "length": 40,
+        "shank_diameter": 10,
+        "flutes": 4,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "10 x 25 x 10 x 75",
+          "notes": "General end mill 4F; AlTiN class; steel, stainless, cast iron Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 4770,
+            "feed": 954,
+            "plunge_feed": 286
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 4130,
+            "feed": 660,
+            "plunge_feed": 198
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 3180,
+            "feed": 508,
+            "plunge_feed": 152
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 2700,
+            "feed": 378,
+            "plunge_feed": 113
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 9540,
+            "feed": 2671,
+            "plunge_feed": 801
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 7950,
+            "feed": 1908,
+            "plunge_feed": 572
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 6360,
+            "feed": 1526,
+            "plunge_feed": 457
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 7950,
+            "feed": 2544,
+            "plunge_feed": 763
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 4770,
+          "feed": 954,
+          "plunge_feed": 286
+        }
+      }
+    },
+    {
+      "id": "t-mm-em4-12",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "12 mm 4F end mill",
+        "shape": {
+          "kind": "flat"
+        },
+        "diameter": 12,
+        "flute_length": 30,
+        "length": 48,
+        "shank_diameter": 12,
+        "flutes": 4,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "12 x 30 x 12 x 75",
+          "notes": "General end mill 4F; AlTiN class; steel, stainless, cast iron Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 3970,
+            "feed": 794,
+            "plunge_feed": 238
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 3440,
+            "feed": 550,
+            "plunge_feed": 165
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 2650,
+            "feed": 424,
+            "plunge_feed": 127
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 2250,
+            "feed": 315,
+            "plunge_feed": 94
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 7950,
+            "feed": 2226,
+            "plunge_feed": 667
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 6630,
+            "feed": 1591,
+            "plunge_feed": 477
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 5300,
+            "feed": 1272,
+            "plunge_feed": 381
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 6630,
+            "feed": 2121,
+            "plunge_feed": 636
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 3970,
+          "feed": 794,
+          "plunge_feed": 238
+        }
+      }
+    },
+    {
+      "id": "t-mm-em4-16",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "16 mm 4F end mill",
+        "shape": {
+          "kind": "flat"
+        },
+        "diameter": 16,
+        "flute_length": 40,
+        "length": 64,
+        "shank_diameter": 16,
+        "flutes": 4,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "16 x 40 x 16 x 100",
+          "notes": "General end mill 4F; AlTiN class; steel, stainless, cast iron Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 2980,
+            "feed": 715,
+            "plunge_feed": 214
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 2580,
+            "feed": 495,
+            "plunge_feed": 148
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 1980,
+            "feed": 380,
+            "plunge_feed": 114
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 1690,
+            "feed": 283,
+            "plunge_feed": 84
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 5960,
+            "feed": 2002,
+            "plunge_feed": 600
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 4970,
+            "feed": 1431,
+            "plunge_feed": 429
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 3970,
+            "feed": 1143,
+            "plunge_feed": 342
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 4970,
+            "feed": 1908,
+            "plunge_feed": 572
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 2980,
+          "feed": 715,
+          "plunge_feed": 214
+        }
+      }
+    },
+    {
+      "id": "t-mm-em4-20",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "20 mm 4F end mill",
+        "shape": {
+          "kind": "flat"
+        },
+        "diameter": 20,
+        "flute_length": 45,
+        "length": 70,
+        "shank_diameter": 20,
+        "flutes": 4,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "20 x 45 x 20 x 100",
+          "notes": "General end mill 4F; AlTiN class; steel, stainless, cast iron. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 2380,
+            "feed": 666,
+            "plunge_feed": 199
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 2060,
+            "feed": 461,
+            "plunge_feed": 138
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 1590,
+            "feed": 356,
+            "plunge_feed": 106
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 1350,
+            "feed": 264,
+            "plunge_feed": 79
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 4770,
+            "feed": 1869,
+            "plunge_feed": 560
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 3970,
+            "feed": 1333,
+            "plunge_feed": 399
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 3180,
+            "feed": 1068,
+            "plunge_feed": 320
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 3970,
+            "feed": 1778,
+            "plunge_feed": 533
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 2380,
+          "feed": 666,
+          "plunge_feed": 199
+        }
+      }
+    },
+    {
+      "id": "t-mm-em2m-0p5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "0.5 mm 2F micro end mill",
+        "shape": {
+          "kind": "flat"
+        },
+        "diameter": 0.5,
+        "flute_length": 1.5,
+        "length": 4,
+        "shank_diameter": 4,
+        "flutes": 2,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "0.5 x 1.5 x 4 x 50",
+          "notes": "Micro end mill 2F. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 10000,
+            "feed": 50,
+            "plunge_feed": 15
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 10000,
+            "feed": 40,
+            "plunge_feed": 12
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 10000,
+            "feed": 40,
+            "plunge_feed": 12
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 10000,
+            "feed": 35,
+            "plunge_feed": 10
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 70,
+            "plunge_feed": 21
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 10000,
+            "feed": 60,
+            "plunge_feed": 18
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 10000,
+            "feed": 60,
+            "plunge_feed": 18
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 10000,
+            "feed": 80,
+            "plunge_feed": 24
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 10000,
+          "feed": 50,
+          "plunge_feed": 15
+        }
+      }
+    },
+    {
+      "id": "t-mm-em2m-1",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "1 mm 2F micro end mill",
+        "shape": {
+          "kind": "flat"
+        },
+        "diameter": 1,
+        "flute_length": 3,
+        "length": 5,
+        "shank_diameter": 4,
+        "flutes": 2,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "1 x 3 x 4 x 50",
+          "notes": "Micro end mill 2F Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 10000,
+            "feed": 100,
+            "plunge_feed": 30
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 10000,
+            "feed": 80,
+            "plunge_feed": 24
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 10000,
+            "feed": 80,
+            "plunge_feed": 24
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 10000,
+            "feed": 70,
+            "plunge_feed": 21
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 140,
+            "plunge_feed": 42
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 10000,
+            "feed": 120,
+            "plunge_feed": 36
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 10000,
+            "feed": 120,
+            "plunge_feed": 36
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 10000,
+            "feed": 160,
+            "plunge_feed": 48
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 10000,
+          "feed": 100,
+          "plunge_feed": 30
+        }
+      }
+    },
+    {
+      "id": "t-mm-em2m-1p5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "1.5 mm 2F micro end mill",
+        "shape": {
+          "kind": "flat"
+        },
+        "diameter": 1.5,
+        "flute_length": 4,
+        "length": 6,
+        "shank_diameter": 4,
+        "flutes": 2,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "1.5 x 4 x 4 x 50",
+          "notes": "Micro end mill 2F Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 10000,
+            "feed": 150,
+            "plunge_feed": 45
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 10000,
+            "feed": 120,
+            "plunge_feed": 36
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 10000,
+            "feed": 120,
+            "plunge_feed": 36
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 10000,
+            "feed": 105,
+            "plunge_feed": 31
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 210,
+            "plunge_feed": 63
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 10000,
+            "feed": 180,
+            "plunge_feed": 54
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 10000,
+            "feed": 180,
+            "plunge_feed": 54
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 10000,
+            "feed": 240,
+            "plunge_feed": 72
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 10000,
+          "feed": 150,
+          "plunge_feed": 45
+        }
+      }
+    },
+    {
+      "id": "t-mm-bull-6-r0p5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "6 mm R0.5 4F bull nose",
+        "shape": {
+          "kind": "bull",
+          "corner_radius": 0.5
+        },
+        "diameter": 6,
+        "flute_length": 15,
+        "length": 24,
+        "shank_diameter": 6,
+        "flutes": 4,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "6 x 15 x 6 x 50",
+          "notes": "Bull nose 4F. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 7950,
+            "feed": 954,
+            "plunge_feed": 286
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 6890,
+            "feed": 661,
+            "plunge_feed": 198
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 5300,
+            "feed": 508,
+            "plunge_feed": 152
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 4500,
+            "feed": 378,
+            "plunge_feed": 113
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 1680,
+            "plunge_feed": 504
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 10000,
+            "feed": 1440,
+            "plunge_feed": 432
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 10000,
+            "feed": 1440,
+            "plunge_feed": 432
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 10000,
+            "feed": 1920,
+            "plunge_feed": 576
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 7950,
+          "feed": 954,
+          "plunge_feed": 286
+        }
+      }
+    },
+    {
+      "id": "t-mm-bull-8-r0p5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "8 mm R0.5 4F bull nose",
+        "shape": {
+          "kind": "bull",
+          "corner_radius": 0.5
+        },
+        "diameter": 8,
+        "flute_length": 20,
+        "length": 32,
+        "shank_diameter": 8,
+        "flutes": 4,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "8 x 20 x 8 x 60",
+          "notes": "Bull nose 4F. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 5960,
+            "feed": 953,
+            "plunge_feed": 285
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 5170,
+            "feed": 661,
+            "plunge_feed": 198
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 3970,
+            "feed": 508,
+            "plunge_feed": 152
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 3380,
+            "feed": 378,
+            "plunge_feed": 113
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 2240,
+            "plunge_feed": 672
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 9940,
+            "feed": 1908,
+            "plunge_feed": 572
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 7950,
+            "feed": 1526,
+            "plunge_feed": 457
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 9940,
+            "feed": 2544,
+            "plunge_feed": 763
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 5960,
+          "feed": 953,
+          "plunge_feed": 285
+        }
+      }
+    },
+    {
+      "id": "t-mm-bull-10-r0p5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "10 mm R0.5 4F bull nose",
+        "shape": {
+          "kind": "bull",
+          "corner_radius": 0.5
+        },
+        "diameter": 10,
+        "flute_length": 25,
+        "length": 40,
+        "shank_diameter": 10,
+        "flutes": 4,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "10 x 25 x 10 x 75",
+          "notes": "Bull nose 4F. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 4770,
+            "feed": 954,
+            "plunge_feed": 286
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 4130,
+            "feed": 660,
+            "plunge_feed": 198
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 3180,
+            "feed": 508,
+            "plunge_feed": 152
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 2700,
+            "feed": 378,
+            "plunge_feed": 113
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 9540,
+            "feed": 2671,
+            "plunge_feed": 801
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 7950,
+            "feed": 1908,
+            "plunge_feed": 572
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 6360,
+            "feed": 1526,
+            "plunge_feed": 457
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 7950,
+            "feed": 2544,
+            "plunge_feed": 763
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 4770,
+          "feed": 954,
+          "plunge_feed": 286
+        }
+      }
+    },
+    {
+      "id": "t-mm-bull-10-r1",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "10 mm R1 4F bull nose",
+        "shape": {
+          "kind": "bull",
+          "corner_radius": 1
+        },
+        "diameter": 10,
+        "flute_length": 25,
+        "length": 40,
+        "shank_diameter": 10,
+        "flutes": 4,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "10 x 25 x 10 x 75",
+          "notes": "Bull nose 4F. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 4770,
+            "feed": 954,
+            "plunge_feed": 286
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 4130,
+            "feed": 660,
+            "plunge_feed": 198
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 3180,
+            "feed": 508,
+            "plunge_feed": 152
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 2700,
+            "feed": 378,
+            "plunge_feed": 113
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 9540,
+            "feed": 2671,
+            "plunge_feed": 801
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 7950,
+            "feed": 1908,
+            "plunge_feed": 572
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 6360,
+            "feed": 1526,
+            "plunge_feed": 457
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 7950,
+            "feed": 2544,
+            "plunge_feed": 763
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 4770,
+          "feed": 954,
+          "plunge_feed": 286
+        }
+      }
+    },
+    {
+      "id": "t-mm-bull-12-r1",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "12 mm R1 4F bull nose",
+        "shape": {
+          "kind": "bull",
+          "corner_radius": 1
+        },
+        "diameter": 12,
+        "flute_length": 30,
+        "length": 48,
+        "shank_diameter": 12,
+        "flutes": 4,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "12 x 30 x 12 x 75",
+          "notes": "Bull nose 4F. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 3970,
+            "feed": 794,
+            "plunge_feed": 238
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 3440,
+            "feed": 550,
+            "plunge_feed": 165
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 2650,
+            "feed": 424,
+            "plunge_feed": 127
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 2250,
+            "feed": 315,
+            "plunge_feed": 94
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 7950,
+            "feed": 2226,
+            "plunge_feed": 667
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 6630,
+            "feed": 1591,
+            "plunge_feed": 477
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 5300,
+            "feed": 1272,
+            "plunge_feed": 381
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 6630,
+            "feed": 2121,
+            "plunge_feed": 636
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 3970,
+          "feed": 794,
+          "plunge_feed": 238
+        }
+      }
+    },
+    {
+      "id": "t-mm-bull-16-r1",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "16 mm R1 4F bull nose",
+        "shape": {
+          "kind": "bull",
+          "corner_radius": 1
+        },
+        "diameter": 16,
+        "flute_length": 40,
+        "length": 64,
+        "shank_diameter": 16,
+        "flutes": 4,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "16 x 40 x 16 x 100",
+          "notes": "Bull nose 4F. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 2980,
+            "feed": 715,
+            "plunge_feed": 214
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 2580,
+            "feed": 495,
+            "plunge_feed": 148
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 1980,
+            "feed": 380,
+            "plunge_feed": 114
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 1690,
+            "feed": 283,
+            "plunge_feed": 84
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 5960,
+            "feed": 2002,
+            "plunge_feed": 600
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 4970,
+            "feed": 1431,
+            "plunge_feed": 429
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 3970,
+            "feed": 1143,
+            "plunge_feed": 342
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 4970,
+            "feed": 1908,
+            "plunge_feed": 572
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 2980,
+          "feed": 715,
+          "plunge_feed": 214
+        }
+      }
+    },
+    {
+      "id": "t-mm-ball-1",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "1 mm 2F ball end mill",
+        "shape": {
+          "kind": "ball"
+        },
+        "diameter": 1,
+        "flute_length": 2,
+        "length": 4,
+        "shank_diameter": 4,
+        "flutes": 2,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "1 x 2 x 4 x 50",
+          "notes": "Ball end mill 2F. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 10000,
+            "feed": 100,
+            "plunge_feed": 30
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 10000,
+            "feed": 80,
+            "plunge_feed": 24
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 10000,
+            "feed": 80,
+            "plunge_feed": 24
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 10000,
+            "feed": 70,
+            "plunge_feed": 21
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 140,
+            "plunge_feed": 42
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 10000,
+            "feed": 120,
+            "plunge_feed": 36
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 10000,
+            "feed": 120,
+            "plunge_feed": 36
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 10000,
+            "feed": 160,
+            "plunge_feed": 48
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 10000,
+          "feed": 100,
+          "plunge_feed": 30
+        }
+      }
+    },
+    {
+      "id": "t-mm-ball-2",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "2 mm 2F ball end mill",
+        "shape": {
+          "kind": "ball"
+        },
+        "diameter": 2,
+        "flute_length": 4,
+        "length": 8,
+        "shank_diameter": 4,
+        "flutes": 2,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "2 x 4 x 4 x 50",
+          "notes": "Ball end mill 2F. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 10000,
+            "feed": 200,
+            "plunge_feed": 60
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 10000,
+            "feed": 160,
+            "plunge_feed": 48
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 10000,
+            "feed": 160,
+            "plunge_feed": 48
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 10000,
+            "feed": 140,
+            "plunge_feed": 42
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 280,
+            "plunge_feed": 84
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 10000,
+            "feed": 240,
+            "plunge_feed": 72
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 10000,
+            "feed": 240,
+            "plunge_feed": 72
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 10000,
+            "feed": 320,
+            "plunge_feed": 96
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 10000,
+          "feed": 200,
+          "plunge_feed": 60
+        }
+      }
+    },
+    {
+      "id": "t-mm-ball-3",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "3 mm 2F ball end mill",
+        "shape": {
+          "kind": "ball"
+        },
+        "diameter": 3,
+        "flute_length": 6,
+        "length": 12,
+        "shank_diameter": 4,
+        "flutes": 2,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "3 x 6 x 4 x 50",
+          "notes": "Ball end mill 2F. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 10000,
+            "feed": 300,
+            "plunge_feed": 90
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 10000,
+            "feed": 240,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 10000,
+            "feed": 240,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 9010,
+            "feed": 189,
+            "plunge_feed": 56
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 420,
+            "plunge_feed": 126
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 10000,
+            "feed": 360,
+            "plunge_feed": 108
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 10000,
+            "feed": 360,
+            "plunge_feed": 108
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 10000,
+            "feed": 480,
+            "plunge_feed": 144
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 10000,
+          "feed": 300,
+          "plunge_feed": 90
+        }
+      }
+    },
+    {
+      "id": "t-mm-ball-4",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "4 mm 2F ball end mill",
+        "shape": {
+          "kind": "ball"
+        },
+        "diameter": 4,
+        "flute_length": 8,
+        "length": 16,
+        "shank_diameter": 4,
+        "flutes": 2,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "4 x 8 x 4 x 50",
+          "notes": "Ball end mill 2F. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 10000,
+            "feed": 400,
+            "plunge_feed": 120
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 10000,
+            "feed": 320,
+            "plunge_feed": 96
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 7950,
+            "feed": 254,
+            "plunge_feed": 76
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 6760,
+            "feed": 189,
+            "plunge_feed": 56
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 560,
+            "plunge_feed": 168
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 10000,
+            "feed": 480,
+            "plunge_feed": 144
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 10000,
+            "feed": 480,
+            "plunge_feed": 144
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 10000,
+            "feed": 640,
+            "plunge_feed": 192
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 10000,
+          "feed": 400,
+          "plunge_feed": 120
+        }
+      }
+    },
+    {
+      "id": "t-mm-ball-6",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "6 mm 2F ball end mill",
+        "shape": {
+          "kind": "ball"
+        },
+        "diameter": 6,
+        "flute_length": 12,
+        "length": 24,
+        "shank_diameter": 6,
+        "flutes": 2,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "6 x 12 x 6 x 50",
+          "notes": "Ball end mill 2F. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 7950,
+            "feed": 477,
+            "plunge_feed": 143
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 6890,
+            "feed": 330,
+            "plunge_feed": 99
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 5300,
+            "feed": 254,
+            "plunge_feed": 76
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 4500,
+            "feed": 189,
+            "plunge_feed": 56
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 840,
+            "plunge_feed": 252
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 10000,
+            "feed": 720,
+            "plunge_feed": 216
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 10000,
+            "feed": 720,
+            "plunge_feed": 216
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 10000,
+            "feed": 960,
+            "plunge_feed": 288
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 7950,
+          "feed": 477,
+          "plunge_feed": 143
+        }
+      }
+    },
+    {
+      "id": "t-mm-ball-8",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "8 mm 2F ball end mill",
+        "shape": {
+          "kind": "ball"
+        },
+        "diameter": 8,
+        "flute_length": 16,
+        "length": 32,
+        "shank_diameter": 8,
+        "flutes": 2,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "8 x 16 x 8 x 60",
+          "notes": "Ball end mill 2F. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 5960,
+            "feed": 476,
+            "plunge_feed": 142
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 5170,
+            "feed": 330,
+            "plunge_feed": 99
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 3970,
+            "feed": 254,
+            "plunge_feed": 76
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 3380,
+            "feed": 189,
+            "plunge_feed": 56
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 1120,
+            "plunge_feed": 336
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 9940,
+            "feed": 954,
+            "plunge_feed": 286
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 7950,
+            "feed": 763,
+            "plunge_feed": 228
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 9940,
+            "feed": 1272,
+            "plunge_feed": 381
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 5960,
+          "feed": 476,
+          "plunge_feed": 142
+        }
+      }
+    },
+    {
+      "id": "t-mm-ball-10",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "10 mm 2F ball end mill",
+        "shape": {
+          "kind": "ball"
+        },
+        "diameter": 10,
+        "flute_length": 20,
+        "length": 40,
+        "shank_diameter": 10,
+        "flutes": 2,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "10 x 20 x 10 x 75",
+          "notes": "Ball end mill 2F. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 4770,
+            "feed": 477,
+            "plunge_feed": 143
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 4130,
+            "feed": 330,
+            "plunge_feed": 99
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 3180,
+            "feed": 254,
+            "plunge_feed": 76
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 2700,
+            "feed": 189,
+            "plunge_feed": 56
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 9540,
+            "feed": 1335,
+            "plunge_feed": 400
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 7950,
+            "feed": 954,
+            "plunge_feed": 286
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 6360,
+            "feed": 763,
+            "plunge_feed": 228
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 7950,
+            "feed": 1272,
+            "plunge_feed": 381
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 4770,
+          "feed": 477,
+          "plunge_feed": 143
+        }
+      }
+    },
+    {
+      "id": "t-mm-ball-12",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "12 mm 2F ball end mill",
+        "shape": {
+          "kind": "ball"
+        },
+        "diameter": 12,
+        "flute_length": 24,
+        "length": 48,
+        "shank_diameter": 12,
+        "flutes": 2,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "12 x 24 x 12 x 75",
+          "notes": "Ball end mill 2F. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 3970,
+            "feed": 397,
+            "plunge_feed": 119
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 3440,
+            "feed": 275,
+            "plunge_feed": 82
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 2650,
+            "feed": 212,
+            "plunge_feed": 63
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 2250,
+            "feed": 157,
+            "plunge_feed": 47
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 7950,
+            "feed": 1113,
+            "plunge_feed": 333
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 6630,
+            "feed": 795,
+            "plunge_feed": 238
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 5300,
+            "feed": 636,
+            "plunge_feed": 190
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 6630,
+            "feed": 1060,
+            "plunge_feed": 318
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 3970,
+          "feed": 397,
+          "plunge_feed": 119
+        }
+      }
+    },
+    {
+      "id": "t-mm-spot-6",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "6 mm 90° spot drill",
+        "shape": {
+          "kind": "spot_drill",
+          "point_angle": 90
+        },
+        "diameter": 6,
+        "flute_length": 3,
+        "length": 24,
+        "shank_diameter": 6,
+        "flutes": 2,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "6 x 3.0 x 6 x 50",
+          "notes": "Spot drill 90°; also small chamfers. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 5570,
+            "feed": 334,
+            "plunge_feed": 334
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 4820,
+            "feed": 216,
+            "plunge_feed": 216
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 3710,
+            "feed": 133,
+            "plunge_feed": 133
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 3150,
+            "feed": 113,
+            "plunge_feed": 113
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 750,
+            "plunge_feed": 750
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 9280,
+            "feed": 696,
+            "plunge_feed": 696
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 7420,
+            "feed": 445,
+            "plunge_feed": 445
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 9280,
+            "feed": 696,
+            "plunge_feed": 696
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 5570,
+          "feed": 334,
+          "plunge_feed": 334
+        }
+      }
+    },
+    {
+      "id": "t-mm-spot-8",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "8 mm 90° spot drill",
+        "shape": {
+          "kind": "spot_drill",
+          "point_angle": 90
+        },
+        "diameter": 8,
+        "flute_length": 4,
+        "length": 32,
+        "shank_diameter": 8,
+        "flutes": 2,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "8 x 4.0 x 8 x 60",
+          "notes": "Spot drill 90°; also small chamfers. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 4170,
+            "feed": 333,
+            "plunge_feed": 333
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 3620,
+            "feed": 217,
+            "plunge_feed": 217
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 2780,
+            "feed": 133,
+            "plunge_feed": 133
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 2360,
+            "feed": 113,
+            "plunge_feed": 113
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 8350,
+            "feed": 835,
+            "plunge_feed": 835
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 6960,
+            "feed": 696,
+            "plunge_feed": 696
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 5570,
+            "feed": 445,
+            "plunge_feed": 445
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 6960,
+            "feed": 696,
+            "plunge_feed": 696
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 4170,
+          "feed": 333,
+          "plunge_feed": 333
+        }
+      }
+    },
+    {
+      "id": "t-mm-spot-10",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "10 mm 90° spot drill",
+        "shape": {
+          "kind": "spot_drill",
+          "point_angle": 90
+        },
+        "diameter": 10,
+        "flute_length": 5,
+        "length": 40,
+        "shank_diameter": 10,
+        "flutes": 2,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "10 x 5.0 x 10 x 75",
+          "notes": "Spot drill 90°; also small chamfers. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 3340,
+            "feed": 334,
+            "plunge_feed": 334
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 2890,
+            "feed": 216,
+            "plunge_feed": 216
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 2220,
+            "feed": 133,
+            "plunge_feed": 133
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 1890,
+            "feed": 113,
+            "plunge_feed": 113
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 6680,
+            "feed": 835,
+            "plunge_feed": 835
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 5570,
+            "feed": 696,
+            "plunge_feed": 696
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 4450,
+            "feed": 445,
+            "plunge_feed": 445
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 5570,
+            "feed": 696,
+            "plunge_feed": 696
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 3340,
+          "feed": 334,
+          "plunge_feed": 334
+        }
+      }
+    },
+    {
+      "id": "t-mm-spot-12",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "12 mm 90° spot drill",
+        "shape": {
+          "kind": "spot_drill",
+          "point_angle": 90
+        },
+        "diameter": 12,
+        "flute_length": 6,
+        "length": 48,
+        "shank_diameter": 12,
+        "flutes": 2,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "12 x 6.0 x 12 x 75",
+          "notes": "Spot drill 90°; also small chamfers. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 2780,
+            "feed": 333,
+            "plunge_feed": 333
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 2410,
+            "feed": 216,
+            "plunge_feed": 216
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 1850,
+            "feed": 133,
+            "plunge_feed": 133
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 1570,
+            "feed": 113,
+            "plunge_feed": 113
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 5570,
+            "feed": 835,
+            "plunge_feed": 835
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 4640,
+            "feed": 696,
+            "plunge_feed": 696
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 3710,
+            "feed": 445,
+            "plunge_feed": 445
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 4640,
+            "feed": 696,
+            "plunge_feed": 696
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 2780,
+          "feed": 333,
+          "plunge_feed": 333
+        }
+      }
+    },
+    {
+      "id": "t-mm-tap-sp-M3",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "M3x0.5 spiral point tap",
+        "shape": {
+          "kind": "tap",
+          "pitch": 0.5,
+          "tap_drill": 2.5
+        },
+        "diameter": 3,
+        "flute_length": 9,
+        "length": 12,
+        "shank_diameter": 3.5,
+        "flutes": 3,
+        "tool_material": "hss",
+        "catalog": {
+          "vendor": "",
+          "part_number": "3 x 9 x 3.5 x 56",
+          "notes": "Tap, spiral point (through); HSS-E, through holes. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 1060,
+            "feed": 530,
+            "plunge_feed": 530
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 630,
+            "feed": 315,
+            "plunge_feed": 315
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 530,
+            "feed": 265,
+            "plunge_feed": 265
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 420,
+            "feed": 210,
+            "plunge_feed": 210
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 2120,
+            "feed": 1060,
+            "plunge_feed": 1060
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 1590,
+            "feed": 795,
+            "plunge_feed": 795
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 1590,
+            "feed": 795,
+            "plunge_feed": 795
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 1590,
+            "feed": 795,
+            "plunge_feed": 795
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 1060,
+          "feed": 530,
+          "plunge_feed": 530
+        }
+      }
+    },
+    {
+      "id": "t-mm-tap-sp-M4",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "M4x0.7 spiral point tap",
+        "shape": {
+          "kind": "tap",
+          "pitch": 0.7,
+          "tap_drill": 3.3
+        },
+        "diameter": 4,
+        "flute_length": 12,
+        "length": 16,
+        "shank_diameter": 4.5,
+        "flutes": 3,
+        "tool_material": "hss",
+        "catalog": {
+          "vendor": "",
+          "part_number": "4 x 12 x 4.5 x 63",
+          "notes": "Tap, spiral point (through); HSS-E, through holes. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 790,
+            "feed": 553,
+            "plunge_feed": 553
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 470,
+            "feed": 329,
+            "plunge_feed": 329
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 390,
+            "feed": 273,
+            "plunge_feed": 273
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 310,
+            "feed": 217,
+            "plunge_feed": 217
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 1590,
+            "feed": 1113,
+            "plunge_feed": 1113
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 1190,
+            "feed": 833,
+            "plunge_feed": 833
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 1190,
+            "feed": 833,
+            "plunge_feed": 833
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 1190,
+            "feed": 833,
+            "plunge_feed": 833
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 790,
+          "feed": 553,
+          "plunge_feed": 553
+        }
+      }
+    },
+    {
+      "id": "t-mm-tap-sp-M5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "M5x0.8 spiral point tap",
+        "shape": {
+          "kind": "tap",
+          "pitch": 0.8,
+          "tap_drill": 4.2
+        },
+        "diameter": 5,
+        "flute_length": 13,
+        "length": 20,
+        "shank_diameter": 6,
+        "flutes": 3,
+        "tool_material": "hss",
+        "catalog": {
+          "vendor": "",
+          "part_number": "5 x 13 x 6 x 70",
+          "notes": "Tap, spiral point (through); HSS-E, through holes. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 630,
+            "feed": 504,
+            "plunge_feed": 504
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 380,
+            "feed": 304,
+            "plunge_feed": 304
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 310,
+            "feed": 248,
+            "plunge_feed": 248
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 250,
+            "feed": 200,
+            "plunge_feed": 200
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 1270,
+            "feed": 1016,
+            "plunge_feed": 1016
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 950,
+            "feed": 760,
+            "plunge_feed": 760
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 950,
+            "feed": 760,
+            "plunge_feed": 760
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 950,
+            "feed": 760,
+            "plunge_feed": 760
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 630,
+          "feed": 504,
+          "plunge_feed": 504
+        }
+      }
+    },
+    {
+      "id": "t-mm-tap-sp-M6",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "M6x1.0 spiral point tap",
+        "shape": {
+          "kind": "tap",
+          "pitch": 1,
+          "tap_drill": 5
+        },
+        "diameter": 6,
+        "flute_length": 15,
+        "length": 24,
+        "shank_diameter": 6,
+        "flutes": 3,
+        "tool_material": "hss",
+        "catalog": {
+          "vendor": "",
+          "part_number": "6 x 15 x 6 x 80",
+          "notes": "Tap, spiral point (through); HSS-E, through holes. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 530,
+            "feed": 530,
+            "plunge_feed": 530
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 310,
+            "feed": 310,
+            "plunge_feed": 310
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 260,
+            "feed": 260,
+            "plunge_feed": 260
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 210,
+            "feed": 210,
+            "plunge_feed": 210
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 1060,
+            "feed": 1060,
+            "plunge_feed": 1060
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 790,
+            "feed": 790,
+            "plunge_feed": 790
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 790,
+            "feed": 790,
+            "plunge_feed": 790
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 790,
+            "feed": 790,
+            "plunge_feed": 790
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 530,
+          "feed": 530,
+          "plunge_feed": 530
+        }
+      }
+    },
+    {
+      "id": "t-mm-tap-sp-M8",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "M8x1.25 spiral point tap",
+        "shape": {
+          "kind": "tap",
+          "pitch": 1.25,
+          "tap_drill": 6.8
+        },
+        "diameter": 8,
+        "flute_length": 18,
+        "length": 32,
+        "shank_diameter": 8,
+        "flutes": 3,
+        "tool_material": "hss",
+        "catalog": {
+          "vendor": "",
+          "part_number": "8 x 18 x 8 x 90",
+          "notes": "Tap, spiral point (through); HSS-E, through holes. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 390,
+            "feed": 488,
+            "plunge_feed": 488
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 230,
+            "feed": 288,
+            "plunge_feed": 288
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 190,
+            "feed": 238,
+            "plunge_feed": 238
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 150,
+            "feed": 188,
+            "plunge_feed": 188
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 790,
+            "feed": 988,
+            "plunge_feed": 988
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 590,
+            "feed": 738,
+            "plunge_feed": 738
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 590,
+            "feed": 738,
+            "plunge_feed": 738
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 590,
+            "feed": 738,
+            "plunge_feed": 738
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 390,
+          "feed": 488,
+          "plunge_feed": 488
+        }
+      }
+    },
+    {
+      "id": "t-mm-tap-sp-M10",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "M10x1.5 spiral point tap",
+        "shape": {
+          "kind": "tap",
+          "pitch": 1.5,
+          "tap_drill": 8.5
+        },
+        "diameter": 10,
+        "flute_length": 20,
+        "length": 40,
+        "shank_diameter": 10,
+        "flutes": 3,
+        "tool_material": "hss",
+        "catalog": {
+          "vendor": "",
+          "part_number": "10 x 20 x 10 x 100",
+          "notes": "Tap, spiral point (through); HSS-E, through holes. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 310,
+            "feed": 465,
+            "plunge_feed": 465
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 190,
+            "feed": 285,
+            "plunge_feed": 285
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 150,
+            "feed": 225,
+            "plunge_feed": 225
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 120,
+            "feed": 180,
+            "plunge_feed": 180
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 630,
+            "feed": 945,
+            "plunge_feed": 945
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 470,
+            "feed": 705,
+            "plunge_feed": 705
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 470,
+            "feed": 705,
+            "plunge_feed": 705
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 470,
+            "feed": 705,
+            "plunge_feed": 705
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 310,
+          "feed": 465,
+          "plunge_feed": 465
+        }
+      }
+    },
+    {
+      "id": "t-mm-tap-sp-M12",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "M12x1.75 spiral point tap",
+        "shape": {
+          "kind": "tap",
+          "pitch": 1.75,
+          "tap_drill": 10.2
+        },
+        "diameter": 12,
+        "flute_length": 24,
+        "length": 48,
+        "shank_diameter": 9,
+        "flutes": 3,
+        "tool_material": "hss",
+        "catalog": {
+          "vendor": "",
+          "part_number": "12 x 24 x 9 x 110",
+          "notes": "Tap, spiral point (through); HSS-E, through holes. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 260,
+            "feed": 455,
+            "plunge_feed": 455
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 150,
+            "feed": 262,
+            "plunge_feed": 262
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 130,
+            "feed": 228,
+            "plunge_feed": 228
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 100,
+            "feed": 175,
+            "plunge_feed": 175
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 530,
+            "feed": 928,
+            "plunge_feed": 928
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 390,
+            "feed": 682,
+            "plunge_feed": 682
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 390,
+            "feed": 682,
+            "plunge_feed": 682
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 390,
+            "feed": 682,
+            "plunge_feed": 682
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 260,
+          "feed": 455,
+          "plunge_feed": 455
+        }
+      }
+    },
+    {
+      "id": "t-mm-tap-sf-M3",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "M3x0.5 spiral flute tap",
+        "shape": {
+          "kind": "tap",
+          "pitch": 0.5,
+          "tap_drill": 2.5
+        },
+        "diameter": 3,
+        "flute_length": 9,
+        "length": 12,
+        "shank_diameter": 3.5,
+        "flutes": 3,
+        "tool_material": "hss",
+        "catalog": {
+          "vendor": "",
+          "part_number": "3 x 9 x 3.5 x 56",
+          "notes": "Tap, spiral flute (blind); HSS-E, blind holes. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 1060,
+            "feed": 530,
+            "plunge_feed": 530
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 630,
+            "feed": 315,
+            "plunge_feed": 315
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 530,
+            "feed": 265,
+            "plunge_feed": 265
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 420,
+            "feed": 210,
+            "plunge_feed": 210
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 2120,
+            "feed": 1060,
+            "plunge_feed": 1060
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 1590,
+            "feed": 795,
+            "plunge_feed": 795
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 1590,
+            "feed": 795,
+            "plunge_feed": 795
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 1590,
+            "feed": 795,
+            "plunge_feed": 795
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 1060,
+          "feed": 530,
+          "plunge_feed": 530
+        }
+      }
+    },
+    {
+      "id": "t-mm-tap-sf-M4",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "M4x0.7 spiral flute tap",
+        "shape": {
+          "kind": "tap",
+          "pitch": 0.7,
+          "tap_drill": 3.3
+        },
+        "diameter": 4,
+        "flute_length": 12,
+        "length": 16,
+        "shank_diameter": 4.5,
+        "flutes": 3,
+        "tool_material": "hss",
+        "catalog": {
+          "vendor": "",
+          "part_number": "4 x 12 x 4.5 x 63",
+          "notes": "Tap, spiral flute (blind); HSS-E, blind holes. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 790,
+            "feed": 553,
+            "plunge_feed": 553
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 470,
+            "feed": 329,
+            "plunge_feed": 329
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 390,
+            "feed": 273,
+            "plunge_feed": 273
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 310,
+            "feed": 217,
+            "plunge_feed": 217
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 1590,
+            "feed": 1113,
+            "plunge_feed": 1113
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 1190,
+            "feed": 833,
+            "plunge_feed": 833
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 1190,
+            "feed": 833,
+            "plunge_feed": 833
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 1190,
+            "feed": 833,
+            "plunge_feed": 833
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 790,
+          "feed": 553,
+          "plunge_feed": 553
+        }
+      }
+    },
+    {
+      "id": "t-mm-tap-sf-M5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "M5x0.8 spiral flute tap",
+        "shape": {
+          "kind": "tap",
+          "pitch": 0.8,
+          "tap_drill": 4.2
+        },
+        "diameter": 5,
+        "flute_length": 13,
+        "length": 20,
+        "shank_diameter": 6,
+        "flutes": 3,
+        "tool_material": "hss",
+        "catalog": {
+          "vendor": "",
+          "part_number": "5 x 13 x 6 x 70",
+          "notes": "Tap, spiral flute (blind); HSS-E, blind holes. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 630,
+            "feed": 504,
+            "plunge_feed": 504
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 380,
+            "feed": 304,
+            "plunge_feed": 304
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 310,
+            "feed": 248,
+            "plunge_feed": 248
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 250,
+            "feed": 200,
+            "plunge_feed": 200
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 1270,
+            "feed": 1016,
+            "plunge_feed": 1016
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 950,
+            "feed": 760,
+            "plunge_feed": 760
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 950,
+            "feed": 760,
+            "plunge_feed": 760
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 950,
+            "feed": 760,
+            "plunge_feed": 760
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 630,
+          "feed": 504,
+          "plunge_feed": 504
+        }
+      }
+    },
+    {
+      "id": "t-mm-tap-sf-M6",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "M6x1.0 spiral flute tap",
+        "shape": {
+          "kind": "tap",
+          "pitch": 1,
+          "tap_drill": 5
+        },
+        "diameter": 6,
+        "flute_length": 15,
+        "length": 24,
+        "shank_diameter": 6,
+        "flutes": 3,
+        "tool_material": "hss",
+        "catalog": {
+          "vendor": "",
+          "part_number": "6 x 15 x 6 x 80",
+          "notes": "Tap, spiral flute (blind); HSS-E, blind holes. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 530,
+            "feed": 530,
+            "plunge_feed": 530
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 310,
+            "feed": 310,
+            "plunge_feed": 310
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 260,
+            "feed": 260,
+            "plunge_feed": 260
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 210,
+            "feed": 210,
+            "plunge_feed": 210
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 1060,
+            "feed": 1060,
+            "plunge_feed": 1060
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 790,
+            "feed": 790,
+            "plunge_feed": 790
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 790,
+            "feed": 790,
+            "plunge_feed": 790
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 790,
+            "feed": 790,
+            "plunge_feed": 790
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 530,
+          "feed": 530,
+          "plunge_feed": 530
+        }
+      }
+    },
+    {
+      "id": "t-mm-tap-sf-M8",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "M8x1.25 spiral flute tap",
+        "shape": {
+          "kind": "tap",
+          "pitch": 1.25,
+          "tap_drill": 6.8
+        },
+        "diameter": 8,
+        "flute_length": 18,
+        "length": 32,
+        "shank_diameter": 8,
+        "flutes": 3,
+        "tool_material": "hss",
+        "catalog": {
+          "vendor": "",
+          "part_number": "8 x 18 x 8 x 90",
+          "notes": "Tap, spiral flute (blind); HSS-E, blind holes. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 390,
+            "feed": 488,
+            "plunge_feed": 488
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 230,
+            "feed": 288,
+            "plunge_feed": 288
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 190,
+            "feed": 238,
+            "plunge_feed": 238
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 150,
+            "feed": 188,
+            "plunge_feed": 188
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 790,
+            "feed": 988,
+            "plunge_feed": 988
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 590,
+            "feed": 738,
+            "plunge_feed": 738
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 590,
+            "feed": 738,
+            "plunge_feed": 738
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 590,
+            "feed": 738,
+            "plunge_feed": 738
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 390,
+          "feed": 488,
+          "plunge_feed": 488
+        }
+      }
+    },
+    {
+      "id": "t-mm-tap-sf-M10",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "M10x1.5 spiral flute tap",
+        "shape": {
+          "kind": "tap",
+          "pitch": 1.5,
+          "tap_drill": 8.5
+        },
+        "diameter": 10,
+        "flute_length": 20,
+        "length": 40,
+        "shank_diameter": 10,
+        "flutes": 3,
+        "tool_material": "hss",
+        "catalog": {
+          "vendor": "",
+          "part_number": "10 x 20 x 10 x 100",
+          "notes": "Tap, spiral flute (blind); HSS-E, blind holes. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 310,
+            "feed": 465,
+            "plunge_feed": 465
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 190,
+            "feed": 285,
+            "plunge_feed": 285
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 150,
+            "feed": 225,
+            "plunge_feed": 225
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 120,
+            "feed": 180,
+            "plunge_feed": 180
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 630,
+            "feed": 945,
+            "plunge_feed": 945
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 470,
+            "feed": 705,
+            "plunge_feed": 705
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 470,
+            "feed": 705,
+            "plunge_feed": 705
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 470,
+            "feed": 705,
+            "plunge_feed": 705
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 310,
+          "feed": 465,
+          "plunge_feed": 465
+        }
+      }
+    },
+    {
+      "id": "t-mm-tap-sf-M12",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "M12x1.75 spiral flute tap",
+        "shape": {
+          "kind": "tap",
+          "pitch": 1.75,
+          "tap_drill": 10.2
+        },
+        "diameter": 12,
+        "flute_length": 24,
+        "length": 48,
+        "shank_diameter": 9,
+        "flutes": 3,
+        "tool_material": "hss",
+        "catalog": {
+          "vendor": "",
+          "part_number": "12 x 24 x 9 x 110",
+          "notes": "Tap, spiral flute (blind); HSS-E, blind holes. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 260,
+            "feed": 455,
+            "plunge_feed": 455
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 150,
+            "feed": 262,
+            "plunge_feed": 262
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 130,
+            "feed": 228,
+            "plunge_feed": 228
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 100,
+            "feed": 175,
+            "plunge_feed": 175
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 530,
+            "feed": 928,
+            "plunge_feed": 928
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 390,
+            "feed": 682,
+            "plunge_feed": 682
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 390,
+            "feed": 682,
+            "plunge_feed": 682
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 390,
+            "feed": 682,
+            "plunge_feed": 682
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 260,
+          "feed": 455,
+          "plunge_feed": 455
+        }
+      }
+    },
+    {
+      "id": "t-mm-tap-fm-M3",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "M3x0.5 forming tap",
+        "shape": {
+          "kind": "tap",
+          "pitch": 0.5,
+          "forming": true,
+          "tap_drill": 2.8
+        },
+        "diameter": 3,
+        "flute_length": 9,
+        "length": 12,
+        "shank_diameter": 3.5,
+        "tool_material": "hss",
+        "catalog": {
+          "vendor": "",
+          "part_number": "3 x 9 x 3.5 x 56",
+          "notes": "Tap, forming; no chips; bigger drill. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 1060,
+            "feed": 530,
+            "plunge_feed": 530
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 630,
+            "feed": 315,
+            "plunge_feed": 315
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 530,
+            "feed": 265,
+            "plunge_feed": 265
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 420,
+            "feed": 210,
+            "plunge_feed": 210
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 2120,
+            "feed": 1060,
+            "plunge_feed": 1060
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 1590,
+            "feed": 795,
+            "plunge_feed": 795
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 1590,
+            "feed": 795,
+            "plunge_feed": 795
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 1590,
+            "feed": 795,
+            "plunge_feed": 795
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 1060,
+          "feed": 530,
+          "plunge_feed": 530
+        }
+      }
+    },
+    {
+      "id": "t-mm-tap-fm-M4",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "M4x0.7 forming tap",
+        "shape": {
+          "kind": "tap",
+          "pitch": 0.7,
+          "forming": true,
+          "tap_drill": 3.7
+        },
+        "diameter": 4,
+        "flute_length": 12,
+        "length": 16,
+        "shank_diameter": 4.5,
+        "tool_material": "hss",
+        "catalog": {
+          "vendor": "",
+          "part_number": "4 x 12 x 4.5 x 63",
+          "notes": "Tap, forming; no chips; bigger drill. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 790,
+            "feed": 553,
+            "plunge_feed": 553
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 470,
+            "feed": 329,
+            "plunge_feed": 329
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 390,
+            "feed": 273,
+            "plunge_feed": 273
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 310,
+            "feed": 217,
+            "plunge_feed": 217
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 1590,
+            "feed": 1113,
+            "plunge_feed": 1113
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 1190,
+            "feed": 833,
+            "plunge_feed": 833
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 1190,
+            "feed": 833,
+            "plunge_feed": 833
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 1190,
+            "feed": 833,
+            "plunge_feed": 833
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 790,
+          "feed": 553,
+          "plunge_feed": 553
+        }
+      }
+    },
+    {
+      "id": "t-mm-tap-fm-M5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "M5x0.8 forming tap",
+        "shape": {
+          "kind": "tap",
+          "pitch": 0.8,
+          "forming": true,
+          "tap_drill": 4.6
+        },
+        "diameter": 5,
+        "flute_length": 13,
+        "length": 20,
+        "shank_diameter": 6,
+        "tool_material": "hss",
+        "catalog": {
+          "vendor": "",
+          "part_number": "5 x 13 x 6 x 70",
+          "notes": "Tap, forming; no chips; bigger drill. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 630,
+            "feed": 504,
+            "plunge_feed": 504
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 380,
+            "feed": 304,
+            "plunge_feed": 304
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 310,
+            "feed": 248,
+            "plunge_feed": 248
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 250,
+            "feed": 200,
+            "plunge_feed": 200
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 1270,
+            "feed": 1016,
+            "plunge_feed": 1016
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 950,
+            "feed": 760,
+            "plunge_feed": 760
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 950,
+            "feed": 760,
+            "plunge_feed": 760
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 950,
+            "feed": 760,
+            "plunge_feed": 760
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 630,
+          "feed": 504,
+          "plunge_feed": 504
+        }
+      }
+    },
+    {
+      "id": "t-mm-tap-fm-M6",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "M6x1.0 forming tap",
+        "shape": {
+          "kind": "tap",
+          "pitch": 1,
+          "forming": true,
+          "tap_drill": 5.6
+        },
+        "diameter": 6,
+        "flute_length": 15,
+        "length": 24,
+        "shank_diameter": 6,
+        "tool_material": "hss",
+        "catalog": {
+          "vendor": "",
+          "part_number": "6 x 15 x 6 x 80",
+          "notes": "Tap, forming; no chips; bigger drill. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 530,
+            "feed": 530,
+            "plunge_feed": 530
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 310,
+            "feed": 310,
+            "plunge_feed": 310
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 260,
+            "feed": 260,
+            "plunge_feed": 260
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 210,
+            "feed": 210,
+            "plunge_feed": 210
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 1060,
+            "feed": 1060,
+            "plunge_feed": 1060
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 790,
+            "feed": 790,
+            "plunge_feed": 790
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 790,
+            "feed": 790,
+            "plunge_feed": 790
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 790,
+            "feed": 790,
+            "plunge_feed": 790
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 530,
+          "feed": 530,
+          "plunge_feed": 530
+        }
+      }
+    },
+    {
+      "id": "t-mm-tap-fm-M8",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "M8x1.25 forming tap",
+        "shape": {
+          "kind": "tap",
+          "pitch": 1.25,
+          "forming": true,
+          "tap_drill": 7.4
+        },
+        "diameter": 8,
+        "flute_length": 18,
+        "length": 32,
+        "shank_diameter": 8,
+        "tool_material": "hss",
+        "catalog": {
+          "vendor": "",
+          "part_number": "8 x 18 x 8 x 90",
+          "notes": "Tap, forming; no chips; bigger drill. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 390,
+            "feed": 488,
+            "plunge_feed": 488
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 230,
+            "feed": 288,
+            "plunge_feed": 288
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 190,
+            "feed": 238,
+            "plunge_feed": 238
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 150,
+            "feed": 188,
+            "plunge_feed": 188
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 790,
+            "feed": 988,
+            "plunge_feed": 988
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 590,
+            "feed": 738,
+            "plunge_feed": 738
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 590,
+            "feed": 738,
+            "plunge_feed": 738
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 590,
+            "feed": 738,
+            "plunge_feed": 738
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 390,
+          "feed": 488,
+          "plunge_feed": 488
+        }
+      }
+    },
+    {
+      "id": "t-mm-ream-3",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "3 mm H7 reamer",
+        "shape": {
+          "kind": "reamer"
+        },
+        "diameter": 3,
+        "flute_length": 12,
+        "length": 14,
+        "shank_diameter": 3,
+        "flutes": 6,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "3 x 12 x 3 x 50",
+          "notes": "Reamer H7. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 5570,
+            "feed": 835,
+            "plunge_feed": 835
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 4820,
+            "feed": 542,
+            "plunge_feed": 542
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 3710,
+            "feed": 333,
+            "plunge_feed": 333
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 3150,
+            "feed": 283,
+            "plunge_feed": 283
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 1875,
+            "plunge_feed": 1875
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 9280,
+            "feed": 1740,
+            "plunge_feed": 1740
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 7420,
+            "feed": 1113,
+            "plunge_feed": 1113
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 9280,
+            "feed": 1740,
+            "plunge_feed": 1740
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 5570,
+          "feed": 835,
+          "plunge_feed": 835
+        }
+      }
+    },
+    {
+      "id": "t-mm-ream-4",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "4 mm H7 reamer",
+        "shape": {
+          "kind": "reamer"
+        },
+        "diameter": 4,
+        "flute_length": 15,
+        "length": 17,
+        "shank_diameter": 4,
+        "flutes": 6,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "4 x 15 x 4 x 50",
+          "notes": "Reamer H7. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 4170,
+            "feed": 834,
+            "plunge_feed": 834
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 3620,
+            "feed": 543,
+            "plunge_feed": 543
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 2780,
+            "feed": 333,
+            "plunge_feed": 333
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 2360,
+            "feed": 283,
+            "plunge_feed": 283
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 8350,
+            "feed": 2087,
+            "plunge_feed": 2087
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 6960,
+            "feed": 1740,
+            "plunge_feed": 1740
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 5570,
+            "feed": 1114,
+            "plunge_feed": 1114
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 6960,
+            "feed": 1740,
+            "plunge_feed": 1740
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 4170,
+          "feed": 834,
+          "plunge_feed": 834
+        }
+      }
+    },
+    {
+      "id": "t-mm-ream-5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "5 mm H7 reamer",
+        "shape": {
+          "kind": "reamer"
+        },
+        "diameter": 5,
+        "flute_length": 15,
+        "length": 20,
+        "shank_diameter": 5,
+        "flutes": 6,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "5 x 15 x 5 x 50",
+          "notes": "Reamer H7. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 3340,
+            "feed": 835,
+            "plunge_feed": 835
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 2890,
+            "feed": 541,
+            "plunge_feed": 541
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 2220,
+            "feed": 333,
+            "plunge_feed": 333
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 1890,
+            "feed": 283,
+            "plunge_feed": 283
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 6680,
+            "feed": 2087,
+            "plunge_feed": 2087
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 5570,
+            "feed": 1740,
+            "plunge_feed": 1740
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 4450,
+            "feed": 1112,
+            "plunge_feed": 1112
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 5570,
+            "feed": 1740,
+            "plunge_feed": 1740
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 3340,
+          "feed": 835,
+          "plunge_feed": 835
+        }
+      }
+    },
+    {
+      "id": "t-mm-ream-6",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "6 mm H7 reamer",
+        "shape": {
+          "kind": "reamer"
+        },
+        "diameter": 6,
+        "flute_length": 20,
+        "length": 24,
+        "shank_diameter": 6,
+        "flutes": 6,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "6 x 20 x 6 x 50",
+          "notes": "Reamer H7. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 2780,
+            "feed": 834,
+            "plunge_feed": 834
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 2410,
+            "feed": 542,
+            "plunge_feed": 542
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 1850,
+            "feed": 333,
+            "plunge_feed": 333
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 1570,
+            "feed": 282,
+            "plunge_feed": 282
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 5570,
+            "feed": 2088,
+            "plunge_feed": 2088
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 4640,
+            "feed": 1740,
+            "plunge_feed": 1740
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 3710,
+            "feed": 1113,
+            "plunge_feed": 1113
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 4640,
+            "feed": 1740,
+            "plunge_feed": 1740
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 2780,
+          "feed": 834,
+          "plunge_feed": 834
+        }
+      }
+    },
+    {
+      "id": "t-mm-ream-8",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "8 mm H7 reamer",
+        "shape": {
+          "kind": "reamer"
+        },
+        "diameter": 8,
+        "flute_length": 25,
+        "length": 32,
+        "shank_diameter": 8,
+        "flutes": 6,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "8 x 25 x 8 x 60",
+          "notes": "Reamer H7. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 2080,
+            "feed": 832,
+            "plunge_feed": 832
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 1810,
+            "feed": 543,
+            "plunge_feed": 543
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 1390,
+            "feed": 333,
+            "plunge_feed": 333
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 1180,
+            "feed": 283,
+            "plunge_feed": 283
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 4170,
+            "feed": 2085,
+            "plunge_feed": 2085
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 3480,
+            "feed": 1740,
+            "plunge_feed": 1740
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 2780,
+            "feed": 1112,
+            "plunge_feed": 1112
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 3480,
+            "feed": 1740,
+            "plunge_feed": 1740
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 2080,
+          "feed": 832,
+          "plunge_feed": 832
+        }
+      }
+    },
+    {
+      "id": "t-mm-ream-10",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "10 mm H7 reamer",
+        "shape": {
+          "kind": "reamer"
+        },
+        "diameter": 10,
+        "flute_length": 30,
+        "length": 40,
+        "shank_diameter": 10,
+        "flutes": 6,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "10 x 30 x 10 x 75",
+          "notes": "Reamer H7. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 1670,
+            "feed": 835,
+            "plunge_feed": 835
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 1440,
+            "feed": 540,
+            "plunge_feed": 540
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 1110,
+            "feed": 333,
+            "plunge_feed": 333
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 940,
+            "feed": 282,
+            "plunge_feed": 282
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 3340,
+            "feed": 2087,
+            "plunge_feed": 2087
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 2780,
+            "feed": 1737,
+            "plunge_feed": 1737
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 2220,
+            "feed": 1110,
+            "plunge_feed": 1110
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 2780,
+            "feed": 1737,
+            "plunge_feed": 1737
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 1670,
+          "feed": 835,
+          "plunge_feed": 835
+        }
+      }
+    },
+    {
+      "id": "t-mm-ream-12",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "12 mm H7 reamer",
+        "shape": {
+          "kind": "reamer"
+        },
+        "diameter": 12,
+        "flute_length": 30,
+        "length": 48,
+        "shank_diameter": 12,
+        "flutes": 6,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "12 x 30 x 12 x 75",
+          "notes": "Reamer H7. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 1390,
+            "feed": 834,
+            "plunge_feed": 834
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 1200,
+            "feed": 540,
+            "plunge_feed": 540
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 920,
+            "feed": 331,
+            "plunge_feed": 331
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 780,
+            "feed": 280,
+            "plunge_feed": 280
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 2780,
+            "feed": 2085,
+            "plunge_feed": 2085
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 2320,
+            "feed": 1740,
+            "plunge_feed": 1740
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 1850,
+            "feed": 1110,
+            "plunge_feed": 1110
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 2320,
+            "feed": 1740,
+            "plunge_feed": 1740
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 1390,
+          "feed": 834,
+          "plunge_feed": 834
+        }
+      }
+    },
+    {
+      "id": "t-mm-csk-6p3",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "6.3 mm 90° countersink",
+        "shape": {
+          "kind": "countersink",
+          "angle": 90,
+          "tip_diameter": 1.5
+        },
+        "diameter": 6.3,
+        "flute_length": 2.4,
+        "length": 26,
+        "shank_diameter": 5,
+        "flutes": 3,
+        "tool_material": "hss",
+        "catalog": {
+          "vendor": "",
+          "part_number": "6.3 x 2.4 x 5 x 45",
+          "notes": "Countersink 90°; DIN 335. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 1260,
+            "feed": 33,
+            "plunge_feed": 9
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 750,
+            "feed": 14,
+            "plunge_feed": 4
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 600,
+            "feed": 9,
+            "plunge_feed": 2
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 500,
+            "feed": 8,
+            "plunge_feed": 2
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 4540,
+            "feed": 150,
+            "plunge_feed": 45
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 3780,
+            "feed": 125,
+            "plunge_feed": 37
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 3030,
+            "feed": 100,
+            "plunge_feed": 30
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 7570,
+            "feed": 300,
+            "plunge_feed": 90
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 1260,
+          "feed": 33,
+          "plunge_feed": 9
+        }
+      }
+    },
+    {
+      "id": "t-mm-csk-10p4",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "10.4 mm 90° countersink",
+        "shape": {
+          "kind": "countersink",
+          "angle": 90,
+          "tip_diameter": 2.5
+        },
+        "diameter": 10.4,
+        "flute_length": 3.95,
+        "length": 41,
+        "shank_diameter": 6,
+        "flutes": 3,
+        "tool_material": "hss",
+        "catalog": {
+          "vendor": "",
+          "part_number": "10.4 x 3.95 x 6 x 50",
+          "notes": "Countersink 90°; DIN 335. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 760,
+            "feed": 31,
+            "plunge_feed": 9
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 450,
+            "feed": 14,
+            "plunge_feed": 4
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 360,
+            "feed": 9,
+            "plunge_feed": 2
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 300,
+            "feed": 7,
+            "plunge_feed": 2
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 2750,
+            "feed": 144,
+            "plunge_feed": 43
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 2290,
+            "feed": 120,
+            "plunge_feed": 36
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 1830,
+            "feed": 96,
+            "plunge_feed": 28
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 4590,
+            "feed": 289,
+            "plunge_feed": 86
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 760,
+          "feed": 31,
+          "plunge_feed": 9
+        }
+      }
+    },
+    {
+      "id": "t-mm-csk-16p5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "16.5 mm 90° countersink",
+        "shape": {
+          "kind": "countersink",
+          "angle": 90,
+          "tip_diameter": 3.2
+        },
+        "diameter": 16.5,
+        "flute_length": 6.65,
+        "length": 45,
+        "shank_diameter": 10,
+        "flutes": 3,
+        "tool_material": "hss",
+        "catalog": {
+          "vendor": "",
+          "part_number": "16.5 x 6.65 x 10 x 60",
+          "notes": "Countersink 90°; DIN 335. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 480,
+            "feed": 24,
+            "plunge_feed": 7
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 280,
+            "feed": 10,
+            "plunge_feed": 3
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 230,
+            "feed": 7,
+            "plunge_feed": 2
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 190,
+            "feed": 6,
+            "plunge_feed": 1
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 1730,
+            "feed": 111,
+            "plunge_feed": 33
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 1440,
+            "feed": 92,
+            "plunge_feed": 27
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 1150,
+            "feed": 73,
+            "plunge_feed": 21
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 2890,
+            "feed": 223,
+            "plunge_feed": 66
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 480,
+          "feed": 24,
+          "plunge_feed": 7
+        }
+      }
+    },
+    {
+      "id": "t-mm-csk-20p5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "20.5 mm 90° countersink",
+        "shape": {
+          "kind": "countersink",
+          "angle": 90,
+          "tip_diameter": 3.5
+        },
+        "diameter": 20.5,
+        "flute_length": 8.5,
+        "length": 48,
+        "shank_diameter": 10,
+        "flutes": 3,
+        "tool_material": "hss",
+        "catalog": {
+          "vendor": "",
+          "part_number": "20.5 x 8.5 x 10 x 63",
+          "notes": "Countersink 90°; DIN 335. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 380,
+            "feed": 22,
+            "plunge_feed": 6
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 230,
+            "feed": 10,
+            "plunge_feed": 3
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 180,
+            "feed": 6,
+            "plunge_feed": 1
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 150,
+            "feed": 5,
+            "plunge_feed": 1
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 1390,
+            "feed": 103,
+            "plunge_feed": 30
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 1160,
+            "feed": 86,
+            "plunge_feed": 25
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 930,
+            "feed": 68,
+            "plunge_feed": 20
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 2320,
+            "feed": 206,
+            "plunge_feed": 61
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 380,
+          "feed": 22,
+          "plunge_feed": 6
+        }
+      }
+    },
+    {
+      "id": "t-mm-cbore-M3",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "M3 counterbore 6.5/3.4",
+        "shape": {
+          "kind": "counterbore",
+          "pilot_diameter": 3.4,
+          "pilot_length": 5
+        },
+        "diameter": 6.5,
+        "flute_length": 10,
+        "length": 26,
+        "shank_diameter": 5,
+        "flutes": 3,
+        "tool_material": "hss",
+        "catalog": {
+          "vendor": "",
+          "part_number": "6.5 x 10 x 5 x 71",
+          "notes": "Counterbore (cap screw); ISO 4762 heads. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        }
+      }
+    },
+    {
+      "id": "t-mm-cbore-M4",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "M4 counterbore 8/4.5",
+        "shape": {
+          "kind": "counterbore",
+          "pilot_diameter": 4.5,
+          "pilot_length": 5
+        },
+        "diameter": 8,
+        "flute_length": 10,
+        "length": 32,
+        "shank_diameter": 5,
+        "flutes": 3,
+        "tool_material": "hss",
+        "catalog": {
+          "vendor": "",
+          "part_number": "8 x 10 x 5 x 71",
+          "notes": "Counterbore (cap screw); ISO 4762 heads. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        }
+      }
+    },
+    {
+      "id": "t-mm-cbore-M5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "M5 counterbore 10/5.5",
+        "shape": {
+          "kind": "counterbore",
+          "pilot_diameter": 5.5,
+          "pilot_length": 5
+        },
+        "diameter": 10,
+        "flute_length": 10,
+        "length": 40,
+        "shank_diameter": 8,
+        "flutes": 3,
+        "tool_material": "hss",
+        "catalog": {
+          "vendor": "",
+          "part_number": "10 x 10 x 8 x 80",
+          "notes": "Counterbore (cap screw); ISO 4762 heads. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        }
+      }
+    },
+    {
+      "id": "t-mm-cbore-M6",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "M6 counterbore 11/6.6",
+        "shape": {
+          "kind": "counterbore",
+          "pilot_diameter": 6.6,
+          "pilot_length": 5
+        },
+        "diameter": 11,
+        "flute_length": 10,
+        "length": 44,
+        "shank_diameter": 8,
+        "flutes": 3,
+        "tool_material": "hss",
+        "catalog": {
+          "vendor": "",
+          "part_number": "11 x 10 x 8 x 80",
+          "notes": "Counterbore (cap screw); ISO 4762 heads. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        }
+      }
+    },
+    {
+      "id": "t-mm-cbore-M8",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "M8 counterbore 15/9",
+        "shape": {
+          "kind": "counterbore",
+          "pilot_diameter": 9,
+          "pilot_length": 5
+        },
+        "diameter": 15,
+        "flute_length": 10,
+        "length": 60,
+        "shank_diameter": 12.5,
+        "flutes": 3,
+        "tool_material": "hss",
+        "catalog": {
+          "vendor": "",
+          "part_number": "15 x 10 x 12.5 x 100",
+          "notes": "Counterbore (cap screw); ISO 4762 heads. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        }
+      }
+    },
+    {
+      "id": "t-mm-cbore-M10",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "M10 counterbore 18/11",
+        "shape": {
+          "kind": "counterbore",
+          "pilot_diameter": 11,
+          "pilot_length": 5
+        },
+        "diameter": 18,
+        "flute_length": 10,
+        "length": 72,
+        "shank_diameter": 12.5,
+        "flutes": 3,
+        "tool_material": "hss",
+        "catalog": {
+          "vendor": "",
+          "part_number": "18 x 10 x 12.5 x 100",
+          "notes": "Counterbore (cap screw); ISO 4762 heads. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        }
+      }
+    },
+    {
+      "id": "t-mm-tmill-4",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "4 mm 60° single-form thread mill",
+        "shape": {
+          "kind": "thread_mill",
+          "angle": 60
+        },
+        "diameter": 4,
+        "flute_length": 1.5,
+        "length": 16,
+        "shank_diameter": 4,
+        "flutes": 3,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "4 x 1.5 x 4 x 50",
+          "notes": "Thread mill single-form 60°; M6 and up. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        }
+      }
+    },
+    {
+      "id": "t-mm-tmill-6",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "6 mm 60° single-form thread mill",
+        "shape": {
+          "kind": "thread_mill",
+          "angle": 60
+        },
+        "diameter": 6,
+        "flute_length": 1.5,
+        "length": 24,
+        "shank_diameter": 6,
+        "flutes": 3,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "6 x 1.5 x 6 x 50",
+          "notes": "Thread mill single-form 60°; M10 and up. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        }
+      }
+    },
+    {
+      "id": "t-mm-tmill-10",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "10 mm 60° single-form thread mill",
+        "shape": {
+          "kind": "thread_mill",
+          "angle": 60
+        },
+        "diameter": 10,
+        "flute_length": 1.5,
+        "length": 40,
+        "shank_diameter": 10,
+        "flutes": 3,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "10 x 1.5 x 10 x 75",
+          "notes": "Thread mill single-form 60°; M16 and up. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        }
+      }
+    },
+    {
+      "id": "t-mm-bhead-50",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "50 mm boring head",
+        "shape": {
+          "kind": "boring_head",
+          "min_diameter": 8,
+          "max_diameter": 60
+        },
+        "diameter": 20,
+        "flute_length": 30,
+        "length": 110,
+        "shank_diameter": 20,
+        "flutes": 1,
+        "tool_material": "insert",
+        "catalog": {
+          "vendor": "",
+          "part_number": "",
+          "notes": "Boring head; set D to the bore. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        }
+      }
+    },
+    {
+      "id": "t-mm-cham-6",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "6 mm 90° chamfer mill",
+        "shape": {
+          "kind": "chamfer",
+          "angle": 90,
+          "tip_diameter": 0
+        },
+        "diameter": 6,
+        "flute_length": 3,
+        "length": 24,
+        "shank_diameter": 6,
+        "flutes": 3,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "6 x 3.0 x 6 x 50",
+          "notes": "Chamfer mill 90°; deburring. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 7950,
+            "feed": 250,
+            "plunge_feed": 75
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 6890,
+            "feed": 173,
+            "plunge_feed": 51
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 5300,
+            "feed": 133,
+            "plunge_feed": 39
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 4500,
+            "feed": 99,
+            "plunge_feed": 29
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 441,
+            "plunge_feed": 132
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 10000,
+            "feed": 378,
+            "plunge_feed": 113
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 10000,
+            "feed": 378,
+            "plunge_feed": 113
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 10000,
+            "feed": 504,
+            "plunge_feed": 151
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 7950,
+          "feed": 250,
+          "plunge_feed": 75
+        }
+      }
+    },
+    {
+      "id": "t-mm-cham-10",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "10 mm 90° chamfer mill",
+        "shape": {
+          "kind": "chamfer",
+          "angle": 90,
+          "tip_diameter": 0
+        },
+        "diameter": 10,
+        "flute_length": 5,
+        "length": 40,
+        "shank_diameter": 10,
+        "flutes": 3,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "10 x 5.0 x 10 x 75",
+          "notes": "Chamfer mill 90°; deburring. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 4770,
+            "feed": 250,
+            "plunge_feed": 75
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 4130,
+            "feed": 173,
+            "plunge_feed": 51
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 3180,
+            "feed": 133,
+            "plunge_feed": 39
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 2700,
+            "feed": 99,
+            "plunge_feed": 29
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 9540,
+            "feed": 701,
+            "plunge_feed": 210
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 7950,
+            "feed": 500,
+            "plunge_feed": 150
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 6360,
+            "feed": 400,
+            "plunge_feed": 120
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 7950,
+            "feed": 667,
+            "plunge_feed": 200
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 4770,
+          "feed": 250,
+          "plunge_feed": 75
+        }
+      }
+    },
+    {
+      "id": "t-mm-cham-12",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "12 mm 90° chamfer mill",
+        "shape": {
+          "kind": "chamfer",
+          "angle": 90,
+          "tip_diameter": 0
+        },
+        "diameter": 12,
+        "flute_length": 6,
+        "length": 48,
+        "shank_diameter": 12,
+        "flutes": 3,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "12 x 6.0 x 12 x 75",
+          "notes": "Chamfer mill 90°; deburring. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 3970,
+            "feed": 208,
+            "plunge_feed": 62
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 3440,
+            "feed": 144,
+            "plunge_feed": 43
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 2650,
+            "feed": 111,
+            "plunge_feed": 33
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 2250,
+            "feed": 82,
+            "plunge_feed": 24
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 7950,
+            "feed": 584,
+            "plunge_feed": 175
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 6630,
+            "feed": 417,
+            "plunge_feed": 125
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 5300,
+            "feed": 333,
+            "plunge_feed": 99
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 6630,
+            "feed": 556,
+            "plunge_feed": 166
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 3970,
+          "feed": 208,
+          "plunge_feed": 62
+        }
+      }
+    },
+    {
+      "id": "t-mm-face-50",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "50 mm 45° face mill",
+        "shape": {
+          "kind": "face_mill"
+        },
+        "diameter": 50,
+        "flute_length": 6,
+        "length": 60,
+        "shank_diameter": 22,
+        "flutes": 5,
+        "tool_material": "insert",
+        "catalog": {
+          "vendor": "",
+          "part_number": "",
+          "notes": "Face mill 45°; 45° lead cuts as flat for now. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 950,
+            "feed": 403,
+            "plunge_feed": 120
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 820,
+            "feed": 278,
+            "plunge_feed": 83
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 630,
+            "feed": 214,
+            "plunge_feed": 64
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 540,
+            "feed": 160,
+            "plunge_feed": 48
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 1900,
+            "feed": 1130,
+            "plunge_feed": 339
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 1590,
+            "feed": 810,
+            "plunge_feed": 243
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 1270,
+            "feed": 647,
+            "plunge_feed": 194
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 1590,
+            "feed": 1081,
+            "plunge_feed": 324
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 950,
+          "feed": 403,
+          "plunge_feed": 120
+        }
+      }
+    },
+    {
+      "id": "t-mm-face-63",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "63 mm 45° face mill",
+        "shape": {
+          "kind": "face_mill"
+        },
+        "diameter": 63,
+        "flute_length": 6,
+        "length": 60,
+        "shank_diameter": 22,
+        "flutes": 6,
+        "tool_material": "insert",
+        "catalog": {
+          "vendor": "",
+          "part_number": "",
+          "notes": "Face mill 45°; 45° lead cuts as flat for now. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 750,
+            "feed": 382,
+            "plunge_feed": 114
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 650,
+            "feed": 265,
+            "plunge_feed": 79
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 500,
+            "feed": 204,
+            "plunge_feed": 61
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 420,
+            "feed": 149,
+            "plunge_feed": 44
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 1510,
+            "feed": 1078,
+            "plunge_feed": 323
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 1260,
+            "feed": 771,
+            "plunge_feed": 231
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 1010,
+            "feed": 618,
+            "plunge_feed": 185
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 1260,
+            "feed": 1028,
+            "plunge_feed": 308
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 750,
+          "feed": 382,
+          "plunge_feed": 114
+        }
+      }
+    },
+    {
+      "id": "t-mm-shoulder-16",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "16 mm 90° shoulder mill",
+        "shape": {
+          "kind": "flat"
+        },
+        "diameter": 16,
+        "flute_length": 9,
+        "length": 64,
+        "shank_diameter": 16,
+        "flutes": 2,
+        "tool_material": "insert",
+        "catalog": {
+          "vendor": "",
+          "part_number": "16 x 9 x 16 x 100",
+          "notes": "Shoulder mill 90° (APKT 1135); indexable. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 2980,
+            "feed": 357,
+            "plunge_feed": 107
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 2580,
+            "feed": 247,
+            "plunge_feed": 74
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 1980,
+            "feed": 190,
+            "plunge_feed": 57
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 1690,
+            "feed": 141,
+            "plunge_feed": 42
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 5960,
+            "feed": 1001,
+            "plunge_feed": 300
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 4970,
+            "feed": 715,
+            "plunge_feed": 214
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 3970,
+            "feed": 571,
+            "plunge_feed": 171
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 4970,
+            "feed": 954,
+            "plunge_feed": 286
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 2980,
+          "feed": 357,
+          "plunge_feed": 107
+        }
+      }
+    },
+    {
+      "id": "t-mm-shoulder-25",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "25 mm 90° shoulder mill",
+        "shape": {
+          "kind": "flat"
+        },
+        "diameter": 25,
+        "flute_length": 9,
+        "length": 100,
+        "shank_diameter": 25,
+        "flutes": 3,
+        "tool_material": "insert",
+        "catalog": {
+          "vendor": "",
+          "part_number": "25 x 9 x 25 x 150",
+          "notes": "Shoulder mill 90° (APKT 1135); indexable. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 1900,
+            "feed": 434,
+            "plunge_feed": 130
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 1650,
+            "feed": 301,
+            "plunge_feed": 90
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 1270,
+            "feed": 232,
+            "plunge_feed": 69
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 1080,
+            "feed": 172,
+            "plunge_feed": 51
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 3810,
+            "feed": 1220,
+            "plunge_feed": 366
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 3180,
+            "feed": 872,
+            "plunge_feed": 261
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 2540,
+            "feed": 697,
+            "plunge_feed": 209
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 3180,
+            "feed": 1163,
+            "plunge_feed": 348
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 1900,
+          "feed": 434,
+          "plunge_feed": 130
+        }
+      }
+    },
+    {
+      "id": "t-mm-tslot-12p5x3",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "12.5 x 3 mm T-slot cutter",
+        "shape": {
+          "kind": "slot_mill"
+        },
+        "diameter": 12.5,
+        "flute_length": 3,
+        "length": 41,
+        "shank_diameter": 6,
+        "flutes": 4,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "12.5 x 3 x 6 x 50",
+          "notes": "T-slot / keyseat; neck = shank. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        }
+      }
+    },
+    {
+      "id": "t-mm-tslot-16x4",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "16 x 4 mm T-slot cutter",
+        "shape": {
+          "kind": "slot_mill"
+        },
+        "diameter": 16,
+        "flute_length": 4,
+        "length": 48,
+        "shank_diameter": 8,
+        "flutes": 4,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "16 x 4 x 8 x 60",
+          "notes": "T-slot / keyseat; neck = shank. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        }
+      }
+    },
+    {
+      "id": "t-mm-tslot-25x6",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "25 x 6 mm T-slot cutter",
+        "shape": {
+          "kind": "slot_mill"
+        },
+        "diameter": 25,
+        "flute_length": 6,
+        "length": 62,
+        "shank_diameter": 12,
+        "flutes": 4,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "25 x 6 x 12 x 80",
+          "notes": "T-slot / keyseat; neck = shank. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        }
+      }
+    },
+    {
+      "id": "t-mm-engr-60",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "60° engraver 0.2 tip",
+        "shape": {
+          "kind": "engraver",
+          "angle": 60,
+          "tip_diameter": 0.2
+        },
+        "diameter": 6,
+        "flute_length": 5,
+        "length": 24,
+        "shank_diameter": 6,
+        "flutes": 1,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "6 x 5 x 6 x 50",
+          "notes": "Engraver. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 7950,
+            "feed": 83,
+            "plunge_feed": 24
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 6890,
+            "feed": 57,
+            "plunge_feed": 17
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 5300,
+            "feed": 44,
+            "plunge_feed": 13
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 4500,
+            "feed": 33,
+            "plunge_feed": 9
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 147,
+            "plunge_feed": 44
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 10000,
+            "feed": 126,
+            "plunge_feed": 37
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 10000,
+            "feed": 126,
+            "plunge_feed": 37
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 10000,
+            "feed": 168,
+            "plunge_feed": 50
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 7950,
+          "feed": 83,
+          "plunge_feed": 24
+        }
+      }
+    },
+    {
+      "id": "t-mm-engr-90",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "90° engraver 0.2 tip",
+        "shape": {
+          "kind": "engraver",
+          "angle": 90,
+          "tip_diameter": 0.2
+        },
+        "diameter": 6,
+        "flute_length": 5,
+        "length": 24,
+        "shank_diameter": 6,
+        "flutes": 1,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "6 x 5 x 6 x 50",
+          "notes": "Engraver. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 7950,
+            "feed": 83,
+            "plunge_feed": 24
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 6890,
+            "feed": 57,
+            "plunge_feed": 17
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 5300,
+            "feed": 44,
+            "plunge_feed": 13
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 4500,
+            "feed": 33,
+            "plunge_feed": 9
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 147,
+            "plunge_feed": 44
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 10000,
+            "feed": 126,
+            "plunge_feed": 37
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 10000,
+            "feed": 126,
+            "plunge_feed": 37
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 10000,
+            "feed": 168,
+            "plunge_feed": 50
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 7950,
+          "feed": 83,
+          "plunge_feed": 24
+        }
+      }
+    },
+    {
+      "id": "t-mm-probe-4",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "3D probe, 4 mm ball",
+        "shape": {
+          "kind": "probe"
+        },
+        "diameter": 4,
+        "flute_length": 30,
+        "length": 60,
+        "shank_diameter": 6,
+        "catalog": {
+          "vendor": "",
+          "part_number": "",
+          "notes": "Probe; never cuts. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        }
+      }
+    }
+  ]
+}

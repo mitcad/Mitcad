@@ -23,10 +23,10 @@ $work = Join-Path $script:UiOut 'files'
 New-Item -ItemType Directory -Force $work | Out-Null
 $part = Join-Path $work 'part.mitcad'
 $design = Join-Path $work 'fairlead.mitcad'
-$output = & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/hidden-parent-insert-part.json') --save $part 2>&1
+$output = Ui-Run $Cli run (Join-Path $PSScriptRoot 'ui-scripts/hidden-parent-insert-part.json') --save $part
 $status = $LASTEXITCODE
 if ($status -eq 0) {
-  $output = & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/hidden-parent-insert.json') --save $design 2>&1
+  $output = Ui-Run $Cli run (Join-Path $PSScriptRoot 'ui-scripts/hidden-parent-insert.json') --save $design
   $status = $LASTEXITCODE
 }
 if ($status -ne 0) { Ui-Fail "mitcad-cli: the designs were not made: $($output -join ' / ')" }

@@ -49,14 +49,13 @@ none of them. Taken into the table, they were read where a version 13
 file has the next node (its second node was taken for one of type 877),
 and where a file of versions 14 to 23 gives its BODY as the base's (the
 byte 255): its next node's bytes were taken for them and the read stopped
-at a zero where a pointer was due ("a negative node index"), and the
-stored body of a part saved by an older program did not come in
-(mitcad#4887). No transmit of versions 14 to 23 has been seen; their
-layout is the format's embedded one, which the test transmit of version
-17 (`testdata::version_17_cube`, every node type as the base's) reads to
-its terminator.
+at a zero where a pointer was due ("a negative node index"). The real
+2006-era part of mitcad#4887 has this layout: its version 16.01.267
+partition (`SCH_1601267_16100_13006`) reads all 178 nodes and reaches its
+terminator. The synthetic version-17 cube also exercises the embedded
+schema with every node type equal to the base's.
 
-Versions checked on real transmits are 13 and 24 to 35
+Versions checked on real transmits are 13, 16.01.267, and 24 to 35
 (`schema::version_checked`). When a transmit of another version does not
 read, the `.sldprt` import's warning names its modeller version ("the
 stored body could not be read: XT data of modeller version N, which this
@@ -104,11 +103,19 @@ are read.
   plane; a cylinder's, cone's, sphere's or torus's parameters of a point
   are closed-form), and onto a B-spline, swept, spun or offset surface
   each projection starts with a search over a grid of the whole surface
-  (mitcad#4882: about 16 s of a 58-s part's build). A tolerant edge's SP-curve
+  (mitcad#4882: about 16 s of a 58-s part's build). The builder therefore
+  gives the edges of a face on a B-spline, Bezier, extruded or offset
+  surface their curves on it itself before healing (mitcad#4954,
+  `walk_face_curves` in `geometry/src/brep_import.cpp`): it walks each
+  loop edge after edge, one search per loop and then each point from its
+  neighbour, and keeps the curve through the points where it stays within
+  the build's tolerance of their curve on the surface; faces on closed,
+  periodic or singular surfaces (spun ones among them) and edges the walk
+  cannot follow are still healing's. A tolerant edge's SP-curve
   becomes the edge's 3D curve here, not a curve on its face (its surface's
   parameters are the file's, which the builder's surface keeps only for
-  some kinds). `MITCAD_IMPORT_TRACE` counts each body's projections by
-  surface kind and times the healing.
+  some kinds). `MITCAD_IMPORT_TRACE` counts each body's walked curves and
+  the projections left to healing by surface kind, and times the healing.
   Edges store no parameters: the vertices are projected on the curve (on
   a closed one, a vertex just behind its start lies near its end: an edge
   once round a closed intersection but for a slit 0.1 mm wide, its end
@@ -264,7 +271,22 @@ are read.
   curve finds the chart's point nearest its point with one distance per
   chart point instead of two per comparison, and an intersection's
   surfaces and a blend's supports are read in place, not copied for each
-  foot or blend point (mitcad#4693, round 4).
+  foot or blend point (mitcad#4693, round 4). Each surface node's plan for
+  a foot (a tube's spine and radius, or its type, parameter box and an
+  offset's basis and offset) and each blend node's fields for its points
+  are read once, where each foot and blend point looked several fields up
+  by name; the schemas by node type are hashed like the node tables, so a
+  field read by name costs one multiply for its schema. An offset's foot
+  off its point compares it with the start's point taken from the
+  basis's derivatives where the basis's search began, at the start (the
+  same values to the last bit), not evaluated again: once more the basis's
+  derivatives for each foot in the first steps of every meeting of a
+  spine's two offsets. A foot on an intersection curve no longer takes the
+  secant's meeting on its last step, once the step itself is below a
+  nanometre (its point then the same within that nanometre). A blend's
+  support continued past its ranges is built once per support node, not
+  read, continued and converted again for each blend face on it
+  (mitcad#4693, round 5).
   SP-curves (curves in a surface's parameters, on the fins of
   tolerant edges) exactly as a B-spline on a plane, else through points
   of the surface along them, an interval halved while its middle lies

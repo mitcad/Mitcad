@@ -5,7 +5,7 @@
 # check-all sources: app/printing/PaperPrint.cpp app/framework/TestDriver.cpp app/platform/macos/MacChrome.mm tools/cli
 # check-all sources: tools/ui-scripts/shortcut-sequences.mitcad-ui tools/ui-scripts/shortcut-sequences-menu.mitcad-ui
 # check-all sources: tools/ui-scripts/shortcut-sequences.json
-# check-all sources: app/framework/ShortcutSequenceWait.cpp tools/ui-scripts/shortcut-sequences-wait.mitcad-ui
+# check-all sources: app/framework/ShortcutSequenceWait.cpp tools/ui-scripts/shortcut-sequences-wait.mitcad-ui app/framework/KeyPosition.cpp
 # Key sequences in Keyboard Shortcuts and the Keyboard and Mouse Overview's
 # cheat sheet (mitcad#2095) in the Qt frontend on macOS, as
 # tools/ui-shortcut-sequences-test.sh on Linux: the shared steps
@@ -17,7 +17,9 @@
 # with G, R and G, R, R saved by the shared steps, in a sketch the pause
 # after G, R starts only 2-Point Rectangle and the third R only 2-Point
 # Rounded Rectangle; a text field, another window or leaving the sketch
-# gives started keys up.
+# gives started keys up. With a Russian keyboard layout (mitcad#5001,
+# key-russian) the same keys at their places, L (Line) at its place, and a
+# text field types the layout's letter.
 # Usage: tools/ui-macos-shortcut-sequences-test.sh <app> <mitcad-cli> <output>
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -64,6 +66,7 @@ MITCAD_TEST_INPUT=$here/ui-scripts/shortcut-sequences-wait.mitcad-ui MITCAD_TEST
   ui_run_app shortcut-sequences-wait --ui=qt --no-recovery --no-mcp --no-native-dialogs --open "$design"
 ui_expect_log '^Shortcut sequence after the pause: G, R$' 'G, R and a pause start 2-Point Rectangle'
 ui_expect_log '^Shortcut sequence: G, R, R$' 'G, R, R starts 2-Point Rounded Rectangle'
+ui_expect_log "^Shortcut by the key's position: L$" "a Russian layout's key at L's place starts Line"
 ui_expect_log '^TestDriver: done' 'every step of the waiting sequences passed'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed waiting sequence assertion'
 if [ "$UI_FAILURES" != 0 ]; then

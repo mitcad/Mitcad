@@ -87,17 +87,22 @@ CommandDef primitive(const CommandContext& context, Primitive kind) {
   const auto direction = choiceInput(QStringLiteral("direction"), QObject::tr("Direction"),
                                      {{QStringLiteral("one_side"), QStringLiteral("One Side")},
                                       {QStringLiteral("symmetric"), QStringLiteral("Symmetric")}},
-                                     QStringLiteral("one_side"));
+                                     QStringLiteral("one_side"))
+                             .withTooltip(QObject::tr("One Side: the height goes along the normal from the "
+                                                      "placement. Symmetric: half each way"));
   switch (kind) {
   case Primitive::Box:
     def.tooltip = QObject::tr("A box: corner, length, width and height");
     def.keywords << QStringLiteral("cube") << QStringLiteral("block");
     def.inputs += {
         valueInput(QStringLiteral("length"), QObject::tr("Length"), ValueKind::Length, QStringLiteral("30 mm")).withStepMinimum(0.0, true)
+            .withTooltip(QObject::tr("From the corner along the line Angle is measured from; on a face, Reference 1"))
             .withManipulator(handle(place, Along::X, 1.0)),
         valueInput(QStringLiteral("width"), QObject::tr("Width"), ValueKind::Length, QStringLiteral("20 mm")).withStepMinimum(0.0, true)
+            .withTooltip(QObject::tr("From the corner square to Length, in the placement's plane"))
             .withManipulator(handle(place, Along::Y, 1.0, 0.5, 0.0)),
         valueInput(QStringLiteral("height"), QObject::tr("Height"), ValueKind::Length, QStringLiteral("10 mm"))
+            .withTooltip(QObject::tr("Along the placement's normal; negative: the other way"))
             .withManipulator(handle(place, Along::Normal, 1.0, 0.5, 0.5)),
         direction,
     };
@@ -106,8 +111,10 @@ CommandDef primitive(const CommandContext& context, Primitive kind) {
     def.tooltip = QObject::tr("A cylinder standing on a face, an axis or a point");
     def.inputs += {
         valueInput(QStringLiteral("diameter"), QObject::tr("Diameter"), ValueKind::Length, QStringLiteral("20 mm")).withStepMinimum(0.0, true)
+            .withTooltip(QObject::tr("The round base's diameter, centered where the cylinder is placed"))
             .withManipulator(handle(place, Along::X, 0.5)),
         valueInput(QStringLiteral("height"), QObject::tr("Height"), ValueKind::Length, QStringLiteral("30 mm"))
+            .withTooltip(QObject::tr("Along the placement's normal from the base; negative: the other way"))
             .withManipulator(handle(place, Along::Normal, 1.0)),
         direction,
     };
@@ -116,6 +123,7 @@ CommandDef primitive(const CommandContext& context, Primitive kind) {
     def.tooltip = QObject::tr("A sphere centered where it is placed");
     def.inputs += {
         valueInput(QStringLiteral("diameter"), QObject::tr("Diameter"), ValueKind::Length, QStringLiteral("30 mm")).withStepMinimum(0.0, true)
+            .withTooltip(QObject::tr("The sphere's diameter, centered where it is placed"))
             .withManipulator(handle(place, Along::X, 0.5)),
     };
     break;
@@ -124,13 +132,17 @@ CommandDef primitive(const CommandContext& context, Primitive kind) {
     def.keywords << QStringLiteral("ring") << QStringLiteral("donut");
     def.inputs += {
         valueInput(QStringLiteral("diameter"), QObject::tr("Inner Diameter"), ValueKind::Length, QStringLiteral("40 mm")).withStepMinimum(0.0, true)
+            .withTooltip(QObject::tr("The ring's diameter; Torus Position puts the tube inside, on or outside it"))
             .withManipulator(handle(place, Along::X, 0.5)),
-        valueInput(QStringLiteral("section"), QObject::tr("Torus Diameter"), ValueKind::Length, QStringLiteral("10 mm")).withStepMinimum(0.0, true),
+        valueInput(QStringLiteral("section"), QObject::tr("Torus Diameter"), ValueKind::Length, QStringLiteral("10 mm")).withStepMinimum(0.0, true)
+            .withTooltip(QObject::tr("The diameter of the tube's round section: how thick the ring is")),
         choiceInput(QStringLiteral("position"), QObject::tr("Torus Position"),
                     {{QStringLiteral("inside"), QStringLiteral("Inside")},
                      {QStringLiteral("on_center"), QStringLiteral("On Center")},
                      {QStringLiteral("outside"), QStringLiteral("Outside")}},
-                    QStringLiteral("on_center")),
+                    QStringLiteral("on_center"))
+            .withTooltip(QObject::tr("Where the tube lies against Inner Diameter: inside it, centered on it or "
+                                     "outside it")),
     };
     break;
   case Primitive::Cone:
@@ -140,11 +152,13 @@ CommandDef primitive(const CommandContext& context, Primitive kind) {
     def.keywords << QStringLiteral("frustum") << QStringLiteral("taper");
     def.inputs += {
         valueInput(QStringLiteral("radius"), QObject::tr("Radius"), ValueKind::Length, QStringLiteral("10 mm")).withStepMinimum(0.0)
+            .withTooltip(QObject::tr("The base's radius; the base is centered where the cone is placed"))
             .withManipulator(handle(place, Along::X, 1.0)),
         valueInput(QStringLiteral("top_radius"), QObject::tr("Top Radius"), ValueKind::Length, QStringLiteral("0 mm"))
             .withStepMinimum(0.0)
             .withTooltip(QObject::tr("0: a cone ending in an apex")),
         valueInput(QStringLiteral("height"), QObject::tr("Height"), ValueKind::Length, QStringLiteral("30 mm"))
+            .withTooltip(QObject::tr("Along the placement's normal from the base; negative: the other way"))
             .withManipulator(handle(place, Along::Normal, 1.0)),
         direction,
     };
@@ -246,7 +260,8 @@ CommandDef newComponentCommand(const CommandContext& context) {
       choiceInput(QStringLiteral("type"), QObject::tr("Type"),
                   {{QStringLiteral("empty"), QStringLiteral("Empty Component")},
                    {QStringLiteral("bodies"), QStringLiteral("From Bodies")}},
-                  QStringLiteral("empty")),
+                  QStringLiteral("empty"))
+          .withTooltip(QObject::tr("An empty component in the active one, or a component made of each body picked")),
       textInput(QStringLiteral("name"), QObject::tr("Name"))
           .withTooltip(QObject::tr("Empty: Component1, Component2, …"))
           .withVisible([fromBodies](const CommandState& s) { return !fromBodies(s); }),

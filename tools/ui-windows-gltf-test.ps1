@@ -59,7 +59,7 @@ Write-Host 'ok   robot.glb binary, robot.gltf refers to its buffer beside it'
 # Read back in the folder the files are in (the script's paths are theirs).
 Push-Location $work
 try {
-  $output = & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/gltf-read.json') 2>&1
+  $output = Ui-Run $Cli run (Join-Path $PSScriptRoot 'ui-scripts/gltf-read.json')
   $status = $LASTEXITCODE
 } finally {
   Pop-Location

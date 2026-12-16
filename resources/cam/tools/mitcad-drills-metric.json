@@ -1,0 +1,4453 @@
+{
+  "format": "mitcad-cam-tool-library",
+  "version": 1,
+  "name": "Drills (metric)",
+  "tools": [
+    {
+      "id": "t-mm-hss-1",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "1 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 1,
+        "flute_length": 12,
+        "length": 14,
+        "shank_diameter": 1,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "1.0 x 12 x 1.0 x 34",
+          "notes": "HSS-Co jobber drill 135°; jobber Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 9540,
+            "feed": 429,
+            "plunge_feed": 429
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 7320,
+            "feed": 219,
+            "plunge_feed": 219
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 3180,
+            "feed": 76,
+            "plunge_feed": 76
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 3180,
+            "feed": 76,
+            "plunge_feed": 76
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 600,
+            "plunge_feed": 600
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 10000,
+            "feed": 600,
+            "plunge_feed": 600
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 10000,
+            "feed": 450,
+            "plunge_feed": 450
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 10000,
+            "feed": 600,
+            "plunge_feed": 600
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 9540,
+          "feed": 429,
+          "plunge_feed": 429
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-1p5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "1.5 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 1.5,
+        "flute_length": 18,
+        "length": 20,
+        "shank_diameter": 1.5,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "1.5 x 18 x 1.5 x 40",
+          "notes": "HSS-Co jobber drill 135°; jobber Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 6360,
+            "feed": 286,
+            "plunge_feed": 286
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 4880,
+            "feed": 146,
+            "plunge_feed": 146
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 2120,
+            "feed": 50,
+            "plunge_feed": 50
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 2120,
+            "feed": 50,
+            "plunge_feed": 50
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 8480,
+            "feed": 508,
+            "plunge_feed": 508
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 8480,
+            "feed": 508,
+            "plunge_feed": 508
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 8480,
+            "feed": 381,
+            "plunge_feed": 381
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 8480,
+            "feed": 508,
+            "plunge_feed": 508
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 6360,
+          "feed": 286,
+          "plunge_feed": 286
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-2",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "2 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 2,
+        "flute_length": 24,
+        "length": 26,
+        "shank_diameter": 2,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "2.0 x 24 x 2.0 x 49",
+          "notes": "HSS-Co jobber drill 135°; jobber Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 4770,
+            "feed": 214,
+            "plunge_feed": 214
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 3660,
+            "feed": 109,
+            "plunge_feed": 109
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 1590,
+            "feed": 38,
+            "plunge_feed": 38
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 1590,
+            "feed": 38,
+            "plunge_feed": 38
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 6360,
+            "feed": 381,
+            "plunge_feed": 381
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 6360,
+            "feed": 381,
+            "plunge_feed": 381
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 6360,
+            "feed": 286,
+            "plunge_feed": 286
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 6360,
+            "feed": 381,
+            "plunge_feed": 381
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 4770,
+          "feed": 214,
+          "plunge_feed": 214
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-2p05",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "2.05 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 2.05,
+        "flute_length": 24,
+        "length": 26,
+        "shank_diameter": 2.05,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "2.05 x 24 x 2.05 x 49",
+          "notes": "HSS-Co jobber drill 135°; tap drill M2.5 Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 4650,
+            "feed": 209,
+            "plunge_feed": 209
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 3570,
+            "feed": 107,
+            "plunge_feed": 107
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 1550,
+            "feed": 37,
+            "plunge_feed": 37
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 1550,
+            "feed": 37,
+            "plunge_feed": 37
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 6210,
+            "feed": 372,
+            "plunge_feed": 372
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 6210,
+            "feed": 372,
+            "plunge_feed": 372
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 6210,
+            "feed": 279,
+            "plunge_feed": 279
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 6210,
+            "feed": 372,
+            "plunge_feed": 372
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 4650,
+          "feed": 209,
+          "plunge_feed": 209
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-2p5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "2.5 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 2.5,
+        "flute_length": 30,
+        "length": 32,
+        "shank_diameter": 2.5,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "2.5 x 30 x 2.5 x 57",
+          "notes": "HSS-Co jobber drill 135°; jobber; tap drill M3 Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 3810,
+            "feed": 171,
+            "plunge_feed": 171
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 2920,
+            "feed": 87,
+            "plunge_feed": 87
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 1270,
+            "feed": 30,
+            "plunge_feed": 30
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 1270,
+            "feed": 30,
+            "plunge_feed": 30
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 5090,
+            "feed": 305,
+            "plunge_feed": 305
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 5090,
+            "feed": 305,
+            "plunge_feed": 305
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 5090,
+            "feed": 229,
+            "plunge_feed": 229
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 5090,
+            "feed": 305,
+            "plunge_feed": 305
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 3810,
+          "feed": 171,
+          "plunge_feed": 171
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-2p8",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "2.8 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 2.8,
+        "flute_length": 33,
+        "length": 35,
+        "shank_diameter": 2.8,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "2.8 x 33 x 2.8 x 61",
+          "notes": "HSS-Co jobber drill 135°; forming tap drill M3 Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 3410,
+            "feed": 153,
+            "plunge_feed": 153
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 2610,
+            "feed": 78,
+            "plunge_feed": 78
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 1130,
+            "feed": 27,
+            "plunge_feed": 27
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 1130,
+            "feed": 27,
+            "plunge_feed": 27
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 4540,
+            "feed": 272,
+            "plunge_feed": 272
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 4540,
+            "feed": 272,
+            "plunge_feed": 272
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 4540,
+            "feed": 204,
+            "plunge_feed": 204
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 4540,
+            "feed": 272,
+            "plunge_feed": 272
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 3410,
+          "feed": 153,
+          "plunge_feed": 153
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-3",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "3 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 3,
+        "flute_length": 33,
+        "length": 35,
+        "shank_diameter": 3,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "3.0 x 33 x 3.0 x 61",
+          "notes": "HSS-Co jobber drill 135°; jobber Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 3180,
+            "feed": 143,
+            "plunge_feed": 143
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 2440,
+            "feed": 73,
+            "plunge_feed": 73
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 1060,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 1060,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 4240,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 4240,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 4240,
+            "feed": 190,
+            "plunge_feed": 190
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 4240,
+            "feed": 254,
+            "plunge_feed": 254
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 3180,
+          "feed": 143,
+          "plunge_feed": 143
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-3p3",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "3.3 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 3.3,
+        "flute_length": 36,
+        "length": 38,
+        "shank_diameter": 3.3,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "3.3 x 36 x 3.3 x 65",
+          "notes": "HSS-Co jobber drill 135°; tap drill M4 Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 2890,
+            "feed": 143,
+            "plunge_feed": 143
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 2210,
+            "feed": 72,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 960,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 960,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 3850,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 3850,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 3850,
+            "feed": 190,
+            "plunge_feed": 190
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 3850,
+            "feed": 254,
+            "plunge_feed": 254
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 2890,
+          "feed": 143,
+          "plunge_feed": 143
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-3p4",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "3.4 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 3.4,
+        "flute_length": 39,
+        "length": 41,
+        "shank_diameter": 3.4,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "3.4 x 39 x 3.4 x 70",
+          "notes": "HSS-Co jobber drill 135°; clearance M3 Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 2800,
+            "feed": 142,
+            "plunge_feed": 142
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 2150,
+            "feed": 73,
+            "plunge_feed": 73
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 930,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 930,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 3740,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 3740,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 3740,
+            "feed": 190,
+            "plunge_feed": 190
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 3740,
+            "feed": 254,
+            "plunge_feed": 254
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 2800,
+          "feed": 142,
+          "plunge_feed": 142
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-3p5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "3.5 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 3.5,
+        "flute_length": 39,
+        "length": 41,
+        "shank_diameter": 3.5,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "3.5 x 39 x 3.5 x 70",
+          "notes": "HSS-Co jobber drill 135°; jobber Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 2720,
+            "feed": 142,
+            "plunge_feed": 142
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 2090,
+            "feed": 73,
+            "plunge_feed": 73
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 900,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 900,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 3630,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 3630,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 3630,
+            "feed": 190,
+            "plunge_feed": 190
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 3630,
+            "feed": 254,
+            "plunge_feed": 254
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 2720,
+          "feed": 142,
+          "plunge_feed": 142
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-3p7",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "3.7 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 3.7,
+        "flute_length": 39,
+        "length": 41,
+        "shank_diameter": 3.7,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "3.7 x 39 x 3.7 x 70",
+          "notes": "HSS-Co jobber drill 135°; forming tap drill M4 Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 2580,
+            "feed": 143,
+            "plunge_feed": 143
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 1970,
+            "feed": 72,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 860,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 860,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 3440,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 3440,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 3440,
+            "feed": 190,
+            "plunge_feed": 190
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 3440,
+            "feed": 254,
+            "plunge_feed": 254
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 2580,
+          "feed": 143,
+          "plunge_feed": 143
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-4",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "4 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 4,
+        "flute_length": 43,
+        "length": 45,
+        "shank_diameter": 4,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "4.0 x 43 x 4.0 x 75",
+          "notes": "HSS-Co jobber drill 135°; jobber Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 2380,
+            "feed": 142,
+            "plunge_feed": 142
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 1830,
+            "feed": 73,
+            "plunge_feed": 73
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 790,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 790,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 3180,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 3180,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 3180,
+            "feed": 190,
+            "plunge_feed": 190
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 3180,
+            "feed": 254,
+            "plunge_feed": 254
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 2380,
+          "feed": 142,
+          "plunge_feed": 142
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-4p2",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "4.2 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 4.2,
+        "flute_length": 43,
+        "length": 45,
+        "shank_diameter": 4.2,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "4.2 x 43 x 4.2 x 75",
+          "notes": "HSS-Co jobber drill 135°; tap drill M5 Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 2270,
+            "feed": 143,
+            "plunge_feed": 143
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 1740,
+            "feed": 73,
+            "plunge_feed": 73
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 750,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 750,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 3030,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 3030,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 3030,
+            "feed": 190,
+            "plunge_feed": 190
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 3030,
+            "feed": 254,
+            "plunge_feed": 254
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 2270,
+          "feed": 143,
+          "plunge_feed": 143
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-4p5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "4.5 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 4.5,
+        "flute_length": 47,
+        "length": 49,
+        "shank_diameter": 4.5,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "4.5 x 47 x 4.5 x 80",
+          "notes": "HSS-Co jobber drill 135°; jobber; clearance M4 Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 2120,
+            "feed": 143,
+            "plunge_feed": 143
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 1620,
+            "feed": 72,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 700,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 700,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 2820,
+            "feed": 253,
+            "plunge_feed": 253
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 2820,
+            "feed": 253,
+            "plunge_feed": 253
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 2820,
+            "feed": 190,
+            "plunge_feed": 190
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 2820,
+            "feed": 253,
+            "plunge_feed": 253
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 2120,
+          "feed": 143,
+          "plunge_feed": 143
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-4p6",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "4.6 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 4.6,
+        "flute_length": 47,
+        "length": 49,
+        "shank_diameter": 4.6,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "4.6 x 47 x 4.6 x 80",
+          "notes": "HSS-Co jobber drill 135°; forming tap drill M5 Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 2070,
+            "feed": 142,
+            "plunge_feed": 142
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 1590,
+            "feed": 73,
+            "plunge_feed": 73
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 690,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 690,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 2760,
+            "feed": 253,
+            "plunge_feed": 253
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 2760,
+            "feed": 253,
+            "plunge_feed": 253
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 2760,
+            "feed": 190,
+            "plunge_feed": 190
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 2760,
+            "feed": 253,
+            "plunge_feed": 253
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 2070,
+          "feed": 142,
+          "plunge_feed": 142
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "5 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 5,
+        "flute_length": 52,
+        "length": 54,
+        "shank_diameter": 5,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "5.0 x 52 x 5.0 x 86",
+          "notes": "HSS-Co jobber drill 135°; jobber; tap drill M6 Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 1900,
+            "feed": 142,
+            "plunge_feed": 142
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 1460,
+            "feed": 73,
+            "plunge_feed": 73
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 630,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 630,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 2540,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 2540,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 2540,
+            "feed": 190,
+            "plunge_feed": 190
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 2540,
+            "feed": 254,
+            "plunge_feed": 254
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 1900,
+          "feed": 142,
+          "plunge_feed": 142
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-5p5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "5.5 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 5.5,
+        "flute_length": 57,
+        "length": 59,
+        "shank_diameter": 5.5,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "5.5 x 57 x 5.5 x 93",
+          "notes": "HSS-Co jobber drill 135°; jobber; clearance M5 Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 1730,
+            "feed": 142,
+            "plunge_feed": 142
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 1330,
+            "feed": 73,
+            "plunge_feed": 73
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 570,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 570,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 2310,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 2310,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 2310,
+            "feed": 190,
+            "plunge_feed": 190
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 2310,
+            "feed": 254,
+            "plunge_feed": 254
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 1730,
+          "feed": 142,
+          "plunge_feed": 142
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-5p6",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "5.6 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 5.6,
+        "flute_length": 57,
+        "length": 59,
+        "shank_diameter": 5.6,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "5.6 x 57 x 5.6 x 93",
+          "notes": "HSS-Co jobber drill 135°; forming tap drill M6 Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 1700,
+            "feed": 142,
+            "plunge_feed": 142
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 1300,
+            "feed": 72,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 560,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 560,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 2270,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 2270,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 2270,
+            "feed": 190,
+            "plunge_feed": 190
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 2270,
+            "feed": 254,
+            "plunge_feed": 254
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 1700,
+          "feed": 142,
+          "plunge_feed": 142
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-6",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "6 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 6,
+        "flute_length": 57,
+        "length": 59,
+        "shank_diameter": 6,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "6.0 x 57 x 6.0 x 93",
+          "notes": "HSS-Co jobber drill 135°; jobber Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 1590,
+            "feed": 143,
+            "plunge_feed": 143
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 1220,
+            "feed": 73,
+            "plunge_feed": 73
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 530,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 530,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 2120,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 2120,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 2120,
+            "feed": 190,
+            "plunge_feed": 190
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 2120,
+            "feed": 254,
+            "plunge_feed": 254
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 1590,
+          "feed": 143,
+          "plunge_feed": 143
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-6p5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "6.5 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 6.5,
+        "flute_length": 63,
+        "length": 65,
+        "shank_diameter": 6.5,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "6.5 x 63 x 6.5 x 101",
+          "notes": "HSS-Co jobber drill 135°; jobber Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 1460,
+            "feed": 142,
+            "plunge_feed": 142
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 1120,
+            "feed": 72,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 480,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 480,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 1950,
+            "feed": 253,
+            "plunge_feed": 253
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 1950,
+            "feed": 253,
+            "plunge_feed": 253
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 1950,
+            "feed": 190,
+            "plunge_feed": 190
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 1950,
+            "feed": 253,
+            "plunge_feed": 253
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 1460,
+          "feed": 142,
+          "plunge_feed": 142
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-6p6",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "6.6 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 6.6,
+        "flute_length": 63,
+        "length": 65,
+        "shank_diameter": 6.6,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "6.6 x 63 x 6.6 x 101",
+          "notes": "HSS-Co jobber drill 135°; clearance M6 Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 1440,
+            "feed": 142,
+            "plunge_feed": 142
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 1100,
+            "feed": 72,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 480,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 480,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 1920,
+            "feed": 253,
+            "plunge_feed": 253
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 1920,
+            "feed": 253,
+            "plunge_feed": 253
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 1920,
+            "feed": 190,
+            "plunge_feed": 190
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 1920,
+            "feed": 253,
+            "plunge_feed": 253
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 1440,
+          "feed": 142,
+          "plunge_feed": 142
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-6p8",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "6.8 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 6.8,
+        "flute_length": 69,
+        "length": 71,
+        "shank_diameter": 6.8,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "6.8 x 69 x 6.8 x 109",
+          "notes": "HSS-Co jobber drill 135°; tap drill M8 Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 1400,
+            "feed": 142,
+            "plunge_feed": 142
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 1070,
+            "feed": 72,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 460,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 460,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 1870,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 1870,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 1870,
+            "feed": 190,
+            "plunge_feed": 190
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 1870,
+            "feed": 254,
+            "plunge_feed": 254
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 1400,
+          "feed": 142,
+          "plunge_feed": 142
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-7",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "7 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 7,
+        "flute_length": 69,
+        "length": 71,
+        "shank_diameter": 7,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "7.0 x 69 x 7.0 x 109",
+          "notes": "HSS-Co jobber drill 135°; jobber Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 1360,
+            "feed": 142,
+            "plunge_feed": 142
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 1040,
+            "feed": 72,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 450,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 450,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 1810,
+            "feed": 253,
+            "plunge_feed": 253
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 1810,
+            "feed": 253,
+            "plunge_feed": 253
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 1810,
+            "feed": 190,
+            "plunge_feed": 190
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 1810,
+            "feed": 253,
+            "plunge_feed": 253
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 1360,
+          "feed": 142,
+          "plunge_feed": 142
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-7p4",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "7.4 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 7.4,
+        "flute_length": 69,
+        "length": 71,
+        "shank_diameter": 7.4,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "7.4 x 69 x 7.4 x 109",
+          "notes": "HSS-Co jobber drill 135°; forming tap drill M8 Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 1290,
+            "feed": 143,
+            "plunge_feed": 143
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 980,
+            "feed": 72,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 430,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 430,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 1720,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 1720,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 1720,
+            "feed": 190,
+            "plunge_feed": 190
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 1720,
+            "feed": 254,
+            "plunge_feed": 254
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 1290,
+          "feed": 143,
+          "plunge_feed": 143
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-7p5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "7.5 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 7.5,
+        "flute_length": 69,
+        "length": 71,
+        "shank_diameter": 7.5,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "7.5 x 69 x 7.5 x 109",
+          "notes": "HSS-Co jobber drill 135°; jobber Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 1270,
+            "feed": 142,
+            "plunge_feed": 142
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 970,
+            "feed": 72,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 420,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 420,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 1690,
+            "feed": 253,
+            "plunge_feed": 253
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 1690,
+            "feed": 253,
+            "plunge_feed": 253
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 1690,
+            "feed": 190,
+            "plunge_feed": 190
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 1690,
+            "feed": 253,
+            "plunge_feed": 253
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 1270,
+          "feed": 142,
+          "plunge_feed": 142
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-8",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "8 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 8,
+        "flute_length": 75,
+        "length": 77,
+        "shank_diameter": 8,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "8.0 x 75 x 8.0 x 117",
+          "notes": "HSS-Co jobber drill 135°; jobber Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 1190,
+            "feed": 142,
+            "plunge_feed": 142
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 910,
+            "feed": 72,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 390,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 390,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 1590,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 1590,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 1590,
+            "feed": 190,
+            "plunge_feed": 190
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 1590,
+            "feed": 254,
+            "plunge_feed": 254
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 1190,
+          "feed": 142,
+          "plunge_feed": 142
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-8p5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "8.5 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 8.5,
+        "flute_length": 75,
+        "length": 77,
+        "shank_diameter": 8.5,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "8.5 x 75 x 8.5 x 117",
+          "notes": "HSS-Co jobber drill 135°; jobber; tap drill M10 Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 1120,
+            "feed": 142,
+            "plunge_feed": 142
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 860,
+            "feed": 73,
+            "plunge_feed": 73
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 370,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 370,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 1490,
+            "feed": 253,
+            "plunge_feed": 253
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 1490,
+            "feed": 253,
+            "plunge_feed": 253
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 1490,
+            "feed": 189,
+            "plunge_feed": 189
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 1490,
+            "feed": 253,
+            "plunge_feed": 253
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 1120,
+          "feed": 142,
+          "plunge_feed": 142
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-9",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "9 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 9,
+        "flute_length": 81,
+        "length": 83,
+        "shank_diameter": 9,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "9.0 x 81 x 9.0 x 125",
+          "notes": "HSS-Co jobber drill 135°; jobber; clearance M8 Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 1060,
+            "feed": 143,
+            "plunge_feed": 143
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 810,
+            "feed": 72,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 350,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 350,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 1410,
+            "feed": 253,
+            "plunge_feed": 253
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 1410,
+            "feed": 253,
+            "plunge_feed": 253
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 1410,
+            "feed": 190,
+            "plunge_feed": 190
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 1410,
+            "feed": 253,
+            "plunge_feed": 253
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 1060,
+          "feed": 143,
+          "plunge_feed": 143
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-9p5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "9.5 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 9.5,
+        "flute_length": 81,
+        "length": 83,
+        "shank_diameter": 9.5,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "9.5 x 81 x 9.5 x 125",
+          "notes": "HSS-Co jobber drill 135°; jobber Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 1000,
+            "feed": 142,
+            "plunge_feed": 142
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 770,
+            "feed": 73,
+            "plunge_feed": 73
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 330,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 330,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 1340,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 1340,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 1340,
+            "feed": 190,
+            "plunge_feed": 190
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 1340,
+            "feed": 254,
+            "plunge_feed": 254
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 1000,
+          "feed": 142,
+          "plunge_feed": 142
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-10",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "10 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 10,
+        "flute_length": 87,
+        "length": 89,
+        "shank_diameter": 10,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "10.0 x 87 x 10.0 x 133",
+          "notes": "HSS-Co jobber drill 135°; jobber Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 950,
+            "feed": 142,
+            "plunge_feed": 142
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 730,
+            "feed": 73,
+            "plunge_feed": 73
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 310,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 310,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 1270,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 1270,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 1270,
+            "feed": 190,
+            "plunge_feed": 190
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 1270,
+            "feed": 254,
+            "plunge_feed": 254
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 950,
+          "feed": 142,
+          "plunge_feed": 142
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-10p2",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "10.2 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 10.2,
+        "flute_length": 87,
+        "length": 89,
+        "shank_diameter": 10.2,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "10.2 x 87 x 10.2 x 133",
+          "notes": "HSS-Co jobber drill 135°; tap drill M12 Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 930,
+            "feed": 142,
+            "plunge_feed": 142
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 710,
+            "feed": 72,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 310,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 310,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 1240,
+            "feed": 252,
+            "plunge_feed": 252
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 1240,
+            "feed": 252,
+            "plunge_feed": 252
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 1240,
+            "feed": 189,
+            "plunge_feed": 189
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 1240,
+            "feed": 252,
+            "plunge_feed": 252
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 930,
+          "feed": 142,
+          "plunge_feed": 142
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-10p5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "10.5 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 10.5,
+        "flute_length": 87,
+        "length": 89,
+        "shank_diameter": 10.5,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "10.5 x 87 x 10.5 x 133",
+          "notes": "HSS-Co jobber drill 135°; jobber Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 900,
+            "feed": 141,
+            "plunge_feed": 141
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 690,
+            "feed": 72,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 300,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 300,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 1210,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 1210,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 1210,
+            "feed": 190,
+            "plunge_feed": 190
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 1210,
+            "feed": 254,
+            "plunge_feed": 254
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 900,
+          "feed": 141,
+          "plunge_feed": 141
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-11",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "11 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 11,
+        "flute_length": 94,
+        "length": 96,
+        "shank_diameter": 11,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "11.0 x 94 x 11.0 x 142",
+          "notes": "HSS-Co jobber drill 135°; jobber; clearance M10 Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 860,
+            "feed": 141,
+            "plunge_feed": 141
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 660,
+            "feed": 72,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 280,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 280,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 1150,
+            "feed": 253,
+            "plunge_feed": 253
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 1150,
+            "feed": 253,
+            "plunge_feed": 253
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 1150,
+            "feed": 189,
+            "plunge_feed": 189
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 1150,
+            "feed": 253,
+            "plunge_feed": 253
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 860,
+          "feed": 141,
+          "plunge_feed": 141
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-11p5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "11.5 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 11.5,
+        "flute_length": 94,
+        "length": 96,
+        "shank_diameter": 11.5,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "11.5 x 94 x 11.5 x 142",
+          "notes": "HSS-Co jobber drill 135°; jobber Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 830,
+            "feed": 143,
+            "plunge_feed": 143
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 630,
+            "feed": 72,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 270,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 270,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 1100,
+            "feed": 253,
+            "plunge_feed": 253
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 1100,
+            "feed": 253,
+            "plunge_feed": 253
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 1100,
+            "feed": 189,
+            "plunge_feed": 189
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 1100,
+            "feed": 253,
+            "plunge_feed": 253
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 830,
+          "feed": 143,
+          "plunge_feed": 143
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-12",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "12 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 12,
+        "flute_length": 101,
+        "length": 103,
+        "shank_diameter": 12,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "12.0 x 101 x 12.0 x 151",
+          "notes": "HSS-Co jobber drill 135°; jobber Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 790,
+            "feed": 142,
+            "plunge_feed": 142
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 610,
+            "feed": 73,
+            "plunge_feed": 73
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 260,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 260,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 1060,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 1060,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 1060,
+            "feed": 190,
+            "plunge_feed": 190
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 1060,
+            "feed": 254,
+            "plunge_feed": 254
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 790,
+          "feed": 142,
+          "plunge_feed": 142
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-12p5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "12.5 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 12.5,
+        "flute_length": 101,
+        "length": 103,
+        "shank_diameter": 12.5,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "12.5 x 101 x 12.5 x 151",
+          "notes": "HSS-Co jobber drill 135°; jobber Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 760,
+            "feed": 142,
+            "plunge_feed": 142
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 580,
+            "feed": 72,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 250,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 250,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 1010,
+            "feed": 252,
+            "plunge_feed": 252
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 1010,
+            "feed": 252,
+            "plunge_feed": 252
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 1010,
+            "feed": 189,
+            "plunge_feed": 189
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 1010,
+            "feed": 252,
+            "plunge_feed": 252
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 760,
+          "feed": 142,
+          "plunge_feed": 142
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-13",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "13 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 13,
+        "flute_length": 101,
+        "length": 103,
+        "shank_diameter": 13,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "13.0 x 101 x 13.0 x 151",
+          "notes": "HSS-Co jobber drill 135°; jobber Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 730,
+            "feed": 142,
+            "plunge_feed": 142
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 560,
+            "feed": 72,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 240,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 240,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 970,
+            "feed": 252,
+            "plunge_feed": 252
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 970,
+            "feed": 252,
+            "plunge_feed": 252
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 970,
+            "feed": 189,
+            "plunge_feed": 189
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 970,
+            "feed": 252,
+            "plunge_feed": 252
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 730,
+          "feed": 142,
+          "plunge_feed": 142
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-13p5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "13.5 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 13.5,
+        "flute_length": 108,
+        "length": 110,
+        "shank_diameter": 13,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "13.5 x 108 x 13.0 x 160",
+          "notes": "HSS-Co jobber drill 135°; jobber; clearance M12; reduced 13 mm shank Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 700,
+            "feed": 141,
+            "plunge_feed": 141
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 540,
+            "feed": 72,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 230,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 230,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 940,
+            "feed": 253,
+            "plunge_feed": 253
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 940,
+            "feed": 253,
+            "plunge_feed": 253
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 940,
+            "feed": 190,
+            "plunge_feed": 190
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 940,
+            "feed": 253,
+            "plunge_feed": 253
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 700,
+          "feed": 141,
+          "plunge_feed": 141
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-14",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "14 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 14,
+        "flute_length": 108,
+        "length": 110,
+        "shank_diameter": 13,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "14.0 x 108 x 13.0 x 160",
+          "notes": "HSS-Co jobber drill 135°; jobber; reduced 13 mm shank Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 680,
+            "feed": 142,
+            "plunge_feed": 142
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 520,
+            "feed": 72,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 220,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 220,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 900,
+            "feed": 252,
+            "plunge_feed": 252
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 900,
+            "feed": 252,
+            "plunge_feed": 252
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 900,
+            "feed": 189,
+            "plunge_feed": 189
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 900,
+            "feed": 252,
+            "plunge_feed": 252
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 680,
+          "feed": 142,
+          "plunge_feed": 142
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-14p5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "14.5 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 14.5,
+        "flute_length": 114,
+        "length": 116,
+        "shank_diameter": 13,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "14.5 x 114 x 13.0 x 169",
+          "notes": "HSS-Co jobber drill 135°; jobber; reduced 13 mm shank Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 650,
+            "feed": 141,
+            "plunge_feed": 141
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 500,
+            "feed": 72,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 210,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 210,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 870,
+            "feed": 252,
+            "plunge_feed": 252
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 870,
+            "feed": 252,
+            "plunge_feed": 252
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 870,
+            "feed": 189,
+            "plunge_feed": 189
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 870,
+            "feed": 252,
+            "plunge_feed": 252
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 650,
+          "feed": 141,
+          "plunge_feed": 141
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-15",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "15 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 15,
+        "flute_length": 114,
+        "length": 116,
+        "shank_diameter": 13,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "15.0 x 114 x 13.0 x 169",
+          "notes": "HSS-Co jobber drill 135°; jobber; reduced 13 mm shank Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 630,
+            "feed": 141,
+            "plunge_feed": 141
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 480,
+            "feed": 72,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 210,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 210,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 840,
+            "feed": 252,
+            "plunge_feed": 252
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 840,
+            "feed": 252,
+            "plunge_feed": 252
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 840,
+            "feed": 189,
+            "plunge_feed": 189
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 840,
+            "feed": 252,
+            "plunge_feed": 252
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 630,
+          "feed": 141,
+          "plunge_feed": 141
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-15p5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "15.5 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 15.5,
+        "flute_length": 120,
+        "length": 122,
+        "shank_diameter": 13,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "15.5 x 120 x 13.0 x 178",
+          "notes": "HSS-Co jobber drill 135°; jobber; reduced 13 mm shank Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 610,
+            "feed": 141,
+            "plunge_feed": 141
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 470,
+            "feed": 72,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 200,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 200,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 820,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 820,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 820,
+            "feed": 190,
+            "plunge_feed": 190
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 820,
+            "feed": 254,
+            "plunge_feed": 254
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 610,
+          "feed": 141,
+          "plunge_feed": 141
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-16",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "16 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 16,
+        "flute_length": 120,
+        "length": 122,
+        "shank_diameter": 13,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "16.0 x 120 x 13.0 x 178",
+          "notes": "HSS-Co jobber drill 135°; jobber; reduced 13 mm shank Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 590,
+            "feed": 141,
+            "plunge_feed": 141
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 450,
+            "feed": 72,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 190,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 190,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 790,
+            "feed": 252,
+            "plunge_feed": 252
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 790,
+            "feed": 252,
+            "plunge_feed": 252
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 790,
+            "feed": 189,
+            "plunge_feed": 189
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 790,
+            "feed": 252,
+            "plunge_feed": 252
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 590,
+          "feed": 141,
+          "plunge_feed": 141
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-16p5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "16.5 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 16.5,
+        "flute_length": 125,
+        "length": 127,
+        "shank_diameter": 13,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "16.5 x 125 x 13.0 x 184",
+          "notes": "HSS-Co jobber drill 135°; jobber; reduced 13 mm shank Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 570,
+            "feed": 141,
+            "plunge_feed": 141
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 440,
+            "feed": 72,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 190,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 190,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 770,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 770,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 770,
+            "feed": 190,
+            "plunge_feed": 190
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 770,
+            "feed": 254,
+            "plunge_feed": 254
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 570,
+          "feed": 141,
+          "plunge_feed": 141
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-17",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "17 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 17,
+        "flute_length": 125,
+        "length": 127,
+        "shank_diameter": 13,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "17.0 x 125 x 13.0 x 184",
+          "notes": "HSS-Co jobber drill 135°; jobber; reduced 13 mm shank Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 560,
+            "feed": 142,
+            "plunge_feed": 142
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 430,
+            "feed": 73,
+            "plunge_feed": 73
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 180,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 180,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 740,
+            "feed": 251,
+            "plunge_feed": 251
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 740,
+            "feed": 251,
+            "plunge_feed": 251
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 740,
+            "feed": 188,
+            "plunge_feed": 188
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 740,
+            "feed": 251,
+            "plunge_feed": 251
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 560,
+          "feed": 142,
+          "plunge_feed": 142
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-17p5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "17.5 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 17.5,
+        "flute_length": 130,
+        "length": 132,
+        "shank_diameter": 13,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "17.5 x 130 x 13.0 x 191",
+          "notes": "HSS-Co jobber drill 135°; jobber; reduced 13 mm shank Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 540,
+            "feed": 141,
+            "plunge_feed": 141
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 410,
+            "feed": 71,
+            "plunge_feed": 71
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 180,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 180,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 720,
+            "feed": 252,
+            "plunge_feed": 252
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 720,
+            "feed": 252,
+            "plunge_feed": 252
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 720,
+            "feed": 189,
+            "plunge_feed": 189
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 720,
+            "feed": 252,
+            "plunge_feed": 252
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 540,
+          "feed": 141,
+          "plunge_feed": 141
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-18",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "18 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 18,
+        "flute_length": 130,
+        "length": 132,
+        "shank_diameter": 13,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "18.0 x 130 x 13.0 x 191",
+          "notes": "HSS-Co jobber drill 135°; jobber; reduced 13 mm shank Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 530,
+            "feed": 143,
+            "plunge_feed": 143
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 400,
+            "feed": 72,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 170,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 170,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 700,
+            "feed": 252,
+            "plunge_feed": 252
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 700,
+            "feed": 252,
+            "plunge_feed": 252
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 700,
+            "feed": 189,
+            "plunge_feed": 189
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 700,
+            "feed": 252,
+            "plunge_feed": 252
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 530,
+          "feed": 143,
+          "plunge_feed": 143
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-18p5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "18.5 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 18.5,
+        "flute_length": 135,
+        "length": 137,
+        "shank_diameter": 13,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "18.5 x 135 x 13.0 x 198",
+          "notes": "HSS-Co jobber drill 135°; jobber; reduced 13 mm shank Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 510,
+            "feed": 141,
+            "plunge_feed": 141
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 390,
+            "feed": 72,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 170,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 170,
+            "feed": 25,
+            "plunge_feed": 25
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 680,
+            "feed": 251,
+            "plunge_feed": 251
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 680,
+            "feed": 251,
+            "plunge_feed": 251
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 680,
+            "feed": 188,
+            "plunge_feed": 188
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 680,
+            "feed": 251,
+            "plunge_feed": 251
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 510,
+          "feed": 141,
+          "plunge_feed": 141
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-19",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "19 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 19,
+        "flute_length": 135,
+        "length": 137,
+        "shank_diameter": 13,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "19.0 x 135 x 13.0 x 198",
+          "notes": "HSS-Co jobber drill 135°; jobber; reduced 13 mm shank Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 500,
+            "feed": 142,
+            "plunge_feed": 142
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 380,
+            "feed": 72,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 160,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 160,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 670,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 670,
+            "feed": 254,
+            "plunge_feed": 254
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 670,
+            "feed": 190,
+            "plunge_feed": 190
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 670,
+            "feed": 254,
+            "plunge_feed": 254
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 500,
+          "feed": 142,
+          "plunge_feed": 142
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-19p5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "19.5 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 19.5,
+        "flute_length": 140,
+        "length": 142,
+        "shank_diameter": 13,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "19.5 x 140 x 13.0 x 205",
+          "notes": "HSS-Co jobber drill 135°; jobber; reduced 13 mm shank Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 480,
+            "feed": 140,
+            "plunge_feed": 140
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 370,
+            "feed": 72,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 160,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 160,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 650,
+            "feed": 253,
+            "plunge_feed": 253
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 650,
+            "feed": 253,
+            "plunge_feed": 253
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 650,
+            "feed": 190,
+            "plunge_feed": 190
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 650,
+            "feed": 253,
+            "plunge_feed": 253
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 480,
+          "feed": 140,
+          "plunge_feed": 140
+        }
+      }
+    },
+    {
+      "id": "t-mm-hss-20",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "20 mm HSS-Co drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 135
+        },
+        "diameter": 20,
+        "flute_length": 140,
+        "length": 142,
+        "shank_diameter": 13,
+        "flutes": 2,
+        "tool_material": "cobalt",
+        "catalog": {
+          "vendor": "",
+          "part_number": "20.0 x 140 x 13.0 x 205",
+          "notes": "HSS-Co jobber drill 135°; jobber; reduced 13 mm shank Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 470,
+            "feed": 141,
+            "plunge_feed": 141
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 360,
+            "feed": 72,
+            "plunge_feed": 72
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 150,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 150,
+            "feed": 24,
+            "plunge_feed": 24
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 630,
+            "feed": 252,
+            "plunge_feed": 252
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 630,
+            "feed": 252,
+            "plunge_feed": 252
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 630,
+            "feed": 189,
+            "plunge_feed": 189
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 630,
+            "feed": 252,
+            "plunge_feed": 252
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 470,
+          "feed": 141,
+          "plunge_feed": 141
+        }
+      }
+    },
+    {
+      "id": "t-mm-cdrill-3",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "3 mm carbide drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 140
+        },
+        "diameter": 3,
+        "flute_length": 20,
+        "length": 22,
+        "shank_diameter": 3,
+        "flutes": 2,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "3 x 20 x 3 x 50",
+          "notes": "Carbide drill 140°; no coolant through. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 10000,
+            "feed": 600,
+            "plunge_feed": 600
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 9650,
+            "feed": 434,
+            "plunge_feed": 434
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 7420,
+            "feed": 267,
+            "plunge_feed": 267
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 6310,
+            "feed": 227,
+            "plunge_feed": 227
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 750,
+            "plunge_feed": 750
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 10000,
+            "feed": 750,
+            "plunge_feed": 750
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 10000,
+            "feed": 600,
+            "plunge_feed": 600
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 10000,
+            "feed": 750,
+            "plunge_feed": 750
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 10000,
+          "feed": 600,
+          "plunge_feed": 600
+        }
+      }
+    },
+    {
+      "id": "t-mm-cdrill-4",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "4 mm carbide drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 140
+        },
+        "diameter": 4,
+        "flute_length": 24,
+        "length": 26,
+        "shank_diameter": 4,
+        "flutes": 2,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "4 x 24 x 4 x 55",
+          "notes": "Carbide drill 140°; no coolant through. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 8350,
+            "feed": 668,
+            "plunge_feed": 668
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 7240,
+            "feed": 434,
+            "plunge_feed": 434
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 5570,
+            "feed": 267,
+            "plunge_feed": 267
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 4730,
+            "feed": 227,
+            "plunge_feed": 227
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 1000,
+            "plunge_feed": 1000
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 10000,
+            "feed": 1000,
+            "plunge_feed": 1000
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 10000,
+            "feed": 800,
+            "plunge_feed": 800
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 10000,
+            "feed": 1000,
+            "plunge_feed": 1000
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 8350,
+          "feed": 668,
+          "plunge_feed": 668
+        }
+      }
+    },
+    {
+      "id": "t-mm-cdrill-5",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "5 mm carbide drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 140
+        },
+        "diameter": 5,
+        "flute_length": 28,
+        "length": 30,
+        "shank_diameter": 5,
+        "flutes": 2,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "5 x 28 x 5 x 60",
+          "notes": "Carbide drill 140°; no coolant through. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 6680,
+            "feed": 668,
+            "plunge_feed": 668
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 5790,
+            "feed": 434,
+            "plunge_feed": 434
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 4450,
+            "feed": 267,
+            "plunge_feed": 267
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 3780,
+            "feed": 226,
+            "plunge_feed": 226
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 1250,
+            "plunge_feed": 1250
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 10000,
+            "feed": 1250,
+            "plunge_feed": 1250
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 8910,
+            "feed": 891,
+            "plunge_feed": 891
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 10000,
+            "feed": 1250,
+            "plunge_feed": 1250
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 6680,
+          "feed": 668,
+          "plunge_feed": 668
+        }
+      }
+    },
+    {
+      "id": "t-mm-cdrill-6",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "6 mm carbide drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 140
+        },
+        "diameter": 6,
+        "flute_length": 32,
+        "length": 34,
+        "shank_diameter": 6,
+        "flutes": 2,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "6 x 32 x 6 x 65",
+          "notes": "Carbide drill 140°; no coolant through. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 5570,
+            "feed": 668,
+            "plunge_feed": 668
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 4820,
+            "feed": 433,
+            "plunge_feed": 433
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 3710,
+            "feed": 267,
+            "plunge_feed": 267
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 3150,
+            "feed": 226,
+            "plunge_feed": 226
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 10000,
+            "feed": 1500,
+            "plunge_feed": 1500
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 9280,
+            "feed": 1392,
+            "plunge_feed": 1392
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 7420,
+            "feed": 890,
+            "plunge_feed": 890
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 9280,
+            "feed": 1392,
+            "plunge_feed": 1392
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 5570,
+          "feed": 668,
+          "plunge_feed": 668
+        }
+      }
+    },
+    {
+      "id": "t-mm-cdrill-8",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "8 mm carbide drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 140
+        },
+        "diameter": 8,
+        "flute_length": 42,
+        "length": 44,
+        "shank_diameter": 8,
+        "flutes": 2,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "8 x 42 x 8 x 80",
+          "notes": "Carbide drill 140°; no coolant through. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 4170,
+            "feed": 667,
+            "plunge_feed": 667
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 3620,
+            "feed": 434,
+            "plunge_feed": 434
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 2780,
+            "feed": 266,
+            "plunge_feed": 266
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 2360,
+            "feed": 226,
+            "plunge_feed": 226
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 8350,
+            "feed": 1670,
+            "plunge_feed": 1670
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 6960,
+            "feed": 1392,
+            "plunge_feed": 1392
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 5570,
+            "feed": 891,
+            "plunge_feed": 891
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 6960,
+            "feed": 1392,
+            "plunge_feed": 1392
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 4170,
+          "feed": 667,
+          "plunge_feed": 667
+        }
+      }
+    },
+    {
+      "id": "t-mm-cdrill-10",
+      "version": 1,
+      "tool": {
+        "number": 0,
+        "name": "10 mm carbide drill",
+        "shape": {
+          "kind": "drill",
+          "point_angle": 140
+        },
+        "diameter": 10,
+        "flute_length": 50,
+        "length": 52,
+        "shank_diameter": 10,
+        "flutes": 2,
+        "tool_material": "carbide",
+        "catalog": {
+          "vendor": "",
+          "part_number": "10 x 50 x 10 x 90",
+          "notes": "Carbide drill 140°; no coolant through. Sizes are typical: check against your tool. Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
+        },
+        "cutting_data": [
+          {
+            "material": "steel_1040",
+            "spindle_rpm": 3340,
+            "feed": 668,
+            "plunge_feed": 668
+          },
+          {
+            "material": "steel_4140",
+            "spindle_rpm": 2890,
+            "feed": 433,
+            "plunge_feed": 433
+          },
+          {
+            "material": "stainless_304",
+            "spindle_rpm": 2220,
+            "feed": 266,
+            "plunge_feed": 266
+          },
+          {
+            "material": "stainless_316",
+            "spindle_rpm": 1890,
+            "feed": 226,
+            "plunge_feed": 226
+          },
+          {
+            "material": "aluminium_6061",
+            "spindle_rpm": 6680,
+            "feed": 1670,
+            "plunge_feed": 1670
+          },
+          {
+            "material": "aluminium_7075",
+            "spindle_rpm": 5570,
+            "feed": 1392,
+            "plunge_feed": 1392
+          },
+          {
+            "material": "brass_c360",
+            "spindle_rpm": 4450,
+            "feed": 890,
+            "plunge_feed": 890
+          },
+          {
+            "material": "plastic",
+            "spindle_rpm": 5570,
+            "feed": 1392,
+            "plunge_feed": 1392
+          }
+        ],
+        "cutting": {
+          "spindle_rpm": 3340,
+          "feed": 668,
+          "plunge_feed": 668
+        }
+      }
+    }
+  ]
+}

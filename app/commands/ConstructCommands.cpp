@@ -1022,6 +1022,7 @@ CommandDef construction(const Spec& spec, const CommandContext& context) {
                             .withTooltip(QObject::tr("A length along the path instead of a fraction")));
       InputDef length = valueInput(QStringLiteral("length"), QObject::tr("Length"), ValueKind::Length,
                                    QStringLiteral("10 mm"))
+                            .withTooltip(QObject::tr("The distance along the path from its start"))
                             .withVisible([](const CommandState& state) {
                               return state.checked(QStringLiteral("physical"));
                             });
@@ -1987,12 +1988,15 @@ CommandDef pointsFromCoordinates() {
       // (mitcad#4639).
       listInput(kRows, QObject::tr("Points"),
                 {valueInput(QStringLiteral("x"), QObject::tr("X"), ValueKind::Length, QStringLiteral("0 mm"))
+                     .withTooltip(QObject::tr("The point's distance from the origin along its X axis"))
                      .withPreviewManipulator(coordinateHandle(0))
                      .withHandlesInEditedRow(),
                  valueInput(QStringLiteral("y"), QObject::tr("Y"), ValueKind::Length, QStringLiteral("0 mm"))
+                     .withTooltip(QObject::tr("The point's distance from the origin along its Y axis"))
                      .withPreviewManipulator(coordinateHandle(1))
                      .withHandlesInEditedRow(),
                  valueInput(QStringLiteral("z"), QObject::tr("Z"), ValueKind::Length, QStringLiteral("0 mm"))
+                     .withTooltip(QObject::tr("The point's distance from the origin along its Z axis"))
                      .withPreviewManipulator(coordinateHandle(2))
                      .withHandlesInEditedRow()},
                 QObject::tr("Add Point"), QObject::tr("Point %1"), 1)

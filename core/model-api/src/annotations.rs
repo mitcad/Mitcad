@@ -34,9 +34,9 @@ use mitcad_model::internal::document::normalized_color;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::transform::Transform;
 use mitcad_model::{
-    Annotation, AnnotationFormat, AnnotationPlane, Characteristic, DatumNeed, Document,
-    GeometricTolerance, MeasureKind, MeasurePick, ShownBodies, TEXT_HEIGHTS, Tolerance,
-    automatic_text_height,
+    Annotation, AnnotationFormat, AnnotationPlane, Characteristic, DatumNeed, DimensionDisplay,
+    Document, GeometricTolerance, LengthDisplay, MeasureKind, MeasurePick, ShownBodies,
+    TEXT_HEIGHTS, Tolerance, automatic_text_height, fractional_length_text,
 };
 
 const X: Vec3 = [1.0, 0.0, 0.0];
@@ -220,10 +220,27 @@ pub(super) struct FormatEdit {
     after: Option<String>,
     #[serde(default, deserialize_with = "present")]
     replace: Option<Option<String>>,
+    /// Its own Length Display, Fraction Precision and alternate units
+    /// (mitcad#5022); `null`: its sheet's, its drawing's, none.
+    #[serde(default, deserialize_with = "present")]
+    length_display: Option<Option<DimensionDisplay>>,
+    #[serde(default, deserialize_with = "present")]
+    fraction_precision: Option<Option<u8>>,
+    #[serde(default, deserialize_with = "present")]
+    alternate_units: Option<Option<DimensionDisplay>>,
 }
 
 impl FormatEdit {
     pub(super) fn apply(&self, format: &mut AnnotationFormat) {
+        if let Some(display) = self.length_display {
+            format.length_display = display;
+        }
+        if let Some(precision) = self.fraction_precision {
+            format.fraction_precision = precision;
+        }
+        if let Some(alternate) = self.alternate_units {
+            format.alternate_units = alternate;
+        }
         if let Some(decimals) = self.decimals {
             format.decimals = decimals;
         }
@@ -529,6 +546,12 @@ pub(super) struct Units {
     /// A drawing's decimal separator (mitcad#4118): its values written
     /// with a point or a comma. The model's own annotations keep a point.
     separator: mitcad_model_drawing::DecimalSeparator,
+    /// A drawing's Length Display on an inch or foot sheet (mitcad#5022):
+    /// its lengths as decimals of the unit, fractional inches or feet and
+    /// fractional inches, at its Fraction Precision (the denominator). The
+    /// model's own annotations write decimals.
+    display: LengthDisplay,
+    fraction: u8,
 }
 
 impl Units {
@@ -538,6 +561,8 @@ impl Units {
         millimetres: 1.0,
         standard: mitcad_model_drawing::Standard::Iso,
         separator: mitcad_model_drawing::DecimalSeparator::Point,
+        display: LengthDisplay::Decimal,
+        fraction: mitcad_model::DEFAULT_FRACTION_PRECISION,
     };
 
     /// A unit by its symbol and its millimetres (a drawing sheet's).
@@ -547,18 +572,51 @@ impl Units {
             millimetres,
             standard: mitcad_model_drawing::Standard::Iso,
             separator: mitcad_model_drawing::DecimalSeparator::Point,
+            display: LengthDisplay::Decimal,
+            fraction: mitcad_model::DEFAULT_FRACTION_PRECISION,
         }
     }
 
-    /// A drawing sheet's unit with its drawing's standard (mitcad#2047)
-    /// and decimal separator (mitcad#4118).
+    /// A drawing sheet's unit with its drawing's standard (mitcad#2047),
+    /// decimal separator (mitcad#4118), Length Display and Fraction
+    /// Precision (mitcad#5022).
     pub(super) fn of_sheet(units: mitcad_model_drawing::Units) -> Self {
         Self {
             symbol: units.symbol,
             millimetres: units.mm,
             standard: units.standard,
             separator: units.separator,
+            display: units.display,
+            fraction: units.fraction,
         }
+    }
+
+    /// The units a dimension writes its length in (mitcad#5022): its own
+    /// Length Display over these (a unit's decimals, or a display in this
+    /// unit), at its own Fraction Precision over these.
+    fn own(self, format: &AnnotationFormat) -> Self {
+        let fraction = format.fraction_precision.unwrap_or(self.fraction);
+        match format.length_display {
+            None => Self { fraction, ..self },
+            Some(DimensionDisplay::Display(display)) => Self {
+                display,
+                fraction,
+                ..self
+            },
+            Some(DimensionDisplay::Unit(unit)) => Self {
+                symbol: unit.symbol(),
+                millimetres: unit.millimetres(),
+                display: LengthDisplay::Decimal,
+                fraction,
+                ..self
+            },
+        }
+    }
+
+    /// A length (mm) as fractions, when these units write them
+    /// (mitcad#5022): `122 1/2"`, `10' 2 1/2"`.
+    fn fractional(self, millimetres: f64) -> Option<String> {
+        fractional_length_text(millimetres, self.display, self.fraction)
     }
 
     /// Whether lengths are written ASME's inch way: no unit after the
@@ -579,6 +637,8 @@ impl Units {
             },
             standard: self.standard,
             separator: self.separator,
+            display: self.display,
+            fraction: self.fraction,
         }
     }
 }
@@ -1058,12 +1118,7 @@ impl<K: Kernel> AnnotationsOps<K> for Document<K> {
 
     fn annotations_json(&self, measure_hidden: bool) -> Value {
         let unit = self.parameters().context().default_length_unit;
-        let units = Units {
-            symbol: unit.symbol(),
-            millimetres: unit.millimetres(),
-            standard: mitcad_model_drawing::Standard::Iso,
-            separator: mitcad_model_drawing::DecimalSeparator::Point,
-        };
+        let units = Units::new(unit.symbol(), unit.millimetres());
         // Each uses at most two keys, its picks' and its plane's pick's
         // (mitcad#758); all of them stay measured.
         self.side_cache::<MeasureCache>()
@@ -1348,12 +1403,7 @@ impl<K: Kernel> AnnotationsLocal<K> for Document<K> {
         };
         // Outside the lines already there (mitcad#894).
         let unit_of = self.parameters().context().default_length_unit;
-        let units = Units {
-            symbol: unit_of.symbol(),
-            millimetres: unit_of.millimetres(),
-            standard: mitcad_model_drawing::Standard::Iso,
-            separator: mitcad_model_drawing::DecimalSeparator::Point,
-        };
+        let units = Units::new(unit_of.symbol(), unit_of.millimetres());
         let taken = match shape {
             Shape::Ends(_) => self.laid_out(units, false, None).1,
             _ => Vec::new(),
@@ -3075,6 +3125,18 @@ fn dimension_label_as(
 ) -> Label {
     let format = &annotation.format;
     let angle = annotation.kind.is_angle();
+    // A length in its own Length Display, unit and Fraction Precision over
+    // its sheet's (mitcad#5022); an angle in degrees as before.
+    let units = if angle { units } else { units.own(format) };
+    // Fractions carry their inch and foot marks (`1 5/8"`): no unit after
+    // them. Tolerances stay decimals of the unit.
+    let fractional = !angle && !units.display.is_decimal();
+    // Display alternate units (mitcad#5022): the length again after its
+    // own, `12 mm / 1/2"`; not after a thread's designation.
+    let alternate = format
+        .alternate_units
+        .filter(|_| !angle && thread.is_none())
+        .map(|alternate| alternate_text(value, alternate, units));
     let millimetres = if units.millimetres > 0.0 {
         units.millimetres
     } else {
@@ -3103,6 +3165,11 @@ fn dimension_label_as(
     };
     let unit_text = if angle {
         "°".to_owned()
+    } else if fractional {
+        String::new()
+    } else if alternate.is_some() {
+        // Both values name their unit (`12 mm / .47 in`).
+        format!(" {}", units.symbol)
     } else if units.symbol == "mm" || asme {
         String::new()
     } else {
@@ -3110,6 +3177,14 @@ fn dimension_label_as(
     };
     let deviation_unit = if angle { "°" } else { "" };
     let number = |v: f64| lead(fixed(v, format.decimals, 3));
+    // A length (mm) as fractions when its display writes them.
+    let fraction_of = |mm: f64| {
+        if fractional {
+            units.fractional(mm)
+        } else {
+            None
+        }
+    };
     // Two deviations with the decimals they need, the same for both (ISO
     // 129), not the value's.
     let pair = |upper: f64, lower: f64, most: usize| {
@@ -3130,7 +3205,13 @@ fn dimension_label_as(
     });
     let nominal = match thread {
         Some(designation) => format!("{prefix}{designation}"),
-        None => format!("{prefix}{}{unit_text}", number(shown)),
+        None => {
+            let own = fraction_of(value).unwrap_or_else(|| number(shown));
+            match &alternate {
+                Some(alternate) => format!("{prefix}{own}{unit_text} / {alternate}"),
+                None => format!("{prefix}{own}{unit_text}"),
+            }
+        }
     };
     let mut label = Label::default();
     match (&format.replace, &annotation.tolerance) {
@@ -3165,14 +3246,17 @@ fn dimension_label_as(
                 .max(needed(upper * tolerance_scale, DEVIATION_DECIMALS))
                 .max(needed(lower * tolerance_scale, DEVIATION_DECIMALS));
             label.main = prefix;
-            label.upper = Some(format!(
-                "{}{unit_text}",
-                lead(fixed(largest, Some(decimals), DEVIATION_DECIMALS))
-            ));
-            label.lower = Some(format!(
-                "{}{unit_text}",
-                lead(fixed(smallest, Some(decimals), DEVIATION_DECIMALS))
-            ));
+            // As fractions too when its display writes them (mitcad#5022).
+            let size = |mm: f64, shown: f64| {
+                fraction_of(mm).unwrap_or_else(|| {
+                    format!(
+                        "{}{unit_text}",
+                        lead(fixed(shown, Some(decimals), DEVIATION_DECIMALS))
+                    )
+                })
+            };
+            label.upper = Some(size(value + upper, largest));
+            label.lower = Some(size(value + lower, smallest));
             label.deviations = Some((*upper, *lower));
         }
         (
@@ -3247,6 +3331,40 @@ fn dimension_label_as(
     };
     label.text = joined(&joined(&label.main, &stack), &label.after);
     label
+}
+
+/// The decimals of an alternate unit's value (mitcad#5022): as many as it
+/// needs up to two, `.47 in` for 12 mm.
+const ALTERNATE_DECIMALS: usize = 2;
+
+/// A length (mm) in a dimension's alternate units (mitcad#5022), as it is
+/// written after its own value: fractions with their marks (`1/2"`, at
+/// the dimension's Fraction Precision), else up to two decimals and the
+/// unit (`.47 in` under ASME, `0.47 in` under ISO), with the drawing's
+/// decimal separator.
+fn alternate_text(value: f64, alternate: DimensionDisplay, units: Units) -> String {
+    let (symbol, millimetres) = match alternate {
+        DimensionDisplay::Display(display) => {
+            if let Some(text) = fractional_length_text(value, display, units.fraction) {
+                return text;
+            }
+            // The decimal display has no unit of its own: its sheet's.
+            (units.symbol, units.millimetres)
+        }
+        DimensionDisplay::Unit(unit) => (unit.symbol(), unit.millimetres()),
+    };
+    let text = fixed(value / millimetres, None, ALTERNATE_DECIMALS);
+    let written = Units {
+        symbol,
+        millimetres,
+        ..units
+    };
+    let text = if written.asme_inches() {
+        mitcad_model_drawing::without_leading_zero(&text)
+    } else {
+        text
+    };
+    format!("{} {symbol}", units.separator.write(&text))
 }
 
 /// The decimals a number needs, up to `most`: none for a whole one.
@@ -3420,12 +3538,7 @@ mod tests {
         let r = dimension(MeasureKind::Radius);
         assert_eq!(text_of(&r, 5.0), "R5");
         // Another length unit is written after the value.
-        let cm = Units {
-            symbol: "cm",
-            millimetres: 10.0,
-            standard: mitcad_model_drawing::Standard::Iso,
-            separator: mitcad_model_drawing::DecimalSeparator::Point,
-        };
+        let cm = Units::new("cm", 10.0);
         assert_eq!(dimension_label(&r, 25.0, cm).text, "R2.5 cm");
         // Angles in degrees.
         let mut a = dimension(MeasureKind::Angle);
@@ -3512,12 +3625,7 @@ mod tests {
             code: "H7".to_owned(),
             deviations: false,
         });
-        let inches = Units {
-            symbol: "in",
-            millimetres: 25.4,
-            standard: mitcad_model_drawing::Standard::Iso,
-            separator: mitcad_model_drawing::DecimalSeparator::Point,
-        };
+        let inches = Units::new("in", 25.4);
         let label = dimension_label(&inch_hole, 10.0, inches);
         assert_eq!(label.text, "Ø0.394 in H7");
         let (upper, _) = label.deviations.unwrap();
@@ -3559,22 +3667,12 @@ mod tests {
             modifier: Some(mitcad_model::MaterialCondition::M),
             datums: vec!["A".to_owned(), "C".to_owned()],
         };
-        let inches = Units {
-            symbol: "in",
-            millimetres: 25.4,
-            standard: mitcad_model_drawing::Standard::Iso,
-            separator: mitcad_model_drawing::DecimalSeparator::Point,
-        };
+        let inches = Units::new("in", 25.4);
         let label = frame_label(&frame, inches, &["A"]);
         assert_eq!(label.text, "⌖ | Ø0.01 Ⓜ | A | C");
         assert_eq!(label.tolerance, "Ø0.01 Ⓜ");
         assert_eq!(label.warning.as_deref(), Some("no datum label C"));
-        let millimetres = Units {
-            symbol: "mm",
-            millimetres: 1.0,
-            standard: mitcad_model_drawing::Standard::Iso,
-            separator: mitcad_model_drawing::DecimalSeparator::Point,
-        };
+        let millimetres = Units::new("mm", 1.0);
         assert_eq!(
             frame_label(&frame, millimetres, &["A", "C"]).tolerance,
             "Ø0.254 Ⓜ"
@@ -4230,3 +4328,7 @@ mod tests {
         assert_eq!(text_of(&d, 20.0), "TYP Ø20 THRU ALL");
     }
 }
+
+#[cfg(test)]
+#[path = "annotations_fractional_5022_tests.rs"]
+mod fractional_tests;

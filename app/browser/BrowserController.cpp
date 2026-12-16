@@ -12,6 +12,8 @@
 #include <utility>
 #include <vector>
 
+#include <limits>
+
 #include <QClipboard>
 #include <QColor>
 #include <QColorDialog>
@@ -65,6 +67,7 @@
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UserText.hpp"
+#include "../build/PurchasedItemDialog.hpp"
 #include "../commands/BuildMountCommand.hpp"
 #include "../commands/SurfaceAnalysis.hpp"
 #include "../files/FileDialogs.hpp"
@@ -117,12 +120,32 @@ QString bodiesMime() { return QStringLiteral("application/x-mitcad-bodies"); }
 // "Menu sorted <name>: …"; the entries logged here stay in the order they
 // were added. One without (the warnings badge's list of features) keeps
 // its order.
+//
+// An entry chosen while a job computes the model (a command run while the
+// menu was open: its job waits in an event loop of its own, in which the
+// menu's choice can come) waits for the job and runs once the model is
+// idle (mitcad#5106): the entries read the document, which the UI thread
+// may not do meanwhile (MainWindow::idleDocument). Logged "Menu entry
+// <text> waits until the model is idle", then "... goes on: the model is
+// idle"; dropped when `context` is gone by then.
 class Menu {
 public:
-  explicit Menu(QWidget* parent, const QString& name = QString()) : m_menu(parent) {
+  Menu(DocumentHost& host, QObject* context, QWidget* parent, const QString& name = QString())
+      : m_host(host), m_context(context), m_menu(parent) {
     if (!name.isEmpty()) {
       m_menu.setObjectName(name);
       setMenuSortable(&m_menu);
+    }
+  }
+
+  // The keys of the entry added last, shown beside it (C2: Ctrl+C, Ctrl+V);
+  // the Browser takes the keys themselves.
+  void keysOfLast(const QKeySequence& keys) {
+    if (!m_menu.actions().isEmpty()) {
+      QAction* action = m_menu.actions().last();
+      action->setShortcut(keys);
+      action->setShortcutContext(Qt::WidgetShortcut);
+      action->setShortcutVisibleInContextMenu(true);
     }
   }
 
@@ -135,7 +158,7 @@ public:
       return;
     }
     QAction* action = m_menu.addAction(themeIcon(icon), text);
-    QObject::connect(action, &QAction::triggered, &m_menu, std::move(call));
+    QObject::connect(action, &QAction::triggered, &m_menu, waiting(text, std::move(call)));
     m_entries << text;
   }
   // An entry that cannot be chosen while `blocked` says why (its tooltip).
@@ -144,7 +167,7 @@ public:
       return;
     }
     QAction* action = m_menu.addAction(themeIcon(icon), text);
-    QObject::connect(action, &QAction::triggered, &m_menu, std::move(call));
+    QObject::connect(action, &QAction::triggered, &m_menu, waiting(text, std::move(call)));
     m_entries << text;
     if (!blocked.isEmpty()) {
       action->setEnabled(false);
@@ -159,7 +182,7 @@ public:
       return;
     }
     QAction* action = m_menu.addAction(themeIcon(icon), text);
-    QObject::connect(action, &QAction::triggered, &m_menu, std::move(call));
+    QObject::connect(action, &QAction::triggered, &m_menu, waiting(text, std::move(call)));
     m_entries << text;
     if (!tip.isEmpty()) {
       action->setToolTip(tip);
@@ -176,7 +199,7 @@ public:
     }
     QAction* action = m_menu.addAction(bound ? boundIcon(themeIcon(icon)) : themeIcon(icon),
                                        bound ? text + QStringLiteral("\tfx") : text);
-    QObject::connect(action, &QAction::triggered, &m_menu, std::move(call));
+    QObject::connect(action, &QAction::triggered, &m_menu, waiting(text, std::move(call)));
     m_entries << text;
     if (bound) {
       m_bound << text;
@@ -188,7 +211,7 @@ public:
     QAction* action = m_menu.addAction(text);
     action->setCheckable(true);
     action->setChecked(checked);
-    QObject::connect(action, &QAction::triggered, &m_menu, std::move(call));
+    QObject::connect(action, &QAction::triggered, &m_menu, waiting(text, std::move(call)));
     m_entries << text;
     if (checked) {
       m_checked << text;
@@ -230,6 +253,24 @@ public:
   }
 
 private:
+  // `call` as the entry runs it: now while no job computes the model, else
+  // once none does (mitcad#5106).
+  std::function<void()> waiting(const QString& text, std::function<void()> call) {
+    return [host = &m_host, context = m_context, text, call = std::move(call)] {
+      if (!host->modelBusy()) {
+        call();
+        return;
+      }
+      qInfo().noquote() << QStringLiteral("Menu entry %1 waits until the model is idle").arg(text);
+      host->whenIdle(context, [text, call] {
+        qInfo().noquote() << QStringLiteral("Menu entry %1 goes on: the model is idle").arg(text);
+        call();
+      });
+    };
+  }
+
+  DocumentHost& m_host;
+  QObject* m_context;
   QMenu m_menu;
   QStringList m_leftOut;
   QStringList m_entries;
@@ -471,7 +512,11 @@ BrowserController::BrowserController(DocumentHost& host, QWidget* window)
   follow(m_browser, &BrowserPanel::itemsPicked, &BrowserController::pickItems);
   follow(m_browser, &BrowserPanel::rowsPicked, &BrowserController::pickRows);
   follow(m_browser, &BrowserPanel::renameClicked, &BrowserController::renameClicked, true);
-  follow(m_browser, &BrowserPanel::eyeClicked, &BrowserController::toggleVisibility);
+  follow(m_browser, &BrowserPanel::eyeClicked, &BrowserController::eyePressed);
+  // The eye swipe (mitcad#5167, BrowserEyeSwipe.cpp).
+  follow(m_browser, &BrowserPanel::eyeSwipeStarted, &BrowserController::eyeSwipeStarted);
+  follow(m_browser, &BrowserPanel::eyeSwipePassed, &BrowserController::eyeSwipePassed);
+  follow(m_browser, &BrowserPanel::eyeSwipeEnded, &BrowserController::eyeSwipeEnded);
   follow(m_browser, &BrowserPanel::assemblyPoseClicked, &BrowserController::toggleAssemblyPose); // mitcad#3494
   follow(m_browser, &BrowserPanel::activateClicked, &BrowserController::activate);
   // The Root row's preset icon (mitcad#3547): Design Policy for the root.
@@ -489,6 +534,7 @@ BrowserController::BrowserController(DocumentHost& host, QWidget* window)
   follow(m_browser, &BrowserPanel::nameFormulaRequested, &BrowserController::editNameFormula); // mitcad#3861
   follow(m_browser, &BrowserPanel::doubleClicked, &BrowserController::browserDoubleClicked);
   follow(m_browser, &BrowserPanel::deleteRequested, &BrowserController::deleteKeyed);
+  follow(m_browser, &BrowserPanel::camClipboardRequested, &BrowserController::camClipboardKeyed);
   follow(m_browser, &BrowserPanel::contextMenuRequested, &BrowserController::browserMenu, true);
   // CAM (mitcad#1013): an operation dragged onto another or a setup, and
   // the operation whose row is selected.
@@ -550,6 +596,9 @@ BrowserController::BrowserController(DocumentHost& host, QWidget* window)
   // (mitcad#1327).
   connect(m_browser, &BrowserPanel::featureHovered, this,
           [this](const QString& uid) { m_host.previewNoticePlaces(QStringLiteral("browser"), uid); });
+  // A sketch's row draws the sketch with its notices' places (mitcad#4947).
+  connect(m_browser, &BrowserPanel::sketchHovered, this,
+          [this](const BrowserNode& node) { m_host.previewBrowserSketch(node); });
   connect(m_timeline, &TimelineWidget::searchStarted, this, [this] {
     m_searchItems = m_shownItems;
     m_searchFeatures = m_shownFeatures;
@@ -593,7 +642,7 @@ void BrowserController::showIssues(bool warnings, const QPoint& globalPosition) 
     reveal(features.first()->uid);
     return;
   }
-  Menu menu(m_window);
+  Menu menu(m_host, this, m_window);
   QStringList warned;
   for (const DocumentSnapshot::Feature* feature : features) {
     const QString uid = feature->uid;
@@ -1173,6 +1222,49 @@ void BrowserController::toggleVisibility(const BrowserNode& node) {
   // The light bulbs of every mode: one undo step, outside a command's.
   QJsonArray commands;
   QString label;
+  if (node.type == BrowserNode::Type::FlatPattern) {
+    // The sheet shown flat in place of the folded body (mitcad#210).
+    done = m_host.runModelCommand(cmd("set_flat_pattern", {{QStringLiteral("body"), node.uid},
+                                                           {QStringLiteral("shown"), show}}));
+  } else if (!eyeCommands(node, show, commands, label)) {
+    return;
+  }
+  // A body or an occurrence that follows a Show When condition: the value
+  // set by hand removes the condition in the same undo step (the model's
+  // rule), which the status bar says (mitcad#863).
+  QString condition;
+  if (node.type == BrowserNode::Type::Body) {
+    condition = m_snapshot.bodies.value(node.uid).visibleWhen;
+  } else if (node.type == BrowserNode::Type::Component && !node.occurrence.isEmpty()) {
+    condition = occurrenceCondition(node.occurrence);
+  }
+  // Hidden by its light bulb and left out by Isolate (mitcad#1700): shown
+  // and added to the isolation, one undo step.
+  const bool joins = show && node.isolatedOut && !m_snapshot.isolation.isEmpty() && !commands.isEmpty();
+  if (joins) {
+    commands.append(isolationCommand(isolationWith(node)));
+    if (label.isEmpty()) {
+      label = tr("Show %1").arg(node.name);
+    }
+  }
+  if (!commands.isEmpty()) {
+    done = m_host.runVisibilityCommands(commands, label);
+    if (done && joins) {
+      qDebug().noquote() << QStringLiteral("Isolation: added %1").arg(node.path);
+    }
+  }
+  if (done) {
+    const QString during = m_host.activeCommandName();
+    qDebug().noquote() << (during.isEmpty()
+                               ? QStringLiteral("Visibility %1: %2").arg(node.path, verb)
+                               : QStringLiteral("Visibility %1: %2 (during %3)").arg(node.path, verb, during));
+    if (!condition.isEmpty()) {
+      conditionRemoved(node.name);
+    }
+  }
+}
+
+bool BrowserController::eyeCommands(const BrowserNode& node, bool show, QJsonArray& commands, QString& label) {
   switch (node.type) {
   case BrowserNode::Type::CamSetup:
     // Its toolpaths in the view (mitcad#1013): the eye kept in the design,
@@ -1281,16 +1373,17 @@ void BrowserController::toggleVisibility(const BrowserNode& node) {
     // A joint's eye and the Joints folder's (mitcad#4351): what the view
     // draws of the joints, one undo step.
     if (!jointEyeCommands(node, show, commands)) {
-      return;
+      return false;
     }
     if (commands.size() > 1) {
       label = (show ? tr("Show %1") : tr("Hide %1")).arg(node.name);
     }
     break;
   case BrowserNode::Type::FlatPattern:
-    // The sheet shown flat in place of the folded body (mitcad#210).
-    done = m_host.runModelCommand(cmd("set_flat_pattern", {{QStringLiteral("body"), node.uid},
-                                                           {QStringLiteral("shown"), show}}));
+    // The sheet shown flat in place of the folded body (mitcad#210); its
+    // own click runs it as a model command (toggleVisibility), the eye
+    // swipe with the rows it passes (mitcad#5167).
+    commands.append(cmd("set_flat_pattern", {{QStringLiteral("body"), node.uid}, {QStringLiteral("shown"), show}}));
     break;
   case BrowserNode::Type::Analysis:
     // Showing it hides the others: one section at a time (mitcad#41). In
@@ -1310,41 +1403,9 @@ void BrowserController::toggleVisibility(const BrowserNode& node) {
     commands.append(cmd("set_decal_visible", {{QStringLiteral("name"), node.uid}, {QStringLiteral("visible"), show}}));
     break;
   default:
-    return;
+    return false;
   }
-  // A body or an occurrence that follows a Show When condition: the value
-  // set by hand removes the condition in the same undo step (the model's
-  // rule), which the status bar says (mitcad#863).
-  QString condition;
-  if (node.type == BrowserNode::Type::Body) {
-    condition = m_snapshot.bodies.value(node.uid).visibleWhen;
-  } else if (node.type == BrowserNode::Type::Component && !node.occurrence.isEmpty()) {
-    condition = occurrenceCondition(node.occurrence);
-  }
-  // Hidden by its light bulb and left out by Isolate (mitcad#1700): shown
-  // and added to the isolation, one undo step.
-  const bool joins = show && node.isolatedOut && !m_snapshot.isolation.isEmpty() && !commands.isEmpty();
-  if (joins) {
-    commands.append(isolationCommand(isolationWith(node)));
-    if (label.isEmpty()) {
-      label = tr("Show %1").arg(node.name);
-    }
-  }
-  if (!commands.isEmpty()) {
-    done = m_host.runVisibilityCommands(commands, label);
-    if (done && joins) {
-      qDebug().noquote() << QStringLiteral("Isolation: added %1").arg(node.path);
-    }
-  }
-  if (done) {
-    const QString during = m_host.activeCommandName();
-    qDebug().noquote() << (during.isEmpty()
-                               ? QStringLiteral("Visibility %1: %2").arg(node.path, verb)
-                               : QStringLiteral("Visibility %1: %2 (during %3)").arg(node.path, verb, during));
-    if (!condition.isEmpty()) {
-      conditionRemoved(node.name);
-    }
-  }
+  return true;
 }
 
 bool BrowserController::jointEyeCommands(const BrowserNode& node, bool show, QJsonArray& commands) const {
@@ -2156,6 +2217,7 @@ void BrowserController::browserDoubleClicked(const BrowserNode& node) {
     m_host.editCamSetup(node.uid.toInt());
     break;
   case BrowserNode::Type::CamOperation:
+  case BrowserNode::Type::CamOperationTool:
     m_host.editCamOperation(node.uid.toInt());
     break;
   case BrowserNode::Type::CamManualCode: // mitcad#2506: its setup's panel, which lists the blocks
@@ -2166,6 +2228,9 @@ void BrowserController::browserDoubleClicked(const BrowserNode& node) {
     break;
   case BrowserNode::Type::CamPattern: // PT2: Pattern on it
     m_host.editCamPattern(node.camSetup.toInt(), node.uid.section(QLatin1Char(':'), 1).toInt());
+    break;
+  case BrowserNode::Type::PurchasedItem: // mitcad#5005: Edit Purchased Item…
+    build::editPurchasedItem(m_host, m_window, node.uid);
     break;
   default:
     break;
@@ -2352,6 +2417,10 @@ void BrowserController::deleteNodes(const QVector<BrowserNode>& allNodes) {
     case BrowserNode::Type::Position: // mitcad#3705: its projections stay where they are shown
       command = cmd("delete_assembly_position", {{QStringLiteral("position"), node.name}});
       name = tr("position %1").arg(node.name);
+      break;
+    case BrowserNode::Type::PurchasedItem: // mitcad#5005: its row of the Bill of Materials goes
+      command = cmd("remove_purchased_item", {{QStringLiteral("designation"), node.uid}});
+      name = tr("purchased item %1").arg(node.uid);
       break;
     case BrowserNode::Type::Drawing: // mitcad#707
       command = cmd("delete_drawing", {{QStringLiteral("drawing"), node.uid}});
@@ -4233,7 +4302,7 @@ void BrowserController::drawingMenu(const QString& drawing, const QString& compo
   node.uid = drawing;
   node.component = component;
   node.name = name;
-  Menu menu(m_window);
+  Menu menu(m_host, this, m_window);
   menu.add(QStringLiteral("drawing"), tr("Open"), [this, drawing] { m_host.openDrawing(drawing); });
   menu.separator();
   menu.add(QStringLiteral("edit"), tr("Rename"), [this, startRename] {
@@ -4262,7 +4331,7 @@ void BrowserController::renameDrawing(const QString& drawing, const QString& nam
 }
 
 void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
-  Menu menu(m_window, QStringLiteral("browser menu"));
+  Menu menu(m_host, this, m_window, QStringLiteral("browser menu"));
   // A selection set's member row (mitcad#2219): its Remove from Set is the
   // link's Delete, as the Delete key there; the item's own Delete, Delete
   // Body, is on the item's own row.
@@ -4470,6 +4539,14 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     if (own.kind == SelectKind::Body && meshItems.size() == 1 && !own.owner.isEmpty()) {
       const QString body = own.owner;
       menu.add(QStringLiteral("export"), tr("Save as Holder…"), [this, body] { m_host.saveBodyAsHolder(body); });
+    }
+    // Save as Fixture… (FX2): the rows' bodies and placed components (not
+    // the root) into the user's fixture library.
+    if (std::all_of(meshItems.begin(), meshItems.end(), [](const SelectionItem& shown) {
+          return shown.kind == SelectKind::Body ? !shown.owner.isEmpty() : !shown.occurrence.isEmpty();
+        })) {
+      menu.add(QStringLiteral("export"), tr("Save as Fixture…"),
+               [this, meshItems] { m_host.saveAsFixture(meshItems); });
     }
     menu.add(QStringLiteral("export"), tr("Export…"), [this, meshItems] { m_host.exportItems(meshItems); },
              exportReason);
@@ -5029,16 +5106,15 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
       appearanceBound = appearanceBound || !bodyState.appearanceExpr.isEmpty();
       materialBound = materialBound || !bodyState.materialExpr.isEmpty();
     }
-    menu.addBound(
-        QStringLiteral("appearance"), tr("Appearance…"),
-        [this, bodies] {
-          Selection targets;
-          for (const QString& uid : bodies) {
-            targets.append(SelectionItem{SelectKind::Body, uid, QString(), QString()});
-          }
-          openAppearances(targets);
-        },
-        appearanceBound);
+    // Appearance ▸ (mitcad#4924): the design's, the recent and the
+    // library's appearances, picked at once; More… starts the Appearance
+    // tool with the bodies.
+    Selection appearanceTargets;
+    for (const QString& uid : bodies) {
+      appearanceTargets.append(SelectionItem{SelectKind::Body, uid, QString(), QString()});
+    }
+    menu.addSubmenu(appearanceMenu(menu.widget(), appearanceTargets, appearanceBound), tr("Appearance"),
+                    appearanceBound);
     // Their material: density, appearance and filament (mitcad#640),
     // picked in Material ▸ or in the Material tool by More… (mitcad#1046,
     // mitcad#1059).
@@ -5496,6 +5572,21 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     renameEntry();
     menu.add(QStringLiteral("delete"), tr("Delete"), [this, node] { deleteNode(node); });
     break;
+  // The design's purchased items (mitcad#5005).
+  case BrowserNode::Type::PurchasedItems:
+    menu.add(QStringLiteral("parts-list"), tr("Add Purchased Item…"),
+             [this] { build::addPurchasedItem(m_host, m_window); });
+    break;
+  case BrowserNode::Type::PurchasedItem: {
+    const QString designation = node.uid;
+    menu.add(QStringLiteral("edit"), tr("Edit Purchased Item…"),
+             [this, designation] { build::editPurchasedItem(m_host, m_window, designation); });
+    menu.add(QStringLiteral("parts-list"), tr("Add Purchased Item…"),
+             [this] { build::addPurchasedItem(m_host, m_window); });
+    menu.separator();
+    menu.add(QStringLiteral("delete"), tr("Remove Purchased Item"), [this, node] { deleteNode(node); });
+    break;
+  }
   case BrowserNode::Type::Feature:
     // The timeline's menu of the feature (mitcad#177).
     // (its own menu ends with Collapse All).
@@ -5693,6 +5784,15 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
         m_host.startCommand(QStringLiteral("make.cam_setup"), {}, nullptr);
       }
     });
+    // A copied setup pasted as a new one (C2b).
+    menu.add(QStringLiteral("paste"), tr("Paste Setup"),
+             [this] {
+               if (canChange()) {
+                 m_host.pasteCamSetup();
+               }
+             },
+             m_host.hasCamSetupCopied() ? QString() : tr("Copy a setup first"));
+    menu.keysOfLast(QKeySequence(QKeySequence::Paste));
     menu.add(QStringLiteral("cnc-generate"), tr("Generate"), [this] { m_host.runCamAction(QStringLiteral("generate"), 0); });
     break;
   case BrowserNode::Type::CamSetup: {
@@ -5703,6 +5803,9 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     menu.add(QStringLiteral("cnc-simulate"), tr("Simulate"),
              [this, id] { m_host.runCamAction(QStringLiteral("simulate"), id); });
     menu.add(QStringLiteral("cnc-post"), tr("Post Process…"), [this, id] { m_host.runCamAction(QStringLiteral("post"), id); });
+    // Setup Sheet… (A9): the operator's page, saved and opened to print.
+    menu.add(QStringLiteral("cnc-post"), tr("Setup Sheet…"),
+             [this, id] { m_host.runCamAction(QStringLiteral("setup_sheet"), id); });
     // Sort by Tool (PT3): its operations grouped by tool, never one ahead
     // of what it depends on; one undo step; the status line says what moved
     // and what could not.
@@ -5721,10 +5824,69 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
           }
         },
         turning ? tr("A lathe setup keeps its order") : QString());
+    // A vise or a plate of the user's library put under its stock (FX2).
+    menu.add(QStringLiteral("cnc-tool-library"), tr("Insert Fixture…"),
+             [this, id] {
+               if (canChange()) {
+                 m_host.runCamAction(QStringLiteral("insert_fixture"), id);
+               }
+             },
+             turning ? tr("Fixtures are for mill setups") : QString());
     // Its machine's tools against their crib (Tool Library…): the changes
     // shown, the design's tools updated when agreed.
     menu.add(QStringLiteral("cnc-tool-library"), tr("Update Tools from Crib…"),
              [this, id] { m_host.runCamAction(QStringLiteral("update_tools"), id); });
+    // New Operation (HR0, user 2026-12-14): the ribbon's operations, the
+    // new one going into this setup, last, whichever setup is current.
+    {
+      auto* submenu = new QMenu(tr("New Operation"), menu.widget());
+      for (const DocumentHost::CamCommandEntry& entry : m_host.camNewOperationCommands(turning)) {
+        const QString command = entry.id;
+        QObject::connect(submenu->addAction(themeIcon(entry.icon), entry.name), &QAction::triggered, submenu,
+                         [this, id, command] {
+                           if (canChange()) {
+                             m_host.newCamOperationIn(id, command);
+                           }
+                         });
+      }
+      if (!submenu->isEmpty()) {
+        menu.addSubmenu(submenu, tr("New Operation"));
+      } else {
+        delete submenu;
+      }
+    }
+    // Make Hole Operations… (HR2): a Spot and a Drill a group of its holes.
+    if (!turning) {
+      menu.add(QStringLiteral("cnc-drill"), tr("Make Hole Operations…"), [this, id] {
+        if (canChange()) {
+          m_host.runCamAction(QStringLiteral("make_hole_operations"), id);
+        }
+      });
+    }
+    // The whole setup copied (C2b), to paste as a new setup here or in
+    // another open design.
+    menu.add(QStringLiteral("copy"), tr("Copy"), [this, id] {
+      m_host.copyCamSetup(id);
+      qInfo().noquote() << QStringLiteral("CAM setup copied: %1").arg(id);
+    });
+    menu.keysOfLast(QKeySequence(QKeySequence::Copy));
+    // The operations copied, pasted last in this setup (idea C2).
+    menu.add(QStringLiteral("paste"), tr("Paste Operations"),
+             [this, id] { pasteCamOperations(id, std::numeric_limits<int>::max()); },
+             m_host.hasCamOperationsCopied() ? QString() : tr("Copy operations first"));
+    if (!m_host.hasCamSetupCopied()) {
+      menu.keysOfLast(QKeySequence(QKeySequence::Paste));
+    }
+    menu.add(QStringLiteral("paste"), tr("Paste Setup"),
+             [this] {
+               if (canChange()) {
+                 m_host.pasteCamSetup();
+               }
+             },
+             m_host.hasCamSetupCopied() ? QString() : tr("Copy a setup first"));
+    if (m_host.hasCamSetupCopied()) {
+      menu.keysOfLast(QKeySequence(QKeySequence::Paste));
+    }
     menu.separator();
     const int index = camIndex(node);
     const int count = static_cast<int>(m_snapshot.camSetups.size());
@@ -5811,21 +5973,13 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     const int id = node.uid.toInt();
     const bool suppressed = node.camState == QStringLiteral("suppressed");
     menu.add(QStringLiteral("edit"), tr("Edit"), [this, id] { m_host.editCamOperation(id); });
-    menu.add(QStringLiteral("cnc-generate"), tr("Generate"), [this, node] {
-      m_host.runCamAction(QStringLiteral("generate"), node.camSetup.toInt());
-    });
     // The operations of its setup selected with it, else it alone.
-    const auto chosen = [this, node] {
-      QList<int> operations;
-      bool withIt = false;
-      for (const BrowserNode& selected : m_browser->selectedNodes()) {
-        if (selected.type == BrowserNode::Type::CamOperation && selected.camSetup == node.camSetup) {
-          operations.append(selected.uid.toInt());
-          withIt = withIt || selected.uid == node.uid;
-        }
-      }
-      return withIt ? operations : QList<int>{node.uid.toInt()};
-    };
+    const auto chosen = [this, node] { return camChosenOperations(node); };
+    // Generate of them only (idea C3), with the earlier operations they may
+    // follow; the setup's row generates the whole setup.
+    menu.add(QStringLiteral("cnc-generate"), tr("Generate"), [this, node, chosen] {
+      m_host.generateCamOperations(node.camSetup.toInt(), chosen());
+    });
     // Simulate of them in the player: from the stock the operations left
     // out before them leave (as Post takes it), or from the raw stock.
     menu.add(QStringLiteral("cnc-simulate"), tr("Simulate"), [this, node, chosen] {
@@ -5915,6 +6069,43 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
         qDebug().noquote() << QStringLiteral("CAM operation %1 duplicated").arg(node.name);
       }
     });
+    // Copy and Paste (idea C2): the operations chosen (selected with it in
+    // its setup, else it alone) kept to paste as copies into any setup of
+    // this design; Paste After puts them right after this one.
+    menu.add(QStringLiteral("copy"), tr("Copy"), [this, chosen] {
+      m_camCopied = chosen();
+      m_host.copyCamOperations(m_camCopied);
+      qInfo().noquote() << QStringLiteral("CAM operations copied: %1").arg(m_camCopied.size());
+    });
+    menu.keysOfLast(QKeySequence(QKeySequence::Copy));
+    menu.add(QStringLiteral("paste"), tr("Paste After"),
+             [this, node, index] { pasteCamOperations(node.camSetup.toInt(), index + 1); },
+             m_host.hasCamOperationsCopied() ? QString() : tr("Copy operations first"));
+    menu.keysOfLast(QKeySequence(QKeySequence::Paste));
+    // New Operation After (idea C9): a kind's panel with this one's setup,
+    // tool and picks, the new one right after it. A milling setup's.
+    {
+      const QString kind =
+          m_snapshot.camOperation(id).value(QStringLiteral("kind")).toObject().value(QStringLiteral("type")).toString();
+      if (!kind.startsWith(QStringLiteral("turn"))) {
+        auto* submenu = new QMenu(tr("New Operation After"), menu.widget());
+        // The ribbon's milling operations (HR0), but Router Edge: its own
+        // panel takes no place in the order.
+        for (const DocumentHost::CamCommandEntry& entry : m_host.camNewOperationCommands(false)) {
+          const QString t = entry.id.mid(QStringLiteral("make.cam_").size());
+          if (t == QStringLiteral("router_edge")) {
+            continue;
+          }
+          QObject::connect(submenu->addAction(themeIcon(entry.icon), entry.name), &QAction::triggered, submenu,
+                           [this, id, t] {
+                             if (canChange()) {
+                               m_host.newCamOperationAfter(id, t);
+                             }
+                           });
+        }
+        menu.addSubmenu(submenu, tr("New Operation After"));
+      }
+    }
     menu.separator();
     renameEntry();
     menu.add(QStringLiteral("delete"), tr("Delete"), [this, node] { deleteNode(node); });
@@ -6544,8 +6735,8 @@ void BrowserController::featureMenu(const QString& uid, const QPoint& at, const 
   }
   // The timeline's menu, or a browser row's (sorted under its name while
   // Sort menus is on, mitcad#3498).
-  Menu menu(m_window, row.type == BrowserNode::Type::None ? QStringLiteral("timeline menu")
-                                                          : QStringLiteral("browser menu"));
+  Menu menu(m_host, this, m_window, row.type == BrowserNode::Type::None ? QStringLiteral("timeline menu")
+                                                                        : QStringLiteral("browser menu"));
   // A selection set's member row (mitcad#2219): no Delete of the feature.
   if (row.isSetMember()) {
     menu.leaveOut(QStringLiteral("delete"));
@@ -6869,7 +7060,7 @@ void BrowserController::groupFeatures(const QStringList& uids) {
 }
 
 void BrowserController::groupMenu(const QString& name, const QPoint& at) {
-  Menu menu(m_window, QStringLiteral("timeline menu"));
+  Menu menu(m_host, this, m_window, QStringLiteral("timeline menu"));
   const bool collapsed = m_timeline->isGroupCollapsed(name);
   menu.add(QStringLiteral("folder"), collapsed ? tr("Expand Group") : tr("Collapse Group"),
            [this, name, collapsed] { m_timeline->setGroupCollapsed(name, !collapsed); });
@@ -7307,8 +7498,27 @@ void BrowserController::toggleSetVisibility(const BrowserNode& set) {
   QJsonArray commands;
   QStringList names;
   QStringList kept;
+  setEyeCommands(rows, show, commands, names, kept);
+  const QString label = (show ? tr("Show %1") : tr("Hide %1")).arg(set.name);
+  if (!kept.isEmpty()) {
+    keptByConditions(label, QString(), kept);
+  }
+  if (commands.isEmpty()) {
+    return;
+  }
+  // One undo step for them all (a single change is the model's own step).
+  if (!m_host.runVisibilityCommands(commands, commands.size() == 1 ? QString() : label)) {
+    return;
+  }
+  qDebug().noquote() << QStringLiteral("Visibility %1: %2 %3")
+                            .arg(set.path, show ? QStringLiteral("shown") : QStringLiteral("hidden"),
+                                 names.join(QStringLiteral(", ")));
+}
+
+void BrowserController::setEyeCommands(const QVector<BrowserNode>& rows, bool show, QJsonArray& commands,
+                                       QStringList& names, QStringList& kept, Selection* joining) const {
   QSet<QString> occurrencesShown; // each occurrence's command once
-  Selection isolation = m_snapshot.isolation;
+  Selection isolation = joining != nullptr ? *joining : m_snapshot.isolation;
   bool joins = false;
   for (const BrowserNode& row : rows) {
     if (BrowserPanel::eyeShown(row) == show) {
@@ -7356,24 +7566,52 @@ void BrowserController::toggleSetVisibility(const BrowserNode& set) {
       }
     }
   }
-  const QString label = (show ? tr("Show %1") : tr("Hide %1")).arg(set.name);
-  if (!kept.isEmpty()) {
-    keptByConditions(label, QString(), kept);
-  }
-  if (joins) {
+  if (joins && joining != nullptr) {
+    *joining = isolation;
+  } else if (joins) {
     commands.append(isolationCommand(isolation));
   }
-  if (commands.isEmpty()) {
-    return;
-  }
-  // One undo step for them all (a single change is the model's own step).
-  if (!m_host.runVisibilityCommands(commands, commands.size() == 1 ? QString() : label)) {
-    return;
-  }
-  qDebug().noquote() << QStringLiteral("Visibility %1: %2 %3")
-                            .arg(set.path, show ? QStringLiteral("shown") : QStringLiteral("hidden"),
-                                 names.join(QStringLiteral(", ")));
 }
+
+bool BrowserController::swipeRowCommands(const BrowserNode& node, bool show, QJsonArray& commands, QString& label,
+                                         Selection* joining) {
+  // A selection set's eye (mitcad#3263): its rows' light bulbs.
+  if (node.type == BrowserNode::Type::SelectionSet) {
+    QStringList names;
+    QStringList kept;
+    setEyeCommands(m_browser->setEyeRows(node.uid), show, commands, names, kept, joining);
+    label = (show ? tr("Show %1") : tr("Hide %1")).arg(node.name);
+    return !commands.isEmpty() || (joining != nullptr && *joining != m_snapshot.isolation);
+  }
+  // A joint origin of a component whose origins are hidden for it alone
+  // (mitcad#3997): shown with them, as its eye does.
+  if (show && node.type == BrowserNode::Type::Datum && node.featureType == QStringLiteral("joint_origin") &&
+      !m_snapshot.folderShown(node.component, DocumentSnapshot::Folder::Origins)) {
+    commands.append(cmd("set_folder_visible", {{QStringLiteral("component"), node.component},
+                                               {QStringLiteral("folder"), QStringLiteral("origins")},
+                                               {QStringLiteral("visible"), true}}));
+    return true;
+  }
+  if (!eyeCommands(node, show, commands, label)) {
+    return false;
+  }
+  // Hidden by its light bulb and left out by Isolate (mitcad#1700): shown
+  // and added to the isolation, as its eye does.
+  if (show && node.isolatedOut && !m_snapshot.isolation.isEmpty() && !commands.isEmpty()) {
+    if (joining != nullptr) {
+      for (const SelectionItem& item : isolationWith(node)) {
+        if (!joining->contains(item)) {
+          joining->append(item);
+        }
+      }
+    } else {
+      commands.append(isolationCommand(isolationWith(node)));
+    }
+  }
+  return !commands.isEmpty();
+}
+
+QJsonObject BrowserController::swipeIsolationCommand(const Selection& items) { return isolationCommand(items); }
 
 bool BrowserController::toggleItemsVisibility(const Selection& items) {
   const QVector<VisibilityTarget> targets = visibilityTargets(items);
@@ -7527,8 +7765,10 @@ bool BrowserController::allSelectable(const Selection& items) const {
       return false;
     }
   }
+  // A component's: anything inside its occurrence left out unchecks it
+  // (mitcad#5140), not only its own entry.
   for (const QString& path : targets.occurrences) {
-    if (DocumentSnapshot::unselectableOccurrence(m_snapshot.unselectable, path)) {
+    if (DocumentSnapshot::unselectableInside(m_snapshot.unselectable, path)) {
       return false;
     }
   }
@@ -7541,8 +7781,19 @@ void BrowserController::setSelectable(const Selection& items, bool selectable) {
   // the model's set_selectable of a body row or a component row.
   QJsonArray commands;
   QStringList names;
+  // A body inside an occurrence that is turned on as well (mitcad#5140) is
+  // cleared by that occurrence's command.
+  const auto insideTarget = [&targets](const QString& path) {
+    return !path.isEmpty() &&
+           std::any_of(targets.occurrences.begin(), targets.occurrences.end(), [&path](const QString& outer) {
+             return path == outer || path.startsWith(outer + QLatin1Char('/'));
+           });
+  };
   for (const auto& [uid, path] : targets.bodies) {
     if (DocumentSnapshot::unselectableHas(m_snapshot.unselectable, uid, path) != selectable) {
+      continue;
+    }
+    if (selectable && insideTarget(path)) {
       continue;
     }
     commands.append(cmd("set_selectable", {{QStringLiteral("body"), uid},
@@ -7550,8 +7801,20 @@ void BrowserController::setSelectable(const Selection& items, bool selectable) {
                                            {QStringLiteral("selectable"), selectable}}));
     names << m_host.model().bodyName(uid);
   }
+  // A component on (mitcad#5140): the model clears its own entry and every
+  // one inside it, so it runs while anything inside is out, and not for an
+  // occurrence inside another one of the targets, which clears it already.
+  // Off adds its own entry alone.
   for (const QString& path : targets.occurrences) {
-    if (DocumentSnapshot::unselectableOccurrence(m_snapshot.unselectable, path) != selectable) {
+    if (selectable) {
+      const bool nested = std::any_of(targets.occurrences.begin(), targets.occurrences.end(),
+                                      [&path](const QString& outer) {
+                                        return path.startsWith(outer + QLatin1Char('/'));
+                                      });
+      if (nested || !DocumentSnapshot::unselectableInside(m_snapshot.unselectable, path)) {
+        continue;
+      }
+    } else if (DocumentSnapshot::unselectableOccurrence(m_snapshot.unselectable, path)) {
       continue;
     }
     commands.append(cmd("set_selectable", {{QStringLiteral("occurrence"), path},
@@ -9313,7 +9576,9 @@ void BrowserController::timelineEye(const QString& uid) {
   }
   // Its name kept: the commands' refresh replaces the snapshot `feature`
   // points into (read after it, the log named the feature from freed
-  // memory, "History/F2", 0.89.0-rc1).
+  // memory, "History/F2", 0.89.0-rc1; on Windows the freed text's length
+  // made QString::arg throw std::bad_alloc, mitcad#4110, GitHub
+  // mitcad/Mitcad#1430).
   const QString name = feature->name;
   const QString label = (show ? tr("Show %1") : tr("Hide %1")).arg(name);
   if (m_host.runVisibilityCommands(commands, label)) {
@@ -9474,6 +9739,65 @@ BrowserController::Inversion BrowserController::invertVisibility() {
   m_invertedIsolation = isolation;
   logged(QStringLiteral("inverted"), shown, hidden);
   return Inversion::Inverted;
+}
+
+// The operations of its setup selected with an operation's row, else it
+// alone (Copy, Generate, Simulate, Post Process on its right-click).
+QList<int> BrowserController::camChosenOperations(const BrowserNode& node) const {
+  QList<int> operations;
+  bool withIt = false;
+  for (const BrowserNode& selected : m_browser->selectedNodes()) {
+    if (selected.type == BrowserNode::Type::CamOperation && selected.camSetup == node.camSetup) {
+      operations.append(selected.uid.toInt());
+      withIt = withIt || selected.uid == node.uid;
+    }
+  }
+  return withIt ? operations : QList<int>{node.uid.toInt()};
+}
+
+// Ctrl+C and Ctrl+V on a CAM row (C2, user 2026-12-14), as its
+// right-click: an operation copies the operations chosen and pastes after
+// itself; a setup copies itself and pastes a copied setup as a new one,
+// else the copied operations last in it; the CAM folder pastes a setup.
+void BrowserController::camClipboardKeyed(const BrowserNode& node, bool paste) {
+  switch (node.type) {
+  case BrowserNode::Type::CamOperation:
+    if (!paste) {
+      m_camCopied = camChosenOperations(node);
+      m_host.copyCamOperations(m_camCopied);
+      qInfo().noquote() << QStringLiteral("CAM operations copied: %1").arg(m_camCopied.size());
+    } else if (m_host.hasCamOperationsCopied()) {
+      const int index = camIndex(node);
+      pasteCamOperations(node.camSetup.toInt(), index + 1);
+    }
+    break;
+  case BrowserNode::Type::CamSetup:
+    if (!paste) {
+      m_host.copyCamSetup(node.uid.toInt());
+      qInfo().noquote() << QStringLiteral("CAM setup copied: %1").arg(node.uid);
+    } else if (m_host.hasCamSetupCopied()) {
+      if (canChange()) {
+        m_host.pasteCamSetup();
+      }
+    } else if (m_host.hasCamOperationsCopied()) {
+      pasteCamOperations(node.uid.toInt(), std::numeric_limits<int>::max());
+    }
+    break;
+  case BrowserNode::Type::CamFolder:
+    if (paste && m_host.hasCamSetupCopied() && canChange()) {
+      m_host.pasteCamSetup();
+    }
+    break;
+  default:
+    break;
+  }
+}
+
+void BrowserController::pasteCamOperations(int setup, int index) {
+  // The host pastes: copies here, or from another open design (C2).
+  if (canChange()) {
+    m_host.pasteCamOperations(setup, index);
+  }
 }
 
 } // namespace mitcad

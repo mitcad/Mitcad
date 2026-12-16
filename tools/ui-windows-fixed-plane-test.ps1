@@ -70,7 +70,7 @@ Set-Content -Encoding ascii $modelJson (@'
 ]
 '@).Replace('RECT', $rect).Replace('Z36', '{"origin": [0, 0, 36], "normal": [0, 0, 1]}')
 $design = Join-Path $work 'fixed.mitcad'
-$output = & $cli run $modelJson --save $design 2>&1
+$output = Ui-Run $cli run $modelJson --save $design
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: $($output -join ' / ')" }
 
 Ui-StartApp 'fixed-plane' @('--open', $design)

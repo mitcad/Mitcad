@@ -2281,14 +2281,20 @@ fn live_comments_resource_is_listed_and_read_from_the_application() {
         .iter()
         .map(|resource| resource["uri"].as_str().unwrap())
         .collect();
-    // The guide step (mitcad#2012), the camera (mitcad#3224), then the
-    // guides (mitcad#1508).
+    // The guide step (mitcad#2012), the camera (mitcad#3224), the working
+    // context (mitcad#4989), then the guides (mitcad#1508).
     assert_eq!(
-        uris[..4],
-        [COMMANDS_URI, COMMENTS_URI, UI_GUIDE_URI, CAMERA_URI]
+        uris[..5],
+        [
+            COMMANDS_URI,
+            COMMENTS_URI,
+            UI_GUIDE_URI,
+            CAMERA_URI,
+            UI_CONTEXT_URI
+        ]
     );
     assert!(
-        uris[4..]
+        uris[5..]
             .iter()
             .all(|uri| uri.starts_with("mitcad://guide/"))
     );

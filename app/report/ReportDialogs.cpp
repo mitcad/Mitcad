@@ -1766,7 +1766,7 @@ ReportPreviewDialog::ReportPreviewDialog(const Report& report, const QImage& scr
       m_sessionLogs(sessionLogs), m_importedFile(importedFile), m_cloud(cloud) {
   // MitCad Cloud (mitcad#1961): who sees each group of parts, preselected
   // by the policy.
-  const bool toCloud = !m_cloud.account.isEmpty() || m_cloud.withoutAccount;
+  const bool toCloud = cloudRoute();
   for (const QString& group : {QStringLiteral("text"), QStringLiteral("diagnostics"), QStringLiteral("screenshot"),
                                QStringLiteral("logs"), QStringLiteral("design"), QStringLiteral("files")}) {
     const bool open = group == QLatin1String("text") || group == QLatin1String("diagnostics");
@@ -1830,7 +1830,7 @@ ReportPreviewDialog::ReportPreviewDialog(const Report& report, const QImage& scr
     boxLayout->addWidget(image);
     // A screenshot larger than the report takes (a big picture pasted,
     // mitcad#4354): said here, as the design's zip is.
-    const qint64 limit = toCloud ? m_cloud.maxBytes : attachmentLimit();
+    const qint64 limit = sizeLimit();
     const qint64 bytes = screenshotBytesOver(screenshot, limit);
     if (bytes > limit) {
       auto* large = new QLabel(
@@ -1910,15 +1910,15 @@ ReportPreviewDialog::ReportPreviewDialog(const Report& report, const QImage& scr
       text = tr("%1, %2. It holds the open design as it is now and the designs and files it refers to. Names in it "
                 "are not masked.")
                  .arg(QFileInfo(m_design.path).fileName().toHtmlEscaped(), designZipSizeText(m_design.size));
-      if (m_design.size > m_cloud.maxBytes) {
+      if (m_design.size > sizeLimit()) {
         text += QLatin1Char(' ') + tr("It is larger than the %1 a report takes: leave it out.")
-                                       .arg(designZipSizeText(m_cloud.maxBytes));
+                                       .arg(designZipSizeText(sizeLimit()));
       }
     } else {
       text = tr("%1, %2. It holds the open design as it is now, the designs and files it refers to, this report, "
                 "the screenshot and the log of this run. Names in it are not masked.")
                  .arg(QFileInfo(m_design.path).fileName().toHtmlEscaped(), designZipSizeText(m_design.size));
-      if (m_design.size > attachmentLimit()) {
+      if (m_design.size > sizeLimit()) {
         text += QLatin1Char(' ') + tr("It is larger than the 25 MB an issue takes: e-mail it to %1 and write "
                                       "its name in the issue.")
                                        .arg(QLatin1String(kTestFileAddress));
@@ -1960,9 +1960,9 @@ ReportPreviewDialog::ReportPreviewDialog(const Report& report, const QImage& scr
       text = tr("%1 is no longer where the design was imported from, so it cannot go with the report.").arg(name);
     } else if (toCloud) {
       text = tr("%1, %2. It is sent as it is, byte for byte; names in it are not masked.").arg(name, size);
-      if (imported.size() > m_cloud.maxBytes) {
+      if (imported.size() > sizeLimit()) {
         text += QLatin1Char(' ') + tr("It is larger than the %1 a report takes: leave it out.")
-                                       .arg(designZipSizeText(m_cloud.maxBytes));
+                                       .arg(designZipSizeText(sizeLimit()));
       }
     } else if (inZip) {
       text = tr("%1, %2. It goes into the design's zip as it is; names in it are not masked.").arg(name, size);
@@ -1970,7 +1970,7 @@ ReportPreviewDialog::ReportPreviewDialog(const Report& report, const QImage& scr
       text = tr("%1, %2. Send copies it into a folder and opens it, to attach it to the issue or e-mail it; names "
                 "in it are not masked.")
                  .arg(name, size);
-      if (imported.size() > attachmentLimit()) {
+      if (imported.size() > sizeLimit()) {
         text += QLatin1Char(' ') + tr("It is larger than the 25 MB an issue takes: e-mail it to %1 and write "
                                       "its name in the issue.")
                                        .arg(QLatin1String(kTestFileAddress));
@@ -2155,6 +2155,14 @@ bool ReportPreviewDialog::groupPublic(const QString& group) const {
   return !m_cloud.forcedPrivate && group != QLatin1String("design") && m_public.value(group, false);
 }
 
+bool ReportPreviewDialog::cloudRoute() const {
+  return !m_cloud.account.isEmpty() || m_cloud.withoutAccount;
+}
+
+qint64 ReportPreviewDialog::sizeLimit() const {
+  return cloudRoute() ? m_cloud.maxBytes : attachmentLimit();
+}
+
 QStringList ReportPreviewDialog::addedFiles() const {
   return m_filesBox != nullptr && m_filesBox->isChecked() ? m_cloud.files : QStringList();
 }
@@ -2234,6 +2242,11 @@ void ReportPreviewDialog::showEvent(QShowEvent* event) {
 
 void ReportPreviewDialog::logContent() const {
   qInfo().noquote() << QStringLiteral("Report preview: %1").arg(m_title->text());
+  // The limit each file is checked against (mitcad#5115): MitCad Cloud's
+  // own to MitCad Cloud, the issue's on the e-mail route.
+  qInfo().noquote() << QStringLiteral("Report size limit: %1 bytes, %2")
+                           .arg(sizeLimit())
+                           .arg(cloudRoute() ? QStringLiteral("MitCad Cloud") : QStringLiteral("the issue"));
   for (qsizetype i = 0; i < m_boxes.size(); ++i) {
     const QString id = m_report.sections[i].id;
     // The recent log by its length: its lines are in the log already.
@@ -2260,8 +2273,8 @@ void ReportPreviewDialog::logContent() const {
       qInfo().noquote() << QStringLiteral("Report section design: %1, %2 bytes%3")
                                .arg(QFileInfo(m_design.path).fileName())
                                .arg(m_design.size)
-                               .arg(m_design.size > attachmentLimit() ? QStringLiteral(", over the attachment limit")
-                                                                     : QString());
+                               .arg(m_design.size > sizeLimit() ? QStringLiteral(", over the attachment limit")
+                                                                 : QString());
     } else {
       qInfo().noquote() << QStringLiteral("Report section design: not made: %1").arg(m_design.error);
     }
@@ -2274,7 +2287,7 @@ void ReportPreviewDialog::logContent() const {
                              .arg(!imported.isFile() ? QStringLiteral("not there")
                                                      : QStringLiteral("%1 bytes%2")
                                                            .arg(imported.size())
-                                                           .arg(imported.size() > attachmentLimit()
+                                                           .arg(imported.size() > sizeLimit()
                                                                     ? QStringLiteral(", over the attachment limit")
                                                                     : QString()));
     logPlace(QStringLiteral("Report section imported"), m_importedBox, checkBoxRect(m_importedBox));

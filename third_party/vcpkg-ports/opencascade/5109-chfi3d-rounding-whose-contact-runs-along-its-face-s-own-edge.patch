@@ -1,0 +1,98 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a rounding whose contact on a face F runs along a part of F's own
+boundary edge E from a vertex of E, where the stripe ends at a corner
+(mitcad#5109, after patches 0014 and 0070).
+
+A block stands on a floor against a wall; the wall's edge with the block's
+side is rounded, and the rounding's contact on the wall runs exactly along
+the wall's edge with its front face, from the floor up to the block's top
+(the edge goes on up the wall). The rounding was built with the right
+volume, but the floor's wire was not closed (BRepCheck_NotClosed), the
+shell unorientable: the wall's foot edge under the blend, from the corner
+vertex on the front face to the spine's end, stayed whole in the floor
+beside the blend's end curve.
+
+- ChFi3d_ContactsAlongFaceEdges (patches 0014, 0070) puts such a side on
+  E, the face beyond E taking F's place (the blend meets it along E). The
+  stripe's end at the corner had been made before (PerformOneCorner, the
+  floor cutting the blend), its point the vertex of E there, found on F's
+  edge A with the floor. ChFi3d_FilDS cuts no arc at an end that is a
+  vertex where the side lies on a curve: that is the form of a ball rolling
+  on an obstacle edge, whose faces stay. Here A lies under the blend,
+  between the contact and the spine, and goes with F's strip, so it was
+  left with no cut and kept whole. ChFi3d_CutArcAtStripeEndVertex cuts A
+  at the vertex with the end's own transition on A, the cut FilDS makes
+  for an end on a face, where the end is the stripe's first or last, its
+  point that vertex, and A an edge of F other than E.
+
+No handler is added.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 5109.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index 25ab6c60..56730033 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -4106,6 +4106,39 @@ static TopoDS_Vertex edgeEndOnContact(const occ::handle<Geom_Curve>&   C,
+   return aBest;
+ }
+ 
++// The stripe's end on side ons (its start with isFirst) is the vertex CP of
++// the edge CP.Arc(), an edge of the face F whose strip beside the blend
++// goes (the side is put on F's edge along the contact): that edge is cut at
++// the vertex with the end's transition on it, as ChFi3d_FilDS cuts the arc
++// of an end on a face. Not where the arc is no edge of F.
++static void ChFi3d_CutArcAtStripeEndVertex(TopOpeBRepDS_DataStructure&       DStr,
++                                           const occ::handle<ChFiDS_Stripe>& CorDat,
++                                           const TopoDS_Face&                F,
++                                           const bool                        isFirst,
++                                           const int                         ons,
++                                           const ChFiDS_CommonPoint&         CP)
++{
++  const TopoDS_Edge& A     = CP.Arc();
++  bool               isOfF = false;
++  for (TopExp_Explorer ex(F, TopAbs_EDGE); ex.More() && !isOfF; ex.Next())
++  {
++    isOfF = ex.Current().IsSame(A);
++  }
++  if (!isOfF)
++  {
++    return;
++  }
++  const int IA = DStr.AddShape(A);
++  const int IV = DStr.AddShape(CP.Vertex());
++  if (CorDat->IndexPoint(isFirst, ons) != IV
++      || ChFi3d_Contains(DStr.ShapeInterferences(IA), IA, IV, true))
++  {
++    return;
++  }
++  DStr.ChangeShapeInterferences(IA).Append(
++    ChFi3d_FilPointInDS(CP.TransitionOnArc(), IA, IV, CP.ParameterOnArc(), true));
++}
++
+ void ChFi3d_ContactsAlongFaceEdges(TopOpeBRepDS_DataStructure&       DStr,
+                                    const occ::handle<ChFiDS_Stripe>& CorDat,
+                                    const ChFiDS_Map&                 EFMap,
+@@ -4371,6 +4404,20 @@ void ChFi3d_ContactsAlongFaceEdges(TopOpeBRepDS_DataStructure&       DStr,
+             continue;
+           }
+           ChFiDS_CommonPoint& CP = Fd->ChangeVertex(isFirst, ons);
++          if (CP.IsOnArc() && CP.IsVertex() && !CP.Arc().IsSame(E)
++              && ((isFirst && j == 1) || (!isFirst && j == SeqFil.Length())))
++          {
++            // A stripe's end at a vertex of E found on another edge A of F
++            // there (mitcad#5109): the corner at the spine's end cut the
++            // blend with the face at the end, whose edge with F is A, at
++            // that vertex. A lies under the blend, between the contact and
++            // the spine, and goes with F's strip along E. ChFi3d_FilDS
++            // cuts no arc at a vertex where the side now is on a curve (a
++            // ball rolling on an obstacle edge, whose faces stay), so A is
++            // cut here, as it was before the side was put on E: A stayed
++            // whole in the face at the end, its wire open.
++            ChFi3d_CutArcAtStripeEndVertex(DStr, CorDat, F, isFirst, ons, CP);
++          }
+           if (CP.IsOnArc() || CP.IsVertex())
+           {
+             continue;

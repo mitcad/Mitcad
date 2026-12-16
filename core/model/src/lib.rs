@@ -606,6 +606,12 @@ pub use document::{ContourRequest, ContoursMade, TerrainRequest, TerrainVolume};
 pub use document::{FieldProblem, FormEditor, PropertyForm, PropertyFormField};
 // How the design shows lengths (mitcad#3252).
 pub use document::LengthDisplay;
+// Drawings write lengths as fractions too, and a dimension may show its own
+// display and alternate units (mitcad#5022).
+pub use document::{
+    DEFAULT_FRACTION_PRECISION, DIMENSION_UNITS, DimensionDisplay, FRACTION_PRECISIONS,
+    check_fraction_precision, fractional_length_text,
+};
 // Save as Single Body (mitcad#3421).
 pub use document::{SavedSingleBody, SingleBodyPlan};
 // Which features hide a shown sketch when they start to use it: the
@@ -668,3 +674,6 @@ pub use document::MovedParameter;
 // Why a copy that shares the components below it copies one of them
 // (mitcad#4979).
 pub use document::SharingBlocker;
+// A project's design policy and the user's own design presets
+// (mitcad#4973).
+pub mod project_policy;

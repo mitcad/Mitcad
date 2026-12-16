@@ -4,6 +4,8 @@
 use super::*;
 // (A slow extrusion that fails, mitcad#4880.)
 use super::support::slow_profile_import_failing;
+// (Reports compared without the times measured, mitcad#5060.)
+use super::support::unmeasured_report;
 
 /// The block's import (sketch, new body, join) on a thread of its own, its
 /// first extrusion's kernel call running `hook`: the report and how many
@@ -271,8 +273,9 @@ fn memory_tight_drops_what_the_import_can_build_again() {
     let (report, progress) = run(true);
     let outcomes = |r: &DesignReport| r.items.iter().map(|i| i.outcome).collect::<Vec<_>>();
     assert_eq!(outcomes(&report), outcomes(&plain), "{}", report.text());
-    let json = |r: &DesignReport| serde_json::to_value(r).unwrap();
-    assert_eq!(json(&report), json(&plain));
+    // The whole report but the times measured, which may differ by a
+    // hundredth of a second between the two imports (mitcad#5060).
+    assert_eq!(unmeasured_report(&report), unmeasured_report(&plain));
     assert!(report.low_memory.is_none());
     assert!(!progress.take_tight());
 }

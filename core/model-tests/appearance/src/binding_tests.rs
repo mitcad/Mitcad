@@ -470,3 +470,208 @@ fn bindings_are_saved_undone_renamed_and_keep_their_parameters() {
     command(&mut doc, json!({"cmd": "undo"}));
     assert_eq!(body(&doc)["appearance_expr"], LOOK);
 }
+
+// A parameter that only bindings of looks use (mitcad#5094): changing it
+// evaluates no feature and makes no recompute; the looks follow.
+
+/// Runs a command and returns the features it evaluated and whether it
+/// recomputed at all.
+fn evaluated_by(doc: &mut Document<MockKernel>, cmd: Value) -> (Vec<FeatureUid>, bool) {
+    let recomputes = doc.recompute_count();
+    command(doc, cmd);
+    (doc.stats().evaluated, doc.recompute_count() != recomputes)
+}
+
+fn text_change(name: &str, text: &str) -> Value {
+    json!({"cmd": "set_parameter", "name": name, "expression": format!("'{text}'")})
+}
+
+#[test]
+fn a_parameter_only_appearances_follow_evaluates_no_feature() {
+    let mut doc = block();
+    add_text(&mut doc, "Color", "Black");
+    command(
+        &mut doc,
+        json!({"cmd": "set_body_appearance", "uid": "F2.b0", "expression": LOOK}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "set_face_appearance", "uid": "F2.b0", "faces": [SIDE],
+               "expression": FACE_LOOK}),
+    );
+    // A second body whose height a parameter gives.
+    command(
+        &mut doc,
+        json!({"cmd": "add_parameter", "name": "Height", "expression": "7 mm"}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "extrude",
+               "profiles": [{"sketch": "F1", "region": R}],
+               "extent": {"type": "distance", "distance": "Height"},
+               "operation": "new_body"}}),
+    );
+
+    let (evaluated, recomputed) = evaluated_by(&mut doc, text_change("Color", "Red"));
+    assert!(evaluated.is_empty(), "{evaluated:?}");
+    assert!(!recomputed, "a change of looks only recomputed");
+    let b = body(&doc);
+    assert_eq!(b["appearance"], "paint_red");
+    assert_eq!(b["face_appearances"][0]["appearance"], "paint_yellow");
+    assert_eq!(undo_label(&doc), "Change Color");
+
+    // Undo and redo bring the looks back and forth without a recompute.
+    let (evaluated, recomputed) = evaluated_by(&mut doc, json!({"cmd": "undo"}));
+    assert!(evaluated.is_empty() && !recomputed, "{evaluated:?}");
+    let b = body(&doc);
+    assert_eq!(b["appearance"], "paint_black");
+    assert_eq!(b["face_appearances"][0]["appearance"], "paint_white");
+    let (evaluated, recomputed) = evaluated_by(&mut doc, json!({"cmd": "redo"}));
+    assert!(evaluated.is_empty() && !recomputed, "{evaluated:?}");
+    assert_eq!(body(&doc)["appearance"], "paint_red");
+
+    // A configuration that sets the parameter: the same.
+    command(
+        &mut doc,
+        json!({"cmd": "set_configurations", "configurations": {
+            "options": ["Color"], "default": "Dark",
+            "rows": [{"name": "Dark", "values": {"Color": "'Black'"}},
+                     {"name": "Bright", "values": {"Color": "'Green'"}}]}}),
+    );
+    let (evaluated, recomputed) = evaluated_by(
+        &mut doc,
+        json!({"cmd": "apply_configuration", "name": "Bright"}),
+    );
+    assert!(evaluated.is_empty() && !recomputed, "{evaluated:?}");
+    assert_eq!(body(&doc)["appearance"], "plastic_white");
+
+    // A parameter a feature reads recomputes from the first feature that
+    // reads it, also after the kept look changes, undo, redo and the
+    // configuration above (mitcad#5175): the features before it come from
+    // the cache.
+    let (evaluated, recomputed) = evaluated_by(
+        &mut doc,
+        json!({"cmd": "set_parameter", "name": "Height", "expression": "9 mm"}),
+    );
+    assert!(recomputed);
+    assert_eq!(evaluated, vec![FeatureUid(3)]);
+    assert_eq!(body(&doc)["appearance"], "plastic_white");
+
+    // The design file has the looks, and a design read back keeps them
+    // without a recompute too, once it has its results (a design read
+    // from its file evaluates nothing before its first recompute).
+    let saved = doc.to_json();
+    let mut loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
+    assert_eq!(loaded.to_json(), saved);
+    loaded.recompute();
+    assert_eq!(loaded.stats().evaluated.len(), 3);
+    let (evaluated, recomputed) = evaluated_by(&mut loaded, text_change("Color", "Black"));
+    assert!(evaluated.is_empty() && !recomputed, "{evaluated:?}");
+    assert_eq!(body(&loaded)["appearance"], "paint_black");
+    let file: Value = serde_json::from_str(&loaded.to_json()).unwrap();
+    assert_eq!(file["bodies"][0]["appearance"], "paint_black");
+}
+
+#[test]
+fn a_parameter_only_a_material_follows_evaluates_no_feature() {
+    let mut doc = block();
+    add_text(&mut doc, "Grade", "Plastic");
+    let expression = "switch(Grade; 'Plastic'; 'pla'; 'Metal'; 'Steel'; Grade)";
+    command(
+        &mut doc,
+        json!({"cmd": "set_body_material", "uid": "F2.b0", "expression": expression}),
+    );
+    let (evaluated, recomputed) = evaluated_by(&mut doc, text_change("Grade", "Metal"));
+    assert!(evaluated.is_empty() && !recomputed, "{evaluated:?}");
+    let b = body(&doc);
+    assert_eq!(b["material"], "steel");
+    // The appearance follows the material (mitcad#640).
+    assert_eq!(b["appearance"], "steel_satin");
+
+    // A name that is no material: the warning and the component's material,
+    // still without a recompute.
+    let (evaluated, recomputed) = evaluated_by(&mut doc, text_change("Grade", "Wood"));
+    assert!(evaluated.is_empty() && !recomputed, "{evaluated:?}");
+    let b = body(&doc);
+    assert!(b.get("material").is_none(), "{b}");
+    assert_eq!(
+        b["warnings"],
+        json!(["material: there is no material Wood; the body has its component's material"])
+    );
+    command(&mut doc, json!({"cmd": "undo"}));
+    let b = body(&doc);
+    assert_eq!(b["material"], "steel");
+    assert!(b.get("warnings").is_none(), "{b}");
+}
+
+#[test]
+fn a_parameter_only_visibility_follows_evaluates_no_feature() {
+    let mut doc = board();
+    add_text(&mut doc, "Variant", "Full");
+    command(
+        &mut doc,
+        json!({"cmd": "set_occurrence_visible", "occurrence": "Board:1",
+               "expression": "Variant <> 'Bare'"}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "set_body_visible", "uid": "F2.b0", "expression": "Variant <> 'Hidden'"}),
+    );
+    // The occurrence hidden.
+    let (evaluated, recomputed) = evaluated_by(&mut doc, text_change("Variant", "Bare"));
+    assert!(evaluated.is_empty() && !recomputed, "{evaluated:?}");
+    assert_eq!(occurrence(&doc)["visible"], false);
+    assert!(body(&doc).get("visible").is_none());
+    // The body hidden, the occurrence shown again.
+    let (evaluated, recomputed) = evaluated_by(&mut doc, text_change("Variant", "Hidden"));
+    assert!(evaluated.is_empty() && !recomputed, "{evaluated:?}");
+    assert_eq!(occurrence(&doc)["visible"], true);
+    assert_eq!(body(&doc)["visible"], false);
+    // And back by undo.
+    let (evaluated, recomputed) = evaluated_by(&mut doc, json!({"cmd": "undo"}));
+    assert!(evaluated.is_empty() && !recomputed, "{evaluated:?}");
+    assert_eq!(occurrence(&doc)["visible"], false);
+    assert!(body(&doc).get("visible").is_none());
+}
+
+#[test]
+fn a_parameter_a_feature_reads_still_recomputes_from_that_feature() {
+    // As the suppression test above: a block, a text parameter its look
+    // follows, and a second body whose height a parameter gives.
+    let mut doc = block();
+    add_text(&mut doc, "Color", "Black");
+    command(
+        &mut doc,
+        json!({"cmd": "set_body_appearance", "uid": "F2.b0", "expression": LOOK}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "add_parameter", "name": "Height", "expression": "7 mm"}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "extrude",
+               "profiles": [{"sketch": "F1", "region": R}],
+               "extent": {"type": "distance", "distance": "Height"},
+               "operation": "new_body"}}),
+    );
+    // The look's parameter: nothing evaluated, the results kept.
+    let (evaluated, recomputed) = evaluated_by(&mut doc, text_change("Color", "Red"));
+    assert!(evaluated.is_empty() && !recomputed, "{evaluated:?}");
+    assert_eq!(body(&doc)["appearance"], "paint_red");
+    // The height's parameter recomputes from the feature that reads it:
+    // the features before it come from the cache.
+    let cache = query(&doc, json!({"query": "cache", "disk": false}));
+    let (evaluated, recomputed) = evaluated_by(
+        &mut doc,
+        json!({"cmd": "set_parameter", "name": "Height", "expression": "9 mm"}),
+    );
+    assert!(recomputed);
+    assert_eq!(
+        evaluated,
+        vec![FeatureUid(3)],
+        "the cache before the edit: {}",
+        cache["memory"]["by_feature"]
+    );
+    assert_eq!(body(&doc)["appearance"], "paint_red");
+}

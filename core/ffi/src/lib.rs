@@ -155,6 +155,9 @@ mod conversation;
 // Export Drawing Pack: a project's deliverables in one run (mitcad#3493).
 mod pack;
 use pack::pack_file_names;
+// The command line tool's saves draw a design's missing preview
+// (mitcad#5009).
+mod drawn_preview;
 
 #[cxx::bridge(namespace = "mitcad")]
 mod ffi {
@@ -299,6 +302,10 @@ mod ffi {
         /// given at most once per drawn frame (the notification to send, or
         /// empty).
         fn set_mcp_camera(self: &mut LiveMcpSession, state: &str) -> Result<String>;
+        /// The working context for controllers (mitcad#4989): the live
+        /// resource mitcad://ui-context, the tab and the sketch editing of
+        /// the design the client uses (the notification to send, or empty).
+        fn set_mcp_ui_context(self: &mut LiveMcpSession, state: &str) -> Result<String>;
         /// Live model_import (mitcad#4405): the call checked; for a path
         /// `{"path", "extensions", "command"}` (the application checks the
         /// path against its folders for designs and puts it into the
@@ -335,6 +342,18 @@ mod ffi {
         /// empty for a custom layout; an error when the file cannot be read
         /// or is no design file. Nothing is computed; for any thread.
         fn design_preset_of_file(path: &str) -> Result<String>;
+        /// The user's own design presets (mitcad#4973): a JSON list of
+        /// {`name`, `policy`}, which every document and project command of
+        /// the process then knows by name (set_policy's and new_design's
+        /// `preset`, the new designs' presets). An error, nothing changed,
+        /// when the list is not valid.
+        fn set_own_design_presets(json: &str) -> Result<()>;
+        /// Gives the document the design policy of the project the file or
+        /// folder at `path` is in, none outside a project (mitcad#4973):
+        /// after Save As, a new design in a project and a change of the
+        /// project's settings (opening a design file does it by itself).
+        /// Returns the project_policy query's answer.
+        fn use_project_policy(self: &mut Document, path: &str) -> Result<String>;
         /// The temperature unit the user prefers, `C` or `F` (mitcad#1213):
         /// every temperature of materials shown follows it (parts lists and
         /// bills of materials too, and the queries that are given none).
@@ -1198,6 +1217,32 @@ mod ffi {
         /// held, once; empty: none since it was asked.
         fn take_conversation_copy(self: &Document) -> String;
     }
+
+    // The command line tool's saves (mitcad#5009, drawn_preview.rs;
+    // tools/cli/import.cpp's save_document and main.cpp's convert): a
+    // design without a preview gets one drawn by the model's software
+    // renderer, so that file managers show a thumbnail.
+
+    /// What `save_design_drawing_preview` wrote.
+    struct PreviewedSave {
+        /// The text written, as `save_design` returns it.
+        text: String,
+        /// Why the design was saved without a preview (no body to draw, a
+        /// picture that failed); empty when it has one.
+        warning: String,
+    }
+
+    extern "Rust" {
+        /// `save_design` for a program without a 3D view: a design that
+        /// has a preview keeps it, one without is computed and gets the
+        /// bodies it shows drawn from the isometric view (256 x 192 pixels)
+        /// as its preview before it is written.
+        fn save_design_drawing_preview(
+            self: &mut Document,
+            path: &str,
+            format: &str,
+        ) -> Result<PreviewedSave>;
+    }
 }
 
 /// The document of the application and `mitcad-cli`.
@@ -1254,16 +1299,22 @@ fn new_design_document_with(
     sketch_display: &str,
 ) -> Result<Box<Document>, String> {
     let length = mitcad_model::file::parse_length_unit(unit)?;
-    let preset = if preset.is_empty() {
-        mitcad_model::policy::DesignPreset::Hybrid
+    // A built-in preset or the user's own one (mitcad#4973).
+    let start = if preset.is_empty() {
+        mitcad_model::project_policy::StartPreset::BuiltIn(
+            mitcad_model::policy::DesignPreset::Hybrid,
+        )
     } else {
-        mitcad_model::policy::DesignPreset::from_id(preset)
+        mitcad_model::project_policy::start_preset(preset, None)
             .ok_or_else(|| format!("{preset} is not a design preset"))?
     };
     let display = mitcad_model::SketchDisplay::from_json_text(sketch_display)?;
-    Ok(Box::new(Document(mitcad_model::Document::new_design_with(
-        OcctKernel, length, preset, &display,
-    ))))
+    Ok(Box::new(Document(match start {
+        mitcad_model::project_policy::StartPreset::BuiltIn(preset) => {
+            mitcad_model::Document::new_design_with(OcctKernel, length, preset, &display)
+        }
+        start => mitcad_model::Document::new_design_for(OcctKernel, length, start, &display),
+    })))
 }
 
 fn design_preset_of_file(path: &str) -> Result<String, String> {
@@ -1404,7 +1455,26 @@ fn shared(shape: Option<&SharedPtr<Shape>>) -> SharedPtr<Shape> {
     shape.cloned().unwrap_or_else(SharedPtr::null)
 }
 
+/// The user's own design presets (mitcad#4973).
+fn set_own_design_presets(json: &str) -> Result<(), String> {
+    let value: serde_json::Value = if json.trim().is_empty() {
+        serde_json::Value::Null
+    } else {
+        serde_json::from_str(json).map_err(|e| format!("own presets are not JSON: {e}"))?
+    };
+    let presets = mitcad_model::project_policy::presets_from_any(&value)?;
+    mitcad_model::project_policy::set_own_presets(presets);
+    Ok(())
+}
+
 impl Document {
+    /// The design policy of the project `path` is in (mitcad#4973).
+    fn use_project_policy(&mut self, path: &str) -> Result<String, ApiError> {
+        let policy = mitcad_model::project_policy::of_file(std::path::Path::new(path));
+        self.0.set_project_policy(policy);
+        self.0.query(r#"{"query": "project_policy"}"#)
+    }
+
     fn to_json(&self) -> String {
         self.0.to_json()
     }

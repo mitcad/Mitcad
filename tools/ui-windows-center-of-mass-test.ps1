@@ -52,7 +52,7 @@ Set-Content -Encoding ascii $modelJson @'
   {"cmd": "set_component_material", "component": "C0", "material": "steel"}
 ]
 '@
-$output = & $Cli run $modelJson --save $design 2>&1
+$output = Ui-Run $Cli run $modelJson --save $design
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: $($output -join ' / ')" }
 
 # The `properties` query of the design as saved: the total's center of

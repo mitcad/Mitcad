@@ -176,7 +176,7 @@ shown=$(grep "^Bodies shown: " "$UI_LOG" | tail -1)
 
 echo "--- A face of an ordinary body"
 right_click face F2.b0 O1 "F2:end("
-has "" Solid Construct "Create Sketch" Measure "Appearance..." Delete Hide "Find in Browser" "Clear Selection"
+has "" Solid Construct "Create Sketch" Measure Appearance Delete Hide "Find in Browser" "Clear Selection"
 lacks "" Build
 has " Solid" "Press Pull" Fillet Chamfer Shell "Offset Face" "Delete Face" More
 has " Solid More" Draft Hole "Split Face" "Replace Face" "Plastic Feature" Joint Box Cylinder Sphere Torus Coil Gear Loft

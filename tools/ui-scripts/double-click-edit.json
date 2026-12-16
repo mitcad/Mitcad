@@ -1,6 +1,6 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
-  {"comment": "A double-click in the 3D view edits the feature that made the item (mitcad#4143), tools/ui-scripts/double-click-edit.mitcad-ui: Sketch1 (F1) on the xy plane with a 30 x 20 rectangle from the origin, Extrude1 (F2, F2.b0) 10 mm up, Fillet1 (F3) rounding its vertical edge at (30, 0) with 3 mm (the corner nearest to the default view), and Flex1 (F4, F4.b0), a short straight 6 mm hose right of the box."},
+  {"comment": "A double-click in the 3D view edits the feature that made the item (mitcad#4143), tools/ui-scripts/double-click-edit.mitcad-ui: Sketch1 (F1) on the xy plane with a 30 x 20 rectangle from the origin, Extrude1 (F2, F2.b0) 10 mm up, Fillet1 (F3) rounding its vertical edge at (30, 0) with 3 mm (the corner nearest to the default view), and Flex1 (F4, F4.b0), a short straight 6 mm hose right of the box; Sweep1 (F7, F7.b0, mitcad#5089) a 6 mm rod swept from the origin 40 mm along -x, its path Sketch2 (F5) on the xy plane and its profile Sketch3 (F6) on the yz plane."},
   {"cmd": "sketch.create"},
   {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 30, "height": 20},
   {"cmd": "add_feature", "def": {"type": "extrude",
@@ -13,7 +13,14 @@
     "nodes": [
       {"id": "n1", "at": [50, 10, 5]},
       {"id": "n2", "at": [80, 10, 5]}]}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_line", "sketch": "F5", "start": [0, 0], "end": [-40, 0]},
+  {"cmd": "sketch.create", "plane": "yz"},
+  {"cmd": "sketch.add_circle", "sketch": "F6", "center": [0, 0], "diameter": 6},
+  {"cmd": "add_feature", "def": {"type": "sweep", "profiles": [{"sketch": "F6", "region": "r{c1}"}],
+    "path": {"sketch": "F5", "curves": ["c1"], "chain": true}, "operation": "new_body"}},
   {"expect": {"feature": "F2", "status": "ok"}},
   {"expect": {"feature": "F3", "status": "ok"}},
-  {"expect": {"feature": "F4", "status": "ok"}}
+  {"expect": {"feature": "F4", "status": "ok"}},
+  {"expect": {"feature": "F7", "status": "ok"}}
 ]

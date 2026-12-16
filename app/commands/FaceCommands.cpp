@@ -133,13 +133,16 @@ CommandDef shellCommand(const CommandContext& context) {
           .withoutMeshes()
           .withTooltip(QObject::tr("Faces to remove, or a body to hollow closed"))
           .withHoverChain(SelectKind::Face, QStringLiteral("tangent_chain")),
-      checkInput(QStringLiteral("tangent_chain"), QObject::tr("Tangent Chain"), true),
+      checkInput(QStringLiteral("tangent_chain"), QObject::tr("Tangent Chain"), true)
+          .withTooltip(QObject::tr("Also remove the faces joined to the picked ones through smooth edges")),
       choiceInput(QStringLiteral("direction"), QObject::tr("Direction"),
                   {{QStringLiteral("inside"), QStringLiteral("Inside")},
                    {QStringLiteral("outside"), QStringLiteral("Outside")},
                    {QStringLiteral("both"), QStringLiteral("Both")}},
-                  QStringLiteral("inside")),
+                  QStringLiteral("inside"))
+          .withTooltip(QObject::tr("Where the wall goes: inside the body, outside it, or both")),
       valueInput(QStringLiteral("inside"), QObject::tr("Inside Thickness"), ValueKind::Length, QStringLiteral("2 mm")).withStepMinimum(0.0)
+          .withTooltip(QObject::tr("The wall's thickness inside the body's faces"))
           .withVisible(inside)
           .withManipulator([](const CommandState& state, const CommandContext& model) -> std::optional<Manipulator> {
             auto handle = faceArrow(state, model, QStringLiteral("faces"));
@@ -149,10 +152,12 @@ CommandDef shellCommand(const CommandContext& context) {
             return handle;
           }),
       valueInput(QStringLiteral("outside"), QObject::tr("Outside Thickness"), ValueKind::Length, QStringLiteral("2 mm")).withStepMinimum(0.0)
+          .withTooltip(QObject::tr("The wall's thickness outside the body's faces"))
           .withVisible(outside),
       choiceInput(QStringLiteral("shell_type"), QObject::tr("Shell Type"),
                   {{QStringLiteral("sharp"), QStringLiteral("Sharp")}, {QStringLiteral("rounded"), QStringLiteral("Rounded")}},
-                  QStringLiteral("sharp")),
+                  QStringLiteral("sharp"))
+          .withTooltip(QObject::tr("Rounded rounds the outer corners of an outside wall; Sharp keeps them sharp")),
       // Faces whose wall has a thickness of its own (mitcad#2443).
       listInput(kOwnThickness, QObject::tr("Own Thickness"),
                 {selectionInput(QStringLiteral("faces"), QObject::tr("Faces"), SelectKind::Face, 1, 0)
@@ -161,10 +166,12 @@ CommandDef shellCommand(const CommandContext& context) {
                  valueInput(QStringLiteral("inside"), QObject::tr("Inside Thickness"), ValueKind::Length,
                             QStringLiteral("4 mm"))
                      .withStepMinimum(0.0, true)
+                     .withTooltip(QObject::tr("These faces' wall thickness inside the body"))
                      .withVisible(shellInside),
                  valueInput(QStringLiteral("outside"), QObject::tr("Outside Thickness"), ValueKind::Length,
                             QStringLiteral("4 mm"))
                      .withStepMinimum(0.0, true)
+                     .withTooltip(QObject::tr("These faces' wall thickness outside the body"))
                      .withVisible(shellOutside)},
                 QObject::tr("Add Faces"), QObject::tr("Faces %1"), 0)
           .withTooltip(QObject::tr("Faces whose wall is thicker or thinner than the shell's")),
@@ -307,6 +314,7 @@ CommandDef draftCommand(const CommandContext& context) {
           .withVisible(draftAboutPlane),
       selectionInput(QStringLiteral("faces"), QObject::tr("Faces"), SelectKind::Face, 1, 0)
           .withoutMeshes()
+          .withTooltip(QObject::tr("The faces to tilt about where they meet the plane"))
           .withHoverChain(SelectKind::Face, QStringLiteral("tangent_chain"))
           .withVisible(draftAboutPlane),
       // Optional, as Draft Analysis's (mitcad#4619): the plane's normal when
@@ -335,9 +343,12 @@ CommandDef draftCommand(const CommandContext& context) {
                   {{QStringLiteral("one"), QStringLiteral("One Side")},
                    {QStringLiteral("two"), QStringLiteral("Two Sides")},
                    {QStringLiteral("symmetric"), QStringLiteral("Symmetric")}},
-                  QStringLiteral("one")),
-      valueInput(QStringLiteral("angle"), QObject::tr("Angle"), ValueKind::Angle, QStringLiteral("5 deg")),
+                  QStringLiteral("one"))
+          .withTooltip(QObject::tr("One Side, Two Sides: the other side by Angle 2, or Symmetric: both by Angle")),
+      valueInput(QStringLiteral("angle"), QObject::tr("Angle"), ValueKind::Angle, QStringLiteral("5 deg"))
+          .withTooltip(QObject::tr("How far the faces lean from the pull direction")),
       valueInput(QStringLiteral("angle2"), QObject::tr("Angle 2"), ValueKind::Angle, QStringLiteral("5 deg"))
+          .withTooltip(QObject::tr("How far the faces on the other side lean from the pull direction"))
           .withVisible([](const CommandState& state) {
             return state.choice(QStringLiteral("draft_type")) == QStringLiteral("two");
           }),
@@ -345,7 +356,8 @@ CommandDef draftCommand(const CommandContext& context) {
       checkInput(QStringLiteral("other_side"), QObject::tr("Other Side"), false)
           .withTooltip(QObject::tr("Draft the faces on the other side of the parting line"))
           .withVisible([](const CommandState& state) { return draftFromPartingLine(state) && draftOnOneSide(state); }),
-      checkInput(QStringLiteral("tangent_chain"), QObject::tr("Tangent Chain"), true),
+      checkInput(QStringLiteral("tangent_chain"), QObject::tr("Tangent Chain"), true)
+          .withTooltip(QObject::tr("Also take the faces or edges that continue the picked ones smoothly")),
   };
   def.enabled = [&context] { return hasBodies(context); };
 
@@ -528,6 +540,7 @@ CommandDef offsetFaceCommand(const CommandContext& context) {
       // shows the faces a pick takes with Tangent Chain on.
       selectionInput(QStringLiteral("faces"), QObject::tr("Faces"), SelectKind::Face, 1, 0)
           .withoutMeshes()
+          .withTooltip(QObject::tr("Faces of one body to move along their normals"))
           .withHoverChain(SelectKind::Face, QStringLiteral("tangent_chain")),
       valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("2 mm"))
           .withTooltip(QObject::tr("Positive out of the material"))
@@ -594,6 +607,7 @@ CommandDef replaceFaceCommand(const CommandContext& context) {
   def.inputs = {
       selectionInput(QStringLiteral("faces"), QObject::tr("Source Faces"), SelectKind::Face, 1, 0)
           .withoutMeshes()
+          .withTooltip(QObject::tr("Faces of one body to replace with the target"))
           .withHoverChain(SelectKind::Face, QStringLiteral("tangent_chain")),
       selectionInput(QStringLiteral("target"), QObject::tr("Target Faces"), kPlaneKinds | SelectKind::Body, 1, 1)
           .withTooltip(QObject::tr("A plane, a face of another body (also curved) or a surface body"))
@@ -606,7 +620,8 @@ CommandDef replaceFaceCommand(const CommandContext& context) {
             const Selection& target = s.items(QStringLiteral("target"));
             return !target.isEmpty() && target.first().kind == SelectKind::Plane;
           }),
-      checkInput(QStringLiteral("tangent_chain"), QObject::tr("Tangent Chain"), true),
+      checkInput(QStringLiteral("tangent_chain"), QObject::tr("Tangent Chain"), true)
+          .withTooltip(QObject::tr("Also replace the faces that continue the selected ones smoothly")),
   };
   def.enabled = [&context] { return hasBodies(context); };
   def.build = [](const CommandState& state, const CommandContext&) {
@@ -656,9 +671,12 @@ CommandDef splitFaceCommand(const CommandContext& context) {
   def.featureType = QStringLiteral("split_face");
   def.extendedToolPreview = true; // the splitting tool as it is extended (mitcad#712)
   def.inputs = {
-      selectionInput(QStringLiteral("faces"), QObject::tr("Faces to Split"), SelectKind::Face, 1, 0).withoutMeshes(),
+      selectionInput(QStringLiteral("faces"), QObject::tr("Faces to Split"), SelectKind::Face, 1, 0)
+          .withTooltip(QObject::tr("Faces of one body the splitting tool cuts"))
+          .withoutMeshes(),
       toolInput(),
-      checkInput(QStringLiteral("extend"), QObject::tr("Extend Splitting Tool"), true),
+      checkInput(QStringLiteral("extend"), QObject::tr("Extend Splitting Tool"), true)
+          .withTooltip(QObject::tr("Extends a face or sketch curves of the tool so that they cut through the body")),
       toolOffsetInput(),
   };
   def.inputs += directionInputs();
@@ -991,9 +1009,12 @@ CommandDef splitBodyCommand(const CommandContext& context) {
           }),
       withTool(selectionInput(QStringLiteral("bodies"), QObject::tr("Bodies to Split"), SelectKind::Body, 1, 0)
                    .withoutMeshes()
+                   .withTooltip(QObject::tr("The bodies the splitting tool cuts into pieces"))
                    .withOnChange(forget)),
       withTool(toolInput().withOnChange(forget)),
-      withTool(checkInput(QStringLiteral("extend"), QObject::tr("Extend Splitting Tool"), true)),
+      withTool(checkInput(QStringLiteral("extend"), QObject::tr("Extend Splitting Tool"), true)
+                   .withTooltip(QObject::tr("Extends a face or sketch curves of the tool so that they cut through "
+                                            "the bodies"))),
       withTool(toolOffsetInput()),
   };
   for (const InputDef& input : directionInputs()) {
@@ -1184,7 +1205,9 @@ CommandDef deleteFaceCommand(const CommandContext& context) {
   def.keywords = {QStringLiteral("delete"), QStringLiteral("remove"), QStringLiteral("heal"), QStringLiteral("defeature")};
   def.featureType = QStringLiteral("delete_face");
   def.inputs = {
-      selectionInput(QStringLiteral("faces"), QObject::tr("Faces"), SelectKind::Face, 1, 0).withoutMeshes(),
+      selectionInput(QStringLiteral("faces"), QObject::tr("Faces"), SelectKind::Face, 1, 0)
+          .withTooltip(QObject::tr("Faces of one body to remove; the faces around extend to close the gap"))
+          .withoutMeshes(),
   };
   def.enabled = [&context] { return hasBodies(context); };
   def.build = [](const CommandState& state, const CommandContext&) {

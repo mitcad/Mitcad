@@ -35,6 +35,7 @@
 #include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Json.hpp"
+#include "../framework/KeyPosition.hpp"
 #include "../framework/MenuBarReveal.hpp"
 #include "../framework/ModelBusy.hpp"
 #include "../framework/ModelShapes.hpp"
@@ -88,7 +89,8 @@ public:
 
   static bool isSwitchKey(const QKeyEvent* key) {
     const Qt::KeyboardModifiers held = key->modifiers() & ~Qt::KeyboardModifiers(Qt::KeypadModifier);
-    return key->key() == Qt::Key_D && held == Qt::ControlModifier;
+    // Or a non-Latin layout's key at D's place (mitcad#5001).
+    return (key->key() == Qt::Key_D || keyAtPosition(*key) == Qt::Key_D) && held == Qt::ControlModifier;
   }
 
   bool eventFilter(QObject* watched, QEvent* event) override {

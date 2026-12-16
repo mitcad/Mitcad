@@ -933,6 +933,7 @@ void MainWindow::animatePanelMotion(const PanelMotion& motion) {
   animation.direction = animation.index == kAnimationFrames ? -1 : 1;
   animation.session = m_session.data();
   animation.inputs = motion.inputs ? motion.inputs(m_session->state(), context) : QByteArray();
+  animation.focused = m_session->focusedValue();
   animation.panel = motion;
   // The panel waits while it plays: its preview and handles go, and come
   // back as they were when it stops. The design drawn in the preview's
@@ -1003,6 +1004,16 @@ void MainWindow::animationFrame() {
         m_animation->panel->inputs(m_session->state(), model()) != m_animation->inputs) {
       stopAnimation(QStringLiteral("an input changed"));
       return;
+    }
+    // A value field the preview shows the motion at took the keyboard (a
+    // joint's Minimum, Maximum or Rest Value, mitcad#5096): the panel
+    // previews it there, as after a change.
+    if (m_session->focusedValue() != m_animation->focused) {
+      m_animation->focused = m_session->focusedValue();
+      if (!m_session->previewFocus().isEmpty()) {
+        stopAnimation(QStringLiteral("a limit field took the keyboard"));
+        return;
+      }
     }
   } else if (!m_animation->once && m_animation->revision >= 0) {
     // An edit (Undo, a parameter) changed the design.

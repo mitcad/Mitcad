@@ -21,6 +21,8 @@
 #include <QGuiApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QElapsedTimer>
+#include <QEventLoop>
 #include <QMouseEvent>
 #include <QKeyEvent>
 #include <QLineEdit>
@@ -32,6 +34,7 @@
 #include <QPushButton>
 #include <QSlider>
 #include <QTabWidget>
+#include <QTimer>
 #include <QTouchEvent>
 #include <QWheelEvent>
 #include <QWindow>
@@ -614,7 +617,34 @@ void TestDriver::testNavigationGestureState() {
       ++(windowPick ? alive->windowPicks : alive->clicks);
     }
   });
-  const auto use = [state](NavigationScheme scheme) {
+  // A click's selection has the selection card read its lines off the UI
+  // thread (mitcad#4944), and a press while that job runs is kept until it
+  // ends ("Click while the model computes"): on a loaded machine scheme 5's
+  // click left a read running into scheme 6's press, which was then no
+  // click yet. Each step starts once the view picks again (no job holds
+  // picking; the card's reads give way, so modelBusy does not show them),
+  // as a person's next click comes after the card; the driver's ticks wait
+  // meanwhile.
+  const auto idle = [this, state] {
+    if (!state->view || !state->view->pickingSuspended()) {
+      return;
+    }
+    m_timer->stop();
+    QElapsedTimer waited;
+    waited.start();
+    while (state->view && state->view->pickingSuspended() && waited.elapsed() < 10000) {
+      QEventLoop loop;
+      QTimer::singleShot(10, &loop, &QEventLoop::quit);
+      loop.exec();
+    }
+    // What the job's end brings (picking taken up again) before the press.
+    QCoreApplication::processEvents();
+    if (!m_finished) {
+      m_timer->start();
+    }
+  };
+  const auto use = [state, idle](NavigationScheme scheme) {
+    idle();
     auto settings = state->original;
     settings.scheme = scheme;
     settings.animate = false;

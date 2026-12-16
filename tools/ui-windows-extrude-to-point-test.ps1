@@ -24,7 +24,7 @@ $work = Join-Path $script:UiOut 'files'
 Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $work | Out-Null
 $design = Join-Path $work 'component.mitcad'
-$output = & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/extrude-to-point-component.json') --save $design 2>&1
+$output = Ui-Run $Cli run (Join-Path $PSScriptRoot 'ui-scripts/extrude-to-point-component.json') --save $design
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $design)) {
   Ui-Fail "mitcad-cli: $($output -join ' / ')"
 }

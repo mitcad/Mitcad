@@ -42,6 +42,7 @@ fn program(tools: &[u32]) -> Program {
                 ],
                 ..Toolpath::default()
             },
+            notes: String::new(),
         });
     }
     p
@@ -69,7 +70,9 @@ fn machine(changer: ToolChanger) -> Machine {
         zones: vec![],
         tool_changer: changer,
         park: None,
+        table: None,
         lathe: None,
+        tool_change_z: None,
     }
 }
 
@@ -119,13 +122,13 @@ fn t1_t1_t2_selects_t2_after_the_first_offset_and_none_after_the_last_change() {
         Some(ToolChanger::Controller),
     );
     assert!(
-        on.contains("\n(Cut 1)\nT1 M6\nG43 H1\nT2\nG0 Z15\nS18000 M3\n"),
+        on.contains("\n(Cut 1)\nT1 M6\nG43 H1\nT2\nS18000 M3\n"),
         "{on}"
     );
     // The repeated tool changes nothing; the last change selects none.
     assert!(on.contains("\n(Cut 2)\nG0 X10"), "{on}");
     assert!(
-        on.contains("\n(Cut 3)\nM5\nT2 M6\nG43 H2\nG0 Z15\n"),
+        on.contains("\n(Cut 3)\nM5\nG53 G0 Z0\nT2 M6\nG43 H2\nS18000 M3\n"),
         "{on}"
     );
     assert_eq!(selections(&on), ["T2"], "{on}");
@@ -135,8 +138,11 @@ fn t1_t1_t2_selects_t2_after_the_first_offset_and_none_after_the_last_change() {
         &settings(None, Some(false)),
         Some(ToolChanger::Controller),
     );
-    assert!(no_offset.contains("\nT1 M6\nT2\nG0 Z15\n"), "{no_offset}");
-    assert!(no_offset.contains("\nT2 M6\nG0 Z15\n"), "{no_offset}");
+    assert!(
+        no_offset.contains("\nT1 M6\nT2\nS18000 M3\n"),
+        "{no_offset}"
+    );
+    assert!(no_offset.contains("\nT2 M6\nS18000 M3\n"), "{no_offset}");
     assert_eq!(selections(&no_offset), ["T2"], "{no_offset}");
     // Asked for explicitly: the same.
     assert_eq!(
@@ -170,7 +176,7 @@ fn the_setting_off_leaves_the_selection_out() {
         Some(ToolChanger::Controller),
     );
     assert!(
-        off_no_offset.contains("\nT1 M6\nG0 Z15\n"),
+        off_no_offset.contains("\nT1 M6\nS18000 M3\n"),
         "{off_no_offset}"
     );
     assert!(selections(&off_no_offset).is_empty(), "{off_no_offset}");
@@ -185,11 +191,11 @@ fn each_change_selects_the_next_different_tool_in_the_program_s_order() {
         &PostSettings::default(),
         Some(ToolChanger::Controller),
     );
-    assert!(t.contains("\nT1 M6\nG43 H1\nT2\nG0 Z15\n"), "{t}");
-    assert!(t.contains("\nT2 M6\nG43 H2\nT1\nG0 Z15\n"), "{t}");
+    assert!(t.contains("\nT1 M6\nG43 H1\nT2\nS18000 M3\n"), "{t}");
+    assert!(t.contains("\nT2 M6\nG43 H2\nT1\nS18000 M3\n"), "{t}");
     let last = &t[t.find("(Cut 4)").expect("the last cut")..];
     assert!(
-        last.starts_with("(Cut 4)\nM5\nT1 M6\nG43 H1\nG0 Z15\n"),
+        last.starts_with("(Cut 4)\nM5\nG53 G0 Z0\nT1 M6\nG43 H1\nS18000 M3\n"),
         "{t}"
     );
     assert_eq!(selections(&t), ["T2", "T1"], "{t}");
@@ -201,7 +207,7 @@ fn each_change_selects_the_next_different_tool_in_the_program_s_order() {
     );
     assert!(three.contains("\nG43 H1\nT2\n"), "{three}");
     assert!(three.contains("\nG43 H2\nT3\n"), "{three}");
-    assert!(three.contains("\nG43 H3\nG0 Z15\n"), "{three}");
+    assert!(three.contains("\nG43 H3\nS18000 M3\n"), "{three}");
     assert_eq!(selections(&three), ["T2", "T3"], "{three}");
     // One tool, used again and again: no following change, none.
     for tools in [&[1][..], &[1, 1, 1]] {
@@ -211,7 +217,7 @@ fn each_change_selects_the_next_different_tool_in_the_program_s_order() {
             Some(ToolChanger::Controller),
         );
         assert!(selections(&one).is_empty(), "{one}");
-        assert!(one.contains("\nT1 M6\nG43 H1\nG0 Z15\n"), "{one}");
+        assert!(one.contains("\nT1 M6\nG43 H1\nS18000 M3\n"), "{one}");
     }
 }
 
@@ -227,7 +233,7 @@ fn no_selection_at_a_manual_change_or_where_the_program_s_macro_loads_the_tools(
     // A machine without a changer of its own writes as before: the
     // golden program has no selection.
     let golden = post(&program(&[1, 2]), &LinuxCnc, &PostSettings::default(), None).unwrap();
-    assert!(golden.contains("\nT1 M6\nG43 H1\nG0 Z15\n"), "{golden}");
+    assert!(golden.contains("\nT1 M6\nG43 H1\nS18000 M3\n"), "{golden}");
 }
 
 #[test]

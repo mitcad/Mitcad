@@ -66,6 +66,27 @@ std::optional<TitleBlockEditor> TitleBlockEditor::fromSheet(const QJsonObject& s
   const QJsonObject own = sheet.value(QStringLiteral("template")).toObject();
   editor.m_showFrame = own.value(QStringLiteral("show_frame")).toBool(true);
   editor.m_showTitleBlock = own.value(QStringLiteral("show_title_block")).toBool(true);
+  // Its revision table (mitcad#5159): the template's, the ISO copy's for
+  // the simple block; its columns MitCad's while it gives none, a width
+  // it leaves out MitCad's (the description's the rest).
+  const QJsonValue table = sheet.value(QStringLiteral("revision_table_layout"));
+  editor.m_revisionColumns = defaultRevisionColumns();
+  if (table.isObject()) {
+    const QJsonObject layout = table.toObject();
+    editor.m_revisionTable = true;
+    editor.m_revisionLayout = layout;
+    editor.m_revisionRows = std::clamp(layout.value(QStringLiteral("rows")).toInt(4), 1, 50);
+    const QJsonArray columns = layout.value(QStringLiteral("columns")).toArray();
+    if (columns.size() == editor.m_revisionColumns.size()) {
+      editor.m_revisionColumnsOwn = true;
+      for (int i = 0; i < static_cast<int>(columns.size()); ++i) {
+        const QJsonObject entry = columns.at(i).toObject();
+        RevisionTableColumn& column = editor.m_revisionColumns[i];
+        column.heading = entry.value(QStringLiteral("heading")).toString();
+        column.width = entry.value(QStringLiteral("width")).toDouble(column.width);
+      }
+    }
+  }
   for (const QJsonValue& value : layout.value(QStringLiteral("lines")).toArray()) {
     const QJsonArray l = value.toArray();
     editor.m_lines.append(QLineF(l.at(0).toDouble(), l.at(1).toDouble(), l.at(2).toDouble(), l.at(3).toDouble()));
@@ -973,6 +994,80 @@ bool TitleBlockEditor::setShowTitleBlock(bool shown) {
   m_showTitleBlock = shown;
   m_changed = true;
   return true;
+}
+
+bool TitleBlockEditor::setRevisionTable(bool shown) {
+  if (shown == m_revisionTable) {
+    return false;
+  }
+  m_revisionTable = shown;
+  m_changed = true;
+  return true;
+}
+
+bool TitleBlockEditor::setRevisionRows(int rows) {
+  const int bounded = std::clamp(rows, 1, 50);
+  if (bounded == m_revisionRows) {
+    return false;
+  }
+  m_revisionRows = bounded;
+  m_changed = true;
+  return true;
+}
+
+bool TitleBlockEditor::setRevisionHeading(int column, const QString& heading) {
+  if (column < 0 || column >= static_cast<int>(m_revisionColumns.size()) ||
+      m_revisionColumns.at(column).heading == heading) {
+    return false;
+  }
+  m_revisionColumns[column].heading = heading;
+  m_revisionColumnsOwn = true;
+  m_changed = true;
+  return true;
+}
+
+bool TitleBlockEditor::setRevisionWidth(int column, double width) {
+  if (column < 0 || column >= static_cast<int>(m_revisionColumns.size()) || !std::isfinite(width)) {
+    return false;
+  }
+  // The description's 0 takes the rest; any other column is at least 1 mm.
+  const double kept = (column == 1 && width <= 0.0) ? 0.0 : std::clamp(width, 1.0, 2000.0);
+  if (kept == m_revisionColumns.at(column).width) {
+    return false;
+  }
+  m_revisionColumns[column].width = kept;
+  m_revisionColumnsOwn = true;
+  m_changed = true;
+  return true;
+}
+
+QJsonValue TitleBlockEditor::revisionTableJson() const {
+  if (!m_revisionTable) {
+    return QJsonValue(QJsonValue::Null);
+  }
+  QJsonObject out = m_revisionLayout;
+  out.insert(QStringLiteral("rows"), m_revisionRows);
+  if (m_revisionColumnsOwn) {
+    QJsonArray columns;
+    for (const RevisionTableColumn& c : m_revisionColumns) {
+      QJsonObject column{{QStringLiteral("heading"), c.heading}};
+      if (c.width > 0.0) {
+        column.insert(QStringLiteral("width"), c.width);
+      }
+      columns.append(column);
+    }
+    out.insert(QStringLiteral("columns"), columns);
+  } else {
+    out.remove(QStringLiteral("columns"));
+  }
+  return out;
+}
+
+QVector<RevisionTableColumn> defaultRevisionColumns() {
+  return {{QStringLiteral("REV"), 12.0},
+          {QStringLiteral("DESCRIPTION"), 0.0},
+          {QStringLiteral("DATE"), 24.0},
+          {QStringLiteral("BY"), 28.0}};
 }
 
 QString TitleBlockEditor::summary() const {

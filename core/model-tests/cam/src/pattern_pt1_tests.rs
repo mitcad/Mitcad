@@ -363,3 +363,44 @@ fn copies_closer_than_the_stock_is_wide_are_a_warning_only() {
     assert!(warning.contains("their stock overlaps"), "{setups}");
     assert!(post_text(&doc).contains("(Drill 1, copy 3 of 3)"));
 }
+
+#[test]
+fn a_post_of_some_copies_writes_only_those_and_says_so() {
+    // Idea B3: cut part 3 again after a broken tool.
+    let doc = patterned(json!({}));
+    let post = query(
+        &doc,
+        json!({"query": "cam_post", "setup": 1, "copies": [3]}),
+    );
+    let text = post["text"].as_str().unwrap();
+    assert!(text.contains("copy 3 only"), "{text}");
+    assert!(text.contains("(Contour 1, copy 3 of 3)"), "{text}");
+    assert!(text.contains("(Drill 1, copy 3 of 3)"), "{text}");
+    for gone in ["copy 1 of 3", "copy 2 of 3"] {
+        assert!(!text.contains(gone), "{gone}: {text}");
+    }
+    // Copy 3's hole only.
+    assert!(text.contains("X120") && !text.contains("X70"), "{text}");
+    // The setup is unchanged: every copy posts again.
+    assert!(post_text(&doc).contains("copy 1 of 3"));
+    // Copies 2 and 3, from 2 on.
+    let two = query(
+        &doc,
+        json!({"query": "cam_post", "setup": 1, "copies": [2, 3]}),
+    );
+    let text = two["text"].as_str().unwrap();
+    assert!(text.contains("copies 2, 3 only"), "{text}");
+    assert!(!text.contains("copy 1 of 3"), "{text}");
+    // Refused in words: no such copy, none named, no pattern.
+    for (copies, words) in [
+        (json!([4]), "There is no copy 4: the pattern has 3 copies."),
+        (json!([]), "Name the copies to post"),
+    ] {
+        let r = doc.query(&json!({"query": "cam_post", "setup": 1, "copies": copies}).to_string());
+        assert!(format!("{r:?}").contains(words), "{words}: {r:?}");
+    }
+    let mut plain = machined();
+    linuxcnc(&mut plain);
+    let r = plain.query(&json!({"query": "cam_post", "setup": 1, "copies": [1]}).to_string());
+    assert!(format!("{r:?}").contains("no toolpath pattern"), "{r:?}");
+}

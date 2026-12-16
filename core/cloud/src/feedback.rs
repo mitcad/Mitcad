@@ -30,8 +30,8 @@
 //!   their issue's status and the replies.
 //!
 //! Limit: a report with its attachments takes up to
-//! [`Policy::max_report_bytes`] (200 MB), not counted in the user's
-//! storage.
+//! [`Policy::max_report_bytes`] (the service's default 200 MiB), not
+//! counted in the user's storage.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -47,8 +47,11 @@ use serde_json::{Value, json};
 use crate::error::{CloudError, ErrorClass, Result};
 use crate::http::{Api, Service};
 
-/// The largest report with its attachments when the service does not say.
-pub const MAX_REPORT_BYTES: u64 = 200_000_000;
+/// The largest report with its attachments when the service does not say
+/// (without an account no policy can be read before the first send
+/// registers this computer): the service's own default, 200 MiB
+/// (mitcad#5149; 200 decimal MB before, below what the service takes).
+pub const MAX_REPORT_BYTES: u64 = 200 << 20;
 /// The most attachments of a report when the service does not say.
 pub const MAX_ATTACHMENTS: usize = 50;
 /// One chunk of a resumable upload.
@@ -1232,6 +1235,21 @@ mod unit {
             .insert("design".to_owned(), Visibility::Public);
         assert_eq!(policy.visibility(Section::Design), Visibility::Private);
         assert_eq!(policy.effective().defaults["design"], Visibility::Private);
+    }
+
+    #[test]
+    fn the_default_limit_is_the_services_own() {
+        // MitCad Cloud's `feedback.max_report_bytes` defaults to 200 MiB;
+        // a policy without the field, or one never read (without an
+        // account), takes the same (mitcad#5149).
+        assert_eq!(MAX_REPORT_BYTES, 209_715_200);
+        let empty: Policy = serde_json::from_value(json!({})).unwrap();
+        assert_eq!(empty.max_report_bytes, 209_715_200);
+        let zero = Policy {
+            max_report_bytes: 0,
+            ..Policy::default()
+        };
+        assert_eq!(zero.effective().max_report_bytes, 209_715_200);
     }
 
     #[test]

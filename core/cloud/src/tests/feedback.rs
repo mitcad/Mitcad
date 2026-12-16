@@ -67,7 +67,8 @@ fn the_policy_preselects_by_organisation() {
     for section in ["screenshot", "logs", "design", "files"] {
         assert_eq!(policy["defaults"][section], "private", "{section}");
     }
-    assert_eq!(policy["max_report_bytes"], 200_000_000);
+    // The service's own default, 200 MiB (mitcad#5149).
+    assert_eq!(policy["max_report_bytes"], 209_715_200);
 
     control(
         &fake,
@@ -418,7 +419,7 @@ fn signed_out_feedback_is_refused_in_words() {
 fn a_known_key_finds_its_issue() {
     let fake = FakeService::start(seeded());
     sign_in(&fake);
-    let outbox = scratch("feedback-known").join("outbox");
+    let outbox = scratch("feedback-known").within("outbox");
     let unknown =
         ok(json!({"cmd": "feedback_known", "service": fake.address, "key": "0123456789ab"}));
     assert_eq!(unknown["known"], Value::Null, "{unknown}");
@@ -446,7 +447,7 @@ fn a_known_key_finds_its_issue() {
 fn the_reporter_answers_the_team() {
     let fake = FakeService::start(seeded());
     sign_in(&fake);
-    let outbox = scratch("feedback-answer").join("outbox");
+    let outbox = scratch("feedback-answer").within("outbox");
     let sent = send(&fake, &outbox, report("Fillet preview flickers"), json!([]));
     assert!(sent["error"].is_null(), "{sent}");
     control(

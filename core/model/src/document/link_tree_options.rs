@@ -41,6 +41,12 @@
 //! library part with options is, each insert makes its own component, its
 //! images come from its library ([`TreeOrigin`]), and another version
 //! replaces its source in place ([`Document::update_library_tree_options`]).
+//!
+//! The kept source is read as its options read it
+//! ([`LibrarySourceDef::state`], mitcad#5168): a library part cut to length
+//! whose design at its version has no length option (mitcad#4462) has it
+//! here too, on insert, an options change, another version, an edit of a
+//! bound parameter, the `configure` query and the component's options.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -468,7 +474,9 @@ impl<K: Kernel> Document<K> {
         let chosen_parts = read.parts.clone();
         let bodies = std::mem::take(&mut read.root);
         let looks = std::mem::take(&mut read.root_looks);
-        let mounts = std::mem::take(&mut read.mounts);
+        // Kept in the read too: the frames of its parts ride on the
+        // components built for them (mitcad#4955).
+        let mounts = read.mounts.clone();
         // Named after the file; a second component of the file, in other
         // options, after its row too (decision 8).
         let another = self.state.assembly.components.iter().any(|c| {
@@ -533,8 +541,10 @@ impl<K: Kernel> Document<K> {
             state.give_new_link_looks(added.uid, &looks)?;
             // Its bodies' names in the design (mitcad#3623).
             state.give_new_link_names(added.uid);
-            let frames = super::mounts::add_linked_mounts(state, made, &mounts)?;
+            let mut frames = super::mounts::add_linked_mounts(state, made, &mounts)?;
             let mut tree = state.build_link_tree(made, &read, &file)?;
+            // Frames of the design's parts ride on them (mitcad#4955).
+            super::mounts::frame_paths(state, made, &mut frames);
             tree.options = Some(TreeOptions {
                 source: source.id,
                 ..tree_options
@@ -665,7 +675,9 @@ impl<K: Kernel> Document<K> {
         )?;
         let bodies = std::mem::take(&mut tree_read.root);
         let looks = std::mem::take(&mut tree_read.root_looks);
-        let mounts = std::mem::take(&mut tree_read.mounts);
+        // Kept in the read too: the frames of its parts ride on the
+        // components built for them (mitcad#4955).
+        let mounts = tree_read.mounts.clone();
         let wanted = options.name.clone().unwrap_or_else(|| {
             if combination.designation.is_empty() {
                 source.name.clone()
@@ -724,8 +736,10 @@ impl<K: Kernel> Document<K> {
             state.give_new_link_looks(added.uid, &looks)?;
             // Its bodies' names in the design (mitcad#3623).
             state.give_new_link_names(added.uid);
-            let frames = super::mounts::add_linked_mounts(state, made, &mounts)?;
+            let mut frames = super::mounts::add_linked_mounts(state, made, &mounts)?;
             let mut tree = state.build_link_tree(made, &tree_read, &file)?;
+            // Frames of the design's parts ride on them (mitcad#4955).
+            super::mounts::frame_paths(state, made, &mut frames);
             tree.options = Some(TreeOptions {
                 source: source.id,
                 ..tree_options
@@ -809,8 +823,9 @@ impl<K: Kernel> Document<K> {
             let source = LibrarySourceDef::from_library(SourceId(0), &read)
                 .map_err(|e| invalid(format!("{name}: {e}")))?;
             let label = source.label();
+            // Cut to length: its length an option at this version too
+            // (mitcad#5168).
             let design = source
-                .design
                 .state()
                 .map_err(|e| invalid(format!("{name}: {e}")))?;
             let config = change.config.clone().or_else(|| options.config.clone());
@@ -974,8 +989,9 @@ impl<K: Kernel> Document<K> {
             }
         };
         let label = source.label();
+        // A library part cut to length with its length an option
+        // (mitcad#5168); a file's source is its design.
         let design = source
-            .design
             .state()
             .map_err(|e| invalid(format!("{label}: {e}")))?;
         let mut texts = old
@@ -1155,14 +1171,15 @@ impl<K: Kernel> Document<K> {
         let Some(options) = &tree.options else {
             return design;
         };
-        let label = self
-            .state
-            .library_sources
-            .get(options.source)
-            .map_or_else(String::new, LibrarySourceDef::label);
+        let kept = self.state.library_sources.get(options.source);
+        let label = kept.map_or_else(String::new, LibrarySourceDef::label);
+        // A library part cut to length with its length an option, as its
+        // kept source reads it (mitcad#5168).
+        let lengthened =
+            kept.and_then(|s| part_options::with_cut_length_option(&design, s.build.as_ref()));
         match configure_tree(
             &self.state.parameters,
-            &design,
+            lengthened.as_ref().unwrap_or(&design),
             &label,
             options.config.as_deref(),
             &options.parameters,
@@ -1201,7 +1218,8 @@ impl<K: Kernel> Document<K> {
                 continue;
             };
             let label = source.label();
-            let Ok(design) = source.design.state() else {
+            // With the length option of a part cut to length (mitcad#5168).
+            let Ok(design) = source.state() else {
                 continue;
             };
             let failed = |next: &mut DocState, why: String, values: BTreeMap<String, String>| {
@@ -1345,8 +1363,8 @@ impl DocState {
             .filter(|(_, text)| is_bound(text))
             .map(|(name, _)| name.clone())
             .collect();
+        // With the length option of a part cut to length (mitcad#5168).
         let made = source
-            .design
             .state()
             .map_err(|e| invalid(format!("{label}: {e}")))
             .and_then(|design| {
@@ -1428,8 +1446,8 @@ impl<K: Kernel> Document<K> {
                 ))
             })?;
         let label = source.label();
+        // With the length option of a part cut to length (mitcad#5168).
         let design = source
-            .design
             .state()
             .map_err(|e| invalid(format!("{label}: {e}")))?;
         // The row tried, one the source has.

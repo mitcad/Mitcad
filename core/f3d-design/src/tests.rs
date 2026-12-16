@@ -2077,6 +2077,76 @@ fn file_level_api() {
     assert_eq!(short_name(Path::new("x.f3d")), "x.f3d");
 }
 
+/// A document whose design segment's `BulkStream.dat` (the archive's
+/// first entry) is a deflate entry of `compressed` bytes that declares
+/// `size` bytes, in its local header and the central directory. The bytes
+/// are no valid deflate stream (0xff opens a block of the reserved type),
+/// so a read that gets past the size checks fails to inflate them with
+/// `ZipError::Decompress` (mitcad#5136).
+fn declared_bulk_document(compressed: usize, size: u32) -> F3dFile {
+    let bulk = vec![0xffu8; compressed];
+    let mut zip = mitcad_zip::stored_zip(&[
+        ("FusionAssetName[Active]/Design1/BulkStream.dat", &bulk),
+        ("FusionAssetName[Active]/Design1/MetaStream.dat", b"meta"),
+    ]);
+    let end = zip.len() - 22;
+    let central = u32::from_le_bytes(zip[end + 16..end + 20].try_into().unwrap()) as usize;
+    for (method_at, size_at) in [(8, 22), (central + 10, central + 24)] {
+        zip[method_at..method_at + 2].copy_from_slice(&8u16.to_le_bytes());
+        zip[size_at..size_at + 4].copy_from_slice(&size.to_le_bytes());
+    }
+    F3dFile::from_bytes(zip).unwrap()
+}
+
+/// mitcad#5136: a design's BulkStream over the zip reader's default limit
+/// of 256 MiB (a design with a long history or many components) is read
+/// with the large limit, in the import and in the listing of its
+/// references; the ratio check still refuses one that declares more than
+/// deflate can expand, with the zip reader's own message.
+#[test]
+fn reads_design_streams_above_the_default_limit() {
+    const BULK: &str = "FusionAssetName[Active]/Design1/BulkStream.dat";
+    // 300 MiB from 1 MiB (300:1): over the default limit, within the large
+    // one and the ratio. The read gets to the inflation, which fails on the
+    // invalid bytes: no limit refused it.
+    let doc = declared_bulk_document(1 << 20, 300 << 20);
+    match find_design_streams(&doc).err() {
+        Some(ZipError::Decompress(what)) => assert!(what.contains(BULK), "{what}"),
+        other => panic!("expected the read to pass the limit, got {other:?}"),
+    }
+    assert!(
+        doc.read_design_stream(BULK)
+            .is_err_and(|e| matches!(e, ZipError::Decompress(_)))
+    );
+    for message in [
+        decode_streams(&doc, "a.f3d").err().unwrap(),
+        referenced_documents(&doc).err().unwrap(),
+    ] {
+        assert!(!message.contains("limit"), "{message}");
+        assert!(message.contains("deflate"), "{message}");
+    }
+    // The other entries keep the default limit.
+    match doc.read(BULK) {
+        Err(ZipError::Unsupported(what)) => {
+            assert!(what.contains("more than the limit of 268435456"), "{what}")
+        }
+        other => panic!("expected the default limit to refuse it, got {other:?}"),
+    }
+    // 300 MiB from 64 KiB (4800:1): the ratio check refuses it before it is
+    // inflated, as it does any entry.
+    let doc = declared_bulk_document(64 << 10, 300 << 20);
+    match find_design_streams(&doc).err() {
+        Some(ZipError::Corrupt(what)) => assert!(what.contains("more than 1032:1"), "{what}"),
+        other => panic!("expected the ratio check to refuse it, got {other:?}"),
+    }
+    assert!(
+        referenced_documents(&doc)
+            .err()
+            .unwrap()
+            .contains("more than 1032:1")
+    );
+}
+
 /// An external dump (keys, `_error` values, references) reads
 /// into the IR and writes back unchanged.
 #[test]

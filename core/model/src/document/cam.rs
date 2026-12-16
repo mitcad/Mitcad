@@ -100,8 +100,10 @@ mod nest;
 // The speeds and feeds calculator's query (`cam_cutting_calculate`).
 mod cutting_calc;
 mod playback;
+mod setup_sheet;
 mod timeline;
 // What the player draws for each operation's tool (simulation S4a).
+mod table;
 mod tool_bodies;
 // Holders of the user's own made from a part (TL6b).
 mod part_holders;
@@ -110,7 +112,14 @@ mod patterns;
 // Sort by Tool (PT3).
 mod sort;
 // Hole selection: the holes of a setup's bodies (H1a).
-mod holes;
+mod fixture_library;
+mod fixtures;
+// B1: drilling hops along the retract height where the way is clear.
+mod drill_hops;
+mod heights;
+pub(crate) mod holes;
+// Post Process holds a program Simulate finds problems in (H8).
+mod post_gate;
 
 /// A setup's work coordinates and stock at the timeline marker.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -121,6 +130,9 @@ struct SetupFrame {
     stock_max: [f64; 3],
     /// The highest work Z of the bodies it machines.
     bodies_top: f64,
+    /// The machined bodies' own box in work coordinates (the model box
+    /// points); none without bodies.
+    model_box: Option<([f64; 3], [f64; 3])>,
     /// Where tool changes and travel happen (work Z).
     safe_z: f64,
     /// The nest's sheet it machines (mitcad#3362): the indices of the
@@ -598,7 +610,9 @@ fn default_stepover(kind: &OperationKind, tool: &engine::Tool) -> Option<ToolSha
         share,
     };
     match kind {
-        OperationKind::Facing => Some(of("diameter", tool.diameter, face::DEFAULT_STEPOVER_SHARE)),
+        OperationKind::Facing { .. } => {
+            Some(of("diameter", tool.diameter, face::DEFAULT_STEPOVER_SHARE))
+        }
         OperationKind::Pocket => Some(of(
             "flat",
             tool.flat_width(),
@@ -994,13 +1008,16 @@ impl<K: Kernel> Document<K> {
                     .map(|path| (body.body, path))
             })
             .transpose()?;
+        // What holds the stock is never machined (FX2).
+        let mut left_out = self.cam_fixture_paths(setup)?;
+        left_out.extend(stock);
         Ok(self
             .instances()
             .into_iter()
             .filter(|i| {
-                stock
-                    .as_ref()
-                    .is_none_or(|(body, path)| i.body != *body || i.path != *path)
+                !left_out
+                    .iter()
+                    .any(|(body, path)| i.body == *body && i.path == *path)
             })
             .map(|i| (i.body, i.transform, OccurrencePath(i.path)))
             .collect())
@@ -1036,6 +1053,8 @@ impl<K: Kernel> Document<K> {
     /// A setup's work coordinates and stock at the marker.
     fn cam_setup_frame(&self, setup: &CamSetup) -> Result<SetupFrame, String> {
         let params = self.parameters();
+        // A fixture that is gone would go unchecked (FX2): refused.
+        self.cam_fixture_paths(setup)?;
         // A lathe's setup keeps its own axes (mitcad#3012).
         let on_lathe = self.cam_on_lathe(setup);
         if on_lathe && setup.wcs.mill_axes_set() {
@@ -1076,6 +1095,86 @@ impl<K: Kernel> Document<K> {
                     "The stock body is not in the design at the timeline marker.".to_owned()
                 })?
             }
+            // A bought size (idea I6a): the bodies' box centred across, its
+            // top `top` under the stock's top; the bodies must fit in it.
+            Stock::Fixed {
+                x,
+                y,
+                z,
+                top,
+                x_offset,
+                y_offset,
+            } => {
+                let (lo, hi) =
+                    parts.ok_or_else(|| "The setup has no bodies to machine.".to_owned())?;
+                let size = [
+                    x.evaluate(params, ValueKind::Length)?,
+                    y.evaluate(params, ValueKind::Length)?,
+                    z.evaluate(params, ValueKind::Length)?,
+                ];
+                let top = top.evaluate(params, ValueKind::Length)?;
+                if size.iter().any(|v| !(v.is_finite() && *v > 0.0)) || !top.is_finite() {
+                    return Err("The stock's size must be more than zero.".to_owned());
+                }
+                let shift = [
+                    x_offset.evaluate(params, ValueKind::Length)?,
+                    y_offset.evaluate(params, ValueKind::Length)?,
+                ];
+                if shift.iter().any(|v| !v.is_finite()) {
+                    return Err("The stock's X and Y Offset must be numbers.".to_owned());
+                }
+                let mid = [
+                    (lo[0] + hi[0]) / 2.0 + shift[0],
+                    (lo[1] + hi[1]) / 2.0 + shift[1],
+                ];
+                let stock_top = hi[2] + top;
+                let min = [
+                    mid[0] - size[0] / 2.0,
+                    mid[1] - size[1] / 2.0,
+                    stock_top - size[2],
+                ];
+                let max = [mid[0] + size[0] / 2.0, mid[1] + size[1] / 2.0, stock_top];
+                if top < -1e-9 {
+                    return Err(
+                        "The stock's Top Offset must be 0 or more: the bodies stand under its top."
+                            .to_owned(),
+                    );
+                }
+                // What the bodies need: their size, and on Z the offset too.
+                let need = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2] + top];
+                let short: Vec<String> = ["X", "Y", "Z"]
+                    .iter()
+                    .zip(need.iter().zip(size.iter()))
+                    .filter(|(_, (need, size))| **size + 1e-6 < **need)
+                    .map(|(axis, (need, _))| format!("{axis} {}", (need * 1000.0).ceil() / 1000.0))
+                    .collect();
+                if !short.is_empty() {
+                    return Err(format!(
+                        "The bodies do not fit in the {} x {} x {} stock: it needs at least {}.",
+                        (size[0] * 1000.0).round() / 1000.0,
+                        (size[1] * 1000.0).round() / 1000.0,
+                        (size[2] * 1000.0).round() / 1000.0,
+                        short.join(", ")
+                    ));
+                }
+                // Big enough, but moved so the bodies stick out a side.
+                let out: Vec<String> = ["X", "Y"]
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(k, axis)| {
+                        let over = (min[k] - lo[k]).max(hi[k] - max[k]);
+                        (over > 1e-6)
+                            .then(|| format!("{axis} by {}", (over * 1000.0).ceil() / 1000.0))
+                    })
+                    .collect();
+                if !out.is_empty() {
+                    return Err(format!(
+                        "The stock's offset leaves the bodies sticking out of it: {}. Make the offset smaller.",
+                        out.join(", ")
+                    ));
+                }
+                (min, max)
+            }
         };
         if (0..3).any(|k| max[k] - min[k] <= 1e-9) {
             return Err("The stock is empty: give it margins or a body.".to_owned());
@@ -1087,6 +1186,10 @@ impl<K: Kernel> Document<K> {
         // or of the plane still counts.
         let origin = match &setup.wcs.origin {
             WcsOrigin::Stock { corner } => corner.of(min, max),
+            WcsOrigin::Model { corner } => match parts {
+                Some((lo, hi)) => corner.of(lo, hi),
+                None => return Err("A model box point needs bodies to machine.".to_owned()),
+            },
             WcsOrigin::Point { at, occurrence } => match self.cam_point(at, occurrence) {
                 Ok(point) => axes.to_work(point),
                 Err(e) => match self.cam_plane_origin(at, occurrence) {
@@ -1100,7 +1203,7 @@ impl<K: Kernel> Document<K> {
                 if !on_lathe {
                     return Err(LATHE_ZERO_ON_MILL.to_owned());
                 }
-                StockPoint::TopCenter.of(min, max)
+                StockPoint::TOP_CENTER.of(min, max)
             }
         };
         let frame = WorkFrame {
@@ -1110,12 +1213,14 @@ impl<K: Kernel> Document<K> {
         let stock_min = sub(min, origin);
         let stock_max = sub(max, origin);
         let bodies_top = parts.map_or(stock_max[2], |(_, hi)| hi[2] - origin[2]);
+        let model_box = parts.map(|(lo, hi)| (sub(lo, origin), sub(hi, origin)));
         let safe_z = stock_max[2] + setup.safe_height.evaluate(params, ValueKind::Length)?;
         Ok(SetupFrame {
             frame,
             stock_min,
             stock_max,
             bodies_top,
+            model_box,
             safe_z,
             nest,
         })
@@ -1486,9 +1591,12 @@ impl<K: Kernel> Document<K> {
         }
         let left = [-tangent[1] / length, tangent[0] / length];
         let bodies = self.cam_setup_bodies(setup)?;
-        // Whether straight down from beside the middle on `sign`'s side
-        // meets a body at once.
-        let part = |sign: f64| -> Result<bool, String> {
+        // What straight down from beside the middle on `sign`'s side
+        // meets: 0 nothing near (the opening), 1 a floor at the outline's
+        // height (a ledge it runs along), 2 material already over it (a
+        // wall rising from the outline).
+        let part = |sign: f64| -> Result<u8, String> {
+            let mut most = 0;
             let x = middle[0] + sign * STEP * left[0];
             let y = middle[1] + sign * STEP * left[1];
             let to_z = sf.stock_min[2] - 1.0;
@@ -1509,21 +1617,23 @@ impl<K: Kernel> Document<K> {
                     .segment_crossings(shape, local([x, y, z + STEP]), local([x, y, to_z]))
                     .map_err(|_| UNTOLD.to_owned())?;
                 let met = match crossings.first() {
-                    Some((_, false)) => true,
-                    Some((t, true)) => z + STEP + t * (to_z - z - STEP) >= z - STEP,
-                    None => false,
+                    Some((_, false)) => 2,
+                    Some((t, true)) if z + STEP + t * (to_z - z - STEP) >= z - STEP => 1,
+                    _ => 0,
                 };
-                if met {
-                    return Ok(true);
-                }
+                most = most.max(met);
             }
-            Ok(false)
+            Ok(most)
         };
-        match (part(1.0)?, part(-1.0)?) {
-            (true, false) => Ok(true),
-            (false, true) => Ok(false),
-            _ => Err(UNTOLD.to_owned()),
+        // The part is the side with more of it: an edge of a top face has
+        // the part on one side and nothing on the other, the foot of a wall
+        // on a ledge the wall on one side and the ledge the tool runs
+        // along on the other.
+        let (left_side, right_side) = (part(1.0)?, part(-1.0)?);
+        if left_side == right_side {
+            return Err(UNTOLD.to_owned());
         }
+        Ok(left_side > right_side)
     }
 
     /// One operation's toolpath with its tool and speeds; `done` the
@@ -1713,17 +1823,23 @@ impl<K: Kernel> Document<K> {
                 "Set the operation's spindle speed: its tool has none.".to_owned()
             })?,
         };
-        let feed = match self.cam_value(&op.cutting.feed, Length)? {
-            Some(v) => v,
-            None => defaults
-                .map(|c| c.feed)
-                .ok_or_else(|| "Set the operation's feed: its tool has none.".to_owned())?,
-        };
         let plunge = match self.cam_value(&op.cutting.plunge_feed, Length)? {
             Some(v) => v,
             None => defaults
                 .map(|c| c.plunge_feed)
                 .ok_or_else(|| "Set the operation's plunge feed: its tool has none.".to_owned())?,
+        };
+        // A drilling drills at its plunge feed and its panel hides the
+        // feed: without one it takes the plunge feed (user's bug
+        // 2026-12-14: a Spot with speed and plunge feed refused).
+        let drilling = matches!(op.kind, OperationKind::Drill { .. });
+        let feed = match self.cam_value(&op.cutting.feed, Length)? {
+            Some(v) => v,
+            None => match defaults.map(|c| c.feed) {
+                Some(v) => v,
+                None if drilling => plunge,
+                None => return Err("Set the operation's feed: its tool has none.".to_owned()),
+            },
         };
         // A rest machining from earlier operations: the stock as they cut
         // it (mitcad#2821); one following a chosen operation without
@@ -1811,7 +1927,7 @@ impl<K: Kernel> Document<K> {
                 Ok(resolution.z)
             };
         let toolpath = match &op.kind {
-            OperationKind::Facing => {
+            OperationKind::Facing { rows, one_way } => {
                 let (min, max) = outlines.extent.unwrap_or((
                     [sf.stock_min[0], sf.stock_min[1]],
                     [sf.stock_max[0], sf.stock_max[1]],
@@ -1825,9 +1941,19 @@ impl<K: Kernel> Document<K> {
                         );
                     }
                 };
+                // Along the long side: along Y when the area is deeper in Y
+                // than it is wide in X (idea I2).
+                let along_y = match rows {
+                    crate::cam::FacingRows::AlongX => false,
+                    crate::cam::FacingRows::AlongY => true,
+                    crate::cam::FacingRows::LongSide => {
+                        (max[1] - min[1]).abs() > (max[0] - min[0]).abs() + 1e-9
+                    }
+                };
                 run::<FaceOp>(
                     json!({"min": min, "max": max, "depths": depths(bottom), "heights": heights,
-                           "stepover": stepover, "cutting": cutting}),
+                           "stepover": stepover, "cutting": cutting,
+                           "along_y": along_y, "one_way": one_way}),
                     &extra,
                     |o| engine::ops::face(o, &engine_tool),
                 )?
@@ -2240,6 +2366,8 @@ impl<K: Kernel> Document<K> {
                 tip_through,
                 break_through,
                 holes: _,
+                order,
+                oversize_ok: _,
             } => {
                 if outlines.points.is_empty() {
                     return Err(
@@ -2316,6 +2444,10 @@ impl<K: Kernel> Document<K> {
                        "heights": heights, "peck": peck, "chip_break": chip_break,
                        "canned_cycle": canned_cycle,
                        "cutting": cutting});
+                // Hole Order (idea I14): only when not nearest first.
+                if !order.is_nearest() {
+                    drill["order"] = json!(order);
+                }
                 for (key, value) in [
                     ("dwell", dwell_s),
                     ("peck_reduction", reduction),
@@ -2325,7 +2457,19 @@ impl<K: Kernel> Document<K> {
                         drill[key] = json!(value);
                     }
                 }
-                run::<DrillOp>(drill, &extra, |o| engine::ops::drill(o, &engine_tool))?
+                // B1: from hole to hole along the retract height where
+                // the stock and the fixtures leave room (on a mill; when
+                // the check can't be made, up to the clearance height as
+                // before).
+                let hops = if self.cam_on_lathe(setup) {
+                    None
+                } else {
+                    self.cam_drill_hops(setup, sf, machine, op, tool.number, &engine_tool)
+                        .ok()
+                };
+                run::<DrillOp>(drill, &extra, |o| {
+                    engine::ops::drill_with(o, &engine_tool, hops.as_ref())
+                })?
             }
             // A Router Edge's cut with its own bit (mitcad#2604, step 7):
             // from its face down to its depth, the step down the
@@ -2361,6 +2505,7 @@ impl<K: Kernel> Document<K> {
                 spindle: op.spindle,
                 coolant: op.coolant,
                 toolpath,
+                notes: op.notes.clone(),
             },
             bottom: resolved_bottom,
             notes: {
@@ -2392,11 +2537,20 @@ impl<K: Kernel> Document<K> {
         // The eye is display state (S4b).
         op_def.visible = true;
         op_def.name.clear();
+        op_def.notes.clear();
+        op_def.background = None;
         let mut setup_def = setup.clone();
         setup_def.operations.clear();
         setup_def.name.clear();
         // The eye is display state.
         setup_def.visible = true;
+        // The fixtures are only checked (FX2): no toolpath depends on them,
+        // but for the bodies machined when the setup names none, and a
+        // drilling's hops between holes (B1, below).
+        let drilling = matches!(op.kind, OperationKind::Drill { .. });
+        if !setup_def.bodies.is_empty() && !drilling {
+            setup_def.fixtures.clear();
+        }
         // Of the setup's points profiles only the one the operation
         // follows counts (mitcad#2766): editing another leaves it up to
         // date. A finish follows its roughings' own fingerprints (below).
@@ -2424,8 +2578,48 @@ impl<K: Kernel> Document<K> {
         }
         let _ = serde_json::to_writer(&mut f, &(&setup_def, &op_def));
         let tool = machine.and_then(|m| m.tools.get(op.tool));
-        let _ = serde_json::to_writer(&mut f, &(machine.map(|m| &m.machine), tool));
+        // The table is only drawn (FX1): no toolpath depends on it.
+        let bare = machine.map(|m| crate::cam::engine::machine::Machine {
+            table: None,
+            ..m.machine.clone()
+        });
+        let _ = serde_json::to_writer(&mut f, &(bare.as_ref(), tool));
         let params = self.parameters();
+        // A drilling goes from hole to hole along the retract height where
+        // the stock and the fixtures leave room for the tool and its
+        // holder (B1): their shapes, places and the holder count.
+        if drilling {
+            let bodies = setup.fixtures.iter().cloned().chain(match &setup.stock {
+                Stock::Body { body, occurrence } => Some(CamBody {
+                    body: *body,
+                    occurrence: occurrence.clone(),
+                }),
+                _ => None,
+            });
+            for b in bodies {
+                f.option(self.body_version(b.body), |f, v| {
+                    f.u128(v);
+                });
+                match self.cam_body_placed(&b) {
+                    Ok((_, placement)) => {
+                        for c in placement
+                            .linear
+                            .iter()
+                            .flatten()
+                            .chain(&placement.translation)
+                        {
+                            f.f64(*c);
+                        }
+                    }
+                    Err(e) => {
+                        f.str(&e);
+                    }
+                }
+            }
+            if let (Some(m), Some(t)) = (machine, tool) {
+                let _ = serde_json::to_writer(&mut f, &self.cam_spindle_model(m, t.number));
+            }
+        }
         // A rest machining follows the bigger tool and what it left.
         if let OperationKind::Rest {
             from_tool: Some(from),
@@ -2686,7 +2880,13 @@ impl<K: Kernel> Document<K> {
                 (Ok(_), _) if refused.is_some() => Err(refused.clone().unwrap_or_default()),
                 (Ok(_), None) => Err(NO_MACHINE.to_owned()),
                 (Ok(sf), Some(m)) => match kept.get(key) {
-                    Some(milled) => Ok(milled),
+                    // The fingerprint leaves out the name and the notes
+                    // (B4): the kept toolpath takes today's.
+                    Some(mut milled) => {
+                        milled.program.name.clone_from(&op.name);
+                        milled.program.notes.clone_from(&op.notes);
+                        Ok(milled)
+                    }
                     None => {
                         let result = self.cam_compute_operation(setup, sf, m, op, &operations);
                         if let Ok(milled) = &result {
@@ -2761,28 +2961,36 @@ impl<K: Kernel> Document<K> {
 
     /// The post settings of a setup, with its probing option.
     fn cam_post_settings(setup: &CamSetup) -> engine::PostSettings {
-        let mut value = serde_json::to_value(&setup.post).unwrap_or_else(|_| json!({}));
+        let mut value = serde_json::to_value(&setup.post.settings).unwrap_or_else(|_| json!({}));
         if setup.probe_work_zero
             && let Value::Object(map) = &mut value
         {
             map.insert("probe_work_zero".to_owned(), json!(true));
         }
-        serde_json::from_value(value).unwrap_or_else(|_| setup.post.clone())
+        serde_json::from_value(value).unwrap_or_else(|_| setup.post.settings.clone())
     }
 
     /// A setup's work frame as JSON (model coordinates), or its error.
     fn cam_frame_json(frame: &Result<SetupFrame, String>) -> Value {
         match frame {
-            Ok(sf) => json!({
-                "origin": sf.frame.origin,
-                "x": sf.frame.x,
-                "y": sf.frame.y,
-                "z": sf.frame.z,
-                "stock_min": sf.stock_min,
-                "stock_max": sf.stock_max,
-                "bodies_top": sf.bodies_top,
-                "safe_z": sf.safe_z,
-            }),
+            Ok(sf) => {
+                let mut out = json!({
+                    "origin": sf.frame.origin,
+                    "x": sf.frame.x,
+                    "y": sf.frame.y,
+                    "z": sf.frame.z,
+                    "stock_min": sf.stock_min,
+                    "stock_max": sf.stock_max,
+                    "bodies_top": sf.bodies_top,
+                    "safe_z": sf.safe_z,
+                });
+                // The machined bodies' own box (the model box points).
+                if let Some((lo, hi)) = sf.model_box {
+                    out["model_min"] = json!(lo);
+                    out["model_max"] = json!(hi);
+                }
+                out
+            }
             Err(e) => json!({"error": e}),
         }
     }
@@ -2810,6 +3018,19 @@ impl<K: Kernel> Document<K> {
         for body in &bodies {
             self.cam_body_placed(body).map_err(invalid)?;
         }
+        // What holds the stock (FX2): apart from what is cut.
+        let held = self.cam_fixture_paths(setup).map_err(invalid)?;
+        for body in &bodies {
+            let path = self
+                .cam_path(self.body_component(body.body), &body.occurrence)
+                .map_err(invalid)?;
+            if held.iter().any(|(b, p)| *b == body.body && *p == path) {
+                return Err(invalid(format!(
+                    "{} is both a fixture and a body the setup machines: take it out of one.",
+                    self.body_name(body.body)
+                )));
+            }
+        }
         for (value, kind) in setup.values() {
             value.evaluate(self.parameters(), kind).map_err(invalid)?;
         }
@@ -2822,6 +3043,9 @@ impl<K: Kernel> Document<K> {
         // lathe, and neither a pick nor a flip of the axis that follows.
         if on_lathe && setup.wcs.mill_axes_set() {
             return Err(invalid(LATHE_AXES));
+        }
+        if on_lathe && !setup.fixtures.is_empty() {
+            return Err(invalid(fixture_library::ON_LATHE));
         }
         // A nest's sheet (mitcad#3362): kept by the nest, cut on a mill.
         if let Some(sheet) = &setup.nest {
@@ -3187,7 +3411,7 @@ impl<K: Kernel> Document<K> {
             && matches!(
                 op.kind,
                 OperationKind::Drill { .. }
-                    | OperationKind::Facing
+                    | OperationKind::Facing { .. }
                     | OperationKind::Chamfer2d { .. }
                     | OperationKind::RasterFinish { .. }
                     | OperationKind::WaterlineFinish { .. }
@@ -3363,6 +3587,7 @@ impl<K: Kernel> Document<K> {
             id,
             name: format!("Setup {}", cam.setups.len() + 1),
             bodies: Vec::new(),
+            fixtures: Vec::new(),
             stock: Stock::default(),
             stock_material: None,
             wcs: Default::default(),
@@ -3572,6 +3797,8 @@ impl<K: Kernel> Document<K> {
             lead_out: None,
             entry_positions: Vec::new(),
             tangential_extension: None,
+            notes: String::new(),
+            background: None,
             finishing_passes: None,
             finish_feedrate: None,
             repeat_finishing_pass: false,
@@ -3705,9 +3932,28 @@ impl<K: Kernel> Document<K> {
     /// " (3)" when that is taken; a copy of a copy numbers from the same
     /// name), not generated yet. Returns the copy's id.
     pub fn duplicate_cam_operation(&mut self, operation: u32) -> Result<u32, ModelError> {
+        self.duplicate_cam_operation_to(operation, None, None)
+    }
+
+    /// [`Self::duplicate_cam_operation`], the copy put into `setup` (its
+    /// own when none) at `index` (past the end: last; none: right after
+    /// it): Copy and Paste of operations (idea C2). Into another setup it
+    /// is checked as a move into it is (its tool on that setup's machine,
+    /// the flips) and is in no pattern; a copy right after its operation in
+    /// a pattern is in the pattern too.
+    pub fn duplicate_cam_operation_to(
+        &mut self,
+        operation: u32,
+        setup: Option<&SetupRef>,
+        index: Option<usize>,
+    ) -> Result<u32, ModelError> {
         let (s, o) = self.cam_operation_index(operation)?;
+        let target = match setup {
+            Some(setup) => self.cam_setup_index(setup)?,
+            None => s,
+        };
         let mut cam = self.state.cam.clone();
-        if cam.setups[s].operations.len() >= MAX_OPERATIONS {
+        if cam.setups[target].operations.len() >= MAX_OPERATIONS {
             return Err(invalid(format!(
                 "A setup has at most {MAX_OPERATIONS} operations."
             )));
@@ -3715,15 +3961,27 @@ impl<K: Kernel> Document<K> {
         let mut copy = cam.setups[s].operations[o].clone();
         let name = duplicate_name(&cam, &copy.name);
         copy.id = cam.take_id();
-        // A copy of a pattern's operation is in the pattern too, right
-        // after it (PT1).
-        if let Some(p) = cam.setups[s].pattern_of(operation) {
-            cam.setups[s].patterns[p].operations.push(copy.id);
-        }
         copy.name = name;
         copy.generated = None;
         let id = copy.id;
-        cam.setups[s].operations.insert(o + 1, copy);
+        let right_after = target == s && index.is_none_or(|i| i == o + 1);
+        if target != s {
+            self.check_cam_operation(&cam, &cam.setups[target], &copy)?;
+            self.cam_check_flips(&cam.setups[target], &copy)?;
+        }
+        // A copy of a pattern's operation right after it is in the pattern
+        // too (PT1).
+        if right_after && let Some(p) = cam.setups[s].pattern_of(operation) {
+            cam.setups[s].patterns[p].operations.push(id);
+        }
+        let operations = &mut cam.setups[target].operations;
+        let to = index.unwrap_or(o + 1).min(operations.len());
+        operations.insert(to, copy);
+        cam.setups[target].check_patterns_together().map_err(|e| {
+            invalid(format!(
+                "{e} Paste it before or after the pattern's operations."
+            ))
+        })?;
         self.commit_cam(cam, "Duplicate CAM Operation", id)
     }
 
@@ -3843,9 +4101,75 @@ impl<K: Kernel> Document<K> {
     /// fails for its own reason is kept as failed for the queries until
     /// its inputs change ([`CamFailures`], mitcad#2841).
     pub fn generate_cam(&mut self, setup: Option<&SetupRef>) -> Result<Value, ModelError> {
-        let indices: Vec<usize> = match setup {
-            Some(setup) => vec![self.cam_setup_index(setup)?],
-            None => (0..self.state.cam.setups.len()).collect(),
+        self.generate_cam_operations(setup, None)
+    }
+
+    /// [`Self::generate_cam`], of some operations of one milling setup when
+    /// `operations` is given (idea C3: Generate on an operation): each with
+    /// every earlier operation of the setup, which it may follow (kept
+    /// toolpaths cost nothing); the later ones are not computed and go out
+    /// of date where they follow it. The checks then see that part of the
+    /// program only (`checks_partial`): Simulate and Post check it whole.
+    pub fn generate_cam_operations(
+        &mut self,
+        setup: Option<&SetupRef>,
+        operations: Option<&[u32]>,
+    ) -> Result<Value, ModelError> {
+        let indices: Vec<usize> = match (setup, operations) {
+            (Some(setup), _) => vec![self.cam_setup_index(setup)?],
+            // Some operations without their setup: the setup they are in.
+            (None, Some(ids)) => {
+                let found = ids.first().and_then(|id| {
+                    self.state
+                        .cam
+                        .setups
+                        .iter()
+                        .position(|st| st.operations.iter().any(|o| o.id == *id))
+                });
+                match found {
+                    Some(index) => vec![index],
+                    None if ids.is_empty() => {
+                        return Err(invalid("Name the operations to generate."));
+                    }
+                    None => {
+                        return Err(invalid(format!("There is no operation {}.", ids[0])));
+                    }
+                }
+            }
+            (None, None) => (0..self.state.cam.setups.len()).collect(),
+        };
+        // The operations up to the last one asked, in the setup's order.
+        let only: Option<Vec<u32>> = match operations {
+            None => None,
+            Some(ids) => {
+                let [index] = indices[..] else {
+                    return Err(invalid("Name the operations to generate."));
+                };
+                let st = &self.state.cam.setups[index];
+                if self.cam_on_lathe(st) {
+                    return Err(invalid(
+                        "A lathe setup is generated whole: generate the setup.",
+                    ));
+                }
+                if ids.is_empty() {
+                    return Err(invalid("Name the operations to generate."));
+                }
+                if let Some(id) = ids
+                    .iter()
+                    .find(|id| !st.operations.iter().any(|o| o.id == **id))
+                {
+                    return Err(invalid(format!(
+                        "The setup {} has no operation {id}.",
+                        st.name
+                    )));
+                }
+                let last = st
+                    .operations
+                    .iter()
+                    .rposition(|o| ids.contains(&o.id))
+                    .unwrap_or(0);
+                Some(st.operations[..=last].iter().map(|o| o.id).collect())
+            }
         };
         let mut cam = self.state.cam.clone();
         let mut setups = Vec::new();
@@ -3855,7 +4179,7 @@ impl<K: Kernel> Document<K> {
                 setups.push(self.generate_turning(index, &mut cam)?);
                 continue;
             }
-            let run = self.compute_cam_setup(index, None);
+            let run = self.compute_cam_setup(index, only.as_deref());
             let rapid = run.machine.map_or(5000.0, |m| m.machine.rapid_feed);
             // The setup's own failure (its work frame, no machine) fails
             // every operation: it is reported as the setup's (mitcad#2841).
@@ -3902,6 +4226,7 @@ impl<K: Kernel> Document<K> {
                 Ok((program, places)) => {
                     let mut findings = Self::cam_findings(setup_ref, &run, &program);
                     self.cam_alone_findings(setup_ref, &run, &program, &mut findings);
+                    self.cam_fixture_findings(setup_ref, &run, &program, &mut findings);
                     Self::cam_findings_of_copies(&mut findings, &places, &run);
                     findings
                 }
@@ -3914,6 +4239,9 @@ impl<K: Kernel> Document<K> {
                 "findings": findings,
                 "spatial_checks_skipped": run.machine.is_some() && setup_ref.placement.is_none(),
             });
+            if only.is_some() {
+                value["checks_partial"] = json!(true);
+            }
             // No machine is the setup's error once an operation needs one.
             let needs_machine = run.operations.iter().any(|c| c.result.is_some());
             match (&run.frame, run.machine) {
@@ -3963,6 +4291,15 @@ impl<K: Kernel> Document<K> {
             .iter()
             .map(|op| self.cam_operation_json(op, self.cam_fingerprint(setup, &frame, machine, op)))
             .collect();
+        // Each operation's tool by name, for the browser's tool row under
+        // it (2026-12-12): none when the machine has no such tool.
+        if let Some(machine) = machine {
+            for (op, value) in setup.operations.iter().zip(operations.iter_mut()) {
+                if let Some(tool) = machine.tools.tools.iter().find(|t| t.number == op.tool) {
+                    value["tool_name"] = json!(tool.name);
+                }
+            }
+        }
         let lathe = self.cam_on_lathe(setup);
         if lathe {
             // An operation on the main spindle after the sub-spindle's: its
@@ -4198,19 +4535,42 @@ impl<K: Kernel> Document<K> {
     /// `selection` in the result and no `compare` or `record` (the
     /// setup's program last posted is the whole one). Every operation
     /// named is the whole program.
+    ///
+    /// With `gate.check` a milling program is checked first as Simulate
+    /// checks it (the post gate, H8, `post_gate`): with problems,
+    /// `{blocked, message, checks}` and no text, unless
+    /// `gate.write_anyway`; then the text lists them at its start and the
+    /// answer has `checks`. Without either, written as before.
     pub fn cam_post_json(
         &self,
         setup: &SetupRef,
         dialect: Option<&str>,
         units: Option<engine::Units>,
         operations: Option<&[u32]>,
+        copies: Option<&[u32]>,
+        gate: &crate::cam::simulate::PostGate,
     ) -> Result<Value, ModelError> {
         let index = self.cam_setup_index(setup)?;
         let selection = PostSelection::of(&self.state.cam.setups[index], operations)?;
         if self.cam_on_lathe(&self.state.cam.setups[index]) {
+            if copies.is_some() {
+                return Err(invalid(
+                    "A lathe setup has no toolpath patterns to post copies of.",
+                ));
+            }
             return self.turning_post_json(index, dialect, units, selection.as_ref());
         }
-        let setup = &self.state.cam.setups[index];
+        // Only some copies of the patterns (idea B3): the others skipped
+        // for this post alone.
+        let placed = match copies {
+            Some(copies) => Some(
+                self.state.cam.setups[index]
+                    .with_only_copies(copies)
+                    .map_err(invalid)?,
+            ),
+            None => None,
+        };
+        let setup = placed.as_ref().unwrap_or(&self.state.cam.setups[index]);
         let only = selection.as_ref().map(|s| s.ids.as_slice());
         let run = self.compute_cam_setup(index, only);
         let machine = run.machine.ok_or_else(|| invalid(NO_MACHINE))?;
@@ -4232,6 +4592,33 @@ impl<K: Kernel> Document<K> {
         if let Some(selection) = &selection {
             program.name = selection.name.clone();
         }
+        if let Some(copies) = copies {
+            let mut numbers: Vec<u32> = copies.to_vec();
+            numbers.sort_unstable();
+            numbers.dedup();
+            let list = numbers
+                .iter()
+                .map(u32::to_string)
+                .collect::<Vec<_>>()
+                .join(", ");
+            program.name = if numbers.len() == 1 {
+                format!("{} - copy {list} only", program.name)
+            } else {
+                format!("{} - copies {list} only", program.name)
+            };
+        }
+        // The post gate (H8), when asked (Post Process asks): held while
+        // Simulate finds problems, unless written anyway with them listed
+        // at its start.
+        let checks = if gate.check || gate.write_anyway {
+            self.cam_post_checks(&SetupRef::Id(setup.id), only, gate)?
+        } else {
+            Vec::new()
+        };
+        if !checks.is_empty() && !gate.write_anyway {
+            return Ok(post_gate::blocked_json(checks));
+        }
+        program.failed_checks = post_gate::failed_checks(&checks);
         let mut settings = Self::cam_post_settings(setup);
         if let Some(units) = units {
             settings.units = units;
@@ -4292,12 +4679,27 @@ impl<K: Kernel> Document<K> {
             "compare": compare,
             "record": record,
         });
+        // Warnings that write anyway (HR1: a drill larger than its holes,
+        // not accepted).
+        let warnings: Vec<String> = setup
+            .operations
+            .iter()
+            .filter(|o| only.is_none_or(|ids| ids.contains(&o.id)))
+            .filter_map(|o| self.cam_drill_oversize(setup, o))
+            .collect();
+        if !warnings.is_empty() {
+            value["warnings"] = json!(warnings);
+        }
         if let Some((post, _)) = &mine {
             value["my_post"] = json!({"name": post.name, "version": post.version,
                                       "base": post.base});
         }
         if let Some(selection) = &selection {
             selection.mark(&mut value);
+        }
+        // Written anyway (H8): the problems it was written with.
+        if !checks.is_empty() {
+            value["checks"] = json!(checks);
         }
         Ok(value)
     }

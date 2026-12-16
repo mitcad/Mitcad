@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+# A plate 10 thick from the file's own base feature, its top and bottom
+# rims rounded with 0.2 (12 items, mitcad#5120): a construction plane and
+# a split into two bodies (#1, #2), a move (#3), an extrusion that adds a
+# face next to the side's rounding (#4), a chamfer (#5), then two sketches
+# with their extrusions (#6, #7 the opening; #9, #10) and two roundings
+# (#8, #11). Fillet2 (#8, radius 0.2) rounds the opening's wall through the
+# corners of the rims' roundings: it fell back until port patches 1600 and
+# 1601 (mitcad#1427), and its seven named edges are read and the chain runs
+# on through the two turns of the wall's boundary since mitcad#1435 (they
+# were inferred from the history before). Every input read; the replay's
+# own final bodies are the stored ones (two bodies, 170 faces in the larger
+# one, its volume within 2e-8 of the file's).
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11
+replay matches: yes
+volume tolerance: 1e-6
+check time: 5

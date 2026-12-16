@@ -35,7 +35,9 @@
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UiSizes.hpp"
+#include "../view/ConstrainedCurveLook.hpp"
 #include "../view/PlaneAndConstructionColors.hpp"
+#include "../view/ProjectedCurveWidth.hpp"
 #include "../view/SelectionLook.hpp"
 #include "../view/SketchDashes.hpp"
 #include "../view/ViewPaintLayer.hpp"
@@ -187,6 +189,36 @@ DimensionShape onDevicePixels(const DimensionShape& shape, const QPainter& paint
     arrow.first = point(arrow.first);
   }
   return out;
+}
+
+// The straight pieces a dimension's halo is painted along (mitcad#4948):
+// its lines, its arcs' pieces and its arrowheads' outlines.
+std::vector<QLineF> haloPieces(const DimensionShape& shape) {
+  std::vector<QLineF> pieces(shape.lines.begin(), shape.lines.end());
+  for (const QPolygonF& arc : shape.arcs) {
+    appendPieces(pieces, arc);
+  }
+  for (const auto& [tip, towards] : shape.arrows) {
+    appendPieces(pieces, arrowHead(tip, towards), true);
+  }
+  return pieces;
+}
+
+// The bounds of a dimension's halo, view pixels.
+QRectF haloBounds(const DimensionShape& shape) {
+  QRectF bounds;
+  for (const QLineF& line : shape.lines) {
+    bounds |= QRectF(line.p1(), line.p2()).normalized();
+  }
+  for (const QPolygonF& arc : shape.arcs) {
+    bounds |= arc.boundingRect();
+  }
+  for (const auto& [tip, towards] : shape.arrows) {
+    bounds |= arrowHead(tip, towards).boundingRect();
+  }
+  // A level or upright line has no area of its own; its halo has.
+  const double grow = kDimensionHaloWidth / 2.0 + 1.0;
+  return bounds.adjusted(-grow, -grow, grow, grow);
 }
 
 // The part of the line through `at` along `direction` (not zero) inside
@@ -1069,6 +1101,11 @@ SketchOverlay::SketchOverlay(SketchController& controller, OcctViewer& view)
   connect(&m_c.viewer(), &OcctViewer::overlayInsetsChanged, this, &SketchOverlay::update);
   // The colours of the theme (the badge's box, the selection's).
   connect(&m_c.viewer(), &OcctViewer::themeChanged, this, &SketchOverlay::update);
+  // The dimensions' halos keep off the curves at their widths (mitcad#4948).
+  connect(&ProjectedCurveWidthNotifier::instance(), &ProjectedCurveWidthNotifier::changed, this,
+          &SketchOverlay::update);
+  connect(&ConstrainedCurveLookNotifier::instance(), &ConstrainedCurveLookNotifier::changed, this,
+          &SketchOverlay::update);
   // Painted once more when a navigation ends, which logs what the paints
   // during it did not (paint: nothing that depends on the camera is logged
   // while the view is navigated, mitcad#2296).
@@ -1325,6 +1362,21 @@ void SketchOverlay::logDimensionHaloCount(std::size_t count) {
   if (line != m_loggedDimensionHalos) {
     m_loggedDimensionHalos = line;
     qDebug().noquote() << QStringLiteral("Sketch dimension halos: %1").arg(line);
+  }
+}
+
+void SketchOverlay::logDimensionHalosOffCurves(std::size_t count, int clipped) {
+  if (!m_c.isActive() || !m_c.showDimensions()) {
+    return;
+  }
+  // "2 of 3, projected curves 4 px" (mitcad#4948).
+  const QString line = QStringLiteral("%1 of %2, projected curves %3 px")
+                           .arg(clipped)
+                           .arg(count)
+                           .arg(projectedCurveWidth(m_c.viewer().projectedLineWidth()));
+  if (line != m_loggedHalosOffCurves) {
+    m_loggedHalosOffCurves = line;
+    qDebug().noquote() << QStringLiteral("Sketch dimension halos off curves: %1").arg(line);
   }
 }
 
@@ -1841,6 +1893,13 @@ std::vector<SketchOverlay::Glyph> SketchOverlay::glyphs(const std::vector<Dimens
   const SymbolFilter& filter = m_c.symbolFilter();
   all.erase(std::remove_if(all.begin(), all.end(), [&filter](const Glyph& g) { return !filter.shows(g.type); }),
             all.end());
+  // No symbol to place (mitcad#4966): the outlines below, 65 places of
+  // each curve that the rows keep clear of, are not needed. A drawing
+  // inserted from a DXF has no constraints and tens of thousands of curves,
+  // which this went through at every paint and pointer move.
+  if (all.empty()) {
+    return {};
+  }
 
   std::vector<QRectF> dimensionRects;
   // Every value that can be drawn, also while Show dimensions hides them
@@ -2267,6 +2326,94 @@ void SketchOverlay::paintDimensionHalo(QPainter& painter, const DimensionShape& 
   }
 }
 
+QRectF SketchOverlay::dimensionHalosBounds(const std::vector<HaloItem>& halos) {
+  QRectF bounds;
+  for (const HaloItem& item : halos) {
+    if (item.shape != nullptr) {
+      bounds |= haloBounds(*item.shape);
+    }
+  }
+  return bounds;
+}
+
+std::vector<CurveStroke> SketchOverlay::curveStrokes(const SketchModel& model, const Projection& projection,
+                                                     const OcctViewer& viewer, const QRectF& area) {
+  std::vector<CurveStroke> strokes;
+  if (area.isEmpty() || !projection.toScreen || projection.pixel <= 0.0) {
+    return strokes;
+  }
+  const ConstrainedCurveLook& constrainedLook = viewer.constrainedCurveLook();
+  const double projectedWidth = projectedCurveWidth(viewer.projectedLineWidth());
+  // About 2 pixels apart, as the overlay's highlights sample them; on a
+  // curved face no longer than its straight pieces (mitcad#1853).
+  const double fine = projection.bend > 0.0 ? std::min(2.0 * projection.pixel, projection.bend)
+                                            : 2.0 * projection.pixel;
+  // A first look about 24 pixels apart finds the curves far from every
+  // halo without sampling them finely: a chord that long strays from its
+  // curve by less than its length.
+  constexpr double kCoarsePixels = 24.0;
+  const double coarse = std::max(fine, kCoarsePixels * projection.pixel);
+  for (const CurveData& c : model.curves) {
+    if (!c.axis.isEmpty()) {
+      continue;
+    }
+    // As OcctViewer::sketchCurveWidth draws it.
+    const double width = c.reference                               ? projectedWidth
+                         : constrainedLook.custom && c.constrained ? constrainedCurveWidth(constrainedLook.width)
+                                                                   : kPlainCurveWidth;
+    QPolygonF rough;
+    for (const V2& p : c.curve.sample(coarse)) {
+      rough << projection.toScreen(p);
+    }
+    const double grow = kCoarsePixels + width;
+    if (rough.isEmpty() || !rough.boundingRect().adjusted(-grow, -grow, grow, grow).intersects(area)) {
+      continue;
+    }
+    QPolygonF path;
+    for (const V2& p : c.curve.sample(fine)) {
+      path << projection.toScreen(p);
+    }
+    strokes.push_back(curveStroke(std::move(path), width));
+  }
+  return strokes;
+}
+
+int SketchOverlay::paintDimensionHalos(QPainter& painter, const std::vector<HaloItem>& halos, const QColor& halo,
+                                       const std::vector<CurveStroke>& curves, const QRectF& view) {
+  // Those that reach no curve painted as before; those that do into a
+  // layer of their own, which the curves' strokes are cut out of.
+  std::vector<const HaloItem*> meeting;
+  QRectF area;
+  const double opacity = painter.opacity();
+  for (const HaloItem& item : halos) {
+    if (item.shape == nullptr) {
+      continue;
+    }
+    if (!curves.empty() && haloMeetsCurves(haloPieces(*item.shape), kDimensionHaloWidth, curves)) {
+      meeting.push_back(&item);
+      area |= haloBounds(*item.shape);
+      continue;
+    }
+    painter.setOpacity(item.opacity);
+    paintDimensionHalo(painter, *item.shape, halo);
+  }
+  painter.setOpacity(opacity);
+  if (meeting.empty()) {
+    return 0;
+  }
+  HaloLayer layer(painter, area & view);
+  if (layer.isNull()) {
+    return static_cast<int>(meeting.size()); // off the view: nothing of them shows
+  }
+  for (const HaloItem* item : meeting) {
+    layer.painter().setOpacity(item->opacity);
+    paintDimensionHalo(layer.painter(), *item->shape, halo);
+  }
+  layer.keepOff(curves);
+  layer.drawOnto(painter);
+  return static_cast<int>(meeting.size());
+}
+
 void SketchOverlay::paintDimension(QPainter& painter, const DimensionShape& placed,
                                    const QRectF& rect, const QColor& color, const QColor& lines,
                                    bool driven, bool inactive) {
@@ -2631,6 +2778,14 @@ void SketchOverlay::paintChain(QPainter& painter, const QStringList& anchors, co
   }
 }
 
+void SketchOverlay::paintPreviewHalo(QPainter& painter, const DimensionShape& shape, const SketchModel& model) const {
+  const std::vector<HaloItem> halos{{&shape, painter.opacity()}};
+  const Projection proj = projection();
+  OcctViewer& viewer = m_c.viewer();
+  paintDimensionHalos(painter, halos, viewer.sketchHaloColor(),
+                      curveStrokes(model, proj, viewer, dimensionHalosBounds(halos)), QRectF(rect()));
+}
+
 void SketchOverlay::paintPreview(QPainter& painter, const ToolPreview& preview) const {
   for (const ToolPreview::Path& path : preview.paths) {
     QColor color = kPreviewColor;
@@ -2685,7 +2840,7 @@ void SketchOverlay::paintPreview(QPainter& painter, const ToolPreview& preview) 
     const SketchModel& model = preview.model != nullptr ? *preview.model : m_c.model();
     const DimensionShape shape = dimensionShape(d, model, projection(), dimensionText(d));
     if (shape.valid) {
-      paintDimensionHalo(painter, shape, m_c.viewer().sketchHaloColor());
+      paintPreviewHalo(painter, shape, model);
       const QRectF box = textRect(shape.textAt, shape.text);
       paintDimension(painter, shape, box, kPreviewColor, kPreviewColor, false);
       // Where the value was shown, for the log of where the placing click
@@ -2719,7 +2874,7 @@ void SketchOverlay::paintPreview(QPainter& painter, const ToolPreview& preview) 
     if (!shape.valid) {
       continue;
     }
-    paintDimensionHalo(painter, shape, m_c.viewer().sketchHaloColor());
+    paintPreviewHalo(painter, shape, value.model);
     if (!valuePlace) {
       paintDimension(painter, shape, field, kPreviewColor, kPreviewColor, false);
       continue;
@@ -3219,15 +3374,22 @@ void SketchOverlay::paint(QPainter& painter) {
       dimmedDimensions += dimmed.back() ? 1 : 0;
     }
     // All the halos first, then the lines, so that a halo never cuts
-    // another dimension's line (mitcad#633).
+    // another dimension's line (mitcad#633); kept off the sketch's curves
+    // (mitcad#4948).
     const QColor halo = m_c.viewer().sketchHaloColor();
+    std::vector<HaloItem> halos;
+    halos.reserve(layouts.size());
     for (std::size_t i = 0; i < layouts.size(); ++i) {
-      painter.setOpacity(dimmed[i] ? kThroughOpacity : 1.0);
-      paintDimensionHalo(painter, layouts[i].shape, halo);
+      halos.push_back({&layouts[i].shape, dimmed[i] ? kThroughOpacity : 1.0});
     }
+    const std::vector<CurveStroke> curves =
+        curveStrokes(model, projection(), m_c.viewer(), dimensionHalosBounds(halos) & QRectF(rect()));
+    painter.setOpacity(1.0);
+    const int offCurves = paintDimensionHalos(painter, halos, halo, curves, QRectF(rect()));
     painter.setOpacity(1.0);
     if (!navigating) {
       logDimensionHaloCount(layouts.size());
+      logDimensionHalosOffCurves(layouts.size(), offCurves);
     }
     for (std::size_t i = 0; i < layouts.size(); ++i) {
       const DimensionLayout& layout = layouts[i];

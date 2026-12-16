@@ -55,26 +55,36 @@ With the tubes' seams at the crossings the walks are split there and the
 pairs are taken for blends overlapping on the face between their edges
 (OverlappingStripes): unchanged (a follow-up).
 
+The search asks each pair of end SurfDatas once while the data structure is
+unchanged (contactsCrossOnceKnown), and contactsCrossOnce asks no extrema
+where the boxes of the contacts' pieces (a B-spline's poles) lie farther
+apart than the crossing's tolerance on every common face (contactPieceBox):
+on a face whose rim has many stripes every pair shares it, and the extrema
+of every pair for every third stripe made each rounding of a wrapped
+letter's cap 40 to 60 times slower (mitcad#4916). The results are the same.
+
 The patch's test and its before/after proof:
 third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4821.
 
 Upstream: new.
 
 diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
-index 90c7bb28..2ece0bc2 100644
+index f138ebc5..8e837de1 100644
 --- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
 +++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
-@@ -103,6 +103,9 @@
+@@ -103,6 +103,11 @@
  #include <Geom2dAPI_ProjectPointOnCurve.hxx>
  #include <Geom2dInt_GInter.hxx>
  #include <GeomAPI_IntCS.hxx>
 +#include <GeomAPI_ExtremaCurveCurve.hxx>
++#include <Bnd_Box.hxx>
++#include <map>
 +#include <math_Gauss.hxx>
 +#include <math_Vector.hxx>
  #include <GeomAPI_Interpolate.hxx>
  #include <NCollection_HArray1.hxx>
  #include <IntRes2d_IntersectionPoint.hxx>
-@@ -7520,6 +7523,541 @@ static void meetOnCurve(TopOpeBRepDS_DataStructure& DStr,
+@@ -7520,6 +7525,657 @@ static void meetOnCurve(TopOpeBRepDS_DataStructure& DStr,
    }
  }
  
@@ -85,6 +95,33 @@ index 90c7bb28..2ece0bc2 100644
 +// those ends, with no common vertex; past the crossings the three blends cut
 +// one another along their pairwise intersections, which run from the
 +// crossings to the one point where the three blends meet.
++
++// A box holding the piece [u1, u2] of contact line C: the box of the poles of
++// that piece of a B-spline (which holds the curve: mitcad#4916). False for
++// other curves, or where the piece cannot be taken.
++static bool contactPieceBox(const occ::handle<Geom_Curve>& C, const double u1, const double u2, Bnd_Box& B)
++{
++  const occ::handle<Geom_BSplineCurve> aSpline = occ::down_cast<Geom_BSplineCurve>(C);
++  if (aSpline.IsNull() || aSpline->IsPeriodic() || u1 < aSpline->FirstParameter() - Precision::PConfusion()
++      || u2 > aSpline->LastParameter() + Precision::PConfusion())
++  {
++    return false;
++  }
++  try
++  {
++    const occ::handle<Geom_BSplineCurve> aPiece = occ::down_cast<Geom_BSplineCurve>(aSpline->Copy());
++    aPiece->Segment(std::max(u1, aSpline->FirstParameter()), std::min(u2, aSpline->LastParameter()));
++    for (int i = 1; i <= aPiece->NbPoles(); i++)
++    {
++      B.Add(aPiece->Pole(i));
++    }
++  }
++  catch (Standard_Failure const&)
++  {
++    return false;
++  }
++  return !B.IsVoid();
++}
 +
 +// The crossing of the contacts of SurfDatas p and q on a face they share:
 +// their lines' one common point X inside both (p's side kp at tp, q's side
@@ -99,6 +136,49 @@ index 90c7bb28..2ece0bc2 100644
 +                              double&                             tq,
 +                              gp_Pnt&                             X)
 +{
++  // (Contacts whose pieces' boxes lie farther apart than the crossing's
++  // tolerance have no extremum the search below counts: where that holds for
++  // every pair of contacts on a common face, no crossing, without the curves'
++  // extrema, which took most of the time of roundings of many stripes on one
++  // face, mitcad#4916.)
++  bool aNear = false;
++  for (int i = 1; i <= 2 && !aNear; i++)
++  {
++    for (int j = 1; j <= 2 && !aNear; j++)
++    {
++      if (p->Index(i) <= 0 || p->Index(i) != q->Index(j) || p->IsOnCurve(i) || q->IsOnCurve(j))
++      {
++        continue;
++      }
++      const ChFiDS_FaceInterference& FP = p->Interference(i);
++      const ChFiDS_FaceInterference& FQ = q->Interference(j);
++      if (FP.LineIndex() <= 0 || FQ.LineIndex() <= 0)
++      {
++        continue;
++      }
++      const occ::handle<Geom_Curve>& CP = DStr.Curve(FP.LineIndex()).Curve();
++      const occ::handle<Geom_Curve>& CQ = DStr.Curve(FQ.LineIndex()).Curve();
++      const double p1 = std::min(FP.FirstParameter(), FP.LastParameter());
++      const double p2 = std::max(FP.FirstParameter(), FP.LastParameter());
++      const double q1 = std::min(FQ.FirstParameter(), FQ.LastParameter());
++      const double q2 = std::max(FQ.FirstParameter(), FQ.LastParameter());
++      if (CP.IsNull() || CQ.IsNull() || p2 - p1 <= Precision::PConfusion() || q2 - q1 <= Precision::PConfusion())
++      {
++        continue;
++      }
++      Bnd_Box aBP, aBQ;
++      aNear = !contactPieceBox(CP, p1, p2, aBP) || !contactPieceBox(CQ, q1, q2, aBQ);
++      if (!aNear)
++      {
++        aBP.Enlarge(11. * tol3d);
++        aNear = !aBP.IsOut(aBQ);
++      }
++    }
++  }
++  if (!aNear)
++  {
++    return false;
++  }
 +  int aFound = 0;
 +  for (int i = 1; i <= 2; i++)
 +  {
@@ -337,17 +417,63 @@ index 90c7bb28..2ece0bc2 100644
 +  int    Against = 0;
 +};
 +
++// The answers of contactsCrossOnce for ordered pairs of SurfDatas while the
++// data structure is unchanged (mitcad#4916): the stripes' search of their
++// triples asks the same pair once for every third stripe.
++struct ChFi3d_ContactsCrossing
++{
++  bool   Crossing = false;
++  int    Kp = 0, Kq = 0;
++  double Tp = 0., Tq = 0.;
++  gp_Pnt X;
++};
++typedef std::map<std::pair<const ChFiDS_SurfData*, const ChFiDS_SurfData*>, ChFi3d_ContactsCrossing>
++  ChFi3d_ContactsCrossings;
++
++// contactsCrossOnce, its answer kept in theKnown.
++static bool contactsCrossOnceKnown(ChFi3d_ContactsCrossings&           theKnown,
++                                   const TopOpeBRepDS_DataStructure&   DStr,
++                                   const occ::handle<ChFiDS_SurfData>& p,
++                                   const occ::handle<ChFiDS_SurfData>& q,
++                                   const double                        tol3d,
++                                   int&                                kp,
++                                   int&                                kq,
++                                   double&                             tp,
++                                   double&                             tq,
++                                   gp_Pnt&                             X)
++{
++  const std::pair<const ChFiDS_SurfData*, const ChFiDS_SurfData*> aKey(p.get(), q.get());
++  auto                                                            it = theKnown.find(aKey);
++  if (it == theKnown.end())
++  {
++    ChFi3d_ContactsCrossing aC;
++    aC.Crossing = contactsCrossOnce(DStr, p, q, tol3d, aC.Kp, aC.Kq, aC.Tp, aC.Tq, aC.X);
++    it          = theKnown.emplace(aKey, aC).first;
++  }
++  if (it->second.Crossing)
++  {
++    kp = it->second.Kp;
++    kq = it->second.Kq;
++    tp = it->second.Tp;
++    tq = it->second.Tq;
++    X  = it->second.X;
++  }
++  return it->second.Crossing;
++}
++
 +// Three open stripes S whose ends reach past one another (see above), their
 +// end SurfData each split where its contacts cross the other two's, the
 +// piece past the crossings bounded by the blends' intersections, on no face,
 +// and ending in the point where the three meet (a blend ending in a point of
 +// its surface, as ChFi3d_FilDS takes it). What the corners at those ends put
 +// into the data structure (the ends' curves on the third tube and their
-+// points) goes. Nothing is changed where any step fails.
++// points) goes. Nothing is changed where any step fails. theKnown keeps the
++// contacts' crossings asked (valid while nothing is changed).
 +static bool threeBlendsMeet(TopOpeBRepDS_DataStructure&             DStr,
 +                            const occ::handle<ChFiDS_Stripe>        S[3],
 +                            const double                            tol3d,
-+                            NCollection_Sequence<ChFi3d_BlendsMeet>& theMeets)
++                            NCollection_Sequence<ChFi3d_BlendsMeet>& theMeets,
++                            ChFi3d_ContactsCrossings&               theKnown)
 +{
 +  for (int s = 0; s < 3; s++)
 +  {
@@ -377,7 +503,7 @@ index 90c7bb28..2ece0bc2 100644
 +    }
 +    for (int p = 0; p < 3 && aOk; p++)
 +    {
-+      aOk = contactsCrossOnce(DStr, F[p], F[(p + 1) % 3], tol3d, kA[p], kB[p], tA[p], tB[p], X[p]);
++      aOk = contactsCrossOnceKnown(theKnown, DStr, F[p], F[(p + 1) % 3], tol3d, kA[p], kB[p], tA[p], tB[p], X[p]);
 +    }
 +    // (Each stripe's two sides crossing the other two's.)
 +    for (int s = 0; s < 3 && aOk; s++)
@@ -616,7 +742,7 @@ index 90c7bb28..2ece0bc2 100644
  // Whether the blend of SurfData SB, whose side OnB rolls on the contact line
  // C (from T1 to T2) of another blend, runs along C against it: its own line
  // there (before it is replaced by C) runs the other way.
-@@ -11520,6 +12058,101 @@ void ChFi3d_Builder::Compute()
+@@ -11532,6 +12188,105 @@ void ChFi3d_Builder::Compute()
          }
        }
      }
@@ -679,6 +805,7 @@ index 90c7bb28..2ece0bc2 100644
 +        return false;
 +      };
 +      NCollection_List<occ::handle<ChFiDS_Stripe>> aMet;
++      ChFi3d_ContactsCrossings                     aKnown;
 +      for (int i = 1; i <= aFree.Length(); i++)
 +      {
 +        for (int j = i + 1; j <= aFree.Length() && !aMet.Contains(aFree(i)); j++)
@@ -699,14 +826,17 @@ index 90c7bb28..2ece0bc2 100644
 +            try
 +            {
 +              OCC_CATCH_SIGNALS
-+              aCut = threeBlendsMeet(DStr, aThree, tolapp3d, aThreeMeets);
++              aCut = threeBlendsMeet(DStr, aThree, tolapp3d, aThreeMeets, aKnown);
 +            }
 +            catch (Standard_Failure const&)
 +            {
 +              aCut = false;
++              aKnown.clear();
 +            }
 +            if (aCut)
 +            {
++              // (The data structure changed: the crossings are asked again.)
++              aKnown.clear();
 +              aMet.Append(aFree(i));
 +              aMet.Append(aFree(j));
 +              aMet.Append(aFree(k));
@@ -718,7 +848,7 @@ index 90c7bb28..2ece0bc2 100644
      const auto areCut = [&](const occ::handle<ChFiDS_Stripe>& S1,
                              const occ::handle<ChFiDS_Stripe>& S2) {
        NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itCA(aCutA), itCB(aCutB);
-@@ -11712,6 +12345,12 @@ void ChFi3d_Builder::Compute()
+@@ -11724,6 +12479,12 @@ void ChFi3d_Builder::Compute()
                    aCutAgainst(ip),
                    10. * tolapp3d);
      }

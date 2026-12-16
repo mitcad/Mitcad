@@ -34,7 +34,7 @@ $panels = Join-Path $PSScriptRoot 'cli/tests/build_panels.mitcad'
 $design = Join-Path $work "$Name.mitcad"
 
 function Run-Cli([string]$What, [string[]]$Arguments) {
-  $output = & $Cli @Arguments 2>&1
+  $output = Ui-Run $Cli @Arguments
   if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli ${What}: $($output -join ' / ')" }
 }
 

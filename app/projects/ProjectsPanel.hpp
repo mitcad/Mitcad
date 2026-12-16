@@ -121,7 +121,8 @@ public:
     // makes (mitcad#3547): the remembered one or the question's answer;
     // none when the question is canceled (nothing is named then). Hybrid
     // without it.
-    std::function<std::optional<QString>()> chooseDesignPreset;
+    // The project the design is made in (mitcad#4973: its design policy).
+    std::function<std::optional<QString>(const QString& root)> chooseDesignPreset;
   };
 
   // The kinds of rows. Message: the refusal of a name typed, below the row

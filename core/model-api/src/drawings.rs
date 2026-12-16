@@ -196,6 +196,14 @@ pub(super) struct EditDrawingCommand {
     thick_width: Option<Option<f64>>,
     #[serde(default, deserialize_with = "present")]
     extra_thick_width: Option<Option<f64>>,
+    /// Its Length Display (mitcad#5022): `decimal`, `fractional_inches`
+    /// or `feet_inches`, on its inch and foot sheets.
+    #[serde(default)]
+    length_display: Option<mitcad_model::LengthDisplay>,
+    /// Its Fraction Precision (mitcad#5022): 2, 4, 8, 16, 32 or 64;
+    /// `null`: 64.
+    #[serde(default, deserialize_with = "present")]
+    fraction_precision: Option<Option<u8>>,
 }
 
 impl EditDrawingCommand {
@@ -220,6 +228,8 @@ impl EditDrawingCommand {
             || self.thin_width.is_some()
             || self.thick_width.is_some()
             || self.extra_thick_width.is_some()
+            || self.length_display.is_some()
+            || self.fraction_precision.is_some()
     }
 }
 
@@ -956,8 +966,18 @@ pub(super) enum ScaleInput {
     Given(f64),
 }
 
-/// A scale in a command: `"1:2"`, `"2:1"` or a number; `"parent"` or null
-/// for the parent's; `"fit"` for one that fits the sheet.
+/// The architectural notation of a scale a command gives as one
+/// (mitcad#5022), as the drawing writes it: `5/8" = 1'-0"`.
+pub(super) fn scale_notation_of(value: &Value) -> Option<String> {
+    value
+        .as_str()
+        .and_then(mitcad_model_drawing::parse_architectural_scale)
+        .map(|(_, text)| text)
+}
+
+/// A scale in a command: `"1:2"`, `"2:1"`, an architectural scale
+/// (`"3/4\" = 1'"`, mitcad#5022) or a number; `"parent"` or null for the
+/// parent's; `"fit"` for one that fits the sheet.
 pub(super) fn scale_value(value: &Value) -> Result<ScaleInput, ApiError> {
     let scale = match value {
         Value::Null => return Ok(ScaleInput::Parent),
@@ -970,7 +990,8 @@ pub(super) fn scale_value(value: &Value) -> Result<ScaleInput, ApiError> {
     match scale {
         Some(s) if s.is_finite() && s > 0.0 => Ok(ScaleInput::Given(s)),
         _ => Err(ApiError(format!(
-            "a scale is \"1:2\", \"2:1\", a positive number, \"parent\" or \"fit\", not {value}"
+            "a scale is \"1:2\", \"2:1\", an architectural scale such as 3/4\" = 1', a positive \
+             number, \"parent\" or \"fit\", not {value}"
         ))),
     }
 }
@@ -2217,6 +2238,15 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 }
                 if let Some(width) = c.extra_thick_width {
                     changed.defaults.extra_thick_width = width;
+                }
+                // Its Length Display and Fraction Precision (mitcad#5022):
+                // every length on its inch and foot sheets follows; a
+                // precision not offered is refused in words when kept.
+                if let Some(display) = c.length_display {
+                    changed.defaults.length_display = display;
+                }
+                if let Some(precision) = c.fraction_precision {
+                    changed.defaults.fraction_precision = precision;
                 }
                 let label = if c.changes_defaults() {
                     format!("Edit {}", old.name)
@@ -3601,13 +3631,12 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             }
         }
         // The title block's scale: the first base view's.
-        let scale = sheet
-            .views
-            .iter()
-            .find(|v| matches!(v.kind, ViewKind::Base { .. }))
-            .or(sheet.views.first())
-            .map_or(1.0, |v| sheet.scale(v.id));
+        let scale = sheet.title_scale_view().map_or(1.0, |v| sheet.scale(v.id));
         let mut info = TitleInfo {
+            // An architectural scale as it was chosen (mitcad#5022).
+            scale_text: sheet
+                .title_scale_view()
+                .and_then(|v| sheet.scale_notation(v.id)),
             title: sheet
                 .title_block
                 .title
@@ -3877,6 +3906,9 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                         // Its own properties (mitcad#4505): Sheet… and
                         // the title block editor list them.
                         "properties": t.properties,
+                        // Its revision table, null for none (mitcad#5159:
+                        // Add Revision… says when it draws none).
+                        "revision_table": t.revision_table,
                     })),
                     "units": sheet.units,
                     "annotations": sheet.annotations,
@@ -4038,7 +4070,13 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                             }
                         }
                     }
-                    value["scale"] = json!(scale_text(drawn.composed.scale));
+                    // An architectural scale as it was chosen (mitcad#5022).
+                    value["scale"] = json!(
+                        sheet
+                            .title_scale_view()
+                            .and_then(|v| sheet.scale_notation(v.id))
+                            .unwrap_or_else(|| scale_text(drawn.composed.scale))
+                    );
                     value["warnings"] = json!(drawn.composed.warnings);
                     value["annotations"] = json!(drawn.annotations);
                     value["model_items"] = json!(drawn.model_items);
@@ -4052,6 +4090,9 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                     value["frame"] = json!([frame_min, frame_max]);
                     value["title_box"] = json!([box_min, box_max]);
                     value["title_block_layout"] = json!(editable.title_block);
+                    // Its revision table, or null (mitcad#5159): the
+                    // editor's Revision table starts from it.
+                    value["revision_table_layout"] = json!(editable.revision_table);
                     if query.geometry {
                         value["groups"] = match &query.known_shading {
                             Some(known) => groups_json_known(&drawn.composed.sheet, &runs, known),
@@ -4107,6 +4148,10 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             "thin_width": drawing.defaults.thin_width,
             "thick_width": drawing.defaults.thick_width,
             "extra_thick_width": drawing.defaults.extra_thick_width,
+            // Its Length Display and Fraction Precision (mitcad#5022): the
+            // precision is given even while it is left out.
+            "length_display": drawing.defaults.length_display.name(),
+            "fraction_precision": drawing.defaults.fraction_precision(),
             "widths": drawing.defaults.line_widths(),
         });
         if missed {
@@ -4365,6 +4410,12 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             ScaleInput::Given(s) => Some(s),
             _ => None,
         };
+        // An architectural scale keeps its notation (mitcad#5022).
+        let scale_notation = c
+            .scale
+            .as_ref()
+            .and_then(scale_notation_of)
+            .filter(|_| scale.is_some());
         // Where it goes: its anchor's place, or where its middle goes; with
         // no place given, away from the other views in this direction.
         let mut place: Option<P2> = None;
@@ -4532,6 +4583,7 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             kind,
             place: place.unwrap_or([0.0, 0.0]),
             scale,
+            scale_notation,
             style: c.style,
             label: c.label.clone().filter(|l| !l.trim().is_empty()),
             label_offset: None,
@@ -4838,6 +4890,9 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                 }
             }
             if let Some(scale) = &c.scale {
+                // An architectural scale keeps its notation (mitcad#5022);
+                // any other scale writes its ratio.
+                view.scale_notation = scale_notation_of(scale);
                 match scale_value(scale)? {
                     // A base view has no parent: its automatic scale is
                     // the one that fits the sheet, as when it was added.
@@ -5602,6 +5657,7 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             let sheet = &mut changed.sheets[si];
             let i = sheet.view_index(id).expect("found");
             sheet.views[i].scale = Some(s);
+            sheet.views[i].scale_notation = None;
             align(sheet);
         }
         // A section made a revolved cross-section turns about the middle
@@ -6102,15 +6158,18 @@ fn view_json(sheet: &DrawingSheet, view: &DrawingView) -> Value {
         "parent": view.kind.parent(),
         "place": view.place,
         "scale": sheet.scale(view.id),
-        "scale_text": scale_text(sheet.scale(view.id)),
+        // An architectural scale as it was chosen (mitcad#5022), else 1:n.
+        "scale_text": sheet.scale_text(view.id),
         "own_scale": view.scale.is_some(),
         // What it would be without its own: its parent's (twice that for
         // a detail), 1:1 for a base view.
-        "automatic_scale": scale_text(match &view.kind {
-            ViewKind::Base { .. } => 1.0,
-            ViewKind::Detail { parent, .. } => 2.0 * sheet.scale(*parent),
-            kind => kind.parent().map_or(1.0, |p| sheet.scale(p)),
-        }),
+        "automatic_scale": match &view.kind {
+            ViewKind::Base { .. } => scale_text(1.0),
+            ViewKind::Detail { parent, .. } => scale_text(2.0 * sheet.scale(*parent)),
+            kind => kind
+                .parent()
+                .map_or_else(|| scale_text(1.0), |p| sheet.scale_text(p)),
+        },
         "style": sheet.style(view.id),
         "own_style": view.style.is_some(),
         // Why its style's hidden_lines draws nothing (mitcad#2447):

@@ -17,7 +17,9 @@
 //! containers before a step that stored a new version of its triangles as
 //! its `versions`): a conversion of the body into
 //! a solid is tried as Convert Mesh on the body brought in, rebuilt as
-//! planes and cylinders and else as a solid of planar faces, each taken
+//! planes and cylinders (rounds whose chords lie within the tolerance as
+//! arcs, mitcad#5013) and else as a solid of planar faces (curved regions
+//! stay planar facets), each within [`CONVERT_TOLERANCE`] and taken
 //! only where the file's history after the step confirms it; where neither
 //! does and the file's stored bodies stand in, the mesh body is hidden at
 //! the end, as Convert Mesh hides the mesh it makes a solid of. Another
@@ -51,7 +53,11 @@ pub(crate) const CONVERT_MESH: &str = "Convert Mesh";
 
 /// The tolerance (mm) a conversion's candidates rebuild the mesh within:
 /// the import's default geometric tolerance (mitcad#224); the file's own
-/// setting is not decoded.
+/// setting is not decoded. (mitcad#5013: within 0.05 mm the reported
+/// backplate's rounds, whose chords lie 0.028 and 0.031 mm off them, came in
+/// as arcs within 12 µm of the file's, but later items then met the
+/// micrometre differences between the two fits and no longer matched the
+/// history; left at the geometric tolerance until the replay takes them.)
 const CONVERT_TOLERANCE: f64 = 0.01;
 
 /// Why a conversion of a mesh body has no candidate.
@@ -391,7 +397,8 @@ impl<K: ImportKernel> Importer<'_, K> {
     /// A timeline step on mesh bodies whose type is not decoded
     /// (mitcad#2899): a conversion's candidates, Convert Mesh on its one
     /// mesh body rebuilt as planes and cylinders, then as a solid of planar
-    /// faces (each a guess the file's history must confirm: the step's own
+    /// faces, both within [`CONVERT_TOLERANCE`] (each a guess the file's
+    /// history must confirm: the step's own
     /// settings are not decoded); why another step is not translated;
     /// `None` for an item that is no step on a mesh body.
     pub(crate) fn mesh_step(
@@ -441,7 +448,10 @@ impl<K: ImportKernel> Importer<'_, K> {
         };
         let candidates = [
             ("analytic", "the mesh rebuilt as planes and cylinders"),
-            ("faceted", "the mesh made a solid of planar faces"),
+            (
+                "faceted",
+                "the mesh made a solid of planar faces, its curved regions as planar facets",
+            ),
         ]
         .into_iter()
         .map(|(mode, note)| {

@@ -344,6 +344,11 @@ ShapePtr with_touching_lines(const ShapePtr& result, const TouchingApart& apart)
     if (inside.empty()) {
       return result;
     }
+    // (mitcad#5052) The copy's faces with their edges' curves on them
+    // before the faces are rebuilt (the edges put inside get curves on the
+    // rebuilt faces in place): a face whose curves changed is checked as a
+    // changed one (FaceCurves).
+    const FaceCurves curves_before(own->occt());
     const occ::handle<BRepTools_ReShape> reshape = new BRepTools_ReShape();
     const occ::handle<BRepTools_History> history = new BRepTools_History();
     for (const auto& [f, edges] : inside) {
@@ -357,7 +362,7 @@ ShapePtr with_touching_lines(const ShapePtr& result, const TouchingApart& apart)
     }
     const TopoDS_Shape shape = reshape->Apply(own->occt());
     ShapeMap kept;
-    TopExp::MapShapes(own->occt(), TopAbs_FACE, kept);
+    curves_before.add_kept(kept);
     if (!is_valid_where_changed(shape, kept)) {
       return result;
     }

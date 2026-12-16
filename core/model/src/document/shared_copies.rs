@@ -11,8 +11,11 @@
 //! A component placed below is shared, with everything placed in it, when
 //!
 //! - none of the components the caller names (`copy_also`: those whose
-//!   occurrences or bodies it treats one placement at a time) is it or is
-//!   placed in it,
+//!   occurrences or bodies it treats one placement at a time; the `.f3d`
+//!   import names those whose occurrences its captured positions place
+//!   differently in different copies, not those every copy places alike,
+//!   as a `capture_position` feature reads nothing around its component,
+//!   mitcad#5174) is it or is placed in it,
 //! - none of them is linked, made by a feature or given bodies by one,
 //!   and none has a feature after the timeline marker (a copy takes the
 //!   features before it only), and
@@ -22,7 +25,12 @@
 //!   them (an assembly read, a Position, a flexible occurrence's
 //!   placements, a cut scope), so that its result is the same wherever
 //!   they are placed. A feature without a result counts as reading the
-//!   assembly.
+//!   assembly. The placements of the occurrences that a feature's link
+//!   to another component's geometry passes through on the part of its two
+//!   paths from the root both share are not read of the assembly around
+//!   (mitcad#5053): they cancel out of the link's transform
+//!   (`links.rs`), so a sketch of a component that projects a sibling's
+//!   edges is the same wherever their parent is placed.
 //!
 //! The others are copied as Make Unique copies them.
 
@@ -30,9 +38,11 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::copy::CopySource;
 use super::{ComponentCopy, Document, ModelError, invalid};
+use crate::assembly::Assembly;
 use crate::features::FeatureDef;
 use crate::ids::{ComponentUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
+use crate::links::OccurrenceLinkExt;
 use crate::recompute::{FeatureStatus, Read};
 
 /// What the features of a component read outside the component.
@@ -308,6 +318,7 @@ impl<K: Kernel> Document<K> {
                 }
                 continue;
             };
+            let cancelling = cancelling_placements(a, &f.def, f.component);
             for read in &output.reads {
                 match read {
                     Read::SheetRules(uid, _)
@@ -327,6 +338,8 @@ impl<K: Kernel> Document<K> {
                         }
                     }
                     Read::BodyIn(c, _, _) | Read::BodiesIn(c, _) => reach.note(f.uid, Some(*c)),
+                    // (Not those that cancel out of its links' transforms.)
+                    Read::Placement(o, _) if cancelling.contains(o) => {}
                     Read::Placement(o, _) => reach.note(f.uid, a.occurrence(*o).map(|o| o.parent)),
                     Read::Flexed(..)
                     | Read::Assembly(_)
@@ -345,4 +358,38 @@ impl<K: Kernel> Document<K> {
         }
         out
     }
+}
+
+/// The occurrences whose placements cancel out of the transforms of the
+/// links of feature `def` of `component` to other components' geometry
+/// (mitcad#5053): those on the part of a link's source path and target
+/// path (the stored one and the one it resolves to) that both share from
+/// the root, `T = placement(target)⁻¹ · placement(source)` (`links.rs`).
+/// The evaluation reads their placements as it reads the others' (so that
+/// the recompute cache sees an occurrence of the paths go), but the
+/// result does not depend on them. An occurrence that a link passes
+/// through after the shared part is not among them.
+fn cancelling_placements(
+    a: &Assembly,
+    def: &FeatureDef,
+    component: ComponentUid,
+) -> BTreeSet<OccurrenceUid> {
+    let mut cancelling = BTreeSet::new();
+    let mut needed = BTreeSet::new();
+    for link in crate::policy::feature_links(def) {
+        let source = &link.source.0;
+        let resolved = link.target_path(a, component).ok();
+        for target in std::iter::once(link.target.0.as_slice()).chain(resolved.as_deref()) {
+            let shared = source
+                .iter()
+                .zip(target)
+                .take_while(|(s, t)| s == t)
+                .count();
+            cancelling.extend(source[..shared].iter().copied());
+            needed.extend(source[shared..].iter().copied());
+            needed.extend(target[shared..].iter().copied());
+        }
+    }
+    cancelling.retain(|o| !needed.contains(o));
+    cancelling
 }

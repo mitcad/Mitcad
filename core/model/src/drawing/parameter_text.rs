@@ -10,9 +10,12 @@
 //! shows the reference itself.
 //!
 //! In a title block field the reference is one more of the names in
-//! braces ([`super::template_def::fill`]); in a note only the references
-//! are filled in, its other braces staying as they are. A parameter
-//! renamed takes its references along ([`Drawing::rename_parameter`]).
+//! braces ([`super::template_def::fill`]). In a note or a text the
+//! references are filled in, and so are the other names in braces that
+//! name a property of what it is about (mitcad#5049: `{Mass}`, `{Area}`,
+//! `{Identity/Customer}`, [`fill_names`]); a name that names nothing
+//! stays as written. A parameter renamed takes its references along
+//! ([`Drawing::rename_parameter`]).
 
 use super::annotate_def::{AnnotationType, SketchItem};
 use super::def::Drawing;
@@ -42,6 +45,26 @@ pub fn referenced(key: &str) -> Option<&str> {
 /// reference whose value is none stays as written, and so do braces that
 /// are not a reference and a brace that is not closed.
 pub fn fill_references(text: &str, value: &mut dyn FnMut(&str) -> Option<String>) -> String {
+    fill_names(text, &mut |name| match name {
+        Named::Parameter(name) => value(name),
+        Named::Property(_) => None,
+    })
+}
+
+/// What a name in a text's braces names (mitcad#5049): a parameter
+/// (`{param:Length}`: `Length`) or, any other name, a property of what
+/// the text is about (`{Mass}`, `{Identity/Customer}`: the name as
+/// written, spaces around it left out).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Named<'a> {
+    Parameter(&'a str),
+    Property(&'a str),
+}
+
+/// A text with each name in braces replaced by `value` of what it names
+/// ([`Named`]); a name whose value is none stays as written, and so do
+/// empty braces and a brace that is not closed.
+pub fn fill_names(text: &str, value: &mut dyn FnMut(Named<'_>) -> Option<String>) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(open) = rest.find('{') {
@@ -51,16 +74,25 @@ pub fn fill_references(text: &str, value: &mut dyn FnMut(&str) -> Option<String>
             .find(['{', '}'])
             .filter(|end| after.as_bytes()[*end] == b'}')
             .map(|close| (close, &after[..close]));
-        match inside.and_then(|(close, key)| Some((close, referenced(key)?))) {
-            Some((close, name)) => {
-                match value(name) {
+        let named = inside.and_then(|(close, key)| {
+            let named = match referenced(key) {
+                Some(name) => Named::Parameter(name),
+                // `{param:}` names nothing, as `{}` does.
+                None if key.trim().is_empty() || is_parameter_prefix(key) => return None,
+                None => Named::Property(key.trim()),
+            };
+            Some((close, named))
+        });
+        match named {
+            Some((close, named)) => {
+                match value(named) {
                     Some(v) => out.push_str(&v),
                     None => out.push_str(&rest[open..open + close + 2]),
                 }
                 rest = &after[close + 1..];
             }
             None => {
-                // Not a reference: the brace as it is, and on from there.
+                // Names nothing: the brace as it is, and on from there.
                 out.push('{');
                 rest = after;
             }
@@ -68,6 +100,14 @@ pub fn fill_references(text: &str, value: &mut dyn FnMut(&str) -> Option<String>
     }
     out.push_str(rest);
     out
+}
+
+/// Whether a name in braces is a parameter's prefix without a name
+/// (`param:`).
+fn is_parameter_prefix(key: &str) -> bool {
+    let key = key.trim();
+    key.get(..PARAMETER_PREFIX.len())
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(PARAMETER_PREFIX))
 }
 
 /// The parameters a text refers to, each once, in order.
@@ -169,6 +209,50 @@ mod tests {
         assert_eq!(fill("a {b {param:Maker}}"), "a {b ACME}");
         assert_eq!(fill("ÄÖ {param:Maker}ü"), "ÄÖ ACMEü");
         assert_eq!(fill(""), "");
+    }
+
+    #[test]
+    fn other_names_are_filled_in_as_properties_and_unknown_ones_kept() {
+        let mut asked: Vec<String> = Vec::new();
+        let mut fill = |text: &str| {
+            fill_names(text, &mut |named| match named {
+                Named::Parameter(name) => values(name),
+                Named::Property(key) => {
+                    asked.push(key.to_owned());
+                    match key {
+                        "Mass" => Some("1.250 kg".to_owned()),
+                        "Identity/Customer" => Some("Initech".to_owned()),
+                        _ => None,
+                    }
+                }
+            })
+        };
+        assert_eq!(
+            fill("Mass: {Mass}, L = {param:Length}"),
+            "Mass: 1.250 kg, L = 120 mm"
+        );
+        assert_eq!(fill("{ Identity/Customer }"), "Initech");
+        // A name that names nothing stays as written, and so do empty
+        // braces, a parameter's prefix alone and a brace not closed.
+        assert_eq!(
+            fill("{title} {x} {param:Width}"),
+            "{title} {x} {param:Width}"
+        );
+        assert_eq!(
+            fill("{} { } {param:} open { brace"),
+            "{} { } {param:} open { brace"
+        );
+        assert_eq!(fill("a {b {Mass}}"), "a {b 1.250 kg}");
+        assert_eq!(fill("ÄÖ {Mass}ü"), "ÄÖ 1.250 kgü");
+        assert_eq!(
+            asked,
+            ["Mass", "Identity/Customer", "title", "x", "Mass", "Mass"]
+        );
+        // The parameters' own filling is as it was: other names untouched.
+        assert_eq!(
+            fill_references("Mass: {Mass} {param:Maker}", &mut values),
+            "Mass: {Mass} ACME"
+        );
     }
 
     #[test]

@@ -755,11 +755,39 @@ pub(super) fn mounts_in_top(top: &LinkTop, mounts: Vec<SourceMount>) -> Vec<Sour
     let inverse = crate::assembly::inverse(&top.placement);
     mounts
         .into_iter()
-        .map(|m| SourceMount {
-            frame: inverse.after(&m.frame),
-            ..m
+        .map(|m| {
+            // A frame of a component placed in the one component keeps
+            // its way from there (mitcad#4955); one of the one component
+            // itself is the link's own.
+            let inside = m.inside.as_ref().and_then(|i| match i.path.split_first() {
+                Some((first, rest)) if *first == top.occurrence && !rest.is_empty() => {
+                    Some(super::mounts::FrameInside {
+                        path: rest.to_vec(),
+                        local: i.local,
+                    })
+                }
+                _ => None,
+            });
+            SourceMount {
+                frame: inverse.after(&m.frame),
+                inside,
+                ..m
+            }
         })
         .collect()
+}
+
+/// Where a frame of a design linked with its components rides
+/// (mitcad#4955): the component made here for the frame's component and
+/// the frame in its coordinates. None for a frame of the root (or of the
+/// one component the link stands for) and for one whose component is not
+/// made here (a part not chosen).
+fn frame_home(placed: &PlacedTree, mount: &SourceMount) -> Option<(ComponentUid, Transform)> {
+    let inside = mount.inside.as_ref()?;
+    let mut path = inside.path.clone();
+    let variant = placed.map_path(Variant::ROOT, &mut path)?;
+    let component = *placed.components.get(&variant)?;
+    Some((component, inside.local))
 }
 
 /// What a link that stands for its design's one component (mitcad#2429)
@@ -1539,7 +1567,62 @@ impl DocState {
             });
         }
         self.take_inner_flex(read, &placed);
+        self.seat_tree_frames(made, &read.mounts, &placed, &tree)?;
         Ok(tree)
+    }
+
+    /// The mount frames of the design's components ride on the components
+    /// made for them (mitcad#4955): each frame's joint origin, which the
+    /// insert made in the linked component `made` at the root's frame, goes
+    /// into the component made for the frame's component, at the frame in
+    /// its coordinates, after what was made for the tree (its uid kept, so
+    /// that the insert's frames and plan still name it). A rod clevis
+    /// joined to a rod's end frame then follows the rod when the design's
+    /// slider moves it. Frames of the root stay in `made`.
+    fn seat_tree_frames(
+        &mut self,
+        made: ComponentUid,
+        mounts: &[SourceMount],
+        placed: &PlacedTree,
+        tree: &LinkTree,
+    ) -> Result<(), ModelError> {
+        // The last feature made for the tree: the frames go after it.
+        let last = |state: &Self| {
+            tree.components
+                .iter()
+                .map(|c| c.feature)
+                .chain(tree.features.iter().map(|f| f.feature))
+                .filter_map(|uid| state.position(uid))
+                .max()
+        };
+        for mount in mounts {
+            let Some((component, local)) = frame_home(placed, mount) else {
+                continue;
+            };
+            if component == made {
+                continue;
+            }
+            let Some(position) = self.features.iter().position(|e| {
+                e.component == made
+                    && matches!(&e.def, FeatureDef::JointOrigin(d)
+                        if d.mount.as_ref().is_some_and(|s| s.name == mount.spec.name))
+            }) else {
+                continue;
+            };
+            let mut entry = (*self.features[position]).clone();
+            entry.component = component;
+            if let FeatureDef::JointOrigin(def) = &mut entry.def {
+                def.geometry = super::mounts::fixed_plane(&local);
+            }
+            self.features[position] = Arc::new(entry);
+            if let Some(after) = last(self)
+                && after > position
+            {
+                let moved = self.features.remove(position);
+                self.features.insert(after, moved);
+            }
+        }
+        Ok(())
     }
 
     /// A component made for one of the design's, with its bodies.
@@ -2175,8 +2258,8 @@ impl DocState {
         }
         let prior_tree = tree.clone();
         let prior_assembly = self.assembly.clone();
-        // The root's own bodies and mount frames.
-        super::mounts::update_linked_mounts(self, made, &read.mounts)?;
+        // The root's own bodies (its mount frames once the components are
+        // placed, mitcad#4955).
         self.set_tree_bodies(link.feature, read.root.clone(), &read.root_looks)?;
         // A board's bodies keep the names its design gives them
         // (mitcad#3006).
@@ -2316,6 +2399,12 @@ impl DocState {
                 .occurrences
                 .insert((o.parent, o.source), (uid, o.component));
         }
+        // The mount frames: the root's in the linked component, those of
+        // the design's components on the components made for them
+        // (mitcad#4955).
+        let homes: Vec<Option<(ComponentUid, Transform)>> =
+            read.mounts.iter().map(|m| frame_home(&placed, m)).collect();
+        super::mounts::update_tree_mounts(self, made, &read.mounts, &homes, &|c| tree.holds(c))?;
         let remap = LinkPathRemap {
             root: made,
             before: &prior_assembly,

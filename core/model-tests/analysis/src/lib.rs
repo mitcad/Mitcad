@@ -92,3 +92,7 @@ mod measured_parameter_4708_tests;
 // Measured Parameter while a sub-component is active: picks' paths from
 // the feature's component (mitcad#4787).
 mod measured_parameter_4787_tests;
+// The sketch's section read gives way to an edit within a bound while a
+// body's section runs long, the section going on past the cancel
+// (mitcad#4163).
+mod section_read_4163_tests;

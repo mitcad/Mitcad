@@ -78,7 +78,8 @@ pub struct SheetTemplate {
     /// back (Blank: an empty 180 x 36 mm block).
     pub title_block: BlockLayout,
     /// A revision table above the title block, drawn once the drawing has
-    /// a revision.
+    /// a revision; its columns' headings and widths its own or MitCad's
+    /// (mitcad#5159).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revision_table: Option<RevisionLayout>,
     /// Whether it draws its frame (mitcad#2325; true when left out, as in
@@ -400,6 +401,105 @@ pub struct RevisionLayout {
     /// How many of the latest revisions it shows.
     #[serde(default = "default_rows")]
     pub rows: usize,
+    /// Its columns' headings and widths (mitcad#5159): none, or four, for
+    /// the revision's letter, description, date and author in that order
+    /// ([`REVISION_HEADINGS`]). Left out, the table draws MitCad's own
+    /// (REV 12 mm, DESCRIPTION the rest, DATE 24 mm, BY 28 mm), as every
+    /// table before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub columns: Vec<RevisionColumn>,
+}
+
+/// A column of a revision table (mitcad#5159).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RevisionColumn {
+    /// Its heading, written in the table's header row (none when empty).
+    #[serde(default)]
+    pub heading: String,
+    /// Its width, mm; left out, MitCad's ([`REVISION_WIDTHS`]), and the
+    /// description's then takes what the table's width leaves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<f64>,
+}
+
+/// A revision table's headings when its template gives none: the
+/// revision's letter, description, date and author (mitcad#5159).
+pub const REVISION_HEADINGS: [&str; 4] = ["REV", "DESCRIPTION", "DATE", "BY"];
+/// A revision table's column widths when its template gives none, mm:
+/// the description's (`None`) takes what the others leave of the table's
+/// width (mitcad#5159).
+pub const REVISION_WIDTHS: [Option<f64>; 4] = [Some(12.0), None, Some(24.0), Some(28.0)];
+/// The narrowest a revision table's description is drawn, mm.
+#[doc(hidden)]
+pub const REVISION_MIN_DESCRIPTION: f64 = 10.0;
+
+impl RevisionLayout {
+    /// A table of `rows` with MitCad's columns.
+    pub fn new(rows: usize) -> Self {
+        Self {
+            rows,
+            columns: Vec::new(),
+        }
+    }
+
+    /// Its headings in the order of its columns: its own, else MitCad's.
+    pub fn headings(&self) -> [String; 4] {
+        std::array::from_fn(|i| match self.columns.get(i) {
+            Some(column) => column.heading.clone(),
+            None => REVISION_HEADINGS[i].to_owned(),
+        })
+    }
+
+    /// Its columns' widths as drawn above a title block `width` wide, mm:
+    /// each its own, else MitCad's; a description without a width takes
+    /// what the others leave of the block's width (at least
+    /// [`REVISION_MIN_DESCRIPTION`]).
+    pub fn widths(&self, width: f64) -> [f64; 4] {
+        let given: [Option<f64>; 4] = std::array::from_fn(|i| {
+            self.columns
+                .get(i)
+                .and_then(|c| c.width)
+                .or(REVISION_WIDTHS[i])
+        });
+        let others: f64 = [0, 2, 3].iter().filter_map(|&i| given[i]).sum();
+        let rest = (width - others).max(REVISION_MIN_DESCRIPTION);
+        std::array::from_fn(|i| given[i].unwrap_or(rest))
+    }
+
+    /// Its own width when its description has a width, mm: its columns'
+    /// together, its right edge on the title block's; none while the
+    /// description takes the rest and the table spans the block, as every
+    /// table before.
+    pub fn own_width(&self) -> Option<f64> {
+        self.columns.get(1).and_then(|c| c.width)?;
+        Some(self.widths(0.0).iter().sum())
+    }
+
+    /// Why its rows or columns cannot be, if they cannot.
+    fn check(&self) -> Result<(), String> {
+        if !(1..=50).contains(&self.rows) {
+            return Err("a revision table shows 1 to 50 rows".to_owned());
+        }
+        if !self.columns.is_empty() && self.columns.len() != REVISION_HEADINGS.len() {
+            return Err(
+                "a revision table has four columns: the revision's letter, its description, \
+                 its date and who made it"
+                    .to_owned(),
+            );
+        }
+        if self
+            .columns
+            .iter()
+            .filter_map(|c| c.width)
+            .any(|w| !(w.is_finite() && w > 0.0 && w <= 2000.0))
+        {
+            return Err(
+                "a revision table's column is more than 0 and at most 2000 mm wide".to_owned(),
+            );
+        }
+        Ok(())
+    }
 }
 
 /// A row of a drawing's revision table.
@@ -510,10 +610,8 @@ impl SheetTemplate {
                 ));
             }
         }
-        if let Some(table) = &self.revision_table
-            && !(1..=50).contains(&table.rows)
-        {
-            return Err(format!("{at}: a revision table shows 1 to 50 rows"));
+        if let Some(table) = &self.revision_table {
+            table.check().map_err(|e| format!("{at}: {e}"))?;
         }
         // Its own sheet size, as a drawing made with it starts.
         if let Some(size) = self.size {
@@ -548,6 +646,16 @@ impl SheetTemplate {
                 "{at}: its title block and revision table ({} x {high} mm) do not fit in its \
                  frame ({w} x {h} mm) on a {width} x {height} mm sheet",
                 block.width
+            ));
+        }
+        // A table of its own width wider than its block reaches left of
+        // it (mitcad#5159): it must stay in the frame too.
+        if let Some(wide) = self.revision_table.as_ref().and_then(|t| t.own_width())
+            && wide > w + 1e-6
+        {
+            return Err(format!(
+                "{at}: its revision table ({wide} mm wide) does not fit in its frame ({w} mm \
+                 wide) on a {width} x {height} mm sheet"
             ));
         }
         Ok(())

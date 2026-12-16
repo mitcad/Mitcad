@@ -273,8 +273,9 @@ impl F3dFile {
             .collect()
     }
 
-    /// An entry of at most the zip reader's default limit (256 MiB): the
-    /// design streams, manifests, materials and display meshes.
+    /// An entry of at most the zip reader's default limit (256 MiB):
+    /// manifests, JSON, materials, previews and display meshes. The design
+    /// streams are read with [`F3dFile::read_design_stream`].
     pub fn read(&self, name: &str) -> Result<Vec<u8>, ZipError> {
         self.archive.read_by_name(name)
     }
@@ -287,6 +288,14 @@ impl F3dFile {
     pub fn read_large(&self, name: &str) -> Result<Vec<u8>, ZipError> {
         self.archive
             .read_by_name_with_limit(name, crate::zip::LARGE_ENTRY_LIMIT)
+    }
+
+    /// A design segment's `BulkStream.dat` or `MetaStream.dat`, read with
+    /// [`F3dFile::read_large`]'s limit: a design with a long history or
+    /// many components passes 256 MiB in its BulkStream (mitcad#5136). The
+    /// ratio check still bounds it by the entry's compressed size.
+    pub fn read_design_stream(&self, name: &str) -> Result<Vec<u8>, ZipError> {
+        self.read_large(name)
     }
 
     /// Documents of an `.f3z` package (empty for an `.f3d`).
@@ -403,7 +412,7 @@ impl F3dFile {
         let mut out = Vec::new();
         for seg in self.segments().iter().filter(|s| s.is_design()) {
             for stream in [&seg.bulk, &seg.meta].into_iter().flatten() {
-                let Ok(data) = self.read(stream) else {
+                let Ok(data) = self.read_design_stream(stream) else {
                     continue;
                 };
                 for b in &blobs {
@@ -497,6 +506,50 @@ mod tests {
         assert_eq!(refs[0].context, vec!["Bracket".to_string()]);
         assert!(refs[1].blob.ends_with(".smbh"));
         assert_eq!(refs[1].context, vec!["Bracket".to_string()]);
+    }
+
+    /// mitcad#5136: a design stream over the default limit of 256 MiB
+    /// passes it in [`F3dFile::read_design_stream`] (the reads of
+    /// `find_design_streams` and [`F3dFile::blob_references`]) and gets to
+    /// its inflation, which fails on bytes that are no deflate stream (0xff
+    /// opens a block of the reserved type); [`F3dFile::read`] keeps the
+    /// default limit, and the ratio check refuses an entry that declares
+    /// more than deflate can expand.
+    #[test]
+    fn reads_design_streams_with_the_large_limit() {
+        const BULK: &str = "A/Design1/BulkStream.dat";
+        let declared = |compressed: usize, size: u32| {
+            let bulk = vec![0xffu8; compressed];
+            let mut zip =
+                crate::zip::stored_zip(&[(BULK, &bulk), ("A/Design1/MetaStream.dat", b"m")]);
+            let end = zip.len() - 22;
+            let central = u32::from_le_bytes(zip[end + 16..end + 20].try_into().unwrap()) as usize;
+            for (method_at, size_at) in [(8, 22), (central + 10, central + 24)] {
+                zip[method_at..method_at + 2]
+                    .copy_from_slice(&Method::Deflate.code().to_le_bytes());
+                zip[size_at..size_at + 4].copy_from_slice(&size.to_le_bytes());
+            }
+            F3dFile::from_bytes(zip).unwrap()
+        };
+        // 300 MiB from 1 MiB (300:1).
+        let f = declared(1 << 20, 300 << 20);
+        assert_eq!(f.archive().entries()[0].size, 300 << 20);
+        assert!(matches!(
+            f.read_design_stream(BULK),
+            Err(ZipError::Decompress(_))
+        ));
+        assert!(matches!(f.read(BULK), Err(ZipError::Unsupported(_))));
+        assert_eq!(
+            f.read_design_stream("A/Design1/MetaStream.dat").unwrap(),
+            b"m"
+        );
+        assert!(f.blob_references().is_empty());
+        // 300 MiB from 64 KiB (4800:1).
+        let f = declared(64 << 10, 300 << 20);
+        match f.read_design_stream(BULK) {
+            Err(ZipError::Corrupt(what)) => assert!(what.contains("more than 1032:1"), "{what}"),
+            other => panic!("expected the ratio check to refuse it, got {other:?}"),
+        }
     }
 
     /// mitcad#4318: the flat patterns' assets beside the design's, each

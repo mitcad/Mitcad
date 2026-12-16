@@ -1664,7 +1664,11 @@ void carry_end_planes(const Shape& body, const std::vector<int>& spine,
 
 std::optional<Cutouts> fill_overflow(const Shape& body, const std::vector<int>& owner, double contact,
                                      double steepness, bool walls_too, bool at_corners, const OverflowReach* reach,
-                                     bool sectors, bool short_ends) {
+                                     bool sectors, bool short_ends, bool past_known_empty, OverflowFound* report) {
+  // (The cautious answer until the search has run to its end.)
+  if (report != nullptr) {
+    *report = OverflowFound();
+  }
   if (!(contact > 0.0) || !(steepness > 0.0)) {
     return std::nullopt;
   }
@@ -1766,6 +1770,12 @@ std::optional<Cutouts> fill_overflow(const Shape& body, const std::vector<int>& 
     std::vector<gp_Pnt> loose;
     // (Whether any face has its own part of the chain, `sectors`.)
     bool any_sector = false;
+    // (What the search found, for `found`: whether a face counted, narrow
+    // or ending on rims; whether one counted as narrow; whether the spaces
+    // past the far edges gave a region or a corner point, mitcad#4855.)
+    bool any_face = false;
+    bool any_narrow = false;
+    bool past_touched = false;
     std::vector<std::pair<int, TopoDS_Shape>> groups;
     for (const int n : spine) {
       if (!at_corners) {
@@ -1954,6 +1964,8 @@ std::optional<Cutouts> fill_overflow(const Shape& body, const std::vector<int>& 
       if (!narrow && !ends_on_rims) {
         continue;
       }
+      any_face = true;
+      any_narrow = any_narrow || narrow;
       // (The rims and their ends' points as the space past the ends' rims
       // takes them.)
       TopoDS_Compound all_rims;
@@ -1989,6 +2001,11 @@ std::optional<Cutouts> fill_overflow(const Shape& body, const std::vector<int>& 
       std::vector<int> trimmed_by;
       for (const bool protrusion : {false, true}) {
         if (protrusion && !walls_too) {
+          continue;
+        }
+        // (The spaces past the far edges a try without walls found empty:
+        // not looked for again, mitcad#4855.)
+        if (!protrusion && past_known_empty) {
           continue;
         }
         // (A wall is looked for farther out: whether the chamfer comes out
@@ -2266,6 +2283,7 @@ std::optional<Cutouts> fill_overflow(const Shape& body, const std::vector<int>& 
                 for (TopExp_Explorer vx(edges, TopAbs_VERTEX); vx.More(); vx.Next()) {
                   if (within_distance(candidate, Proximity(vx.Current()), tolerance)) {
                     loose.push_back(BRep_Tool::Pnt(TopoDS::Vertex(vx.Current())));
+                    past_touched = past_touched || !protrusion;
                   }
                 }
               }
@@ -2289,6 +2307,7 @@ std::optional<Cutouts> fill_overflow(const Shape& body, const std::vector<int>& 
                 rising.push_back(wall);
               } else {
                 fills.Append(found);
+                past_touched = true;
                 past_pointed_ends = past_pointed_ends || attempt.whole;
                 builder.Add(recut, found);
                 if (concave) {
@@ -2327,6 +2346,14 @@ std::optional<Cutouts> fill_overflow(const Shape& body, const std::vector<int>& 
       } catch (const Standard_Failure&) {
         // (Where a boolean of it fails, the walls as before.)
       }
+    }
+    // (The search ran to its end: what it found, mitcad#4855.)
+    if (report != nullptr) {
+      report->faces = any_face;
+      report->narrow = any_narrow;
+      report->nothing_past = !past_touched;
+      report->regions = !fills.IsEmpty() || !removes.IsEmpty();
+      report->searched = true;
     }
     if ((sectors && !any_sector) || (fills.IsEmpty() && removes.IsEmpty())) {
       return std::nullopt;

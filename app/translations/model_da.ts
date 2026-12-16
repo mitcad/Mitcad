@@ -1506,14 +1506,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1 (%2) har ingen evalueret udgang</translation>
     </message>
     <message>
-        <source>%1 (%2) holds %3, which a 3D sketch does not take: hold a point there with Midpoint before the conversion</source>
-        <translation>%1 (%2) holder %3, som en 3D-skitse ikke tager: hold et punkt der med Midpoint før konverteringen</translation>
-    </message>
-    <message>
-        <source>%1 (%2) holds a tangent handle of a fit point spline, which a 3D sketch does not take: delete it before the conversion</source>
-        <translation>%1 (%2) har et tangenthåndtag af en tilpasningspunktspline, som en 3D-skitse ikke tager: slet det før konverteringen</translation>
-    </message>
-    <message>
         <source>%1 (%2) is a 2D sketch already</source>
         <translation>%1 (%2) er allerede en 2D skitse</translation>
     </message>
@@ -1648,10 +1640,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>%1 (%2) on face %3 (Ø%4)</source>
         <translation>%1 (%2) på forside %3 (Ø%4)</translation>
-    </message>
-    <message>
-        <source>%1 (%2) relates to %3, a projected curve: a 3D sketch keeps projected curves other than lines as reference curves, which take only points on them and midpoints; Convert Projected makes it the sketch&apos;s own geometry first</source>
-        <translation>%1 (%2) relaterer til %3, en projiceret kurve: En 3D-skitse holder projicerede kurver andre end linjer som referencekurver, der kun tager punkter på dem og midtpunkter; Konverter Projected gør det skitsens egen geometri først</translation>
     </message>
     <message>
         <source>%1 (%2) uses %3 and can move what the driven dimension %4 (%5) measures</source>
@@ -2390,10 +2378,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>%1 cannot change to %2: %3</source>
         <translation>%1 kan ikke ændres til %2: %3</translation>
-    </message>
-    <message>
-        <source>%1 cannot change two normals bound to the sketch&apos;s planes</source>
-        <translation>%1 kan ikke ændre to normale, der er bundet til skitsens fly</translation>
     </message>
     <message>
         <source>%1 cannot follow %2 there: the joints do not hold</source>
@@ -4362,22 +4346,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>%1 is Flexible: drag its free parts, or place them with joints and constraints of this design</source>
         <translation>%1 er Fleksibel: træk sine frie dele, eller placere dem med led og begrænsninger af dette design</translation>
-    </message>
-    <message>
-        <source>%1 is a %2, not a curve: attach a point to it</source>
-        <translation>%1 er en %2, ikke en kurve: tilføj et punkt til den</translation>
-    </message>
-    <message>
-        <source>%1 is a %2: a reference curve&apos;s new source is a curve (Replace Reference keeps the kind)</source>
-        <translation>%1 er en %2: En referencekurves nye kilde er en kurve (Erstat Reference bevarer arten)</translation>
-    </message>
-    <message>
-        <source>%1 is a %2: an On Face relation&apos;s new source is a face (Replace Reference keeps the kind)</source>
-        <translation>%1 er en %2: en On Face relationens nye kilde er en flade (Replace Reference holder den slags)</translation>
-    </message>
-    <message>
-        <source>%1 is a %2: an attachment&apos;s new source is a point (Replace Reference keeps the kind)</source>
-        <translation>%1 er en %2: en vedhæftet fils nye kilde er et punkt (Erstat Reference bevarer den slags)</translation>
     </message>
     <message>
         <source>%1 is a 2D sketch already</source>
@@ -7636,10 +7604,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1 har brug for to kurver</translation>
     </message>
     <message>
-        <source>%1 needs two different curves</source>
-        <translation>%1 har brug for to forskellige kurver</translation>
-    </message>
-    <message>
         <source>%1 needs two points</source>
         <translation>%1 har brug for to point</translation>
     </message>
@@ -8406,10 +8370,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>%1 takes the purchased items of %2 %3</source>
         <translation>%1 tager de indkøbte varer fra %2 %3</translation>
-    </message>
-    <message>
-        <source>%1 takes two lines, or a line and an arc or circle (its normal)</source>
-        <translation>%1 tager to linjer, eller en linje og en bue eller cirkel (det er normalt)</translation>
     </message>
     <message>
         <source>%1 target bodies</source>
@@ -9608,18 +9568,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1: %2 har to linje stilarter</translation>
     </message>
     <message>
-        <source>%1: %2 is a %3; a reference curve&apos;s source is an edge, a sketch&apos;s curve or an Intersection Curve</source>
-        <translation>%1: %2 er en %3; en referencekurves kilde er en kant, en skissens kurve eller en krydsningskurve</translation>
-    </message>
-    <message>
-        <source>%1: %2 is a %3; a relation&apos;s plane is a frame plane, a construction plane, a planar face or a sketch&apos;s plane</source>
-        <translation>%1: %2 er en %3; en relation&apos;s plan er et rammeplan, et konstruktionsplan, en plan flade eller et skitseplan</translation>
-    </message>
-    <message>
-        <source>%1: %2 is a %3; an On Face relation&apos;s source is a face of a body</source>
-        <translation>%1: %2 er en %3; en On Face relation kilde er en flade af et legeme</translation>
-    </message>
-    <message>
         <source>%1: %2 is a curve; a point is attached to a point (a curve&apos;s start, end or middle), or put on the curve&apos;s reference curve</source>
         <translation>%1: %2 er en kurve; et punkt er knyttet til et punkt (en kurves start, ende eller midte), eller sat på kurven referencekurve</translation>
     </message>
@@ -9820,10 +9768,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1: %2 navne ingen legeme tegnet</translation>
     </message>
     <message>
-        <source>%1: %2 needs two different curves</source>
-        <translation>%1: %2 har brug for to forskellige kurver</translation>
-    </message>
-    <message>
         <source>%1: %2 non-decreasing knots</source>
         <translation>%1: %2 ikke-faldende knob</translation>
     </message>
@@ -9854,10 +9798,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>%1: %2 takes no percentage, got “%3”</source>
         <translation>%1: %2 tager ingen procentdel, fik “%3”</translation>
-    </message>
-    <message>
-        <source>%1: %2 takes two lines, or a line and an arc or circle (its normal)</source>
-        <translation>%1: %2 tager to linjer, eller en linje og en bue eller cirkel (det er normalt)</translation>
     </message>
     <message>
         <source>%1: %2 texture coordinates for %3 corners</source>
@@ -10092,10 +10032,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1: `image` er kun til designfiler: send `&quot;embedded&quot;: true` med `image_sha256`</translation>
     </message>
     <message>
-        <source>%1: a %2 has an id like &quot;%3%4&quot;</source>
-        <translation>%1: en %2 har et id som &quot;%3%4&quot;</translation>
-    </message>
-    <message>
         <source>%1: a %2 has no value</source>
         <translation>%1: en %2 har ingen værdi</translation>
     </message>
@@ -10114,10 +10050,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>%1: a %2 lists the slot systems it fits (build.systems)</source>
         <translation>%1: en %2 viser de slotsystemer, den passer til (build.systems)</translation>
-    </message>
-    <message>
-        <source>%1: a %2 must be greater than %3 mm, got %4</source>
-        <translation>%1: en %2 skal være større end %3 mm, fik %4</translation>
     </message>
     <message>
         <source>%1: a %2 names its mount frames (build.frames)</source>
@@ -10502,10 +10434,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>%1: a region is no region code (two letters A-Z: FI)</source>
         <translation>%1: en region er ingen region kode (to bogstaver A-Z: FI)</translation>
-    </message>
-    <message>
-        <source>%1: a revision table shows 1 to 50 rows</source>
-        <translation>%1: En revision tabel viser 1 til 50 rækker</translation>
     </message>
     <message>
         <source>%1: a revolved cross-section has its line on a parent view</source>
@@ -12464,8 +12392,32 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
 </translation>
     </message>
     <message>
+        <source> %1 tool%2 put in the machine</source>
+        <translation> %1 værktøj%2 lagt i maskinen</translation>
+    </message>
+    <message>
+        <source> (or up to the oversize)</source>
+        <translation> (eller op til overmålet)</translation>
+    </message>
+    <message>
+        <source> The setup has no Stock Material: the made tools get no speeds. Set it in Edit Setup, or right-click Stock Material › Make Default for your usual one.</source>
+        <translation> Opspændingen har intet emnemateriale: de lavede værktøjer får ingen hastigheder. Angiv det i Rediger opspænding, eller højreklik på Emnemateriale › Gør til standard for dit sædvanlige.</translation>
+    </message>
+    <message>
+        <source> The setup has no Stock Material: the made tools&apos; speeds are for %1, your default.</source>
+        <translation> Opspændingen har intet emnemateriale: de lavede værktøjers hastigheder er til %1, din standard.</translation>
+    </message>
+    <message>
+        <source> This design does not match the policy yet, so only changes toward it are accepted.</source>
+        <translation> Dette design overholder endnu ikke politikken, så kun ændringer i retning af den accepteres.</translation>
+    </message>
+    <message>
         <source> of opening %1</source>
         <translation> for åbningen %1</translation>
+    </message>
+    <message>
+        <source>&quot;allowed&quot; of the design policy must be a list</source>
+        <translation>&quot;allowed&quot; i designpolitikken skal være en liste</translation>
     </message>
     <message>
         <source>&quot;at%1&quot; of a curve of the sketch is a place [x, y] in sketch coordinates</source>
@@ -12484,12 +12436,20 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>&quot;curve%1&quot; er en modelkant, som projiceres i skitsen før overgangen</translation>
     </message>
     <message>
-        <source>%1 %2: it names no body</source>
-        <translation>%1 %2: den navngiver intet legeme</translation>
+        <source>&quot;design_policy&quot; must be an object</source>
+        <translation>&quot;design_policy&quot; skal være et objekt</translation>
     </message>
     <message>
-        <source>%1 (%2) holds a control polygon segment of a spline, which the conversion does not carry over: delete it before the conversion and add it again in the 3D sketch</source>
-        <translation>%1 (%2) indeholder et kontrolpolygonsegment af en spline, som konverteringen ikke overfører: slet det før konverteringen, og tilføj det igen i 3D-skitsen</translation>
+        <source>&quot;enforced&quot; of the design policy must be true or false</source>
+        <translation>&quot;enforced&quot; i designpolitikken skal være true eller false</translation>
+    </message>
+    <message>
+        <source>%1 %2 (tap drill Ø%3)</source>
+        <translation>%1 %2 (kernehulsbor Ø%3)</translation>
+    </message>
+    <message>
+        <source>%1 %2: it names no body</source>
+        <translation>%1 %2: den navngiver intet legeme</translation>
     </message>
     <message>
         <source>%1 (major diameter %2 mm, pitch %3 mm)</source>
@@ -12500,12 +12460,24 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1 (skitsen blev redigeret, efter at elementet blev lavet, så ingen region af skitsen er dets profil); %2</translation>
     </message>
     <message>
+        <source>%1 MitCad&apos;s own numbers are used.</source>
+        <translation>%1 MitCads egne tal bruges.</translation>
+    </message>
+    <message>
         <source>%1 Move it within them, or take it out of the pattern.</source>
         <translation>%1 Flyt det indenfor dem, eller tag det ud af mønsteret.</translation>
     </message>
     <message>
+        <source>%1 Paste it before or after the pattern&apos;s operations.</source>
+        <translation>%1 Indsæt det før eller efter mønstrets operationer.</translation>
+    </message>
+    <message>
         <source>%1 appearances made, expected %2</source>
         <translation>%1 udseender oprettet, %2 forventet</translation>
+    </message>
+    <message>
+        <source>%1 at an end ties %2 to geometry outside it</source>
+        <translation>%1 ved en ende binder %2 til geometri uden for den</translation>
     </message>
     <message>
         <source>%1 cannot be filled with %2, which places it</source>
@@ -12538,6 +12510,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>%1 could not be measured (%2)</source>
         <translation>%1 kunne ikke måles (%2)</translation>
+    </message>
+    <message>
+        <source>%1 could not be placed: %2</source>
+        <translation>%1 kunne ikke placeres: %2</translation>
     </message>
     <message>
         <source>%1 countersunk holes are developed as round holes at their largest diameter within the sheet: a sheet&apos;s holes are cut square to it</source>
@@ -12588,6 +12564,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1 følger forskydning %2; vælg alle forskydningens kurver for at slette dem sammen, eller brug Konverter til ikke-linket skitsegeometri</translation>
     </message>
     <message>
+        <source>%1 has %2 values of %3 for %4 triangles</source>
+        <translation>%1 har %2 værdier af %3 for %4 trekanter</translation>
+    </message>
+    <message>
         <source>%1 has a mount frame %2 already: give the face another name</source>
         <translation>%1 har allerede en monteringsramme %2: giv fladen et andet navn</translation>
     </message>
@@ -12610,6 +12590,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>%1 has an operation the setup does not have.</source>
         <translation>%1 har en handling, som installationsprogrammet ikke har.</translation>
+    </message>
+    <message>
+        <source>%1 has no bodies.</source>
+        <translation>%1 har ingen legemer.</translation>
     </message>
     <message>
         <source>%1 has no bodies: %2</source>
@@ -12680,8 +12664,28 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1 har ingen gevindstørrelse %2</translation>
     </message>
     <message>
+        <source>%1 has too much detail for a table.</source>
+        <translation>%1 har for mange detaljer til et bord.</translation>
+    </message>
+    <message>
+        <source>%1 holds %2, which a 3D sketch does not take: hold a point there with Midpoint before the conversion</source>
+        <translation>%1 holder %2, som en 3D-skitse ikke tager: fastlås et punkt der med Midtpunkt før konverteringen</translation>
+    </message>
+    <message>
+        <source>%1 holds a control polygon segment of a spline, which the conversion does not carry over: delete it before the conversion and add it again in the 3D sketch</source>
+        <translation>%1 holder et kontrolpolygonsegment af en spline, som konverteringen ikke fører over: slet det før konverteringen og tilføj det igen i 3D-skitsen</translation>
+    </message>
+    <message>
+        <source>%1 holds a tangent handle of a fit point spline, which a 3D sketch does not take: delete it before the conversion</source>
+        <translation>%1 holder et tangenthåndtag af en tilpasningspunktspline, som en 3D-skitse ikke tager: slet det før konverteringen</translation>
+    </message>
+    <message>
         <source>%1 holds the component the Build parts go in: mount another component</source>
         <translation>%1 indeholder den komponent, som Build-delene placeres i: montér en anden komponent</translation>
+    </message>
+    <message>
+        <source>%1 hole diameters: one drill can&apos;t suit them all. Make Hole Operations makes one Drill for each size (or narrow the Diameter Range, or select by Same Diameter).</source>
+        <translation>%1 huldiametre: ét bor kan ikke passe til dem alle. Lav huloperationer laver ét Bor for hver størrelse (eller indsnævr diameterområdet, eller vælg efter Samme diameter).</translation>
     </message>
     <message>
         <source>%1 is a Build part or mounted on a profile already: mount another component, or remove its mount first</source>
@@ -12692,8 +12696,40 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1 er et legeme i %2, ikke i %3</translation>
     </message>
     <message>
+        <source>%1 is a circular pattern: a circular pattern takes &quot;axes&quot;, not &quot;plane&quot; or &quot;directions&quot;</source>
+        <translation>%1 er et cirkulært mønster: et cirkulært mønster tager &quot;axes&quot;, ikke &quot;plane&quot; eller &quot;directions&quot;</translation>
+    </message>
+    <message>
+        <source>%1 is a circular pattern; it stays a circular pattern</source>
+        <translation>%1 er et cirkulært mønster; det forbliver et cirkulært mønster</translation>
+    </message>
+    <message>
         <source>%1 is a copy of a set of mounts: pattern the set&apos;s first mount</source>
         <translation>%1 er en kopi af et sæt monteringer: lav mønster af sættets første montering</translation>
+    </message>
+    <message>
+        <source>%1 is a face, not a curve: put a point on it</source>
+        <translation>%1 er en flade, ikke en kurve: læg et punkt på den</translation>
+    </message>
+    <message>
+        <source>%1 is a mirror: a mirror takes &quot;plane&quot;, not &quot;directions&quot; or &quot;axes&quot;</source>
+        <translation>%1 er et spejl: et spejl tager &quot;plane&quot;, ikke &quot;directions&quot; eller &quot;axes&quot;</translation>
+    </message>
+    <message>
+        <source>%1 is a mirror; it stays a mirror</source>
+        <translation>%1 er et spejl; det forbliver et spejl</translation>
+    </message>
+    <message>
+        <source>%1 is a point, not a curve: attach a point to it</source>
+        <translation>%1 er et punkt, ikke en kurve: knyt et punkt til den</translation>
+    </message>
+    <message>
+        <source>%1 is a rectangular pattern: a rectangular pattern takes &quot;directions&quot;, not &quot;plane&quot; or &quot;axes&quot;</source>
+        <translation>%1 er et rektangulært mønster: et rektangulært mønster tager &quot;directions&quot;, ikke &quot;plane&quot; eller &quot;axes&quot;</translation>
+    </message>
+    <message>
+        <source>%1 is a rectangular pattern; it stays a rectangular pattern</source>
+        <translation>%1 er et rektangulært mønster; det forbliver et rektangulært mønster</translation>
     </message>
     <message>
         <source>%1 is a user parameter already</source>
@@ -12706,6 +12742,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>%1 is an open edge of a surface, which a 3D sketch does not keep linked (it keeps named edges, vertices and sketch entities one by one)</source>
         <translation>%1 er en åben kant på en flade, som en 3D-skitse ikke holder forbundet (den holder navngivne kanter, hjørner og skitseelementer én ad gangen)</translation>
+    </message>
+    <message>
+        <source>%1 is both a fixture and a body the setup machines: take it out of one.</source>
+        <translation>%1 er både en spændeanordning og et legeme, som opspændingen bearbejder: tag det ud af den ene.</translation>
     </message>
     <message>
         <source>%1 is filled in by itself and cannot be a property of the template</source>
@@ -12744,12 +12784,20 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1 er ikke et ISO-metrisk gevind</translation>
     </message>
     <message>
+        <source>%1 is no attribute a triangle can be painted with</source>
+        <translation>%1 er ingen attribut, som en trekant kan males med</translation>
+    </message>
+    <message>
         <source>%1 is no library appearance</source>
         <translation>%1 er intet biblioteksudseende</translation>
     </message>
     <message>
         <source>%1 is no mounted component</source>
         <translation>%1 er ingen monteret komponent</translation>
+    </message>
+    <message>
+        <source>%1 is no solid body: a fixture is made of solid bodies.</source>
+        <translation>%1 er intet solidt legeme: en spændeanordning er lavet af solide legemer.</translation>
     </message>
     <message>
         <source>%1 is not a control polygon segment</source>
@@ -12760,12 +12808,32 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1 er ikke et kontrolpolygonsegment i en plan skitse</translation>
     </message>
     <message>
+        <source>%1 is not a curve: a reference curve&apos;s new source is a curve (Replace Reference keeps the kind)</source>
+        <translation>%1 er ikke en kurve: en referencekurves nye kilde er en kurve (Erstat reference bevarer arten)</translation>
+    </message>
+    <message>
+        <source>%1 is not a face: an On Face relation&apos;s new source is a face (Replace Reference keeps the kind)</source>
+        <translation>%1 er ikke en flade: den nye kilde for en På flade-relation er en flade (Erstat reference bevarer arten)</translation>
+    </message>
+    <message>
         <source>%1 is not a joint whose frames can be shown</source>
         <translation>%1 er ikke et led, hvis rammer kan vises</translation>
     </message>
     <message>
+        <source>%1 is not a line, an arc, a circle or a spline; Mirror and the patterns copy points, lines, arcs, circles and splines</source>
+        <translation>%1 er ikke en linje, en bue, en cirkel eller en spline; Spejl og mønstrene kopierer punkter, linjer, buer, cirkler og splines</translation>
+    </message>
+    <message>
         <source>%1 is not a model edge: a blend&apos;s end is a curve of the sketch (&quot;c3&quot;) or an edge, {&quot;body&quot;, &quot;edge&quot;} or {&quot;body&quot;, &quot;free_edges&quot;}</source>
         <translation>%1 er ikke en modelkant: en overgangs ende er en kurve i skitsen (&quot;c3&quot;) eller en kant, {&quot;body&quot;, &quot;edge&quot;} eller {&quot;body&quot;, &quot;free_edges&quot;}</translation>
+    </message>
+    <message>
+        <source>%1 is not a point: an attachment&apos;s new source is a point (Replace Reference keeps the kind)</source>
+        <translation>%1 er ikke et punkt: en tilknytnings nye kilde er et punkt (Erstat reference bevarer arten)</translation>
+    </message>
+    <message>
+        <source>%1 is not flexible: make it Flexible to move its joints in it alone</source>
+        <translation>%1 er ikke fleksibel: vælg Fleksibel for at flytte dens led alene i den</translation>
     </message>
     <message>
         <source>%1 is not mounted as a shaft</source>
@@ -12792,6 +12860,14 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1 er den første i et gentaget sæt: dette mønster placerer dets kopier andre steder end langs dets profil; ændr sættets antal og afstand, eller lav mønster af en montering for sig</translation>
     </message>
     <message>
+        <source>%1 is the name of a built-in preset; choose another name</source>
+        <translation>%1 er navnet på en indbygget forudindstilling; vælg et andet navn</translation>
+    </message>
+    <message>
+        <source>%1 is twice in the %2 materials list.</source>
+        <translation>%1 står to gange på materialelisten for %2.</translation>
+    </message>
+    <message>
         <source>%1 is used by more than one value (%2): only a parameter that one value uses moves to User Parameters</source>
         <translation>%1 bruges af mere end én værdi (%2): kun en parameter, som én værdi bruger, flyttes til Brugerparametre</translation>
     </message>
@@ -12816,6 +12892,22 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1 lavede intet fladelegeme at kopiere</translation>
     </message>
     <message>
+        <source>%1 measures from %2, a curve a derived offset computes, which a 3D sketch only computes: dimension from another point before the conversion</source>
+        <translation>%1 måler fra %2, en kurve, en afledt forskydning beregner, som en 3D-skitse kun beregner: mål fra et andet punkt før konverteringen</translation>
+    </message>
+    <message>
+        <source>%1 measures from %2, which is not the midpoint of a line or an arc of the sketch</source>
+        <translation>%1 måler fra %2, som ikke er midtpunktet af en linje eller en bue i skitsen</translation>
+    </message>
+    <message>
+        <source>%1 mm drill (made, check)</source>
+        <translation>%1 mm bor (lavet, kontrollér)</translation>
+    </message>
+    <message>
+        <source>%1 mm spot drill (made, check)</source>
+        <translation>%1 mm centrérbor (lavet, kontrollér)</translation>
+    </message>
+    <message>
         <source>%1 must be written in one of G54 to G59.</source>
         <translation>%1 skal skrives i en af G54 til G59.</translation>
     </message>
@@ -12824,8 +12916,28 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1 skal være nul eller mere.</translation>
     </message>
     <message>
-        <source>%1 needs two different segments</source>
-        <translation>%1 kræver to forskellige segmenter</translation>
+        <source>%1 names a curve: its id is a curve</source>
+        <translation>%1 navngiver en kurve: dens id er en kurve</translation>
+    </message>
+    <message>
+        <source>%1 names a curve: its id is c%2</source>
+        <translation>%1 navngiver en kurve: dens id er c%2</translation>
+    </message>
+    <message>
+        <source>%1 names a point: its id is a point</source>
+        <translation>%1 navngiver et punkt: dets id er et punkt</translation>
+    </message>
+    <message>
+        <source>%1 names a point: its id is p%2</source>
+        <translation>%1 navngiver et punkt: dets id er p%2</translation>
+    </message>
+    <message>
+        <source>%1 needs the namespace of its prefix %2</source>
+        <translation>%1 kræver navneområdet for sit præfiks %2</translation>
+    </message>
+    <message>
+        <source>%1 of %2 designs do not match it</source>
+        <translation>%1 af %2 designs overholder den ikke</translation>
     </message>
     <message>
         <source>%1 of %2 parts&apos; bodies do not lie within the boxes the assembly stores for them</source>
@@ -12856,6 +12968,14 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1 målsætninger forskudt til linjer uden for skitsens plan er holdt som filens afstande i rummet</translation>
     </message>
     <message>
+        <source>%1 operation%2 for %3 group%4 of holes.</source>
+        <translation>%1 operation%2 for %3 gruppe%4 af huller.</translation>
+    </message>
+    <message>
+        <source>%1 paints its triangles with %2 twice</source>
+        <translation>%1 maler sine trekanter med %2 to gange</translation>
+    </message>
+    <message>
         <source>%1 places where the file&apos;s sizes make curves touch held by added constraints (inferred from the file&apos;s geometry), so that its regions stay as the file has them</source>
         <translation>%1 steder, hvor filens mål får kurver til at røre hinanden, holdt af tilføjede begrænsninger (udledt af filens geometri), så dens områder forbliver, som filen har dem</translation>
     </message>
@@ -12880,6 +13000,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1 henviser til sig selv: en værdi kan ikke henvise tilbage til sig selv</translation>
     </message>
     <message>
+        <source>%1 relates to %2, a projected curve: a 3D sketch keeps projected curves other than lines as reference curves, which take only points on them and midpoints; Convert Projected makes it the sketch&apos;s own geometry first</source>
+        <translation>%1 relaterer til %2, en projiceret kurve: en 3D-skitse beholder projicerede kurver bortset fra linjer som referencekurver, der kun tager punkter på dem og midtpunkter; Konverter projiceret gør den først til skitsens egen geometri</translation>
+    </message>
+    <message>
         <source>%1 sews its patch onto the body it fills, which a copy of the feature cannot repeat: to copy that body with its patch, choose Bodies as the type and select the body</source>
         <translation>%1 syr sin patch på det legeme, den fylder; en kopi af featuren kan ikke gentage det: for at kopiere det legeme med sin patch skal du vælge Legemer som type og vælge legemet</translation>
     </message>
@@ -12890,10 +13014,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>%1 sizes of the file have the id of a size of %2 with other values (%3): choose Keep existing, Replace or Keep both</source>
         <translation>%1 størrelser i filen har id&apos;et på en størrelse i %2, men andre værdier (%3): vælg Behold eksisterende, Erstat eller Behold begge</translation>
-    </message>
-    <message>
-        <source>%1 takes a control polygon segment with %2</source>
-        <translation>%1 accepterer et kontrolpolygonsegment med %2</translation>
     </message>
     <message>
         <source>%1 teeth close round the face, %2 mm apart across the grooves</source>
@@ -12920,6 +13040,14 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1 ville fejle med den nyere biblioteksstørrelse, så intet blev opdateret: %2</translation>
     </message>
     <message>
+        <source>%1 Ø%2 %3 spots every hole to Ø%4 (%5 mm deep).</source>
+        <translation>%1 Ø%2 %3 centrerer hvert hul til Ø%4 (%5 mm dybt).</translation>
+    </message>
+    <message>
+        <source>%1 Ø%2 drill for the %3 %4.</source>
+        <translation>%1 Ø%2-bor til %3 %4.</translation>
+    </message>
+    <message>
         <source>%1&apos;s design policy keeps it from referencing other components: its holes cannot follow %2; allow it to reference others</source>
         <translation>%1&apos;s designpolitik forhindrer den i at referere til andre komponenter: dens huller kan ikke følge %2; tillad, at den refererer til andre</translation>
     </message>
@@ -12940,6 +13068,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1: %2 legemer læst</translation>
     </message>
     <message>
+        <source>%1: %2 comes within %3 mm of %4.</source>
+        <translation>%1: %2 kommer inden for %3 mm af %4.</translation>
+    </message>
+    <message>
         <source>%1: %2 is no anchor: anchors are points, circles and arcs (their centers) and lines (their midpoints)</source>
         <translation>%1: %2 er intet anker: Ankre er punkter, cirkler og buer (deres centre) og linjer (deres midtpunkter)</translation>
     </message>
@@ -12952,8 +13084,24 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1: %2 er ikke en cirkel, en bue, en ellipse eller en elliptisk bue</translation>
     </message>
     <message>
+        <source>%1: %2 is not a curve; a reference curve&apos;s source is an edge, a sketch&apos;s curve or an Intersection Curve</source>
+        <translation>%1: %2 er ikke en kurve; en referencekurves kilde er en kant, en skitsekurve eller en Skæringskurve</translation>
+    </message>
+    <message>
+        <source>%1: %2 is not a face; a relation&apos;s plane is a frame plane, a construction plane, a planar face or a sketch&apos;s plane</source>
+        <translation>%1: %2 er ikke en flade; en relations plan er et rammeplan, et konstruktionsplan, en plan flade eller en skitses plan</translation>
+    </message>
+    <message>
+        <source>%1: %2 is not a face; an On Face relation&apos;s source is a face of a body</source>
+        <translation>%1: %2 er ikke en flade; kilden til en På flade-relation er en flade på et legeme</translation>
+    </message>
+    <message>
         <source>%1: %2 is not a fit point spline</source>
         <translation>%1: %2 er ikke en spline gennem tilpasningspunkter</translation>
+    </message>
+    <message>
+        <source>%1: %2 is not a joint of %3, which %4 places</source>
+        <translation>%1: %2 er ikke et led i %3, som %4 placerer</translation>
     </message>
     <message>
         <source>%1: %2 is not a line</source>
@@ -12968,6 +13116,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1: %2 er ikke en linje, en cirkel, en bue eller en spline</translation>
     </message>
     <message>
+        <source>%1: %2 is not a line, an arc, a circle or a spline; Mirror and the patterns copy points, lines, arcs, circles and splines</source>
+        <translation>%1: %2 er ikke en linje, en bue, en cirkel eller en spline; Spejl og mønstrene kopierer punkter, linjer, buer, cirkler og splines</translation>
+    </message>
+    <message>
         <source>%1: %2 is not an arc</source>
         <translation>%1: %2 er ikke en bue</translation>
     </message>
@@ -12976,8 +13128,8 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1: %2 er ikke en ellipse eller en elliptisk bue</translation>
     </message>
     <message>
-        <source>%1: %2 needs two different segments</source>
-        <translation>%1: %2 kræver to forskellige segmenter</translation>
+        <source>%1: %2 is not flexible: make it Flexible to key %3 in it alone</source>
+        <translation>%1: %2 er ikke fleksibel: vælg Fleksibel for at sætte en nøgle for %3 alene i den</translation>
     </message>
     <message>
         <source>%1: %2 runs against the control points&apos; order: write it a curve:a point-a point</source>
@@ -12988,16 +13140,20 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1: %2 løber mod kontrolpunkternes rækkefølge: skriv det som c%3:p%4-p%5</translation>
     </message>
     <message>
+        <source>%1: %2 runs into the fixture %3.</source>
+        <translation>%1: %2 støder ind i spændeanordningen %3.</translation>
+    </message>
+    <message>
+        <source>%1: %2 stored bodies built</source>
+        <translation>%1: %2 gemte legemer oprettet</translation>
+    </message>
+    <message>
         <source>%1: %2; the other definitions: %3</source>
         <translation>%1: %2; de øvrige definitioner: %3</translation>
     </message>
     <message>
         <source>%1: `image` is for design files only: send `data`, or `&quot;embedded&quot;: true` with `image_sha256`</source>
         <translation>%1: `image` er kun til designfiler: send `data` eller `&quot;embedded&quot;: true` med `image_sha256`</translation>
-    </message>
-    <message>
-        <source>%1: a curve is not %2</source>
-        <translation>%1: en kurve er ikke %2</translation>
     </message>
     <message>
         <source>%1: a detail has one letter</source>
@@ -13016,8 +13172,8 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1: en del refererer ingen filer</translation>
     </message>
     <message>
-        <source>%1: c%2 is not %3</source>
-        <translation>%1: c%2 er ikke %3</translation>
+        <source>%1: compression failed</source>
+        <translation>%1: komprimering mislykkedes</translation>
     </message>
     <message>
         <source>%1: it has two properties named %2</source>
@@ -13026,6 +13182,14 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>%1: its component list names no assembly</source>
         <translation>%1: komponentlisten nævner ingen samling</translation>
+    </message>
+    <message>
+        <source>%1: its copies stay where they are, no longer bound to their originals</source>
+        <translation>%1: dens kopier bliver, hvor de er, ikke længere bundet til deres originaler</translation>
+    </message>
+    <message>
+        <source>%1: its revision table (%2 mm wide) does not fit in its frame (%3 mm wide) on a %4 x %5 mm sheet</source>
+        <translation>%1: dens revisionstabel (%2 mm bred) passer ikke i dens ramme (%3 mm bred) på et ark på %4 x %5 mm</translation>
     </message>
     <message>
         <source>%1: its stored glyphs&apos; edges do not take each contour&apos;s pieces</source>
@@ -13040,6 +13204,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1: monteringsramme %2: diameteren er %3 mm; den skal være over 0</translation>
     </message>
     <message>
+        <source>%1: occurrence %2 does not exist</source>
+        <translation>%1: forekomst %2 findes ikke</translation>
+    </message>
+    <message>
         <source>%1: p%2 and p%3 are not consecutive control points of %4</source>
         <translation>%1: p%2 og p%3 er ikke på hinanden følgende kontrolpunkter i %4</translation>
     </message>
@@ -13052,12 +13220,24 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1: læser konfiguration %2</translation>
     </message>
     <message>
+        <source>%1: tap drill only, tapping later.</source>
+        <translation>%1: kun kernehulsbor, gevindskæring senere.</translation>
+    </message>
+    <message>
+        <source>%1: the deleted copy of %2 does not fit the pattern</source>
+        <translation>%1: den slettede kopi af %2 passer ikke til mønsteret</translation>
+    </message>
+    <message>
         <source>%1: the direction a curve is not a line</source>
         <translation>%1: en kurve, der angiver retningen, er ikke en linje</translation>
     </message>
     <message>
         <source>%1: the direction c%2 is not a line</source>
         <translation>%1: c%2, der angiver retningen, er ikke en linje</translation>
+    </message>
+    <message>
+        <source>%1: the feature history %2</source>
+        <translation>%1: funktionshistorikken %2</translation>
     </message>
     <message>
         <source>%1: the label of the field %2 has no height</source>
@@ -13178,6 +13358,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>%1: the part %2: mount frame “%3” is no frame name (letters, digits, _ - + .)</source>
         <translation>%1: den del %2: mount frame &quot;%3&quot; er ingen ramme navn (bogstaver, tal, _ - +.)</translation>
+    </message>
+    <message>
+        <source>%1: the part&apos;s report made</source>
+        <translation>%1: delens rapport oprettet</translation>
     </message>
     <message>
         <source>%1: the parts on %2 print with different values, and %3 keeps one per plate: written as the first part&apos;s</source>
@@ -13380,6 +13564,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1: trinnene skal være fra 1 til %2</translation>
     </message>
     <message>
+        <source>%1: the stored bodies came in as they are</source>
+        <translation>%1: de gemte legemer kom ind, som de er</translation>
+    </message>
+    <message>
         <source>%1: the stud where another wall meets it at %2 mm is in an opening&apos;s framing: left out</source>
         <translation>%1: stiften, hvor en anden væg møder den ved %2 mm er i åbningens ramme: udeladt</translation>
     </message>
@@ -13496,6 +13684,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1: De to sider af et tilpasningspunkt deler en tangent</translation>
     </message>
     <message>
+        <source>%1: the value %2</source>
+        <translation>%1: værdien %2</translation>
+    </message>
+    <message>
         <source>%1: the value %2 cannot be worked out: %3</source>
         <translation>%1: Værdien %2 kan ikke udarbejdes: %3</translation>
     </message>
@@ -13524,12 +13716,20 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1: værdien skal være et endeligt tal, fik %2</translation>
     </message>
     <message>
+        <source>%1: the value must be greater than %2 mm, got %3</source>
+        <translation>%1: værdien skal være større end %2 mm, fik %3</translation>
+    </message>
+    <message>
         <source>%1: the value of %2 %3 is not finite</source>
         <translation>%1: Værdien af %2 %3 er ikke endelig</translation>
     </message>
     <message>
         <source>%1: the value of option %2 is not a constant: %3</source>
         <translation>%1: Værdien af option %2 er ikke en konstant: %3</translation>
+    </message>
+    <message>
+        <source>%1: the Ø%2 drill is over the tap drill Ø%3 of its %4 holes: the thread would be shallow.</source>
+        <translation>%1: Ø%2-boret er over kernehulsboret Ø%3 for dets %4 huller: gevindet ville blive lavt.</translation>
     </message>
     <message>
         <source>%1: there is no embedded image to keep</source>
@@ -13614,6 +13814,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>%1: what this import reads came in, features it cannot read are placeholders with the reason, and what it does not know is left out. Features may build differently from the newer SolidCraft, which can give a known option a new meaning.</source>
         <translation>%1: hvad denne import læser kom ind, funktioner det ikke kan læse er pladsholdere med årsagen, og hvad den ikke ved er udeladt.Funktioner kan bygge forskelligt fra den nyere SolidCraft, som kan give en kendt mulighed en ny betydning.</translation>
+    </message>
+    <message>
+        <source>%1: Ø%2 drill for Ø%3 holes: %4 mm oversize. Tick Accept Oversize in the drilling if it is meant (clearance holes).</source>
+        <translation>%1: Ø%2-bor til Ø%3-huller: %4 mm overmål. Markér Accepter overmål i boringen, hvis det er tilsigtet (gennemgangshuller).</translation>
     </message>
     <message>
         <source>%1: “%2” is no known value of %3</source>
@@ -13738,6 +13942,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>%1; without its constraints: %2</source>
         <translation>%1; uden dens begrænsninger: %2</translation>
+    </message>
+    <message>
+        <source>%1Stepped (counterbore Ø%2): drilled only, the counterbore later.</source>
+        <translation>%1Trinhul (forsænkning Ø%2): kun boret, forsænkningen senere.</translation>
     </message>
     <message>
         <source>%1[%2]: %3 is no path of a .json file in %4</source>
@@ -13904,6 +14112,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>, %1 nyere på fjernbetjeningen</translation>
     </message>
     <message>
+        <source>, %1 of them made to the holes: check %2 before posting</source>
+        <translation>, %1 af dem lavet til hullerne: kontrollér %2 før postprocessering</translation>
+    </message>
+    <message>
         <source>, %1 replayed with their stored bodies in place of what differed</source>
         <translation>, %1 genspillet med deres lagrede organer i stedet for det, der afveg</translation>
     </message>
@@ -13926,6 +14138,14 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>, coedge reversed</source>
         <translation>, coedge omvendt</translation>
+    </message>
+    <message>
+        <source>, deviation %1 mm (measured in part: %2 of %3 points%4)</source>
+        <translation>, afvigelse %1 mm (delvist målt: %2 af %3 punkter%4)</translation>
+    </message>
+    <message>
+        <source>, every face</source>
+        <translation>, hver flade</translation>
     </message>
     <message>
         <source>, history of %1 states</source>
@@ -13958,6 +14178,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>, not built</source>
         <translation>, ikke bygget</translation>
+    </message>
+    <message>
+        <source>, not every face</source>
+        <translation>, ikke hver flade</translation>
     </message>
     <message>
         <source>, not recorded</source>
@@ -14002,6 +14226,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>. Flip the flange, or make it shorter or narrower (its Length or Width), so that its wall clears the sheet&apos;s other walls.</source>
         <translation>Vend flangen, eller gør den kortere eller smallere (dens længde eller bredde), så dens væg rydder arkets andre vægge.</translation>
+    </message>
+    <message>
+        <source>. Flip the flange, or make it shorter or narrower (its Length or Width), so that its wall clears the sheet&apos;s other walls. Where a tab goes through a slot, cut the slot in %1 before this flange, or draw the slot as a hole in this flange&apos;s profile (Edit Profile).</source>
+        <translation>. Vend flangen, eller gør den kortere eller smallere (dens Længde eller Bredde), så dens væg ikke støder mod pladens andre vægge. Hvor en tap går gennem en slot, skal du skære slotten i %1 før denne flange eller tegne slotten som et hul i denne flanges profil (Rediger profil).</translation>
     </message>
     <message>
         <source>. Make the Corner Gap larger, or change the flange&apos;s angle, length or position so that its walls clear each other at the corners.</source>
@@ -14368,6 +14596,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>En Rund bøjningsaflastning kræver en bredde og en dybde over 0. Angiv en størrelse, eller vælg Rift for en aflastning, der ikke fjerner materiale.</translation>
     </message>
     <message>
+        <source>A T-slot table has 1 to 100 slots.</source>
+        <translation>Et T-sporsbord har 1 til 100 spor.</translation>
+    </message>
+    <message>
         <source>A Trim Walls to Bend corner is for a flange with one bend on each edge; choose another shape for that corner.</source>
         <translation>Et hjørne med Trim vægge til bøjning er til en flange med én bøjning på hver kant; vælg en anden form til hjørnet.</translation>
     </message>
@@ -14386,6 +14618,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>A blob is not stored.</source>
         <translation>En blob gemmes ikke.</translation>
+    </message>
+    <message>
+        <source>A body of %1 cannot be meshed.</source>
+        <translation>Et legeme af %1 kan ikke meshes.</translation>
     </message>
     <message>
         <source>A body of the operation cannot be meshed.</source>
@@ -14414,6 +14650,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>A body the operation reads is not in the design at the timeline marker.</source>
         <translation>En brødtekst, som handlingen læser, er ikke i designet ved tidslinjemarkøren.</translation>
+    </message>
+    <message>
+        <source>A body to save as a fixture is not in the design at the timeline marker.</source>
+        <translation>Et legeme, der skal gemmes som spændeanordning, er ikke i designet ved tidslinjemarkøren.</translation>
     </message>
     <message>
         <source>A canned cycle in incremental distance is not read.</source>
@@ -14550,6 +14790,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>A corner&apos;s miter names two edges of the flange that do not meet.</source>
         <translation>Et hjørnes geringsnavn kalder to kanter af flangen, der ikke mødes.</translation>
+    </message>
+    <message>
+        <source>A counterbore is wider than its hole and deeper than zero.</source>
+        <translation>En forsænkning er bredere end sit hul og dybere end nul.</translation>
     </message>
     <message>
         <source>A curve cannot be offset exactly</source>
@@ -14800,6 +15044,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>En pause i bunden af hullet er kun tilgængelig ved boring med enkelt gennemløb, ikke trinvis boring.</translation>
     </message>
     <message>
+        <source>A face for a height must be flat and level with the work plane.</source>
+        <translation>En flade for en højde skal være plan og vandret i forhold til arbejdsplanet.</translation>
+    </message>
+    <message>
         <source>A face is no face name: %1</source>
         <translation>en flade er ikke et ansigtsnavn: %1</translation>
     </message>
@@ -14878,6 +15126,14 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>A fillet on the edges of a shelled body fails.</source>
         <translation>Afrunding af kanterne på et udhulet legeme mislykkes.</translation>
+    </message>
+    <message>
+        <source>A fixture of the setup is not in the design at the timeline marker.</source>
+        <translation>En spændeanordning i opspændingen er ikke i designet ved tidslinjemarkøren.</translation>
+    </message>
+    <message>
+        <source>A fixture&apos;s name has at most %1 characters.</source>
+        <translation>En spændeanordnings navn har højst %1 tegn.</translation>
     </message>
     <message>
         <source>A flange on several edges needs a wall after each of its bends.</source>
@@ -14968,12 +15224,24 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Et huls position er ikke et tal.</translation>
     </message>
     <message>
+        <source>A lathe setup has no toolpath patterns to post copies of.</source>
+        <translation>En drejeopspænding har ingen værktøjsbanemønstre at postprocessere kopier af.</translation>
+    </message>
+    <message>
+        <source>A lathe setup is generated whole: generate the setup.</source>
+        <translation>En drejeopspænding genereres som helhed: generér opspændingen.</translation>
+    </message>
+    <message>
         <source>A lathe setup takes turning operations only.</source>
         <translation>En drejebænk opsætning tager drejeoperationer kun.</translation>
     </message>
     <message>
         <source>A lathe&apos;s axes are its own: the orientation, a Y pick and the flips are a mill&apos;s; Reverse Z turns a lathe&apos;s part round.</source>
         <translation>En drejebænk akser er sine egne: orientering, en Y pick og flips er en mølle; Reverse Z drejer en drejebænks del rundt.</translation>
+    </message>
+    <message>
+        <source>A lathe&apos;s stock is a bar: give its diameter and length, or a stock body, not a fixed-size box.</source>
+        <translation>Et drejeemne er en stang: angiv dens diameter og længde eller et emnelegeme, ikke en boks med fast størrelse.</translation>
     </message>
     <message>
         <source>A lead at the entry position runs into the part; move the entry position or make the lead smaller.</source>
@@ -15112,6 +15380,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Et spejls symmetrier holder nogle punkter to gange: 1 begrænsning følger fra de andre</translation>
     </message>
     <message>
+        <source>A model box point needs bodies to machine.</source>
+        <translation>Et modelboksepunkt kræver legemer at bearbejde.</translation>
+    </message>
+    <message>
         <source>A move in machine coordinates (G53) must be absolute.</source>
         <translation>En bevægelse i maskinkoordinater (G53) skal være absolut.</translation>
     </message>
@@ -15202,6 +15474,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>A planetary gear set with a sun, three planets and a ring gear, printable without supports.</source>
         <translation>Et planetgear sæt med en sol, tre planeter og et ringgear, printbar uden støtter.</translation>
+    </message>
+    <message>
+        <source>A plate has at most 10000 holes: the spacing is too small.</source>
+        <translation>En plade har højst 10000 huller: afstanden er for lille.</translation>
     </message>
     <message>
         <source>A pocket has 1 to 100 finishing passes.</source>
@@ -15336,6 +15612,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Et punkt af CAM opsætning eller drift kan ikke findes.</translation>
     </message>
     <message>
+        <source>A point picked on the model</source>
+        <translation>Et punkt valgt på modellen</translation>
+    </message>
+    <message>
         <source>A point: X must not be below the axis.</source>
         <translation>Et punkt: X må ikke være under aksen.</translation>
     </message>
@@ -15432,6 +15712,14 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>En regions konturer skal være lukket.</translation>
     </message>
     <message>
+        <source>A region: a sketch profile it marks meets none of its faces where its sketch&apos;s plane sees the body through it</source>
+        <translation>Et område: en skitseprofil, det markerer, rammer ingen af dets flader, hvor skitsens plan ser legemet igennem den</translation>
+    </message>
+    <message>
+        <source>A region: a sketch profile it marks meets none of the body where its sketch&apos;s plane sees the body through it</source>
+        <translation>Et område: en skitseprofil, det markerer, rammer intet af legemet, hvor skitsens plan ser legemet igennem den</translation>
+    </message>
+    <message>
         <source>A renumbered tool&apos;s machine is not among the machines given.</source>
         <translation>En omnummereret værktøjsmaskine er ikke blandt de angivne maskiner.</translation>
     </message>
@@ -15462,6 +15750,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>A setup uses the machine: choose another machine for it first.</source>
         <translation>En opsætning bruger maskinen: Vælg en anden maskine til den først.</translation>
+    </message>
+    <message>
+        <source>A shop number for %1 is not a number above zero.</source>
+        <translation>Et værkstedstal for %1 er ikke et tal over nul.</translation>
     </message>
     <message>
         <source>A sketch curve of the operation is gone.</source>
@@ -15682,6 +15974,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>Activate in %1</source>
         <translation>Aktivér i %1</translation>
+    </message>
+    <message>
+        <source>Activate the design&apos;s root to insert a fixture: the active component is not placed once.</source>
+        <translation>Aktivér designets rod for at indsætte en spændeanordning: den aktive komponent er ikke placeret én gang.</translation>
     </message>
     <message>
         <source>Ada Example</source>
@@ -15956,6 +16252,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Efter tidslinjemarkøren blandt dem (%1): det arbejde vil gå tabt.</translation>
     </message>
     <message>
+        <source>Air blast, no coolant: the cutting speed is 0.8 of flood&apos;s in steel.</source>
+        <translation>Luftblæsning, ingen kølevæske: skærehastigheden er 0,8 af oversvømmelseskølingens i stål.</translation>
+    </message>
+    <message>
         <source>Air filtration</source>
         <translation>Filtrering af luft</translation>
     </message>
@@ -16058,6 +16358,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>An earlier operation of the setup fails, so the material it leaves is not known.</source>
         <translation>En tidligere operation af opsætningen mislykkes, så det materiale, den efterlader, er ikke kendt.</translation>
+    </message>
+    <message>
+        <source>An edge for a height must be level with the work plane: pick a level edge, a point or a flat face.</source>
+        <translation>En kant for en højde skal være vandret i forhold til arbejdsplanet: vælg en vandret kant, et punkt eller en plan flade.</translation>
     </message>
     <message>
         <source>An edge has no length</source>
@@ -17798,6 +18102,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Cyklustype, pausevarighed, trinvis reduktion af boredybden og gennembrud af boret gælder for fræsemaskiner.På en drejebænk skal du bruge indstillingerne for trinvis boring og spånbrydning.</translation>
     </message>
     <message>
+        <source>Cycle time</source>
+        <translation>Cyklustid</translation>
+    </message>
+    <message>
         <source>D without G96 to use it</source>
         <translation>D uden G96 til at bruge det</translation>
     </message>
@@ -18032,6 +18340,14 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>Design files with a saved conversation: %1</source>
         <translation>Design filer med en gemt samtale: %1</translation>
+    </message>
+    <message>
+        <source>Design policy: %1</source>
+        <translation>Designpolitik: %1</translation>
+    </message>
+    <message>
+        <source>Design policy: none</source>
+        <translation>Designpolitik: ingen</translation>
     </message>
     <message>
         <source>Desk organizer</source>
@@ -18686,6 +19002,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Find gentagede dele: for mange flader</translation>
     </message>
     <message>
+        <source>Find each in Simulate before running this program.</source>
+        <translation>Find hver enkelt i Simulér, før dette program køres.</translation>
+    </message>
+    <message>
         <source>Finger joints</source>
         <translation>Fingerled</translation>
     </message>
@@ -18832,6 +19152,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>Fixed in the next version. Thank you for the report.</source>
         <translation>Tak, fordi du indsendte en redigering. Vi gennemgår dit forslag.</translation>
+    </message>
+    <message>
+        <source>Fixtures are for mill setups: a lathe holds the stock in its chuck.</source>
+        <translation>Spændeanordninger er til fræseopspændinger: en drejebænk holder emnet i sin patron.</translation>
     </message>
     <message>
         <source>Flat Pack</source>
@@ -19822,6 +20146,14 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Indsæt kantsløjfe</translation>
     </message>
     <message>
+        <source>Insert Fixture</source>
+        <translation>Indsæt spændeanordning</translation>
+    </message>
+    <message>
+        <source>Insert Fixture %1</source>
+        <translation>Indsæt spændeanordning %1</translation>
+    </message>
+    <message>
         <source>Insert Points into %1</source>
         <translation>Indsæt punkter i %1</translation>
     </message>
@@ -20470,6 +20802,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Kørsel i %1</translation>
     </message>
     <message>
+        <source>Make Hole Operations is for a mill setup: a lathe setup drills on its axis.</source>
+        <translation>Lav huloperationer er til en fræseopspænding: en drejeopspænding borer på sin akse.</translation>
+    </message>
+    <message>
         <source>Make Radius in %1</source>
         <translation>Lav Radius i %1</translation>
     </message>
@@ -20496,6 +20832,14 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>Malformed lock or request refs dropped: %1</source>
         <translation>Misdannet lås eller anmodning refs droppet: %1</translation>
+    </message>
+    <message>
+        <source>Marked %1 regions of the body for the slicer&apos;s supports</source>
+        <translation>Markerede %1 områder af legemet til slicerens støtter</translation>
+    </message>
+    <message>
+        <source>Marked 1 region of the body for the slicer&apos;s supports</source>
+        <translation>Markerede 1 område af legemet til slicerens støtter</translation>
     </message>
     <message>
         <source>Mask openings bottom</source>
@@ -20604,6 +20948,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>Missing File of %1</source>
         <translation>Manglende fil for %1</translation>
+    </message>
+    <message>
+        <source>Mist coolant: the cutting speed is 0.9 of flood&apos;s in steel.</source>
+        <translation>Tågekøling: skærehastigheden er 0,9 af oversvømmelseskølingens i stål.</translation>
     </message>
     <message>
         <source>MitCad %1 binary STL</source>
@@ -20986,6 +21334,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Navngive mellemliggende værdier i en formel</translation>
     </message>
     <message>
+        <source>Name the copies to post (1 is the operations as they are).</source>
+        <translation>Angiv de kopier, der skal postprocesseres (1 er operationerne, som de er).</translation>
+    </message>
+    <message>
         <source>Name the entries, or all.</source>
         <translation>Navngiv posterne, eller alle.</translation>
     </message>
@@ -20994,8 +21346,16 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Navngiv funktionen efter dens formål, så senere redigeringer er forståelige.</translation>
     </message>
     <message>
+        <source>Name the fixture.</source>
+        <translation>Giv spændeanordningen et navn.</translation>
+    </message>
+    <message>
         <source>Name the holder.</source>
         <translation>Navngiv indehaveren.</translation>
+    </message>
+    <message>
+        <source>Name the operations to generate.</source>
+        <translation>Angiv de operationer, der skal genereres.</translation>
     </message>
     <message>
         <source>Named views</source>
@@ -21080,6 +21440,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Ingen betingelser.</translation>
     </message>
     <message>
+        <source>No coolant: the cutting speed is 0.8 of flood&apos;s in steel.</source>
+        <translation>Ingen kølevæske: skærehastigheden er 0,8 af oversvømmelseskølingens i stål.</translation>
+    </message>
+    <message>
         <source>No cooling slowdown on outer walls</source>
         <translation>Ingen nedkøling på ydervægge</translation>
     </message>
@@ -21096,6 +21460,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
 </source>
         <translation>Ingen forskelle
 </translation>
+    </message>
+    <message>
+        <source>No drill this large (the largest searched is Ø%1): use a Pocket or a Bore.</source>
+        <translation>Intet bor så stort (det største søgte er Ø%1): brug en Lomme eller en Boring.</translation>
     </message>
     <message>
         <source>No edit locks</source>
@@ -21134,6 +21502,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>No git: %1</source>
         <translation>Antal Git: %1</translation>
+    </message>
+    <message>
+        <source>No holes to drill in this setup&apos;s range.</source>
+        <translation>Ingen huller at bore i denne opspændings område.</translation>
     </message>
     <message>
         <source>No interface filament against the part</source>
@@ -21214,6 +21586,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Ingen sparsomme primære tårnlag</translation>
     </message>
     <message>
+        <source>No spot drill or chamfer mill for a Ø%1 spot in the places searched: the spotting is made without a tool.</source>
+        <translation>Intet centrérbor eller affasningsfræser til en Ø%1-centrering de steder, der er søgt: centreringen laves uden værktøj.</translation>
+    </message>
+    <message>
         <source>No support under bridges</source>
         <translation>Ingen støtte under broer</translation>
     </message>
@@ -21232,6 +21608,14 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>No versions: %1</source>
         <translation>Antal versioner: %1</translation>
+    </message>
+    <message>
+        <source>No Ø%1 %2 long enough: the %3 %4 %5 mm of flute, %6 has %7 mm.</source>
+        <translation>Ingen Ø%1 %2 er lang nok: %3 %4 har %5 mm skær, %6 har %7 mm.</translation>
+    </message>
+    <message>
+        <source>No Ø%1 %2%3 in the places searched.</source>
+        <translation>Ingen Ø%1 %2%3 de steder, der er søgt.</translation>
     </message>
     <message>
         <source>Non-Monolithic Landing</source>
@@ -21288,6 +21672,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Ikke lavet igen af dette script: %1.</translation>
     </message>
     <message>
+        <source>Not open from this setup&apos;s side.</source>
+        <translation>Ikke åben fra denne opspændings side.</translation>
+    </message>
+    <message>
         <source>Not pushed: %1 larger than %2 MiB, which git hosts refuse (GitHub allows 100 MiB per file): %3. B-rep data that large needs Git LFS.</source>
         <translation>Ikke skubbet: %1 større end %2 MiB, som git-værter nægter (GitHub tillader 100 MiB pr. fil): %3 B-rep data, der er store, har brug for Git LFS.</translation>
     </message>
@@ -21310,6 +21698,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>Not sheet metal: the tool&apos;s own walls are cut.</source>
         <translation>Ikke metalplader: Værktøjets egne vægge skæres.</translation>
+    </message>
+    <message>
+        <source>Not written: Simulate finds %1 in this program. Fix %2, or write it anyway.</source>
+        <translation>Ikke skrevet: Simulér finder %1 i dette program. Ret %2, eller skriv det alligevel.</translation>
     </message>
     <message>
         <source>Nothing is grounded and the design has no bodies of its own: %1 is the base link</source>
@@ -21722,6 +22114,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Breddegrænse for malet område</translation>
     </message>
     <message>
+        <source>Part (model box): %1</source>
+        <translation>Del (modelboks): %1</translation>
+    </message>
+    <message>
         <source>Part Number</source>
         <translation>Varenummer</translation>
     </message>
@@ -21740,6 +22136,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>Partial bridge</source>
         <translation>Delvis bro</translation>
+    </message>
+    <message>
+        <source>Partial holes (cut open at an edge): not drilled here.</source>
+        <translation>Delvise huller (skåret op ved en kant): ikke boret her.</translation>
     </message>
     <message>
         <source>Parting Off</source>
@@ -22726,6 +23126,14 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Region %1 tager ikke noget af legemet: vælg mere af legemet til det, eller fjern det</translation>
     </message>
     <message>
+        <source>Region %1: a sketch profile it marks meets none of its faces where its sketch&apos;s plane sees the body through it</source>
+        <translation>Område %1: en skitseprofil, det markerer, rammer ingen af dets flader, hvor skitsens plan ser legemet igennem den</translation>
+    </message>
+    <message>
+        <source>Region %1: a sketch profile it marks meets none of the body where its sketch&apos;s plane sees the body through it</source>
+        <translation>Område %1: en skitseprofil, det markerer, rammer intet af legemet, hvor skitsens plan ser legemet igennem den</translation>
+    </message>
+    <message>
         <source>Registering this computer</source>
         <translation>Registrering af denne computer</translation>
     </message>
@@ -23276,6 +23684,18 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>Same Diameter takes the picked holes&apos; diameter: leave the diameters out.</source>
         <translation>Diameteren er taget fra de valgte huller. Lad diameterfelterne være tomme.</translation>
+    </message>
+    <message>
+        <source>Same Thread takes the picked holes&apos; thread: leave the diameters out.</source>
+        <translation>Samme gevind tager de valgte hullers gevind: udelad diametrene.</translation>
+    </message>
+    <message>
+        <source>Same Thread takes the thread of a picked hole: pick a tapped hole&apos;s wall.</source>
+        <translation>Samme gevind tager gevindet fra et valgt hul: vælg et gevindhuls væg.</translation>
+    </message>
+    <message>
+        <source>Same Thread takes the thread of a picked tapped hole: no picked hole has one (a Hole feature&apos;s thread).</source>
+        <translation>Samme gevind tager gevindet fra et valgt gevindhul: intet valgt hul har et (en Hul-funktions gevind).</translation>
     </message>
     <message>
         <source>Save %1 to Library</source>
@@ -24194,6 +24614,14 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Stock Contours: værktøjet ville komme ned på uskåret materiale i dette område, så ryd det med en Pocket i stedet.</translation>
     </message>
     <message>
+        <source>Stock box: %1</source>
+        <translation>Emneboks: %1</translation>
+    </message>
+    <message>
+        <source>Stock top</source>
+        <translation>Emnets top</translation>
+    </message>
+    <message>
         <source>Stored bodies</source>
         <translation>Oplagrede lig</translation>
     </message>
@@ -24216,6 +24644,18 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>Supplier URL</source>
         <translation>Leverandørens URL</translation>
+    </message>
+    <message>
+        <source>Support Regions marks at most %1 regions, got %2</source>
+        <translation>Støtteområder markerer højst %1 områder, men fik %2</translation>
+    </message>
+    <message>
+        <source>Support Regions marks solid and mesh bodies; the body picked is neither</source>
+        <translation>Støtteområder markerer massive legemer og netlegemer; det valgte legeme er ingen af delene</translation>
+    </message>
+    <message>
+        <source>Support Regions needs a region to mark</source>
+        <translation>Støtteområder har brug for et område at markere</translation>
     </message>
     <message>
         <source>Support and part gap</source>
@@ -24490,6 +24930,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>De %1 elementer af %2 er ikke bygget som funktioner: %3 masker (af geometrien filen holder, referencens organer eller gemte masker) og %4 kasser (en familietypes boks ved dens forekomsttransformation eller elementets boks; %5 skjult); importrapportens elementlinjer siger hvorfor</translation>
     </message>
     <message>
+        <source>The %1 materials list is empty: keep at least one material.</source>
+        <translation>Materialelisten for %1 er tom: behold mindst ét materiale.</translation>
+    </message>
+    <message>
         <source>The %1 of %2 cannot be read: %3.</source>
         <translation>Den %1 af %2 kan ikke læses: %3.</translation>
     </message>
@@ -24622,6 +25066,18 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Lagerforskydning skal være nul eller mere.</translation>
     </message>
     <message>
+        <source>The T-slots do not fit on the table&apos;s depth.</source>
+        <translation>T-sporene passer ikke på bordets dybde.</translation>
+    </message>
+    <message>
+        <source>The T-slots stand too close together for their width.</source>
+        <translation>T-sporene står for tæt sammen i forhold til deres bredde.</translation>
+    </message>
+    <message>
+        <source>The T-slots&apos; width and spacing must be above zero.</source>
+        <translation>T-sporenes bredde og afstand skal være over nul.</translation>
+    </message>
+    <message>
         <source>The X limit is at or outside the stock&apos;s diameter: facing has nothing to cut.</source>
         <translation>X-grænsen er ved eller uden for materialets diameter: Facing har intet at skære.</translation>
     </message>
@@ -24672,6 +25128,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>The bodies cannot be cut through the spindle axis.</source>
         <translation>Legemerne kan ikke skæres gennem spindelaksen.</translation>
+    </message>
+    <message>
+        <source>The bodies do not fit in the %1 x %2 x %3 stock: it needs at least %4.</source>
+        <translation>Legemerne passer ikke i emnet på %1 x %2 x %3: det kræver mindst %4.</translation>
     </message>
     <message>
         <source>The bodies do not reach the spindle axis&apos;s plane: pick the axis they turn about.</source>
@@ -24894,6 +25354,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Hjørnet ligger mellem to bøjninger; brug Corner Relief der.</translation>
     </message>
     <message>
+        <source>The counterbores are deeper than the plate is thick.</source>
+        <translation>Forsænkningerne er dybere, end pladen er tyk.</translation>
+    </message>
+    <message>
         <source>The cross-section does not start on the edge: its first line must begin on the edge&apos;s corner, on the face&apos;s front or back.</source>
         <translation>Tværsnittet starter ikke på kanten: dets første linje skal begynde på kantens hjørne, på fladens forside eller bagside.</translation>
     </message>
@@ -24964,6 +25428,22 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>The cut would take away a whole body of another component, so that body is left as it is.</source>
         <translation>Udskæringen ville fjerne et helt legeme fra en anden komponent, så det legeme lades, som det er.</translation>
+    </message>
+    <message>
+        <source>The cutting data</source>
+        <translation>Skæredataene</translation>
+    </message>
+    <message>
+        <source>The cutting data cannot be written: %1</source>
+        <translation>Skæredataene kan ikke skrives: %1</translation>
+    </message>
+    <message>
+        <source>The cutting data file cannot be read: %1</source>
+        <translation>Skæredatafilen kan ikke læses: %1</translation>
+    </message>
+    <message>
+        <source>The cutting data file is not a MitCad cutting data file.</source>
+        <translation>Skæredatafilen er ikke en MitCad-skæredatafil.</translation>
     </message>
     <message>
         <source>The cycle of %1 does not fit its moves.</source>
@@ -25062,6 +25542,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>Tegningens revisionstabel bliver MitCad&apos;s egen, over titelblokken.</translation>
     </message>
     <message>
+        <source>The drawing&apos;s revision table has no four columns between lines that MitCad reads: it gets MitCad&apos;s columns REV, DESCRIPTION, DATE and BY, which Edit Title Block changes.</source>
+        <translation>Tegningens revisionstabel har ikke fire kolonner mellem linjer, som MitCad læser: den får MitCads kolonner REV, DESCRIPTION, DATE og BY, som Rediger titelblok ændrer.</translation>
+    </message>
+    <message>
         <source>The drilling has no holes.</source>
         <translation>Boringen har ingen huller.</translation>
     </message>
@@ -25080,6 +25564,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
     <message>
         <source>The edge borders no face level with the work plane: pick its edges one by one.</source>
         <translation>Kanten grænser ingen ansigtsniveau med arbejdsplanet: vælg sine kanter en efter en.</translation>
+    </message>
+    <message>
+        <source>The edge cannot be found.</source>
+        <translation>Kanten kan ikke findes.</translation>
     </message>
     <message>
         <source>The edge is not found round the level face beside it: pick its edges one by one.</source>
@@ -25104,6 +25592,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
     <message>
         <source>The edge the flange&apos;s length runs to slants along the wall; pick an edge parallel to the flange&apos;s edge, a vertex or a plane.</source>
         <translation>Kanten flangens længde løber til skrå langs væggen; vælge en kant parallel med flangen kant, et hjørne eller et plan.</translation>
+    </message>
+    <message>
+        <source>The edge&apos;s body is gone.</source>
+        <translation>Kantens legeme er væk.</translation>
     </message>
     <message>
         <source>The edit lock of %1 changed meanwhile: look again (lock status)</source>
@@ -25198,6 +25690,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>Den overflade, som routerkantens router sidder på, vender ikke opad opsætningens Z-akse: Indstil opsætningens arbejdsakser, så routeren kommer ned på den.</translation>
     </message>
     <message>
+        <source>The face&apos;s body is gone.</source>
+        <translation>Fladens legeme er væk.</translation>
+    </message>
+    <message>
         <source>The faces are too close together for a Full Radius double bend: they must lie more than the sheet&apos;s thickness apart.</source>
         <translation>Fladerne er for tæt på hinanden til en dobbeltbøjning med fuld radius: de skal ligge mere end pladens tykkelse fra hinanden.</translation>
     </message>
@@ -25282,8 +25778,40 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>De første tegn i en tekst</translation>
     </message>
     <message>
+        <source>The first hole must be on the plate.</source>
+        <translation>Det første hul skal være på pladen.</translation>
+    </message>
+    <message>
         <source>The first point needs both X and Z.</source>
         <translation>Det første punkt har brug for både X og Z.</translation>
+    </message>
+    <message>
+        <source>The fixture %1 cannot be meshed.</source>
+        <translation>Spændeanordningen %1 kan ikke meshes.</translation>
+    </message>
+    <message>
+        <source>The fixture %1 cannot be read: %2</source>
+        <translation>Spændeanordningen %1 kan ikke læses: %2</translation>
+    </message>
+    <message>
+        <source>The fixture %1 is too large a file.</source>
+        <translation>Spændeanordningen %1 er for stor en fil.</translation>
+    </message>
+    <message>
+        <source>The fixture %1 shows no solid body.</source>
+        <translation>Spændeanordningen %1 viser intet solidt legeme.</translation>
+    </message>
+    <message>
+        <source>The fixture file cannot be written: %1</source>
+        <translation>Spændeanordningens fil kan ikke skrives: %1</translation>
+    </message>
+    <message>
+        <source>The fixture&apos;s name is its file&apos;s: it cannot be used as one. Leave out &lt; &gt; : &quot; / \ | ? * and dots at its ends.</source>
+        <translation>En spændeanordnings navn er dens fils: det kan ikke bruges som et. Udelad &lt; &gt; : &quot; / \ | ? * og punktummer i enderne.</translation>
+    </message>
+    <message>
+        <source>The fixtures are not checked: %1</source>
+        <translation>Spændeanordningerne kontrolleres ikke: %1</translation>
     </message>
     <message>
         <source>The flange&apos;s body is not a sheet-metal body where the flange is made.</source>
@@ -25458,6 +25986,14 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>Hullerne i %1 er forældede: et senere trin flyttede den. Tag dem med for at skære dem, hvor den er nu.</translation>
     </message>
     <message>
+        <source>The holes stand too close together for their diameter.</source>
+        <translation>Hullerne står for tæt sammen i forhold til deres diameter.</translation>
+    </message>
+    <message>
+        <source>The holes&apos; spacing and diameter must be above zero.</source>
+        <translation>Hullernes afstand og diameter skal være over nul.</translation>
+    </message>
+    <message>
         <source>The homepage must be an https address.</source>
         <translation>Hjemmesiden skal være en https-adresse.</translation>
     </message>
@@ -25504,6 +26040,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
     <message>
         <source>The last characters of a text</source>
         <translation>De sidste tegn i en tekst</translation>
+    </message>
+    <message>
+        <source>The lathe %1 has no table.</source>
+        <translation>Drejebænken %1 har intet bord.</translation>
     </message>
     <message>
         <source>The lathe %1 needs a lathe controller; %2 writes for milling machines.</source>
@@ -25942,6 +26482,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>Delen har ingen boring til at dreje.</translation>
     </message>
     <message>
+        <source>The part has no flat face looking up to be the table&apos;s top: choose which way is up in the file.</source>
+        <translation>Delen har ingen plan flade, der vender opad og kan være bordets top: vælg, hvad der er op i filen.</translation>
+    </message>
+    <message>
         <source>The part has no groove there.</source>
         <translation>Delen har ingen rille der.</translation>
     </message>
@@ -25954,8 +26498,16 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>Emnet har ingen udvendig profil at dreje.</translation>
     </message>
     <message>
+        <source>The part has too much detail for a table: take the small screws, threads and texts out of it.</source>
+        <translation>Delen har for mange detaljer til et bord: tag de små skruer, gevind og tekster ud af den.</translation>
+    </message>
+    <message>
         <source>The part is %1 thick; the job&apos;s stock is %2.</source>
         <translation>Delen er %1 tyk; jobets lager er %2.</translation>
+    </message>
+    <message>
+        <source>The part is no table: it has no length, width or thickness, or is over 20 m.</source>
+        <translation>Delen er intet bord: den har ingen længde, bredde eller tykkelse, eller er over 20 m.</translation>
     </message>
     <message>
         <source>The part is not of one thickness: it needs a flat face on top and one underneath.</source>
@@ -25968,6 +26520,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
     <message>
         <source>The part stands above the bottom inside the area Stock Contours would clear: the tool would cut into it. Pick the floor round the bosses or of the open pocket, or set the bottom higher.</source>
         <translation>Delen rager op over bunden i det område, som Emnekonturer ville fræse. Værktøjet ville skære ind i delen. Vælg bunden omkring fremspringene eller i den åbne lomme, eller hæv bunden.</translation>
+    </message>
+    <message>
+        <source>The part&apos;s back (towards the chuck)</source>
+        <translation>Delens bagside (mod patronen)</translation>
     </message>
     <message>
         <source>The part&apos;s back cannot be cut through the spindle axis.</source>
@@ -25990,6 +26546,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>Delens flade kan ikke læses.</translation>
     </message>
     <message>
+        <source>The part&apos;s front (away from the chuck)</source>
+        <translation>Delens forside (væk fra patronen)</translation>
+    </message>
+    <message>
         <source>The part&apos;s outline seen along its face cannot be worked out.</source>
         <translation>Delens omrids set langs dens flade kan ikke udarbejdes.</translation>
     </message>
@@ -26004,6 +26564,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
     <message>
         <source>The part&apos;s profile must lie on one side of the spindle axis.</source>
         <translation>Emnets profil skal ligge på den ene side af spindelaksen.</translation>
+    </message>
+    <message>
+        <source>The part&apos;s shape cannot be read.</source>
+        <translation>Delens form kan ikke læses.</translation>
     </message>
     <message>
         <source>The partial-profile insert&apos;s angle is not the thread&apos;s: give the thread&apos;s depth.</source>
@@ -26210,6 +26774,14 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>Projektet har ingen mitcad-library.json i toppen.</translation>
     </message>
     <message>
+        <source>The project&apos;s design policy allows only designs of the %1 %2: a new design cannot start as %3.</source>
+        <translation>Projektets designpolitik tillader kun designs af typen %1 %2: et nyt design kan ikke starte som %3.</translation>
+    </message>
+    <message>
+        <source>The project&apos;s design policy allows only designs of the %1 %2: this change would allow %3, which the %4 preset does not.</source>
+        <translation>Projektets designpolitik tillader kun designs af typen %1 %2: denne ændring ville tillade %3, hvilket forudindstillingen %4 ikke gør.</translation>
+    </message>
+    <message>
         <source>The project&apos;s own author was removed</source>
         <translation>Projektets egen forfatter blev fjernet</translation>
     </message>
@@ -26354,6 +26926,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>De valgte filer og deres ressourcer overstiger 512 MiB, når de er udpakket.</translation>
     </message>
     <message>
+        <source>The setup %1 has no operation %2.</source>
+        <translation>Opspændingen %1 har ingen operation %2.</translation>
+    </message>
+    <message>
         <source>The setup has no bodies to machine.</source>
         <translation>Opsætningen har ingen organer til at bearbejde.</translation>
     </message>
@@ -26376,6 +26952,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
     <message>
         <source>The setup has no operations to write.</source>
         <translation>Opsætningen har ingen handlinger at skrive.</translation>
+    </message>
+    <message>
+        <source>The setup has no toolpath pattern: post it whole.</source>
+        <translation>Opspændingen har intet værktøjsbanemønster: postprocessér den som helhed.</translation>
     </message>
     <message>
         <source>The setup is not on a lathe.</source>
@@ -26538,6 +27118,14 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>Det lager, der skal forlades, må ikke være mere negativt end værktøjets radius.</translation>
     </message>
     <message>
+        <source>The stock&apos;s Top Offset must be 0 or more: the bodies stand under its top.</source>
+        <translation>Emnets topforskydning skal være 0 eller mere: legemerne står under dets top.</translation>
+    </message>
+    <message>
+        <source>The stock&apos;s X and Y Offset must be numbers.</source>
+        <translation>Emnets X- og Y-forskydning skal være tal.</translation>
+    </message>
+    <message>
         <source>The stock&apos;s bore must be narrower than the stock.</source>
         <translation>Stokkens boring skal være smallere end stokken.</translation>
     </message>
@@ -26546,8 +27134,20 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>Stoffets flade må ikke være bag emnets flade.</translation>
     </message>
     <message>
+        <source>The stock&apos;s front</source>
+        <translation>Emnets forside</translation>
+    </message>
+    <message>
+        <source>The stock&apos;s offset leaves the bodies sticking out of it: %1. Make the offset smaller.</source>
+        <translation>Emnets forskydning lader legemerne stikke ud af det: %1. Gør forskydningen mindre.</translation>
+    </message>
+    <message>
         <source>The stock&apos;s outline is empty.</source>
         <translation>Lagerets omrids er tomt.</translation>
+    </message>
+    <message>
+        <source>The stock&apos;s size must be more than zero.</source>
+        <translation>Emnets størrelse skal være mere end nul.</translation>
     </message>
     <message>
         <source>The storage is full.</source>
@@ -26612,6 +27212,22 @@ Licenstekst: https://spdx.org/licenses/%2.html
     <message>
         <source>The surface lies %1 to %2 mm from the mesh</source>
         <translation>Overfladen ligger %1 til %2 mm fra nettet</translation>
+    </message>
+    <message>
+        <source>The table is too thin for its T-slots.</source>
+        <translation>Bordet er for tyndt til sine T-spor.</translation>
+    </message>
+    <message>
+        <source>The table&apos;s length, depth and thickness must be above zero, at most 20 m.</source>
+        <translation>Bordets længde, dybde og tykkelse skal være over nul, højst 20 m.</translation>
+    </message>
+    <message>
+        <source>The table&apos;s position must be numbers.</source>
+        <translation>Bordets position skal være tal.</translation>
+    </message>
+    <message>
+        <source>The table&apos;s shape cannot be read: choose its file again.</source>
+        <translation>Bordets form kan ikke læses: vælg dets fil igen.</translation>
     </message>
     <message>
         <source>The tabs do not fit along an outline; use fewer or narrower tabs.</source>
@@ -26906,6 +27522,18 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>Der er ingen lig at tjekke.</translation>
     </message>
     <message>
+        <source>There is no copy %1: the pattern has %2 copies.</source>
+        <translation>Der er ingen kopi %1: mønstret har %2 kopier.</translation>
+    </message>
+    <message>
+        <source>There is no operation %1.</source>
+        <translation>Der er ingen operation %1.</translation>
+    </message>
+    <message>
+        <source>There is no solid body to save as a fixture.</source>
+        <translation>Der er intet solidt legeme at gemme som spændeanordning.</translation>
+    </message>
+    <message>
         <source>There is no such CAM operation.</source>
         <translation>Der er ingen sådan CAM operation.</translation>
     </message>
@@ -26924,6 +27552,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
     <message>
         <source>There is no such tool library.</source>
         <translation>Der findes ikke noget sådant værktøjsbibliotek.</translation>
+    </message>
+    <message>
+        <source>There is no user library folder to keep the cutting data in.</source>
+        <translation>Der er ingen brugerbiblioteksmappe at gemme skæredataene i.</translation>
     </message>
     <message>
         <source>There is no user library folder.</source>
@@ -26996,6 +27628,14 @@ Licenstekst: https://spdx.org/licenses/%2.html
     <message>
         <source>This body stops being sheet metal: the added material lies outside the sheet&apos;s thickness. Extrude it the other way, into the sheet, or add it with Face or Extend.</source>
         <translation>Denne legeme ophører med at være plade: Det tilsatte materiale ligger uden for pladens tykkelse, ekstruder det den anden vej ind i pladen eller tilføj det med Face eller Extend.</translation>
+    </message>
+    <message>
+        <source>This body stops being sheet metal: the added material runs into %1 at an angle. To join two walls at a corner, use Corner Seam with Extend Corner, or add the material with Face or Extend.</source>
+        <translation>Dette legeme holder op med at være metalplade: det tilføjede materiale løber ind i %1 i en vinkel. For at forbinde to vægge i et hjørne skal du bruge Hjørnesøm med Udvid hjørne eller tilføje materialet med Flade eller Udvid.</translation>
+    </message>
+    <message>
+        <source>This body stops being sheet metal: the added material runs into the sheet&apos;s other material at an angle. To join two walls at a corner, use Corner Seam with Extend Corner, or add the material with Face or Extend.</source>
+        <translation>Dette legeme holder op med at være metalplade: det tilføjede materiale løber ind i pladens andet materiale i en vinkel. For at forbinde to vægge i et hjørne skal du bruge Hjørnesøm med Udvid hjørne eller tilføje materialet med Flade eller Udvid.</translation>
     </message>
     <message>
         <source>This body stops being sheet metal: the added material touches no flat face of the sheet in its plane. Draw it so that it meets the sheet&apos;s edge, or add it with Face or Extend.</source>
@@ -27506,6 +28146,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
     <message>
         <source>Tool %1: only turning tools and boring bars take an insert and a holder.</source>
         <translation>Værktøj %1: kun drejeværktøjer og borestænger tager et skær og en holder.</translation>
+    </message>
+    <message>
+        <source>Tool changes</source>
+        <translation>Værktøjsskift</translation>
     </message>
     <message>
         <source>Toolpath patterns are for mill setups: a lathe setup has none.</source>
@@ -28022,6 +28666,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>ADVARSEL: MitCad CAM er meget eksperimenterende.</translation>
     </message>
     <message>
+        <source>WARNING: written although these safety checks failed.</source>
+        <translation>ADVARSEL: skrevet, selvom disse sikkerhedskontroller mislykkedes.</translation>
+    </message>
+    <message>
         <source>Wall Sweep</source>
         <translation>Før væg langs bane</translation>
     </message>
@@ -28158,6 +28806,14 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>Træ - Douglas gran</translation>
     </message>
     <message>
+        <source>Work offset</source>
+        <translation>Nulpunktsforskydning</translation>
+    </message>
+    <message>
+        <source>Work zero</source>
+        <translation>Emnenulpunkt</translation>
+    </message>
+    <message>
         <source>Works: a message published to %1 came back.
 </source>
         <translation>Forbindelsen virker: En besked publiceret til %1 kom tilbage.
@@ -28248,8 +28904,16 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>Dit bibliotek %1 %2 blev ikke godkendt</translation>
     </message>
     <message>
+        <source>Your library has a fixture named %1: replace it, or give this one another name.</source>
+        <translation>Dit bibliotek har en spændeanordning med navnet %1: erstat den, eller giv denne et andet navn.</translation>
+    </message>
+    <message>
         <source>Your library has a holder named %1: replace it, or give this one another name.</source>
         <translation>Dit bibliotek har en holder med navnet %1: erstat den, eller giv den et andet navn.</translation>
+    </message>
+    <message>
+        <source>Your library has no fixture named %1.</source>
+        <translation>Dit bibliotek har ingen spændeanordning med navnet %1.</translation>
     </message>
     <message>
         <source>Your organisation keeps reports private.</source>
@@ -28320,6 +28984,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>`%1` er ikke en overfladefunktion, som denne import kender</translation>
     </message>
     <message>
+        <source>`%1` must be true or false</source>
+        <translation>`%1` skal være true eller false</translation>
+    </message>
+    <message>
         <source>`%1` needs arguments</source>
         <translation>`%1` kræver argumenter</translation>
     </message>
@@ -28370,10 +29038,6 @@ Licenstekst: https://spdx.org/licenses/%2.html
     <message>
         <source>a %1 %2 extent along a custom direction is not translated</source>
         <translation>en %1 %2 udstrækning langs en brugerdefineret retning er ikke oversat</translation>
-    </message>
-    <message>
-        <source>a %1 constraint ties the path to other geometry: delete it first, then convert</source>
-        <translation>en %1-begrænsning binder stien til anden geometri: slet den først, og konverter derefter</translation>
     </message>
     <message>
         <source>a %1 couples a turn and a slide (%2 %3 and %4 %5)</source>
@@ -28570,6 +29234,14 @@ Licenstekst: https://spdx.org/licenses/%2.html
     <message>
         <source>a %1 mate of a point with this geometry is not mapped</source>
         <translation>en parringsbetingelse af typen %1 for et punkt med denne geometri har intet modstykke</translation>
+    </message>
+    <message>
+        <source>a %1 mm drill made</source>
+        <translation>et %1 mm bor lavet</translation>
+    </message>
+    <message>
+        <source>a %1 mm spot drill made</source>
+        <translation>et %1 mm centrérbor lavet</translation>
     </message>
     <message>
         <source>a %1 needs a belt profile</source>
@@ -29640,6 +30312,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>et legeme kunne ikke læses: %1</translation>
     </message>
     <message>
+        <source>a body cut has no id in the history</source>
+        <translation>en legemeudskæring har intet id i historikken</translation>
+    </message>
+    <message>
         <source>a body did not read: %1</source>
         <translation>et legeme læste ikke: %1</translation>
     </message>
@@ -29878,6 +30554,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
     <message>
         <source>a body to cut is in no component</source>
         <translation>et legeme til at skære er i ingen komponent</translation>
+    </message>
+    <message>
+        <source>a body to cut is in the replay (%1 named)</source>
+        <translation>et legeme, der skal skæres, er i genafspilningen (%1 navngivet)</translation>
     </message>
     <message>
         <source>a body to cut was not found</source>
@@ -32012,6 +32692,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>en detaljestørrelse går med at vise konvolutten, ikke med at vise designet i fuld</translation>
     </message>
     <message>
+        <source>a detail size is for the Wrap shape; a box holds the source whole and has none</source>
+        <translation>en detaljestørrelse er til Wrap-formen; en boks rummer kilden hel og har ingen</translation>
+    </message>
+    <message>
         <source>a detail size of %1 mm needs a grid of %2 × %3 × %4 cells, more than %5; use a detail size of at least %6 mm</source>
         <translation>en detaljestørrelse på %1 mm har brug for et gitter på %2 × %3 × %4 celler, mere end %5; brug en detaljeringsstørrelse på mindst %6 mm</translation>
     </message>
@@ -32202,6 +32886,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
     <message>
         <source>a direction was not read</source>
         <translation>En retning blev ikke læst</translation>
+    </message>
+    <message>
+        <source>a direction, one side only or a flip is taken only when sketch curves are projected onto faces or bodies</source>
+        <translation>en retning, kun én side eller en vending bruges kun, når skitsekurver projiceres på flader eller legemer</translation>
     </message>
     <message>
         <source>a distance between lines that are not parallel: it holds the middle of one line, not the lines&apos; distance (the Dimension tool gives an angle for such lines)</source>
@@ -32880,6 +33568,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>Et ansigtsplans placerede ramme har brug for en oprindelse og to akser, der ikke er langs hinanden</translation>
     </message>
     <message>
+        <source>a face profile selection needs a bounded list of different projected faces</source>
+        <translation>valg af en fladeprofil kræver en afgrænset liste over forskellige projicerede flader</translation>
+    </message>
+    <message>
         <source>a face profile turned up to an object is not translated</source>
         <translation>en ansigtsprofil vendt op til et objekt er ikke oversat</translation>
     </message>
@@ -33028,6 +33720,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>Et ansigts punkt er dets centrum</translation>
     </message>
     <message>
+        <source>a face, edge or vertex it picks is on a body of another component, linked there so it follows that body&apos;s changes and its placement</source>
+        <translation>en flade, kant eller et hjørnepunkt, som den vælger, ligger på et legeme i en anden komponent og er forbundet dertil, så det følger legemets ændringer og placering</translation>
+    </message>
+    <message>
         <source>a face, edge or vertex name like &quot;E{F3:end(r%1)|F3:side(c5)}&quot;</source>
         <translation>en flade, kant eller hjørnenavn som &quot;E{F3:end(r%1)|F3:side(c5)}&quot;</translation>
     </message>
@@ -33174,6 +33870,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
     <message>
         <source>a feature that must build failed</source>
         <translation>en funktion, der skal bygges, mislykkedes</translation>
+    </message>
+    <message>
+        <source>a feature took far longer to build than it did before</source>
+        <translation>et feature tog meget længere tid at bygge end før</translation>
     </message>
     <message>
         <source>a feature without an id</source>
@@ -34724,6 +35424,14 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>en linje starter ikke ved sit anker</translation>
     </message>
     <message>
+        <source>a line drawn in the view is a reference of an angle or a linear dimension only</source>
+        <translation>en linje tegnet i visningen er kun en reference for en vinkel eller et lineært mål</translation>
+    </message>
+    <message>
+        <source>a line drawn in the view is picked whole or by its start or its end</source>
+        <translation>en linje tegnet i visningen vælges hel eller ved sin start eller sin slutning</translation>
+    </message>
+    <message>
         <source>a line drawn in the view or an edge extension&apos;s line is a reference of an angle dimension only</source>
         <translation>en linje tegnet i visningen eller en kantudvidelses linje er kun en reference for et vinkelmål</translation>
     </message>
@@ -34802,10 +35510,6 @@ Licenstekst: https://spdx.org/licenses/%2.html
     <message>
         <source>a line or an arc</source>
         <translation>en linje eller en bue</translation>
-    </message>
-    <message>
-        <source>a line or another segment</source>
-        <translation>en linje eller et andet segment</translation>
     </message>
     <message>
         <source>a line or arc drawn in the view bounds a local section: remove the local section first</source>
@@ -34890,10 +35594,6 @@ Licenstekst: https://spdx.org/licenses/%2.html
     <message>
         <source>a line, an arc or a text drawn outside the model has its points (a text its place), pen, text and height only</source>
         <translation>en linje, en bue eller tekst tegnet uden for modellen har sine punkter (en tekst sin plads), pen, tekst og højde kun</translation>
-    </message>
-    <message>
-        <source>a line, an arc or circle (its normal), or another segment</source>
-        <translation>en linje, en bue eller cirkel (dens normal) eller et andet segment</translation>
     </message>
     <message>
         <source>a line: %1 perpendicular to the XY plane skipped</source>
@@ -36888,6 +37588,18 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>et punkt alene måler intet: vælg en anden kant, cirkel eller punkt</translation>
     </message>
     <message>
+        <source>a point along a center line is picked by the line alone: a round face&apos;s axis, a center mark&apos;s line or a centerline</source>
+        <translation>et punkt langs en midterlinje vælges kun via linjen: en rund flades akse, en centermærkes linje eller en midterlinje</translation>
+    </message>
+    <message>
+        <source>a point along a center line is what a line drawn in the view refers to, not a pick of an annotation</source>
+        <translation>et punkt langs en midterlinje er det, en linje tegnet i visningen henviser til, ikke et valg af en annotering</translation>
+    </message>
+    <message>
+        <source>a point along a center line needs its distance along it</source>
+        <translation>et punkt langs en midterlinje har brug for sin afstand langs den</translation>
+    </message>
+    <message>
         <source>a point at a body&apos;s center of mass needs a solid body</source>
         <translation>et punkt i et legemes massecenter kræver et solidt legeme</translation>
     </message>
@@ -37338,6 +38050,18 @@ Licenstekst: https://spdx.org/licenses/%2.html
     <message>
         <source>a position or vector</source>
         <translation>en position eller vektor</translation>
+    </message>
+    <message>
+        <source>a preset needs a name</source>
+        <translation>en forudindstilling skal have et navn</translation>
+    </message>
+    <message>
+        <source>a preset&apos;s name cannot hold line breaks or tabs</source>
+        <translation>en forudindstillings navn må ikke indeholde linjeskift eller tabulatorer</translation>
+    </message>
+    <message>
+        <source>a preset&apos;s name is at most %1 characters</source>
+        <translation>en forudindstillings navn er højst %1 tegn</translation>
     </message>
     <message>
         <source>a press brake lofted flange is made of flat facets and lies flat exactly: the triangulated development is for a die formed one</source>
@@ -37984,6 +38708,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>en region har ingen picks: vælg et område af legemet for det, eller fjern det</translation>
     </message>
     <message>
+        <source>a region has no picks: pick faces or a sketch profile for it, or remove it</source>
+        <translation>et område har ingen valg: vælg flader eller en skitseprofil til det, eller fjern det</translation>
+    </message>
+    <message>
         <source>a region is picked both as a profile and as a keep-out profile</source>
         <translation>et område er valgt både som profil og som spærret profil</translation>
     </message>
@@ -38018,6 +38746,14 @@ Licenstekst: https://spdx.org/licenses/%2.html
     <message>
         <source>a region: a lasso needs at least 3 points</source>
         <translation>et område: en lasso skal have mindst 3 punkter</translation>
+    </message>
+    <message>
+        <source>a region: a profile must be of a sketch of the body&apos;s own component</source>
+        <translation>et område: en profil skal være fra en skitse i legemets egen komponent</translation>
+    </message>
+    <message>
+        <source>a region: a sketch profile it marks is no longer in its sketch</source>
+        <translation>et område: en skitseprofil, det markerer, er ikke længere i sin skitse</translation>
     </message>
     <message>
         <source>a region: an angle growth&apos;s angle must be more than 0 and at most 180 degrees</source>
@@ -38132,6 +38868,18 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>en revision er navngivet med et bogstav</translation>
     </message>
     <message>
+        <source>a revision table has four columns: the revision&apos;s letter, its description, its date and who made it</source>
+        <translation>en revisionstabel har fire kolonner: revisionens bogstav, dens beskrivelse, dens dato og hvem der lavede den</translation>
+    </message>
+    <message>
+        <source>a revision table shows 1 to 50 rows</source>
+        <translation>en revisionstabel viser 1 til 50 rækker</translation>
+    </message>
+    <message>
+        <source>a revision table&apos;s column is more than 0 and at most 2000 mm wide</source>
+        <translation>en revisionstabels kolonne er bredere end 0 og højst 2000 mm bred</translation>
+    </message>
+    <message>
         <source>a revolution %1 is not translated yet</source>
         <translation>a revolution %1 er ikke oversat endnu</translation>
     </message>
@@ -38154,10 +38902,6 @@ Licenstekst: https://spdx.org/licenses/%2.html
     <message>
         <source>a revolution of a body face has no surface or curves</source>
         <translation>en revolution af et krops flade har ingen overflade eller kurver</translation>
-    </message>
-    <message>
-        <source>a revolution of a body face takes no sketch profiles</source>
-        <translation>en revolution af et legeme flade tager ingen skitse profiler</translation>
     </message>
     <message>
         <source>a revolution of a body face turns by angles (one side, full, symmetric or two sides)</source>
@@ -38530,14 +39274,6 @@ Licenstekst: https://spdx.org/licenses/%2.html
     <message>
         <source>a scale factor was not decoded</source>
         <translation>en skalafaktor blev ikke afkodet</translation>
-    </message>
-    <message>
-        <source>a scale is &quot;1:2&quot;, &quot;2:1&quot;, a positive number, &quot;parent&quot; or &quot;fit&quot;, not %1</source>
-        <translation>en skala er &quot;1:2&quot;, &quot;2:1&quot;, et positivt tal, &quot;forælder&quot; eller &quot;fit&quot;, ikke %1</translation>
-    </message>
-    <message>
-        <source>a scale is &quot;fit&quot;, &quot;1:2&quot;, &quot;2:1&quot; or a positive number, not %1</source>
-        <translation>en skala er &quot;fit&quot;, &quot;1:2&quot;, &quot;2:1&quot; eller et positivt tal, ikke %1</translation>
     </message>
     <message>
         <source>a scale takes either factor or factors</source>
@@ -41100,6 +41836,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>a2 og b2 er til midterrækkerne</translation>
     </message>
     <message>
+        <source>about %1 million triangles</source>
+        <translation>omkring %1 millioner trekanter</translation>
+    </message>
+    <message>
         <source>about a curve that is not a line</source>
         <translation>om en kurve, der ikke er en linje</translation>
     </message>
@@ -43452,6 +44192,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>et udhæng på %1 grader, stejlere end %2 grader, når det er trykt med aksen lodret: en flankevinkel på højst 45 grader</translation>
     </message>
     <message>
+        <source>an own preset needs a &quot;name&quot;</source>
+        <translation>en egen forudindstilling skal have et &quot;name&quot;</translation>
+    </message>
+    <message>
         <source>an unclamped B-spline: its ends may not meet the curves beside it</source>
         <translation>en ikke-klemt B-spline: dens ender må ikke møde kurverne ved siden af den</translation>
     </message>
@@ -43940,6 +44684,18 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>en %1-ramme har ingen højde (kun en gitter-, fod- eller skaftramme har det)</translation>
     </message>
     <message>
+        <source>a Tangent constraint at an end of the path ties it to other geometry: make that end Tangent or delete the constraint, then convert</source>
+        <translation>en Tangent-begrænsning ved en ende af stien binder den til anden geometri: gør den ende Tangent eller slet begrænsningen, og konverter derefter</translation>
+    </message>
+    <message>
+        <source>a constraint ties the path to other geometry: delete it first, then convert</source>
+        <translation>en begrænsning binder stien til anden geometri: slet den først, og konverter derefter</translation>
+    </message>
+    <message>
+        <source>a construction plane, axis or point it uses is in another component, linked there so it follows that datum and its component&apos;s placement</source>
+        <translation>et konstruktionsplan, en akse eller et punkt, den bruger, er i en anden komponent, forbundet der, så den følger det datum og dets komponents placering</translation>
+    </message>
+    <message>
         <source>a draft from a parting line on both sides of it has no other side to choose</source>
         <translation>et slip fra en delelinje på begge sider af den har ingen anden side at vælge</translation>
     </message>
@@ -44198,6 +44954,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
     <message>
         <source>at most %1</source>
         <translation>højst %1</translation>
+    </message>
+    <message>
+        <source>at most %1 own presets are kept</source>
+        <translation>der gemmes højst %1 egne forudindstillinger</translation>
     </message>
     <message>
         <source>at most %1 part numbers are given at once</source>
@@ -46586,6 +47346,10 @@ ament_package()
         <translation>komponenter i det</translation>
     </message>
     <message>
+        <source>components in the root</source>
+        <translation>komponenter i roden</translation>
+    </message>
+    <message>
         <source>components nest too deep</source>
         <translation>Komponenterne ligger for dybt</translation>
     </message>
@@ -47656,6 +48420,14 @@ ament_package()
     <message>
         <source>design name</source>
         <translation>designnavn</translation>
+    </message>
+    <message>
+        <source>design policy %1</source>
+        <translation>designpolitik %1</translation>
+    </message>
+    <message>
+        <source>design policy off</source>
+        <translation>designpolitik fra</translation>
     </message>
     <message>
         <source>design streams decoded</source>
@@ -52606,6 +53378,10 @@ ament_package()
         <translation>Elementer af typen %1 læses ikke</translation>
     </message>
     <message>
+        <source>its &quot;policy&quot; must be an object of settings</source>
+        <translation>dens &quot;policy&quot; skal være et objekt med indstillinger</translation>
+    </message>
+    <message>
         <source>its %1 are no base64: %2</source>
         <translation>dens %1 er ingen base64: %2</translation>
     </message>
@@ -54802,6 +55578,10 @@ ament_package()
         <translation>dens stiger skrå, %1</translation>
     </message>
     <message>
+        <source>its root&apos;s policy: %1</source>
+        <translation>dens rods politik: %1</translation>
+    </message>
+    <message>
         <source>its rule&apos;s %1 was not decoded</source>
         <translation>dens regel %1 blev ikke afkodet</translation>
     </message>
@@ -56468,6 +57248,10 @@ ament_package()
     <message>
         <source>modeling features</source>
         <translation>Modellering af funktioner</translation>
+    </message>
+    <message>
+        <source>modeling features in the root</source>
+        <translation>modelleringsfunktioner i roden</translation>
     </message>
     <message>
         <source>modifier %1 on kind %2</source>
@@ -59206,6 +59990,14 @@ ament_package()
         <translation>ikke et kursus af MitCad Cloud</translation>
     </message>
     <message>
+        <source>not a design file</source>
+        <translation>ikke en designfil</translation>
+    </message>
+    <message>
+        <source>not a design file: %1</source>
+        <translation>ikke en designfil: %1</translation>
+    </message>
+    <message>
         <source>not a file of the library</source>
         <translation>ikke en fil af biblioteket</translation>
     </message>
@@ -59534,12 +60326,32 @@ ament_package()
         <translation>indstillinger gælder for en designfil eller en biblioteksdel, ikke for en STEP-, IGES- eller printkortfil</translation>
     </message>
     <message>
+        <source>other components&apos; first sketches attached to the root</source>
+        <translation>andre komponenters første skitser knyttet til roden</translation>
+    </message>
+    <message>
+        <source>other components&apos; sketches attached to the root</source>
+        <translation>andre komponenters skitser knyttet til roden</translation>
+    </message>
+    <message>
         <source>other feature</source>
         <translation>anden funktion</translation>
     </message>
     <message>
+        <source>other settings</source>
+        <translation>andre indstillinger</translation>
+    </message>
+    <message>
         <source>outer boundary length %1 mm</source>
         <translation>ydre grænses længde %1 mm</translation>
+    </message>
+    <message>
+        <source>own presets are not JSON: %1</source>
+        <translation>egne forudindstillinger er ikke JSON: %1</translation>
+    </message>
+    <message>
+        <source>own presets must be a list</source>
+        <translation>egne forudindstillinger skal være en liste</translation>
     </message>
     <message>
         <source>pick two points or more for the curve to run through</source>
@@ -59568,6 +60380,14 @@ ament_package()
     <message>
         <source>polar coordinate interpolation while the main spindle turns: stop it (M5) first</source>
         <translation>polarkoordinatinterpolation, mens hovedspindlen drejer: stop den (M5) først</translation>
+    </message>
+    <message>
+        <source>preset is hybrid, assembly, part or an own preset&apos;s name</source>
+        <translation>preset er hybrid, assembly, part eller navnet på en egen forudindstilling</translation>
+    </message>
+    <message>
+        <source>preset must be hybrid, assembly, part or an own preset&apos;s name; there is no preset %1</source>
+        <translation>preset skal være hybrid, assembly, part eller navnet på en egen forudindstilling; der er ingen forudindstilling %1</translation>
     </message>
     <message>
         <source>print settings have no decimals of their own</source>
@@ -59998,6 +60818,10 @@ ament_package()
         <translation>historikkens design er ikke velformet: %1</translation>
     </message>
     <message>
+        <source>the hold on %1 was left out: %2</source>
+        <translation>fastlåsningen på %1 blev udeladt: %2</translation>
+    </message>
+    <message>
         <source>the imported body the history starts from was not built</source>
         <translation>det importerede legeme, som historikken starter fra, blev ikke bygget</translation>
     </message>
@@ -60072,6 +60896,10 @@ ament_package()
     <message>
         <source>the mates leave three turns, not about one point</source>
         <translation>parringsbetingelserne efterlader tre drejninger, ikke om ét punkt</translation>
+    </message>
+    <message>
+        <source>the mesh made a solid of planar faces, its curved regions as planar facets</source>
+        <translation>nettet gav et massivt legeme af plane flader, dets krumme områder som plane facetter</translation>
     </message>
     <message>
         <source>the missing file is a part, but the chosen file is not one</source>
@@ -60406,6 +61234,10 @@ ament_package()
         <translation>to punkter efter hinanden er det samme sted: kurven kan ikke løbe fra et punkt til sig selv; vælg hvert punkt én gang, eller flyt ét</translation>
     </message>
     <message>
+        <source>unknown preset %1 (hybrid, part or assembly, or the name of an own preset)</source>
+        <translation>ukendt forudindstilling %1 (hybrid, part eller assembly, eller navnet på en egen forudindstilling)</translation>
+    </message>
+    <message>
         <source>vertex blend</source>
         <translation>vertexblanding</translation>
     </message>
@@ -60558,32 +61390,12 @@ ament_package()
         <translation>%1 (%2) laver ingen kurve: %3 angiver en funktion, der laver en, for eksempel en blandingskurve eller en skæringskurve</translation>
     </message>
     <message>
-        <source>%1 (%2) measures from %3, a curve a derived offset computes, which a 3D sketch only computes: dimension from another point before the conversion</source>
-        <translation>%1 (%2) måler fra %3, en kurve som en afledt forskydning beregner, og som en 3D-skitse kun beregner: mål fra et andet punkt før konverteringen</translation>
-    </message>
-    <message>
-        <source>%1 (%2) measures from %3, which is not the midpoint of a line or an arc of the sketch</source>
-        <translation>%1 (%2) måler fra %3, som ikke er midtpunktet af en linje eller en bue i skitsen</translation>
-    </message>
-    <message>
-        <source>%1 (%2): its copies stay where they are, no longer bound to their originals</source>
-        <translation>%1 (%2): dens kopier bliver, hvor de er, og er ikke længere bundet til deres originaler</translation>
-    </message>
-    <message>
         <source>%1 cannot be copied</source>
         <translation>%1 kan ikke kopieres</translation>
     </message>
     <message>
-        <source>%1 is a %2: a mirror takes &quot;plane&quot;, a rectangular pattern &quot;directions&quot; and a circular pattern &quot;axes&quot;</source>
-        <translation>%1 er en %2: et spejl tager &quot;plane&quot;, et rektangulært mønster &quot;directions&quot; og et cirkulært mønster &quot;axes&quot;</translation>
-    </message>
-    <message>
-        <source>%1 is a %2; Mirror and the patterns copy points, lines, arcs, circles and splines</source>
-        <translation>%1 er en %2; Spejl og mønstrene kopierer punkter, linjer, buer, cirkler og splines</translation>
-    </message>
-    <message>
-        <source>%1 is a %2; it keeps its kind</source>
-        <translation>%1 er en %2; den beholder sin art</translation>
+        <source>%1 copies of pieces left out: they do not fit</source>
+        <translation>%1 kopier af stykker er udeladt: de passer ikke</translation>
     </message>
     <message>
         <source>%1 is a curve of the sketch itself (%2)</source>
@@ -60630,10 +61442,6 @@ ament_package()
         <translation>%1: %2 forekomster; højst %3</translation>
     </message>
     <message>
-        <source>%1: %2 is a %3; Mirror and the patterns copy points, lines, arcs, circles and splines</source>
-        <translation>%1: %2 er en %3; Spejl og mønstrene kopierer punkter, linjer, buer, cirkler og splines</translation>
-    </message>
-    <message>
         <source>%1: %2 is a copy of the same pattern</source>
         <translation>%1: %2 er en kopi af det samme mønster</translation>
     </message>
@@ -60644,6 +61452,14 @@ ament_package()
     <message>
         <source>%1: %2 top plates; one or two</source>
         <translation>%1: %2 topplader; en eller to</translation>
+    </message>
+    <message>
+        <source>%1: a curve is not a line or another segment</source>
+        <translation>%1: en kurve er ikke en linje eller et andet segment</translation>
+    </message>
+    <message>
+        <source>%1: a curve is not a line, an arc or circle (its normal), or another segment</source>
+        <translation>%1: en kurve er ikke en linje, en bue eller cirkel (dens normal) eller et andet segment</translation>
     </message>
     <message>
         <source>%1: a curve is not a spline</source>
@@ -60700,6 +61516,14 @@ ament_package()
     <message>
         <source>%1: an angle of nothing puts the copies on their originals</source>
         <translation>%1: en vinkel på nul lægger kopierne oven på deres originaler</translation>
+    </message>
+    <message>
+        <source>%1: c%2 is not a line or another segment</source>
+        <translation>%1: c%2 er ikke en linje eller et andet segment</translation>
+    </message>
+    <message>
+        <source>%1: c%2 is not a line, an arc or circle (its normal), or another segment</source>
+        <translation>%1: c%2 er ikke en linje, en bue eller cirkel (dens normal) eller et andet segment</translation>
     </message>
     <message>
         <source>%1: c%2 is not a spline</source>
@@ -60830,6 +61654,10 @@ ament_package()
         <translation>Rektangulært mønster</translation>
     </message>
     <message>
+        <source>Taper Edges lean the walls of sketch profiles, a face or thin walls, not of a profile of body edges</source>
+        <translation>Koniske kanter hælder væggene på skitseprofiler, en flade eller tynde vægge, ikke på en profil af legemekanter</translation>
+    </message>
+    <message>
         <source>Wood Joint Dado</source>
         <translation>Træsamling, not</translation>
     </message>
@@ -60922,6 +61750,10 @@ ament_package()
         <translation>en dimension måler fra midtpunktet af en kurve som ikke er en linje eller en bue i skitsen</translation>
     </message>
     <message>
+        <source>a dimension&apos;s length display is decimal, fractional_inches, feet_inches, mm, cm, m, in or ft, not “%1”</source>
+        <translation>et måls længdevisning er decimal, fractional_inches, feet_inches, mm, cm, m, in eller ft, ikke “%1”</translation>
+    </message>
+    <message>
         <source>a direction needs &quot;distance&quot;</source>
         <translation>en retning kræver &quot;distance&quot;</translation>
     </message>
@@ -60940,6 +61772,10 @@ ament_package()
     <message>
         <source>a flange with both widths and offsets: not seen</source>
         <translation>en flange med både bredder og forskydninger: ikke set</translation>
+    </message>
+    <message>
+        <source>a fraction precision is 1/2, 1/4, 1/8, 1/16, 1/32 or 1/64 inch</source>
+        <translation>en brøkpræcision er 1/2, 1/4, 1/8, 1/16, 1/32 eller 1/64 tomme</translation>
     </message>
     <message>
         <source>a group of its offsets or target selects several objects</source>
@@ -60980,6 +61816,26 @@ ament_package()
     <message>
         <source>a new direction or axis of a pattern needs its value</source>
         <translation>en ny retning eller akse i et mønster kræver sin værdi</translation>
+    </message>
+    <message>
+        <source>a parallel relation cannot change two normals bound to the sketch&apos;s planes</source>
+        <translation>en parallelbegrænsning kan ikke ændre to normaler, der er bundet til skitsens planer</translation>
+    </message>
+    <message>
+        <source>a parallel relation needs two different curves</source>
+        <translation>en parallelbegrænsning kræver to forskellige kurver</translation>
+    </message>
+    <message>
+        <source>a parallel relation needs two different segments</source>
+        <translation>en parallelbegrænsning kræver to forskellige segmenter</translation>
+    </message>
+    <message>
+        <source>a parallel relation takes a control polygon segment with a line, an arc or circle (its normal), or another segment</source>
+        <translation>en parallelbegrænsning tager et kontrolpolygonsegment med en linje, en bue eller cirkel (dens normal) eller et andet segment</translation>
+    </message>
+    <message>
+        <source>a parallel relation takes two lines, or a line and an arc or circle (its normal)</source>
+        <translation>en parallelbegrænsning tager to linjer eller en linje og en bue eller cirkel (dens normal)</translation>
     </message>
     <message>
         <source>a parting-line draft whose parting tool meets its drafted faces along no edge of the body: MitCad drafts from a parting line of the body&apos;s edges</source>
@@ -61070,12 +61926,68 @@ ament_package()
         <translation>et mønsters samlede vinkel er højst en hel omdrejning</translation>
     </message>
     <message>
+        <source>a perpendicular relation cannot change two normals bound to the sketch&apos;s planes</source>
+        <translation>en vinkelret begrænsning kan ikke ændre to normaler, der er bundet til skitsens planer</translation>
+    </message>
+    <message>
+        <source>a perpendicular relation needs two different curves</source>
+        <translation>en vinkelret begrænsning kræver to forskellige kurver</translation>
+    </message>
+    <message>
+        <source>a perpendicular relation needs two different segments</source>
+        <translation>en vinkelret begrænsning kræver to forskellige segmenter</translation>
+    </message>
+    <message>
+        <source>a perpendicular relation takes a control polygon segment with a line, an arc or circle (its normal), or another segment</source>
+        <translation>en vinkelret begrænsning tager et kontrolpolygonsegment med en linje, en bue eller cirkel (dens normal) eller et andet segment</translation>
+    </message>
+    <message>
+        <source>a perpendicular relation takes two lines, or a line and an arc or circle (its normal)</source>
+        <translation>en vinkelret begrænsning tager to linjer eller en linje og en bue eller cirkel (dens normal)</translation>
+    </message>
+    <message>
         <source>a plane, direction or axis of a mirror or pattern was not found</source>
         <translation>et plan, en retning eller en akse i et spejl eller mønster blev ikke fundet</translation>
     </message>
     <message>
         <source>a plane, direction or axis of the pattern was not found</source>
         <translation>et plan, en retning eller en akse i mønstret blev ikke fundet</translation>
+    </message>
+    <message>
+        <source>a profile of body edges goes alone: no profiles, face or curves beside it</source>
+        <translation>en profil af legemekanter står alene: ingen profiler, flade eller kurver ved siden af</translation>
+    </message>
+    <message>
+        <source>a profile of body edges goes alone: no profiles, face, curves or wrap beside it</source>
+        <translation>en profil af legemekanter står alene: ingen profiler, flade, kurver eller wrap ved siden af</translation>
+    </message>
+    <message>
+        <source>a profile of body edges makes a solid or a surface; thin walls follow edges as thin.edges</source>
+        <translation>en profil af legemekanter laver et massivt legeme eller en overflade; tynde vægge følger kanter som thin.edges</translation>
+    </message>
+    <message>
+        <source>a profile of body edges starts in the edges&apos; plane or offset from it</source>
+        <translation>en profil af legemekanter starter i kanternes plan eller forskudt fra det</translation>
+    </message>
+    <message>
+        <source>a profile of body edges works on the bodies of its own component, without cut_scope</source>
+        <translation>en profil af legemekanter virker på legemerne i sin egen komponent, uden cut_scope</translation>
+    </message>
+    <message>
+        <source>a revolution of a body face takes no sketch profiles or edges</source>
+        <translation>en rotation af en legemeflade tager ingen skitseprofiler eller kanter</translation>
+    </message>
+    <message>
+        <source>a revolution of body edges does not project its axis</source>
+        <translation>en rotation af legemekanter projicerer ikke sin akse</translation>
+    </message>
+    <message>
+        <source>a scale is &quot;1:2&quot;, &quot;2:1&quot;, an architectural scale such as 3/4&quot; = 1&apos;, a positive number, &quot;parent&quot; or &quot;fit&quot;, not %1</source>
+        <translation>en skala er &quot;1:2&quot;, &quot;2:1&quot;, en arkitektskala som 3/4&quot; = 1&apos;, et positivt tal, &quot;parent&quot; eller &quot;fit&quot;, ikke %1</translation>
+    </message>
+    <message>
+        <source>a scale is &quot;fit&quot;, &quot;1:2&quot;, &quot;2:1&quot;, an architectural scale such as 3/4&quot; = 1&apos; or a positive number, not %1</source>
+        <translation>en skala er &quot;fit&quot;, &quot;1:2&quot;, &quot;2:1&quot;, en arkitektskala som 3/4&quot; = 1&apos; eller et positivt tal, ikke %1</translation>
     </message>
     <message>
         <source>a second axis of a circular pattern needs its axis</source>
@@ -61114,12 +62026,40 @@ ament_package()
         <translation>bogstaverne i en visningsetiket er %1 til %2 mm høje</translation>
     </message>
     <message>
+        <source>all its copies left out as not fitting</source>
+        <translation>alle dens kopier er udeladt, fordi de ikke passer</translation>
+    </message>
+    <message>
+        <source>alternate units are a unit (mm, cm, m, in, ft) or a fractional display</source>
+        <translation>alternative enheder er en enhed (mm, cm, m, in, ft) eller en brøkvisning</translation>
+    </message>
+    <message>
         <source>an align row takes two planes, two points, two axes, a point and a plane or an axis, or an axis and a plane</source>
         <translation>en justeringsrække tager to planer, to punkter, to akser, et punkt og et plan eller en akse, eller en akse og et plan</translation>
     </message>
     <message>
+        <source>an angle cannot change two normals bound to the sketch&apos;s planes</source>
+        <translation>en vinkel kan ikke ændre to normaler, der er bundet til skitsens planer</translation>
+    </message>
+    <message>
+        <source>an angle needs two different curves</source>
+        <translation>en vinkel kræver to forskellige kurver</translation>
+    </message>
+    <message>
+        <source>an angle needs two different segments</source>
+        <translation>en vinkel kræver to forskellige segmenter</translation>
+    </message>
+    <message>
         <source>an angle row takes planes and axes</source>
         <translation>en vinkelrække tager planer og akser</translation>
+    </message>
+    <message>
+        <source>an angle takes a control polygon segment with a line, an arc or circle (its normal), or another segment</source>
+        <translation>en vinkel tager et kontrolpolygonsegment med en linje, en bue eller cirkel (dens normal) eller et andet segment</translation>
+    </message>
+    <message>
+        <source>an angle takes two lines, or a line and an arc or circle (its normal)</source>
+        <translation>en vinkel tager to linjer eller en linje og en bue eller cirkel (dens normal)</translation>
     </message>
     <message>
         <source>an axis insert&apos;s b must be a cylindrical face or a circle</source>
@@ -61132,6 +62072,14 @@ ament_package()
     <message>
         <source>an ellipse is tangent only to a line, a circle or an arc</source>
         <translation>en ellipse er kun tangent til en linje, en cirkel eller en bue</translation>
+    </message>
+    <message>
+        <source>an equal relation needs two different segments</source>
+        <translation>en lighedsbegrænsning kræver to forskellige segmenter</translation>
+    </message>
+    <message>
+        <source>an equal relation takes a control polygon segment with a line or another segment</source>
+        <translation>en lighedsbegrænsning tager et kontrolpolygonsegment med en linje eller et andet segment</translation>
     </message>
     <message>
         <source>an extrusion of a sketch on a curved face goes a distance along the face&apos;s normals</source>
@@ -61200,6 +62148,22 @@ ament_package()
     <message>
         <source>bodies[%1]: grain must be a direction with a length</source>
         <translation>bodies[%1]: kornet skal være en retning med en længde</translation>
+    </message>
+    <message>
+        <source>body{font-family:sans-serif;font-size:11pt;margin:1.5cm;color:#000}
+h1{font-size:16pt;margin:0 0 .4cm}h2{font-size:13pt;margin:.6cm 0 .2cm}
+table{border-collapse:collapse;width:100%}th,td%1
+th%2table.facts%3table.facts th%4
+td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
+@media print{body%5}
+</source>
+        <translation>body{font-family:sans-serif;font-size:11pt;margin:1.5cm;color:#000}
+h1{font-size:16pt;margin:0 0 .4cm}h2{font-size:13pt;margin:.6cm 0 .2cm}
+table{border-collapse:collapse;width:100%}th,td%1
+th%2table.facts%3table.facts th%4
+td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
+@media print{body%5}
+</translation>
     </message>
     <message>
         <source>c%1 cannot be trimmed</source>
@@ -61382,6 +62346,10 @@ ament_package()
         <translation>den kan ikke være en kurve i selve skitsen, som dens løsning flytter: vælg et plan, en kant, en akse eller en anden skitses linje, eller ingen for skitsens egen</translation>
     </message>
     <message>
+        <source>its %1 is not a point of the model: %2</source>
+        <translation>dens %1 er ikke et punkt i modellen: %2</translation>
+    </message>
+    <message>
         <source>its center mark is no longer on a round face seen from the side</source>
         <translation>dens centermarkering er ikke længere på en rund flade set fra siden</translation>
     </message>
@@ -61486,6 +62454,10 @@ ament_package()
         <translation>ingen profil i filen genopbygger sit gemte resultat: %1 (skitsen blev redigeret, efter at elementet blev lavet), og ingen region af skitsen, som importen prøvede, alene eller sammen med andre, giver det resultat</translation>
     </message>
     <message>
+        <source>no profile of the sketch lies inside the face it projects</source>
+        <translation>ingen profil i skitsen ligger inde i den flade, den projicerer</translation>
+    </message>
+    <message>
         <source>no proof of the edge recipe&apos;s topology names one edge</source>
         <translation>intet bevis for kantopskriftens topologi udpeger én kant</translation>
     </message>
@@ -61504,6 +62476,10 @@ ament_package()
     <message>
         <source>no screw size fits the hole %1 of %2 mm: it gets no screw</source>
         <translation>ingen skruestørrelse passer til hullet %1 på %2 mm: det får ingen skrue</translation>
+    </message>
+    <message>
+        <source>no state of the item (%1) or of the replay (%2)</source>
+        <translation>ingen tilstand for elementet (%1) eller for genafspilningen (%2)</translation>
     </message>
     <message>
         <source>no thread of the design has a newer library size</source>
@@ -61586,6 +62562,10 @@ ament_package()
         <translation>ikke konverteret</translation>
     </message>
     <message>
+        <source>not copied: %1</source>
+        <translation>ikke kopieret: %1</translation>
+    </message>
+    <message>
         <source>not decoded</source>
         <translation>ikke afkodet</translation>
     </message>
@@ -61596,6 +62576,10 @@ ament_package()
     <message>
         <source>not detached</source>
         <translation>ikke løsrevet</translation>
+    </message>
+    <message>
+        <source>not enough memory to write %1</source>
+        <translation>ikke nok hukommelse til at skrive %1</translation>
     </message>
     <message>
         <source>not fetched or pushed yet</source>
@@ -61736,6 +62720,10 @@ ament_package()
     <message>
         <source>not in the latest version</source>
         <translation>ikke i den nyeste version</translation>
+    </message>
+    <message>
+        <source>not kept</source>
+        <translation>ikke beholdt</translation>
     </message>
     <message>
         <source>not known: %1</source>
@@ -62350,6 +63338,10 @@ ament_package()
         <translation>Offsets af typen %1 understøttes ikke</translation>
     </message>
     <message>
+        <source>offsets, size rounding and an orientation are for the Box shape; a wrapped envelope has none</source>
+        <translation>forskydninger, størrelsesafrunding og en orientering er til Boks-formen; en Wrap-konvolut har ingen</translation>
+    </message>
+    <message>
         <source>ogee bit</source>
         <translation>Ogeebit</translation>
     </message>
@@ -62468,10 +63460,6 @@ ament_package()
     <message>
         <source>one helix</source>
         <translation>én spiral</translation>
-    </message>
-    <message>
-        <source>one input is sketch curves and the other faces or bodies: take both from sketches, or both faces or bodies</source>
-        <translation>et input er skitse kurver og de andre flader eller legemer: tage begge fra skitser, eller begge flader eller organer</translation>
     </message>
     <message>
         <source>one of %1</source>
@@ -63012,6 +64000,14 @@ ament_package()
     <message>
         <source>open boundaries</source>
         <translation>åbne grænser</translation>
+    </message>
+    <message>
+        <source>open or non-planar edges make a surface only: use Surface Extrude</source>
+        <translation>åbne eller ikke-plane kanter laver kun en overflade: brug Overflade ekstruder</translation>
+    </message>
+    <message>
+        <source>open or non-planar edges make a surface only: use Surface Revolve</source>
+        <translation>åbne eller ikke-plane kanter laver kun en overflade: brug Rotér overflade</translation>
     </message>
     <message>
         <source>opening #%1 has no shape to cut</source>
@@ -64354,10 +65350,6 @@ ament_package()
         <translation>bevare tilladelserne for</translation>
     </message>
     <message>
-        <source>preset must be hybrid, assembly or part</source>
-        <translation>Forudindstillingen skal være hybrid, enhed eller del</translation>
-    </message>
-    <message>
         <source>press pull straight or along the walls</source>
         <translation>Tryk på træk lige eller langs væggene</translation>
     </message>
@@ -64514,6 +65506,18 @@ ament_package()
         <translation>Det projekt, du søgte efter, kunne ikke findes</translation>
     </message>
     <message>
+        <source>projected along the direction, the curves do not meet the faces or bodies: pick another direction, or faces the curves lie over</source>
+        <translation>projiceret langs retningen rammer kurverne ikke fladerne eller legemerne: vælg en anden retning, eller de flader, kurverne ligger over</translation>
+    </message>
+    <message>
+        <source>projected curve: %1</source>
+        <translation>projiceret kurve: %1</translation>
+    </message>
+    <message>
+        <source>projected curve: the curves could not be swept: %1</source>
+        <translation>projiceret kurve: kurverne kunne ikke fejes: %1</translation>
+    </message>
+    <message>
         <source>projected curves that stay use %1: %2 projected</source>
         <translation>projicerede kurver, der forbliver brug %1: %2 projiceret</translation>
     </message>
@@ -64524,6 +65528,18 @@ ament_package()
     <message>
         <source>projected geometry follows its source and is not scaled: leave it out of the selection</source>
         <translation>projiceret geometri følger sin kilde og skaleres ikke: lad det være ude af udvælgelsen</translation>
+    </message>
+    <message>
+        <source>projected one way along the direction, the curves do not meet the faces or bodies: project the other way, or both ways</source>
+        <translation>projiceret i én retning langs retningen rammer kurverne ikke fladerne eller legemerne: projicér i den anden retning eller i begge</translation>
+    </message>
+    <message>
+        <source>projected onto the faces or bodies, the curves fall in %1 separate pieces: it must be one curve; project one way only where the direction meets the faces twice, or pick only the faces the curve should lie on</source>
+        <translation>projiceret på fladerne eller legemerne falder kurverne i %1 adskilte stykker: det skal være én kurve; projicér kun i én retning, hvor retningen rammer fladerne to gange, eller vælg kun de flader, kurven skal ligge på</translation>
+    </message>
+    <message>
+        <source>projected onto the faces or bodies, the curves give a curve that branches: it must be one curve without forks; pick fewer curves or faces</source>
+        <translation>projiceret på fladerne eller legemerne giver kurverne en kurve, der forgrener sig: det skal være én kurve uden forgreninger; vælg færre kurver eller flader</translation>
     </message>
     <message>
         <source>projected or intersected geometry cannot go into a block: use Convert to Unlinked Sketch Geometry first</source>
@@ -64860,6 +65876,10 @@ ament_package()
         <translation>referencer kommer med de point, de er for, `points`</translation>
     </message>
     <message>
+        <source>references from other components to the root</source>
+        <translation>referencer fra andre komponenter til roden</translation>
+    </message>
+    <message>
         <source>references of references are followed %1 levels deep</source>
         <translation>referencer af referencer følges %1 niveauer dybt</translation>
     </message>
@@ -64888,6 +65908,10 @@ ament_package()
         <translation>region %1 har ingen picks: vælg et område af legemet for det, eller fjern det</translation>
     </message>
     <message>
+        <source>region %1 has no picks: pick faces or a sketch profile for it, or remove it</source>
+        <translation>område %1 har ingen valg: vælg flader eller en skitseprofil til det, eller fjern det</translation>
+    </message>
+    <message>
         <source>region %1 is split into %2 after a change in %3; select the profiles again</source>
         <translation>region %1 er opdelt i %2 efter en ændring i %3; vælg profilerne igen</translation>
     </message>
@@ -64910,6 +65934,14 @@ ament_package()
     <message>
         <source>region %1: a lasso needs at least 3 points</source>
         <translation>region %1: en lasso har brug for mindst 3 punkter</translation>
+    </message>
+    <message>
+        <source>region %1: a profile must be of a sketch of the body&apos;s own component</source>
+        <translation>område %1: en profil skal være fra en skitse i legemets egen komponent</translation>
+    </message>
+    <message>
+        <source>region %1: a sketch profile it marks is no longer in its sketch</source>
+        <translation>område %1: en skitseprofil, det markerer, er ikke længere i sin skitse</translation>
     </message>
     <message>
         <source>region %1: an angle growth&apos;s angle must be more than 0 and at most 180 degrees</source>
@@ -65588,6 +66620,10 @@ ament_package()
         <translation>Udsnit af flader og legemer</translation>
     </message>
     <message>
+        <source>sections that go on past a cancel</source>
+        <translation>sektioner, der fortsætter forbi en annullering</translation>
+    </message>
+    <message>
         <source>sector %1 has no FAT entry</source>
         <translation>sektor %1 har ingen FAT-post</translation>
     </message>
@@ -65674,6 +66710,10 @@ ament_package()
     <message>
         <source>select one preset per material, printer and nozzle</source>
         <translation>Vælg én forudindstilling pr. materiale, printer og dyse</translation>
+    </message>
+    <message>
+        <source>select the edges of the profile</source>
+        <translation>vælg profilens kanter</translation>
     </message>
     <message>
         <source>selected sheet domain is not planar</source>
@@ -66312,6 +67352,10 @@ ament_package()
         <translation>Skitsekurve %1 af profilen %2 er ikke tilgængelig</translation>
     </message>
     <message>
+        <source>sketch curves are projected onto faces or bodies, not onto a plane: pick the faces or bodies to project onto</source>
+        <translation>skitsekurver projiceres på flader eller legemer, ikke på et plan: vælg de flader eller legemer, der skal projiceres på</translation>
+    </message>
+    <message>
         <source>sketch curves of a boundary need their sketch</source>
         <translation>Skitse kurver af en grænse har brug for deres skitse</translation>
     </message>
@@ -66422,6 +67466,10 @@ ament_package()
     <message>
         <source>sketch_length_decimals is an object of units</source>
         <translation>sketch_length_decimals er et objekt af enheder</translation>
+    </message>
+    <message>
+        <source>sketches in the root</source>
+        <translation>skitser i roden</translation>
     </message>
     <message>
         <source>skins are not read: skinned meshes come in as their nodes place them</source>
@@ -66558,6 +67606,10 @@ ament_package()
     <message>
         <source>some curves of the projected sketch match no curve of the new sketch for sure: they are taken out; project them on their own where they are needed</source>
         <translation>nogle kurver i den projicerede skitse matcher med sikkerhed ingen kurve i den nye skitse: de fjernes; projicér dem for sig, hvor de er nødvendige</translation>
+    </message>
+    <message>
+        <source>some faces or sketch profiles of support regions are no longer on their bodies, so the slicer does not get their marks</source>
+        <translation>nogle flader eller skitseprofiler i støtteområder er ikke længere på deres legemer, så slicer&apos;en får ikke deres markeringer</translation>
     </message>
     <message>
         <source>someone else is editing it</source>
@@ -66750,6 +67802,22 @@ ament_package()
     <message>
         <source>start_meets/end_meets: the edge is no sketch line</source>
         <translation>start_meets / end_meets: kanten er ingen skitse linje</translation>
+    </message>
+    <message>
+        <source>state %1 adds %2 kept in the design and %3 not (%4 bodies named to cut), each kept one the same as one not kept: %5</source>
+        <translation>tilstand %1 tilføjer %2 beholdt i designet og %3 ikke (%4 legemer navngivet til skæring), hvert beholdt legeme det samme som et ikke beholdt: %5</translation>
+    </message>
+    <message>
+        <source>state %1 has %2 bodies, the replay %3</source>
+        <translation>tilstand %1 har %2 legemer, genafspilningen %3</translation>
+    </message>
+    <message>
+        <source>state %1&apos;s body %2 is not in state %3 (%4)</source>
+        <translation>legeme %2 i tilstand %1 er ikke i tilstand %3 (%4)</translation>
+    </message>
+    <message>
+        <source>state %1&apos;s body is not in state %2 (%3)</source>
+        <translation>legemet i tilstand %1 er ikke i tilstand %2 (%3)</translation>
     </message>
     <message>
         <source>stationary %1 is not a material domain of this sheet</source>
@@ -67212,6 +68280,10 @@ ament_package()
         <translation>tangent splines skal dele et slutpunkt</translation>
     </message>
     <message>
+        <source>tap drill</source>
+        <translation>kernehulsbor</translation>
+    </message>
+    <message>
         <source>tap left hand</source>
         <translation>tryk venstre hånd</translation>
     </message>
@@ -67390,6 +68462,10 @@ ament_package()
     <message>
         <source>texts are not block geometry</source>
         <translation>Tekster er ikke blok geometri</translation>
+    </message>
+    <message>
+        <source>texts drawn with the file&apos;s own letters (%1), their font not installed</source>
+        <translation>tekster tegnet med filens egne bogstaver (%1), hvis skrifttype ikke er installeret</translation>
     </message>
     <message>
         <source>texts drawn with the file&apos;s own letters (%1), which the installed font draws otherwise</source>
@@ -68624,6 +69700,14 @@ ament_package()
         <translation>det tilsatte materiale ligger uden for pladens tykkelse</translation>
     </message>
     <message>
+        <source>the added material runs into %1 at an angle; to join two walls at a corner, use Corner Seam</source>
+        <translation>det tilføjede materiale løber ind i %1 i en vinkel; for at forbinde to vægge i et hjørne skal du bruge Hjørnesøm</translation>
+    </message>
+    <message>
+        <source>the added material runs into the sheet&apos;s other material at an angle; to join two walls at a corner, use Corner Seam</source>
+        <translation>det tilføjede materiale løber ind i pladens andet materiale i en vinkel; for at forbinde to vægge i et hjørne skal du bruge Hjørnesøm</translation>
+    </message>
+    <message>
         <source>the added material touches no flat face of the sheet in its plane</source>
         <translation>det tilsatte materiale rører ikke den flade overflade af pladen i dens plan</translation>
     </message>
@@ -68658,6 +69742,10 @@ ament_package()
     <message>
         <source>the allowances must be zero or more</source>
         <translation>kvoterne skal være nul eller mere</translation>
+    </message>
+    <message>
+        <source>the allowed presets are names of presets</source>
+        <translation>de tilladte forudindstillinger er navne på forudindstillinger</translation>
     </message>
     <message>
         <source>the allowed values of %1</source>
@@ -68940,6 +70028,10 @@ ament_package()
         <translation>aksen er ikke en linje: en konturrulle drejer om en skitselinje</translation>
     </message>
     <message>
+        <source>the axis is not parallel to the neutral face: pick an axis parallel to it</source>
+        <translation>aksen er ikke parallel med den neutrale flade: vælg en akse parallel med den</translation>
+    </message>
+    <message>
         <source>the axis is not supported</source>
         <translation>aksen er ikke understøttet</translation>
     </message>
@@ -68950,6 +70042,10 @@ ament_package()
     <message>
         <source>the axis is square to the plane, so no plane at an angle from it goes through the axis</source>
         <translation>Aksen er firkantet til planet, så ingen plan i en vinkel fra det går gennem aksen</translation>
+    </message>
+    <message>
+        <source>the axis lies on the neutral face: pick an axis off the face, as far from it as the radius to bend round</source>
+        <translation>aksen ligger på den neutrale flade: vælg en akse uden for fladen, så langt fra den som bukkeradius</translation>
     </message>
     <message>
         <source>the axis line has no id</source>
@@ -69632,6 +70728,18 @@ ament_package()
         <translation>organerne, der skal skæres, er i flere komponenter</translation>
     </message>
     <message>
+        <source>the bodies turned into the box&apos;s frame: %1</source>
+        <translation>legemerne omdannet til boksens koordinatsystem: %1</translation>
+    </message>
+    <message>
+        <source>the bodies wrap through %1 degrees about the axis: %2 copies close a full turn</source>
+        <translation>legemerne svøbes %1 grader om aksen: %2 kopier lukker en hel omgang</translation>
+    </message>
+    <message>
+        <source>the bodies wrap through %1 degrees about the axis: a full turn takes %2 copies; %3 copies close it with the axis %4 mm from the neutral face</source>
+        <translation>legemerne svøbes %1 grader om aksen: en hel omgang kræver %2 kopier; %3 kopier lukker den, når aksen er %4 mm fra den neutrale flade</translation>
+    </message>
+    <message>
         <source>the bodies&apos; edges could not be projected: %1</source>
         <translation>organernes kanter kunne ikke projiceres: %1</translation>
     </message>
@@ -69772,6 +70880,10 @@ ament_package()
         <translation>Legemet har ikke et sådant flade</translation>
     </message>
     <message>
+        <source>the body has no triangles to mark</source>
+        <translation>legemet har ingen trekanter at markere</translation>
+    </message>
+    <message>
         <source>the body has no triangles with area</source>
         <translation>Legemet har ingen trekanter med areal</translation>
     </message>
@@ -69790,6 +70902,10 @@ ament_package()
     <message>
         <source>the body is empty</source>
         <translation>Legemet er tom</translation>
+    </message>
+    <message>
+        <source>the body is empty: there is nothing to wrap</source>
+        <translation>legemet er tomt: der er intet at svøbe</translation>
     </message>
     <message>
         <source>the body is gone</source>
@@ -69984,6 +71100,10 @@ ament_package()
         <translation>legemet valgt, da objektet ikke har nogen flad overflade parallelt med siderne for at bevæge sig foran dem; vælg en af sine sider, et hjørne eller et plan i stedet</translation>
     </message>
     <message>
+        <source>the body reaches the axis: move the axis farther from the neutral face, or pick the neutral face on the axis&apos; side of the body</source>
+        <translation>legemet når aksen: flyt aksen længere fra den neutrale flade, eller vælg den neutrale flade på aksens side af legemet</translation>
+    </message>
+    <message>
         <source>the body rebuilt around them does not close up</source>
         <translation>legemet genopbygget omkring dem lukker ikke op</translation>
     </message>
@@ -70000,6 +71120,10 @@ ament_package()
         <translation>legemet til at skære mangler i filen (dets reference mislykkedes der): Filen bevarer det cachede resultat</translation>
     </message>
     <message>
+        <source>the body would wrap past one full turn: move the axis farther from the neutral face</source>
+        <translation>legemet ville svøbes mere end en hel omgang: flyt aksen længere fra den neutrale flade</translation>
+    </message>
+    <message>
         <source>the body%1</source>
         <translation>Legemet%1</translation>
     </message>
@@ -70010,6 +71134,10 @@ ament_package()
     <message>
         <source>the body&apos;s faces unknown</source>
         <translation>legemets flader ukendte</translation>
+    </message>
+    <message>
+        <source>the body&apos;s faces: %1</source>
+        <translation>legemets flader: %1</translation>
     </message>
     <message>
         <source>the body&apos;s kind: %1</source>
@@ -70232,8 +71360,16 @@ ament_package()
         <translation>kassen blank løber på sig selv ved disse størrelser (det er %1 og %2): gøre det lavere eller bredere</translation>
     </message>
     <message>
+        <source>the box&apos;s offsets must be finite</source>
+        <translation>boksens forskydninger skal være endelige</translation>
+    </message>
+    <message>
         <source>the box&apos;s options: %1</source>
         <translation>Antal muligheder i boksen: %1</translation>
+    </message>
+    <message>
+        <source>the box&apos;s size rounding must be 0 (off) or more</source>
+        <translation>boksens størrelsesafrunding skal være 0 (fra) eller mere</translation>
     </message>
     <message>
         <source>the broker %1 has no address</source>
@@ -70526,6 +71662,10 @@ ament_package()
     <message>
         <source>the center line crosses or touches itself, so the loft along it would cross itself there; change the curve&apos;s formulas or range so that it does not</source>
         <translation>midterlinjen krydser eller rører sig selv, så loftet langs det ville krydse sig selv der; ændre kurvens formler eller rækkevidde, så den ikke</translation>
+    </message>
+    <message>
+        <source>the center line it lies on is no longer seen as a line</source>
+        <translation>midterlinjen, den ligger på, ses ikke længere som en linje</translation>
     </message>
     <message>
         <source>the center lines&apos; extra reach is at most %1 mm either way</source>
@@ -71736,6 +72876,14 @@ ament_package()
         <translation>folder tabellen har ingen række til en fold af %1 mm board%2 %3 med den forreste %4 folden</translation>
     </message>
     <message>
+        <source>the crib</source>
+        <translation>værktøjslageret</translation>
+    </message>
+    <message>
+        <source>the crib&apos;s T%1</source>
+        <translation>værktøjslagerets T%1</translation>
+    </message>
+    <message>
         <source>the crop box&apos;s lowest corner must be below its highest one</source>
         <translation>beskæringsboksen&apos;s laveste hjørne skal være under dens højeste</translation>
     </message>
@@ -72208,6 +73356,10 @@ ament_package()
         <translation>kurverne af dens grænse: %1</translation>
     </message>
     <message>
+        <source>the curves: %1</source>
+        <translation>kurverne: %1</translation>
+    </message>
+    <message>
         <source>the cut</source>
         <translation>udskæringen</translation>
     </message>
@@ -72452,6 +73604,10 @@ ament_package()
         <translation>standarden på %1 er ikke %2</translation>
     </message>
     <message>
+        <source>the default preset %1 must be one of the allowed presets</source>
+        <translation>standardforudindstillingen %1 skal være en af de tilladte forudindstillinger</translation>
+    </message>
+    <message>
         <source>the default row %1 is not in the table</source>
         <translation>standardrækken %1 er ikke i tabellen</translation>
     </message>
@@ -72664,6 +73820,10 @@ ament_package()
         <translation>designet er ikke gemt endnu, så der er intet projekt at kopiere filen til; gem designet først</translation>
     </message>
     <message>
+        <source>the design is saved without a preview: %1</source>
+        <translation>designet gemmes uden et eksempelbillede: %1</translation>
+    </message>
+    <message>
         <source>the design itself does not move: animate its occurrences or bodies</source>
         <translation>selve designet bevæger sig ikke: animer dets forekomster eller organer</translation>
     </message>
@@ -72684,8 +73844,28 @@ ament_package()
         <translation>designet af %1 kan ikke læses</translation>
     </message>
     <message>
+        <source>the design policy has no setting `%1`</source>
+        <translation>designpolitikken har ingen indstilling `%1`</translation>
+    </message>
+    <message>
+        <source>the design policy is off: %1</source>
+        <translation>designpolitikken er fra: %1</translation>
+    </message>
+    <message>
+        <source>the design policy names the preset %1, which is neither built in nor stored with it</source>
+        <translation>designpolitikken nævner forudindstillingen %1, som hverken er indbygget eller gemt sammen med den</translation>
+    </message>
+    <message>
+        <source>the design policy needs a &quot;default&quot; preset</source>
+        <translation>designpolitikken skal have en forudindstilling &quot;default&quot;</translation>
+    </message>
+    <message>
         <source>the design refers to B-rep data in a project&apos;s store; give it as a single file</source>
         <translation>designet refererer til B-rep data i et projekts butik; give det som en enkelt fil</translation>
+    </message>
+    <message>
+        <source>the design shows no bodies to draw</source>
+        <translation>designet viser ingen legemer at tegne</translation>
     </message>
     <message>
         <source>the design shows no solid body to save as a single body: show the bodies to keep first</source>
@@ -73664,6 +74844,10 @@ ament_package()
         <translation>enden af en centermarkering eller en midterlinje er et punkt, som et lineært mål eller ordinatmål måler fra</translation>
     </message>
     <message>
+        <source>the end of a line drawn in the view is a point a linear or an ordinate dimension measures from</source>
+        <translation>enden af en linje tegnet i visningen er et punkt, et lineært eller ordinatmål måler fra</translation>
+    </message>
+    <message>
         <source>the end of manual code that did not begin</source>
         <translation>slutningen af manuel kode, der ikke begyndte</translation>
     </message>
@@ -73734,6 +74918,10 @@ ament_package()
     <message>
         <source>the envelope&apos;s %1 faces do not build a closed solid (%2 left out)</source>
         <translation>konvoluttens %1 flader bygger ikke et lukket fast stof (%2 udeladt)</translation>
+    </message>
+    <message>
+        <source>the envelope&apos;s box: %1</source>
+        <translation>konvoluttens boks: %1</translation>
     </message>
     <message>
         <source>the envelope&apos;s faces: %1</source>
@@ -74624,6 +75812,14 @@ ament_package()
         <translation>funktionen har ingen metalpladeform</translation>
     </message>
     <message>
+        <source>the feature history read</source>
+        <translation>funktionshistorikken læst</translation>
+    </message>
+    <message>
+        <source>the feature history replayed: %1</source>
+        <translation>funktionshistorikken genafspillet: %1</translation>
+    </message>
+    <message>
         <source>the feature is gone</source>
         <translation>funktionen er væk</translation>
     </message>
@@ -75254,6 +76450,10 @@ ament_package()
     <message>
         <source>the final bodies differ from those stored in the file: %1</source>
         <translation>de endelige organer adskiller sig fra dem, der er gemt i filen: %1</translation>
+    </message>
+    <message>
+        <source>the final bodies: %1</source>
+        <translation>de endelige legemer: %1</translation>
     </message>
     <message>
         <source>the finger width must be greater than zero, got %1</source>
@@ -76390,10 +77590,6 @@ ament_package()
     <message>
         <source>the history state it starts from was not read</source>
         <translation>historien tilstand det starter fra blev ikke læst</translation>
-    </message>
-    <message>
-        <source>the hold %1 was left out: %2</source>
-        <translation>Holdet %1 blev udeladt: %2</translation>
     </message>
     <message>
         <source>the hole</source>
@@ -77768,6 +78964,10 @@ ament_package()
         <translation>den længste %1 mm %2 er %3 mm: %4 mm ville indlejre 8 diametre</translation>
     </message>
     <message>
+        <source>the machine</source>
+        <translation>maskinen</translation>
+    </message>
+    <message>
         <source>the machine has %1 tools already</source>
         <translation>Maskinen har allerede %1 værktøjer</translation>
     </message>
@@ -78148,10 +79348,6 @@ ament_package()
         <translation>netværket er åbent (det har huller) og ikke manifold efter svejsning inden for %1 mm: kanter af en trekant kun: %2, kanter af mere end to trekanter: %3; Facetteret solidt skal have et lukket netværk, hvor hver kant er på to trekanters</translation>
     </message>
     <message>
-        <source>the mesh made a solid of planar faces</source>
-        <translation>netværket lavede en masse af planar flader</translation>
-    </message>
-    <message>
         <source>the mesh needed no repair</source>
         <translation>Nettet behøvede ingen reparation</translation>
     </message>
@@ -78194,6 +79390,10 @@ ament_package()
     <message>
         <source>the mesh&apos;s vertices: %1</source>
         <translation>antallet af netværkets hjørner: %1</translation>
+    </message>
+    <message>
+        <source>the meshes are too large for one 3MF file: their %1 take more than the 4 GB its model can hold; choose a coarser refinement or export fewer bodies</source>
+        <translation>netene er for store til én 3MF-fil: Deres %1 fylder mere end de 4 GB, dens model kan rumme; vælg en grovere finhed eller eksportér færre legemer</translation>
     </message>
     <message>
         <source>the message</source>
@@ -78594,6 +79794,10 @@ ament_package()
     <message>
         <source>the nearest edge of the replay, an edge of %1, is %2 mm from it and %3 mm long</source>
         <translation>den nærmeste kant af replay, en kant på %1, er %2 mm fra det og %3 mm lang</translation>
+    </message>
+    <message>
+        <source>the negative offsets leave no box: together they take more than the source&apos;s size across it</source>
+        <translation>de negative forskydninger efterlader ingen boks: tilsammen tager de mere end kildens størrelse på tværs</translation>
     </message>
     <message>
         <source>the neighbouring faces do not close the gap</source>
@@ -79370,6 +80574,14 @@ ament_package()
     <message>
         <source>the outline of face %1 is not one region (%2 found)</source>
         <translation>konturen af flade %1 er ikke en region (%2 fundet)</translation>
+    </message>
+    <message>
+        <source>the outline of the face the sketch projects did not come in</source>
+        <translation>konturen af den flade, skitsen projicerer, kom ikke med</translation>
+    </message>
+    <message>
+        <source>the outline of the face the sketch projects makes no profile</source>
+        <translation>konturen af den flade, skitsen projicerer, giver ingen profil</translation>
     </message>
     <message>
         <source>the outline set in does not close</source>
@@ -80224,8 +81436,16 @@ ament_package()
         <translation>Picks deler deres centrum: to koncentriske buer (en buet slots sider) udgør dens centerbue, hele cirkler ingen</translation>
     </message>
     <message>
+        <source>the picture could not be drawn: %1</source>
+        <translation>billedet kunne ikke tegnes: %1</translation>
+    </message>
+    <message>
         <source>the picture could not be kept</source>
         <translation>Billedet kunne ikke gemmes</translation>
+    </message>
+    <message>
+        <source>the picture could not be stored: %1</source>
+        <translation>billedet kunne ikke gemmes: %1</translation>
     </message>
     <message>
         <source>the picture is larger than MitCad takes</source>
@@ -80578,6 +81798,10 @@ ament_package()
     <message>
         <source>the plane, direction or axis of a mirror or pattern cannot be a curve of the sketch itself, which its solve moves: pick a plane, an edge, an axis or another sketch&apos;s line, or none for the sketch&apos;s own</source>
         <translation>planet, retningen eller aksen i et spejl eller mønster kan ikke være en kurve i selve skitsen, som dens løsning flytter: vælg et plan, en kant, en akse eller en anden skitses linje, eller ingen for skitsens egen</translation>
+    </message>
+    <message>
+        <source>the plane, direction or axis of a mirror or pattern cannot be read: %1</source>
+        <translation>planen, retningen eller aksen for en spejling eller et mønster kan ikke læses: %1</translation>
     </message>
     <message>
         <source>the plane, direction or axis of a mirror or pattern: %1</source>
@@ -81038,6 +82262,10 @@ ament_package()
     <message>
         <source>the preset</source>
         <translation>forudindstillingen</translation>
+    </message>
+    <message>
+        <source>the preset %1: %2</source>
+        <translation>forudindstillingen %1: %2</translation>
     </message>
     <message>
         <source>the preset says neither its type nor a printer, process or filament id</source>
@@ -81526,6 +82754,10 @@ ament_package()
     <message>
         <source>the projection direction lies in the sketch plane: it must cross it</source>
         <translation>projektionsretningen ligger i skitseplanet: den skal krydse det</translation>
+    </message>
+    <message>
+        <source>the projection direction lies in the sketch&apos;s plane: the curves would sweep along themselves; pick a direction across the sketch&apos;s plane</source>
+        <translation>projektionsretningen ligger i skitsens plan: kurverne ville fejes langs sig selv; vælg en retning på tværs af skitsens plan</translation>
     </message>
     <message>
         <source>the projection direction: %1</source>
@@ -82460,6 +83692,10 @@ ament_package()
         <translation>Se genoptagelsen</translation>
     </message>
     <message>
+        <source>the replay at state %1, the item&apos;s %2</source>
+        <translation>genafspilningen i tilstand %1, elementets %2</translation>
+    </message>
+    <message>
         <source>the replay differs from the stored design: %1</source>
         <translation>Replayet adskiller sig fra det gemte design: %1</translation>
     </message>
@@ -82490,6 +83726,10 @@ ament_package()
     <message>
         <source>the replay stands for no state</source>
         <translation>genafspilningen står for ingen tilstand</translation>
+    </message>
+    <message>
+        <source>the replay undone</source>
+        <translation>genafspilningen fortrudt</translation>
     </message>
     <message>
         <source>the report</source>
@@ -82762,6 +84002,18 @@ ament_package()
     <message>
         <source>the root storage&apos;s class is {%1}, not a part&apos;s</source>
         <translation>rodlagerets klasse er {%1}, ikke en del af</translation>
+    </message>
+    <message>
+        <source>the root&apos;s first sketch attached to other components</source>
+        <translation>rodens første skitse knyttet til andre komponenter</translation>
+    </message>
+    <message>
+        <source>the root&apos;s references to other components</source>
+        <translation>rodens referencer til andre komponenter</translation>
+    </message>
+    <message>
+        <source>the root&apos;s sketches attached to other components</source>
+        <translation>rodens skitser knyttet til andre komponenter</translation>
     </message>
     <message>
         <source>the rotation axis is zero</source>
@@ -83356,6 +84608,14 @@ ament_package()
         <translation>de valgte kanter ligger ikke i ét plan: Tynde ekstruderede vægge ligger i ét plan</translation>
     </message>
     <message>
+        <source>the selected edges do not lie in one plane: a surface of them is extruded along a direction; choose one</source>
+        <translation>de valgte kanter ligger ikke i ét plan: en overflade af dem ekstruderes langs en retning; vælg en</translation>
+    </message>
+    <message>
+        <source>the selected edges do not make loops: more than two of them meet at one point</source>
+        <translation>de valgte kanter danner ikke løkker: mere end to af dem mødes i ét punkt</translation>
+    </message>
+    <message>
         <source>the selected edges lie on one straight line and bound no planar face: select edges that turn, or the face itself</source>
         <translation>de valgte kanter ligger på en lige linje og bundet ingen planar flade: vælge kanter, der drejer, eller selve fladen</translation>
     </message>
@@ -83892,6 +85152,10 @@ ament_package()
     <message>
         <source>the sketch has no projection %1</source>
         <translation>Skitsen har ingen projektion %1</translation>
+    </message>
+    <message>
+        <source>the sketch has no projection of the face the profile was picked on</source>
+        <translation>skitsen har ingen fremskrivning af den flade, profilen blev valgt på</translation>
     </message>
     <message>
         <source>the sketch has no straight lines to place members along</source>
@@ -86178,6 +87442,10 @@ ament_package()
         <translation>ormens værdier skal være endelige tal</translation>
     </message>
     <message>
+        <source>the wrap gave no body</source>
+        <translation>svøbningen gav intet legeme</translation>
+    </message>
+    <message>
         <source>the wrap&apos;s offset %1 is not a number</source>
         <translation>omslagets offset %1 er ikke et tal</translation>
     </message>
@@ -86232,6 +87500,10 @@ ament_package()
     <message>
         <source>there are no bodies to extrude through</source>
         <translation>der er ingen organer at ekstrudere igennem</translation>
+    </message>
+    <message>
+        <source>there are no bodies to hold in the box</source>
+        <translation>der er ingen legemer at rumme i boksen</translation>
     </message>
     <message>
         <source>there are no bodies to wrap</source>
@@ -86586,6 +87858,10 @@ ament_package()
         <translation>der er intet træ under snittet %1 mm fra enden</translation>
     </message>
     <message>
+        <source>there is not enough memory to write the 3MF file of %1; choose a coarser refinement or export fewer bodies</source>
+        <translation>der er ikke nok hukommelse til at skrive 3MF-filen for %1; vælg en grovere finhed eller eksportér færre legemer</translation>
+    </message>
+    <message>
         <source>there is nothing to capture: the design has no joint that moves and no parameter was chosen</source>
         <translation>der er intet at fange: designet har ingen ledd, der bevæger sig og ingen parameter blev valgt</translation>
     </message>
@@ -86908,6 +88184,10 @@ ament_package()
     <message>
         <source>this session</source>
         <translation>denne session</translation>
+    </message>
+    <message>
+        <source>this setup</source>
+        <translation>denne opspænding</translation>
     </message>
     <message>
         <source>this sheet has no panel</source>
@@ -87518,6 +88798,10 @@ ament_package()
         <translation>to åbninger af buret mødes ved et hjørne: åbningen er ikke en løkke af kanter</translation>
     </message>
     <message>
+        <source>two own presets are named %1</source>
+        <translation>to egne forudindstillinger hedder %1</translation>
+    </message>
+    <message>
         <source>two points of the curve on the face, one after the other, are at the same place: pick each point once</source>
         <translation>to punkter i kurven på fladen, den ene efter den anden, er på samme sted: vælg hvert punkt én gang</translation>
     </message>
@@ -87870,10 +89154,6 @@ ament_package()
         <translation>ukendt punkt %1</translation>
     </message>
     <message>
-        <source>unknown preset %1 (hybrid, part or assembly)</source>
-        <translation>ukendt forudindstillet %1 (hybrid, del eller enhed)</translation>
-    </message>
-    <message>
         <source>unknown primitive type %1</source>
         <translation>Ukendt primitiv type %1</translation>
     </message>
@@ -87898,8 +89178,16 @@ ament_package()
         <translation>ukendt sektion</translation>
     </message>
     <message>
+        <source>unknown setting `%1`</source>
+        <translation>ukendt indstilling `%1`</translation>
+    </message>
+    <message>
         <source>unknown slot mode “%1” (center_to_center, center_point, arc)</source>
         <translation>ukendt slottilstand &quot;%1&quot; (center_to_center, center_point, arc)</translation>
+    </message>
+    <message>
+        <source>unknown stock point `%1`: a corner, edge middle or face middle of the stock&apos;s box such as `top_front_left`, `top_front`, `middle_front_left` or `top_center`</source>
+        <translation>ukendt emnepunkt `%1`: et hjørne, en kantmidte eller en flademidte på emnets boks, såsom `top_front_left`, `top_front`, `middle_front_left` eller `top_center`</translation>
     </message>
     <message>
         <source>unknown table %1</source>
@@ -88554,6 +89842,10 @@ ament_package()
         <translation>med elementerne, der var undertrykt i filen før det, bygget igen, mislykkes en funktion, der bygges uden dem, så den blev ikke prøvet der</translation>
     </message>
     <message>
+        <source>with the items suppressed in the file before it built again, a feature that builds without them took far longer than it did then, so it was not tried there</source>
+        <translation>med de elementer, der i filen tidligere var undertrykt, før den blev bygget igen, tog et feature, der bygges uden dem, meget længere tid end dengang, så det blev ikke prøvet der</translation>
+    </message>
+    <message>
         <source>without %1 of its edges (%2); %3</source>
         <translation>uden %1 af dens kanter (%2); %3</translation>
     </message>
@@ -88590,6 +89882,10 @@ ament_package()
     <message>
         <source>would fail: %1</source>
         <translation>ville mislykkes: %1</translation>
+    </message>
+    <message>
+        <source>wrapping bodies round an axis</source>
+        <translation>svøbning af legemer om en akse</translation>
     </message>
     <message>
         <source>writing files</source>
@@ -88634,6 +89930,10 @@ ament_package()
     <message>
         <source>{if previous_extruder &gt; -1}{if previous_extruder != next_extruder}M600%1%2</source>
         <translation>{if previous_extruder &gt; -1}{if previous_extruder != next_extruder}M600%1%2</translation>
+    </message>
+    <message>
+        <source>Ø%1 drill for Ø%2 %3 (%4): %5 mm oversize. OK for clearance holes?</source>
+        <translation>Ø%1-bor til Ø%2 %3 (%4): %5 mm overmål. I orden til gennemgangshuller?</translation>
     </message>
     <message>
         <source>“%1” cannot be read: %2</source>
@@ -89069,6 +90369,13 @@ ament_package()
         <translation>
             <numerusform>Sammenføjede %n net til et lukket net med volumen %1 mm³ (trekanter: %2)</numerusform>
             <numerusform>Sammenføjede %n net til et lukket net med volumen %1 mm³ (trekanter: %2)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Marked %n regions of the body for the slicer&apos;s supports</source>
+        <translation>
+            <numerusform>Markerede %n område af legemet til slicerens støtter</numerusform>
+            <numerusform>Markerede %n områder af legemet til slicerens støtter</numerusform>
         </translation>
     </message>
     <message numerus="yes">

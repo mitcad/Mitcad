@@ -1466,10 +1466,11 @@ void ManipulatorOverlay::paintEvent(QPaintEvent*) {
       points << m_viewer.toWidgetF(point);
     }
     const QColor color = viewColor(zone.role, false);
-    painter.setPen(QPen(color, 2.0));
+    // A faint zone (a CAM height plane not in use) with a thin line.
+    painter.setPen(QPen(color, zone.filled && zone.fill < 0.15F ? 1.0 : 2.0));
     if (zone.filled && zone.closed) {
       QColor fill = color;
-      fill.setAlphaF(0.22F);
+      fill.setAlphaF(zone.fill);
       painter.setBrush(fill);
     } else {
       painter.setBrush(Qt::NoBrush);

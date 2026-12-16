@@ -928,14 +928,25 @@ impl SketchEdit<'_> {
                     moved.push((k.id, piece, side == 1));
                     continue;
                 }
-                let what = k.kind.type_name().replace('_', " ");
-                return Err(crate::said(
-                    format!(
-                        "a {what} constraint ties the path to other geometry: delete it first, \
-                         then convert"
-                    ),
-                    format!("{} ties {} to geometry outside it", k.id, named()),
-                ));
+                // Whole messages, the constraint's kind no value
+                // (mitcad#5071): a Tangent relation at an end of the path
+                // (its end not kept Tangent) has its own; the id in the
+                // detail.
+                let tangent_end = matches!(k.kind, ConstraintKind::Tangent { .. })
+                    && (0..2).any(|side| end_relation(side, &k.kind).is_some());
+                return Err(if tangent_end {
+                    crate::said(
+                        "a Tangent constraint at an end of the path ties it to other geometry: \
+                         make that end Tangent or delete the constraint, then convert",
+                        format!("{} at an end ties {} to geometry outside it", k.id, named()),
+                    )
+                } else {
+                    crate::said(
+                        "a constraint ties the path to other geometry: delete it first, then \
+                         convert",
+                        format!("{} ties {} to geometry outside it", k.id, named()),
+                    )
+                });
             }
             for d in &self.def.dimensions {
                 let refs = d.kind.refs();

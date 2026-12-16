@@ -16,7 +16,8 @@
 // rod's face), an M10x1.5 6H thread through a plate bored to its minor
 // diameter (an internal one), and a rod with a rounded G 1 thread
 // (mitcad#4160, the profile of some of the threads in the reported
-// designs).
+// designs), also with its arcs joined (ThreadOptions::join_arcs,
+// mitcad#4964).
 
 #include <cmath>
 #include <cstdio>
@@ -26,6 +27,7 @@
 #include <BRepCheck_Analyzer.hxx>
 
 #include "../src/face_join.hpp"
+#include "../src/thread_options.hpp"
 #include "bundled_test.hpp"
 #include "check.hpp"
 #include "mitcad/geometry/boolean.hpp"
@@ -184,6 +186,44 @@ void test_rounded_whole() {
   CHECK(grooves == 30);
 }
 
+// The rounded G 1 thread with its arcs joined too (ThreadOptions::join_arcs,
+// MITCAD_THREAD_JOIN_ARCS=1, mitcad#4964: the comparison that finds what the
+// arcs' join costs): the same checks (valid, the same volume and area as a
+// face a turn, every piece's name found, nothing left to join), and the
+// crests' and roots' arcs whole as well: far fewer groove faces than the 30
+// above.
+void test_rounded_arcs_joined() {
+  const double pitch = 25.4 / 11.0;
+  ThreadSpec spec = spec_of("F1:side0", pitch, kG1);
+  spec.flank_angle = 27.5 * kPi / 180.0;
+  spec.rounding = 0.137329 * pitch;
+  const ShapePtr rod = cylinder("F1", kG1.major / 2.0, 0.0, 13.0);
+  detail::ThreadOptions options = detail::thread_options();
+  options.join_arcs = true;
+  const detail::ThreadOptionsScope scope(options);
+  const int grooves = check_whole("G 1 rounded, arcs joined", *rod, spec);
+  CHECK(grooves > 0 && grooves <= 8);
+}
+
+// ThreadOptions::whole off (MITCAD_THREAD_WHOLE=0, mitcad#4987; tested
+// here for mitcad#4964): a thread asked for whole faces keeps a face a
+// turn, as one not asked.
+void test_whole_faces_off() {
+  const ShapePtr rod = cylinder("F1", k6g.major / 2.0, 0.0, 20.0);
+  ThreadSpec spec = spec_of("F1:side0", 1.5, k6g);
+  const ShapePtr pieces = modeled_thread(*rod, spec);
+  detail::ThreadOptions options = detail::thread_options();
+  options.whole = false;
+  const detail::ThreadOptionsScope scope(options);
+  spec.whole_faces = true;
+  const ShapePtr kept = modeled_thread(*rod, spec);
+  CHECK(pieces != nullptr && kept != nullptr);
+  if (pieces != nullptr && kept != nullptr) {
+    CHECK(kept->face_count() == pieces->face_count());
+    CHECK(groove_faces(*kept, "F1:side0") == groove_faces(*pieces, "F1:side0"));
+  }
+}
+
 } // namespace
 } // namespace test
 
@@ -191,6 +231,8 @@ MITCAD_BUNDLED_TEST(thread_whole_faces) {
   test::guarded("test_bolt_whole", test::test_bolt_whole);
   test::guarded("test_tapped_plate_whole", test::test_tapped_plate_whole);
   test::guarded("test_rounded_whole", test::test_rounded_whole);
+  test::guarded("test_rounded_arcs_joined", test::test_rounded_arcs_joined);
+  test::guarded("test_whole_faces_off", test::test_whole_faces_off);
   if (test::failures == 0) {
     std::puts("test_thread_whole_faces: all checks passed");
   }

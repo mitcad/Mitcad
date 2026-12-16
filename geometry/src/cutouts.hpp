@@ -154,10 +154,47 @@ using OverflowReach = std::function<double(const Shape&, int, int, int)>;
 // within the regions' reach, where put_walls_back would else cut it by the
 // dressup). A face without such a plane is left out; none when no face has
 // one.
+//
+// `report`, where given, tells after the search what it found
+// (OverflowFound), for the tries of one body (over_narrow_faces,
+// mitcad#4855). With `past_known_empty` the spaces past the far edges are
+// not looked for again, only the walls: a try without walls on the same
+// body with the same arguments found none (OverflowFound::nothing_past).
+// The walls try looks for those spaces just as the try without walls does,
+// so they would come out empty again.
+struct OverflowFound;
 std::optional<Cutouts> fill_overflow(const Shape& body, const std::vector<int>& owner, double contact,
                                      double steepness, bool walls_too, bool at_corners = false,
                                      const OverflowReach* reach = nullptr, bool sectors = false,
-                                     bool short_ends = false);
+                                     bool short_ends = false, bool past_known_empty = false,
+                                     OverflowFound* report = nullptr);
+
+// What fill_overflow found on a body (mitcad#4855). Each try past the
+// narrow faces costs a search; most of a chamfer's tries found nothing
+// (110 of 116 in an imported design: 187 s). The next tries of the same
+// body use this to leave out what cannot find anything. The defaults are
+// the cautious ones, kept where the search did not run to its end (an
+// error), so that nothing is left out then.
+struct OverflowFound {
+  // Whether some face beside the edges counted: narrow (a far edge within
+  // the dressup's reach across it) or ending on a rim a chain ends on.
+  // Where none counts, no try with the same grouping (`at_corners`) finds
+  // anything, with or without walls, in sectors or not.
+  bool faces = true;
+  // Whether some face counted as narrow (walls are looked for only past
+  // those).
+  bool narrow = true;
+  // Whether the spaces past the far edges (not the walls) gave no region
+  // and no corner point.
+  bool nothing_past = false;
+  // Whether any region was found (filled or taken away): where one was,
+  // the search came to nothing only because the body filled was not one
+  // valid solid or a selected edge was split.
+  bool regions = true;
+  // Whether the search ran to its end, so that the fields above are what it
+  // found.
+  bool searched = false;
+};
 
 // Where a chamfer (or a fillet: `role`) of the selected edges (`owner`)
 // reaching `contact` along its faces is wider than a face beside an edge (a

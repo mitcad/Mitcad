@@ -53,7 +53,7 @@ Ui-ExpectLog 'Panel Fillet error: ' 'the 30 mm fillet failed with its error in t
 Ui-ExpectLog 'Added Fillet' 'the 3 mm fillet made'
 Ui-ExpectLog 'TestDriver: done' 'the part built through the UI and its edge rounded at 3 mm with Tangent Chain'
 Ui-StopApp
-$info = & $Cli info $design 2>&1 | Out-String
+$info = Ui-Run $Cli info $design | Out-String
 if ($LASTEXITCODE -ne 0 -or -not $info.Contains('Fillet1 (fillet): ok')) {
   Write-Host $info
   Ui-Fail 'Fillet1 does not recompute ok'

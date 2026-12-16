@@ -82,6 +82,8 @@ mod face_colors;
 pub(crate) use face_colors::{color_key, imported_color_look};
 // A sketch's curves in an IGES file as wire geometry (mitcad#3540).
 mod sketch_iges;
+// Support Regions written as a slicer's support painting (mitcad#4406).
+mod support_marks;
 
 // The data the kernel reads and writes, below the model (mitcad#777).
 pub use mitcad_model_base::exchange::{
@@ -1397,19 +1399,48 @@ impl<K: Kernel> Document<K> {
     /// display colour is not the body's; the body then has a colour of its
     /// own whatever `color` says (its appearance's display colour, else the
     /// look of a body without one), which its other triangles take.
+    /// `supports`: the painting a slicer's dialect reads support marks as
+    /// (mitcad#4406, `exchange/support_marks.rs`); with it, the triangles
+    /// the body's Support Regions mark carry their states, and what they
+    /// cannot mark any more goes to `warnings`.
     fn colored_3mf_mesh(
         &self,
         body: &BodyView<'_, K::Shape>,
         tolerance: &MeshTolerance,
         color: Option<[f64; 3]>,
+        supports: Option<&str>,
+        warnings: &mut Vec<String>,
     ) -> Result<(mitcad_3mf::Mesh, Option<[f64; 3]>), ModelError> {
         let face_colors = self.face_colors(body.uid);
-        if face_colors.is_empty() {
+        let marking = match supports {
+            Some(_) => self.support_regions_on(body.uid),
+            None => Vec::new(),
+        };
+        if face_colors.is_empty() && marking.is_empty() {
             let mesh = self.export_mesh(body, tolerance)?;
             let mesh = mitcad_3mf::Mesh {
                 vertices: mesh.vertices,
                 triangles: mesh.triangles,
                 triangle_colors: Vec::new(),
+                triangle_paint: Vec::new(),
+            };
+            return Ok((mesh, color));
+        }
+        let (mesh, faces) = self.export_mesh_with_faces(body, tolerance, true)?;
+        // The support marks on the triangles (mitcad#4406).
+        let triangle_paint: Vec<mitcad_3mf::TrianglePaint> = match supports {
+            Some(attribute) if !marking.is_empty() => self
+                .support_paint(body, &marking, &mesh, &faces, attribute, warnings)
+                .into_iter()
+                .collect(),
+            _ => Vec::new(),
+        };
+        if face_colors.is_empty() {
+            let mesh = mitcad_3mf::Mesh {
+                vertices: mesh.vertices,
+                triangles: mesh.triangles,
+                triangle_colors: Vec::new(),
+                triangle_paint,
             };
             return Ok((mesh, color));
         }
@@ -1427,7 +1458,6 @@ impl<K: Kernel> Document<K> {
             .filter(|f| bytes(f.color) != bytes(own))
             .map(|f| (f.face, f.color))
             .collect();
-        let (mesh, faces) = self.export_mesh_with_faces(body, tolerance, true)?;
         let colors: Vec<Option<[f64; 3]>> = faces
             .iter()
             .map(|f| by_face.get(&(*f as usize)).copied())
@@ -1441,6 +1471,7 @@ impl<K: Kernel> Document<K> {
             vertices: mesh.vertices,
             triangles: mesh.triangles,
             triangle_colors,
+            triangle_paint,
         };
         Ok((mesh, Some(own)))
     }
@@ -1787,6 +1818,10 @@ impl<K: Kernel> Document<K> {
         plate: ThreeMfPlate<'_>,
     ) -> Result<Built3mf, ModelError> {
         let job = print.as_ref().map(|(_, _, job)| *job);
+        // The painting the slicer reads support marks as (mitcad#4406).
+        let supports = print
+            .as_ref()
+            .and_then(|(dialect, _, _)| support_marks::support_attribute(*dialect));
         let settings_of = |body: BodyUid, path: Option<Vec<OccurrenceUid>>| {
             let target = crate::document::PrintTarget::Body(body, path);
             let base = match plate.plate {
@@ -1825,8 +1860,15 @@ impl<K: Kernel> Document<K> {
                 continue;
             }
             // With the colours of faces coloured on their own on their
-            // triangles (mitcad#2385).
-            let (mut mesh, part_color) = self.colored_3mf_mesh(body, tolerance, color(body.uid))?;
+            // triangles (mitcad#2385), and for a slicer that reads them the
+            // support marks of the body's Support Regions (mitcad#4406).
+            let (mut mesh, part_color) = self.colored_3mf_mesh(
+                body,
+                tolerance,
+                color(body.uid),
+                supports,
+                &mut exported.warnings,
+            )?;
             let designed = placements(body.uid);
             let placed: Vec<mitcad_3mf::Placement> = designed
                 .iter()

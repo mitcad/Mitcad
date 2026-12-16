@@ -595,7 +595,12 @@ void OcctViewer::stepCubePlace(const QPoint& step) {
 
 void OcctViewer::updateCubeMoveCursor() {
   // The closed hand while moving; the open one while Space is held over the
-  // corner (the handle shows its own open hand).
+  // corner (the handle shows its own open hand). Not while a cube drag
+  // hides the pointer (mitcad#4234): its override is on top until the
+  // release, which calls this again.
+  if (m_cubeDragHidden) {
+    return;
+  }
   const int wanted = m_cubeMove ? int(Qt::ClosedHandCursor)
                      : (m_spaceHeld && m_cubeHover) ? int(Qt::OpenHandCursor)
                                                     : -1;

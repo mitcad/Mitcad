@@ -79,6 +79,7 @@
 
 #include <functional>
 #include <optional>
+#include <utility>
 
 #include <QHash>
 #include <QElapsedTimer>
@@ -365,12 +366,20 @@ private:
   void drawJobDone(int generation, const QJsonObject& answer, bool cancelled, const QString& error);
   // What a tool's hover and clicks pick on the sheet's views worked out
   // ahead (mitcad#4888): `drawing_pick` with `prepare` as a job of its own
-  // (DocumentHost::queryInJob) when an annotation tool starts,
-  // after the job computing the model when one runs. Meanwhile the hover
-  // waits for the model as it does for any job; a click makes the job
-  // give way and works out what it needs itself. A newer tool drops it.
-  // Logs "Drawing picks prepared: <n> views in <ms> ms".
+  // (DocumentHost::queryInJob) when an annotation tool or a tool that
+  // snaps to the views' points starts (mitcad#5041), after the job
+  // computing the model when one runs. Meanwhile the hover waits for the
+  // model as it does for any job; an annotation tool's click waits for it
+  // too, the window free and the wait said (waitForPrepared, mitcad#5041);
+  // a snap makes the job give way and works out the rest itself, going on
+  // from what the job worked out. A newer tool drops it. Logs "Drawing
+  // picks prepared: <n> views in <ms> ms".
   void preparePicks(int generation);
+  // An annotation tool's click while its picks are prepared (mitcad#5041):
+  // kept, said as progress, and taken as a click once the job has ended,
+  // unless the tool changed meanwhile. Only the first such click is kept.
+  // Logs "Drawing click waits for the picks to be prepared".
+  bool waitForPrepared(int view, QPointF at);
   // The drawing's sheet the query could not draw (an undo took it): the
   // first sheet shown, or the drawing closed when it is gone.
   void sheetGone(const QString& why);
@@ -399,6 +408,10 @@ private:
   // (mitcad#4580): the drawing's Paper Units, else the shown sheet's Units,
   // else the design's length unit.
   QString shownPaperUnit() const;
+  // Whether the shown sheet's Units (the design's when it has none) are
+  // inches or feet (mitcad#5022): its scale choices then add the
+  // architectural scales.
+  bool imperialSheet() const;
   void fillToolPanel(const DrawingToolDef& tool);
   // A tool without picks (Model Items, mitcad#1406) run from its panel's
   // Apply: on the selected views, none: all the sheet's; then the
@@ -511,6 +524,16 @@ private:
   // the side, a centre mark's line; `"want": "snap"`), logged "Drawing
   // point snapped to …"; none.
   std::optional<QPointF> snapPoint(int view, const QPointF& at);
+  // A selected drawn line's or arc's end handle dragged to `to` (sheet mm;
+  // mitcad#5003): edit_drawing_annotation with its points where they are
+  // drawn, that one moved, and, drawn in a view, `refs`: the dragged
+  // point's snap's pick (or null), the others' references kept. One undo
+  // step.
+  void sketchEndDragged(int id, int point, QPointF to);
+  // While Line's second end is placed near no point it snaps to
+  // (mitcad#5003): the straight edge under the pointer, whose direction its
+  // angle snap takes (DrawingSheetView::setEdgeDirection).
+  void hoverEdgeDirection(int view, QPointF at);
   // Snap to Grid (mitcad#4635): the model's `drawing_snap` for a sheet
   // point, the grid point it lands on (the grid of `view` when not 0, else
   // the sheet's; `along` "x" or "y": that coordinate only); none while
@@ -805,6 +828,9 @@ private:
   bool finishTitleBlock(bool keep);
   // Image… of the editor: a PNG, JPEG or SVG file for its next two clicks.
   void chooseTitleBlockImage();
+  // Columns… of the editor's Revision table (mitcad#5159): a dialog of the
+  // four columns' headings and widths; OK keeps them in the editor.
+  void editRevisionColumns();
   // The sheet's template and title block fields, the drawing's revisions
   // and the model's annotations its views bring in (mitcad#1406), logged
   // when they change (the UI tests read them).
@@ -851,6 +877,10 @@ private:
   int m_drawGeneration = 0;
   // The tool whose picks are prepared (mitcad#4888, preparePicks).
   int m_prepareGeneration = 0;
+  // Whether the job preparing them runs, and the click that waits for it
+  // (mitcad#5041, waitForPrepared).
+  bool m_preparing = false;
+  std::optional<std::pair<int, QPointF>> m_waitingClick;
   QElapsedTimer m_drawClock;
   QTimer* m_drawNoteTimer = nullptr;
   const DrawingToolDef* m_tool = nullptr;

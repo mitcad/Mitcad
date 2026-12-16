@@ -19,20 +19,20 @@ use crate::{Document, FeatureStatus};
 /// The two triangles of a wall from the edge `a`-`b` of the low cap up to
 /// the high one (`m` vertices on), facing out when the edge runs
 /// counter-clockwise around the material seen from above.
-fn wall(triangles: &mut Vec<[u32; 3]>, a: u32, b: u32, m: u32) {
+pub(super) fn wall(triangles: &mut Vec<[u32; 3]>, a: u32, b: u32, m: u32) {
     triangles.push([a, b, b + m]);
     triangles.push([a, b + m, a + m]);
 }
 
 /// A cap triangle (counter-clockwise seen from above) on the high cap and,
 /// turned over, on the low one.
-fn caps(triangles: &mut Vec<[u32; 3]>, t: [u32; 3], m: u32) {
+pub(super) fn caps(triangles: &mut Vec<[u32; 3]>, t: [u32; 3], m: u32) {
     triangles.push([t[0] + m, t[1] + m, t[2] + m]);
     triangles.push([t[0], t[2], t[1]]);
 }
 
 /// The points of the section at z 0 and at `height`.
-fn levels(section: &[[f64; 2]], height: f64) -> Vec<[f64; 3]> {
+pub(super) fn levels(section: &[[f64; 2]], height: f64) -> Vec<[f64; 3]> {
     let mut vertices: Vec<[f64; 3]> = section.iter().map(|p| [p[0], p[1], 0.0]).collect();
     vertices.extend(section.iter().map(|p| [p[0], p[1], height]));
     vertices
@@ -40,7 +40,7 @@ fn levels(section: &[[f64; 2]], height: f64) -> Vec<[f64; 3]> {
 
 /// A convex polygon (counter-clockwise) extruded by `height`, its caps fans
 /// from the polygon's centre.
-fn extruded(polygon: &[[f64; 2]], height: f64) -> TriangleMesh {
+pub(super) fn extruded(polygon: &[[f64; 2]], height: f64) -> TriangleMesh {
     let n = polygon.len() as u32;
     let centre = [
         polygon.iter().map(|p| p[0]).sum::<f64>() / f64::from(n),
@@ -123,7 +123,7 @@ fn placed(mesh: &TriangleMesh, axis: [f64; 3], angle: f64, offset: [f64; 3]) -> 
     }
 }
 
-fn near(a: f64, b: f64, tolerance: f64) -> bool {
+pub(super) fn near(a: f64, b: f64, tolerance: f64) -> bool {
     (a - b).abs() <= tolerance
 }
 
@@ -408,7 +408,7 @@ fn the_section_is_named_as_a_sketch_profile() {
 
 /// Block (F2.b0) and a mesh body (F3.b0 from the base feature "scan"; the
 /// mock kernel's mesh of it is its box, 10 mm each way).
-fn block_and_mesh() -> (Document<crate::testing::MockKernel>, crate::ids::BodyUid) {
+pub(super) fn block_and_mesh() -> (Document<crate::testing::MockKernel>, crate::ids::BodyUid) {
     let mut b = block();
     let imported = b
         .doc

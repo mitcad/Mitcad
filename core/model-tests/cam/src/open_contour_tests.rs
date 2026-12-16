@@ -143,3 +143,40 @@ fn an_outline_with_no_part_beside_it_is_refused() {
         "{e}"
     );
 }
+
+#[test]
+fn at_the_foot_of_a_wall_the_part_is_the_wall_and_the_tool_runs_on_the_ledge() {
+    // A block 20 wide and 10 high on the box, its wall at x = 20: the edge
+    // along its foot has material on both sides at its height, the wall
+    // rising on one and the ledge on the other (the bend of a customer
+    // job, 2026-12-12).
+    let kernel = MockKernel::default();
+    kernel.box_faces.set(true);
+    kernel.named_curves.borrow_mut().insert(
+        EDGE.into(),
+        Curve3::Line {
+            start: [20.0, 0.0, 10.0],
+            end: [20.0, 30.0, 10.0],
+        },
+    );
+    let mut doc = Document::new(kernel);
+    command(
+        &mut doc,
+        json!([
+            {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+             "length": 40, "width": 30, "height": 10, "operation": "new_body"}},
+            {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+             "length": 20, "width": 30, "height": 20, "operation": "new_body"}},
+            {"cmd": "cam_machine_put", "machine": router()},
+            {"cmd": "cam_setup_add", "setup": {}},
+        ]),
+    );
+    let mut op = contour("outside", None);
+    op["depths"] = json!({"bottom": -15});
+    // The 6 mm end mill's center 3 mm out on the ledge.
+    let b = cut_bounds(&mut doc, op).unwrap();
+    assert!(
+        (b[0][0] - 23.0).abs() < 1e-6 && (b[1][0] - 23.0).abs() < 1e-6,
+        "{b:?}"
+    );
+}

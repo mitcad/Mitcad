@@ -1887,10 +1887,8 @@ mod tests {
 
     #[test]
     fn scan_takes_designs_and_the_project_files_only() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../build/test-scratch/cloud")
-            .join(format!("scan-designs-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
+        // The test's own folder, removed when the guard drops (mitcad#5025).
+        let root = crate::tests::scratch("scan-designs");
         for (path, text) in [
             (".mitcad/project.json", MARKER_TEXT),
             (".mitcad/brep/ab/x.brep.zlib", "x"),
@@ -1918,7 +1916,6 @@ mod tests {
         assert!(!has_design(&root, Some("/")));
         fs::remove_file(root.join("parts/shade.mitcad")).expect("removed");
         assert!(!has_design(&root, None), "the marker alone is no design");
-        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

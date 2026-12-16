@@ -42,7 +42,7 @@
             "-",
             {
               "submenu": "Curves",
-              "entries": ["solid.helix", "solid.intersection_curve", "solid.helix_curve", "solid.equation_curve", "solid.isoparametric_curve", "solid.blend_curve", "solid.composite_curve", "solid.curve_through_points"]
+              "entries": ["solid.helix", "solid.intersection_curve", "solid.projected_curve", "solid.helix_curve", "solid.equation_curve", "solid.isoparametric_curve", "solid.blend_curve", "solid.composite_curve", "solid.curve_through_points"]
             },
             "-",
             "solid.plastic",
@@ -78,6 +78,7 @@
             "solid.split_body",
             "solid.panelize",
             "solid.scale",
+            "solid.wrap_body",
             "solid.convert_mesh",
             {
               "submenu": "Mesh",
@@ -269,6 +270,7 @@
             "-",
             {"command": "solid.blend_curve", "button": true, "repeat": true},
             {"command": "solid.intersection_curve", "button": true, "repeat": true},
+            {"command": "solid.projected_curve", "repeat": true},
             "-",
             {"command": "surface.offset_curve", "button": true}
           ]
@@ -557,7 +559,8 @@
           "entries": [
             {"command": "inspect.print_analysis", "button": true},
             {"command": "make.split_for_bed", "button": true},
-            {"command": "make.print_regions", "button": true}
+            {"command": "make.print_regions", "button": true},
+            {"command": "make.support_regions", "button": true}
           ]
         },
         {
@@ -1203,6 +1206,7 @@
             "view.style.shaded",
             "view.style.visible_edges",
             "view.style.hidden_edges",
+            "view.style.hidden_edges_hover",
             "view.style.translucent",
             "view.style.wireframe",
             "view.style.wireframe_hidden",
@@ -1458,7 +1462,11 @@
     "sketch.previous_tool",
     "sketch.mirror_3d",
     "sketch.rectangular_pattern_3d",
-    "sketch.circular_pattern_3d"
+    "sketch.circular_pattern_3d",
+    "sketch.edit_mirror_3d",
+    "sketch.edit_rectangular_pattern_3d",
+    "sketch.edit_circular_pattern_3d",
+    "build.purchased_item"
   ],
   "optional": [
     "file.render_image",

@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 
 use super::curve_loop::{self, ProfileCurves};
 use super::extrude::{
-    Operation, ProfileRef, apply_operation, check_participants, participant_bodies,
-    profile_references, profile_regions,
+    EdgeProfile, Operation, ProfileRef, REVOLVE_SURFACE_ONLY, apply_operation, check_participants,
+    participant_bodies, profile_references, profile_regions,
 };
 use super::geom_ref::AxisRef;
 use super::path::{self, SketchCurves};
@@ -120,6 +120,14 @@ pub struct RevolveDef<P = ParamId> {
     /// material.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sheet_walls: Option<super::extrude::SheetWalls>,
+    /// Edges of one body as the profile (mitcad#5020, as an extrusion's
+    /// `profile_edges`): closed loops in one plane bound regions (a loop
+    /// inside another its hole) turned into a solid, or with `surface`
+    /// their loops turned into a surface; open chains or chains in no one
+    /// plane only with `surface`. No `profiles`, `curves`, `profile_curves`,
+    /// `profile_face` or `project_axis`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_edges: Option<super::extrude::ProfileEdges>,
 }
 
 impl<P> RevolveDef<P> {
@@ -173,6 +181,7 @@ impl<P> RevolveDef<P> {
                 .transpose()?,
             profile_curves: self.profile_curves.clone(),
             sheet_walls: self.sheet_walls,
+            profile_edges: self.profile_edges.clone(),
         })
     }
 
@@ -205,6 +214,10 @@ impl FeatureInfo for RevolveDef {
         // features its name refers to.
         if let Some(face) = &self.profile_face {
             face.add_references(&mut references);
+        }
+        // A profile of body edges (mitcad#5020): their body and edges.
+        if let Some(edges) = &self.profile_edges {
+            edges.add_references(&mut references);
         }
         references
     }
@@ -245,7 +258,10 @@ impl FeatureInfo for RevolveDef {
             check_participants(ctx, self.operation, &self.participants)?;
             return self.axis.check(ctx);
         }
-        if self.profile_curves.is_empty() {
+        if let Some(edges) = &self.profile_edges {
+            // A profile of body edges (mitcad#5020), alone.
+            check_edge_profile(self, ctx, edges)?;
+        } else if self.profile_curves.is_empty() {
             surface_sweeps::check_inputs(
                 ctx,
                 self.surface,
@@ -365,6 +381,20 @@ impl<K: Kernel> Evaluate<K> for RevolveDef {
             let participants = participant_bodies(ctx, self.operation, &self.participants)?;
             return apply_operation(ctx, self.operation, participants, tool, "revolution");
         }
+        if let Some(edges) = &self.profile_edges {
+            // A profile of body edges (mitcad#5020): a surface of their
+            // loops and open chains, or the solid of the areas their
+            // closed loops bound.
+            if self.surface {
+                return self.edge_sheet(ctx, edges);
+            }
+            let tool = self.edge_tool(ctx, edges)?;
+            if let (Some(scope), Some(discovery)) = (scope, discovery) {
+                return scope.apply(ctx, discovery, tool);
+            }
+            let participants = participant_bodies(ctx, self.operation, &self.participants)?;
+            return apply_operation(ctx, self.operation, participants, tool, "revolution");
+        }
         // A surface revolution of a profile of curves (mitcad#3212) turns
         // its loops and open chains, where they lie.
         let mut curve_chains = None;
@@ -450,6 +480,7 @@ impl<K: Kernel> Evaluate<K> for RevolveDef {
         if !ctx.rebuild_tools
             || self.surface
             || self.profile_face.is_some()
+            || self.profile_edges.is_some()
             || self.active_cut_scope().is_some()
             || matches!(self.extent, RevolveExtent::ToObject { .. })
             || !placement.is_rigid()
@@ -685,8 +716,8 @@ fn check_face_profile(
     ctx: &CheckContext<'_>,
     face: &super::reference::FaceRef,
 ) -> Result<(), String> {
-    if !def.profiles.is_empty() {
-        return Err("a revolution of a body face takes no sketch profiles".to_owned());
+    if !def.profiles.is_empty() || def.profile_edges.is_some() {
+        return Err("a revolution of a body face takes no sketch profiles or edges".to_owned());
     }
     if def.surface || def.curves.is_some() || !def.profile_curves.is_empty() {
         return Err("a revolution of a body face has no surface or curves".to_owned());
@@ -773,6 +804,113 @@ impl RevolveDef {
         ctx.kernel
             .revolve_face(&spec)
             .map_err(super::face_refs::kernel_error)
+    }
+}
+
+// Body edges as the profile (mitcad#5020).
+
+/// Checks a revolution whose profile is edges of a body: nothing else a
+/// profile could be beside them, the axis as it is, a surface a new body,
+/// the edges of a body before the feature.
+fn check_edge_profile(
+    def: &RevolveDef,
+    ctx: &CheckContext<'_>,
+    edges: &super::extrude::ProfileEdges,
+) -> Result<(), String> {
+    if !def.profiles.is_empty() || def.curves.is_some() || !def.profile_curves.is_empty() {
+        return Err(
+            "a profile of body edges goes alone: no profiles, face or curves beside it".to_owned(),
+        );
+    }
+    if def.project_axis {
+        return Err("a revolution of body edges does not project its axis".to_owned());
+    }
+    if def.surface && !def.operation.makes_bodies() {
+        return Err("a surface revolution is a new body or a new component".to_owned());
+    }
+    if edges.edges.is_empty() {
+        return Err("select the edges of the profile".to_owned());
+    }
+    ctx.body(edges.body)?;
+    ctx.edges(&edges.edges)
+}
+
+impl RevolveDef {
+    /// The solid tool of a profile of body edges (mitcad#5020): the areas
+    /// their closed loops bound in their plane, turned about the axis as a
+    /// sketch's regions are, with every extent a sketch profile takes. Open
+    /// or non-planar edges are refused in words (a surface's only).
+    fn edge_tool<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        edges: &super::extrude::ProfileEdges,
+    ) -> Result<K::Shape, String> {
+        let body = ctx.surface_body(edges.body)?;
+        let profile = EdgeProfile::read(ctx, edges, &body)?;
+        let (plane, regions) = profile.regions(REVOLVE_SURFACE_ONLY)?;
+        let Revolution {
+            frame,
+            axis,
+            angle1,
+            angle2,
+            target,
+        } = self.revolution(ctx, &plane)?;
+        let spec = RevolveSpec {
+            feature: ctx.uid,
+            frame,
+            regions: &regions,
+            axis,
+            angle1,
+            angle2,
+            target,
+        };
+        ctx.kernel.revolve(&spec).map_err(|e| e.to_string())
+    }
+
+    /// The surface of a profile of body edges (mitcad#5020): their loops
+    /// and open chains turned about the axis where they lie, by angles;
+    /// edges in no one plane too.
+    fn edge_sheet<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        edges: &super::extrude::ProfileEdges,
+    ) -> Result<FeatureOutput<K::Shape>, String> {
+        let body = ctx.surface_body(edges.body)?;
+        let profile = EdgeProfile::read(ctx, edges, &body)?;
+        // Edges in no one plane lie in none: a plane square to the axis
+        // runs them.
+        let line = self.axis.resolve(ctx)?;
+        let plane = profile
+            .sheet_frame(Some(line.direction))
+            .ok_or("the revolve axis has no direction")?;
+        let Revolution {
+            frame,
+            axis,
+            angle1,
+            angle2,
+            target,
+        } = self.revolution(ctx, &plane)?;
+        // The chains turned with the profile where side two starts past it
+        // (mitcad#955).
+        let moved = Transform::between_frames(&plane, &frame);
+        let chain: Vec<crate::sweeps::PathCurve> = profile
+            .pieces
+            .into_iter()
+            .map(|p| crate::sweeps::PathCurve {
+                curve: super::rib::moved_curve(&moved, &p.curve),
+                name: p.name,
+            })
+            .collect();
+        self.surface_output(
+            ctx,
+            frame,
+            &[],
+            axis,
+            angle1,
+            angle2,
+            target,
+            Some(vec![chain]),
+        )
     }
 }
 

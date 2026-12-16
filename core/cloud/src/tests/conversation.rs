@@ -224,7 +224,7 @@ fn a_folder_made_a_cloud_project_keeps_a_conversation_outside_it() {
 
     // Moved from a local project whose design file holds one: the local
     // file keeps it, and nothing is kept beside the new project's folder.
-    let source = super::scratch("conversation-source").join("Shelf");
+    let source = super::scratch("conversation-source").within("Shelf");
     std::fs::create_dir_all(source.join(".mitcad")).expect("source");
     std::fs::write(
         source.join(mitcad_model::file::PROJECT_MARKER),

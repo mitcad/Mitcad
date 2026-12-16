@@ -63,6 +63,10 @@ pub(super) fn body_silhouettes<K: Kernel>(
         return found;
     }
     let mut out: Silhouettes = Vec::new();
+    // The kernel's time by the kind of surface (mitcad#5041), for the
+    // trace: how many faces of each kind, and their ms.
+    let tracing = super::drawings::tracing();
+    let mut kinds: [(usize, f64); 5] = [(0, 0.0); 5];
     for face in &geometry.curved {
         if let SurfaceGeometry::Torus { axis, .. } = face.surface {
             let axis = mitcad_vec3::unit(axis).unwrap_or(axis);
@@ -70,11 +74,40 @@ pub(super) fn body_silhouettes<K: Kernel>(
                 continue;
             }
         }
-        if let Ok(curves) = doc.kernel().face_silhouettes(shape, &face.face, toward)
+        let started = std::time::Instant::now();
+        let found = doc.kernel().face_silhouettes(shape, &face.face, toward);
+        if tracing {
+            let kind = match face.surface {
+                SurfaceGeometry::Cylinder { .. } | SurfaceGeometry::Cone { .. } => 0,
+                SurfaceGeometry::Sphere { .. } => 1,
+                SurfaceGeometry::Torus { .. } => 2,
+                SurfaceGeometry::Other { .. } => 3,
+                _ => 4,
+            };
+            kinds[kind].0 += 1;
+            kinds[kind].1 += started.elapsed().as_secs_f64() * 1e3;
+        }
+        if let Ok(curves) = found
             && !curves.is_empty()
         {
             out.push((face.face.clone(), curves));
         }
+    }
+    let total: f64 = kinds.iter().map(|(_, ms)| ms).sum();
+    if tracing && total >= 50.0 {
+        // Cylinders and cones as "ruled".
+        let names = ["ruled", "spheres", "tori", "free-form", "others"];
+        let parts: Vec<String> = kinds
+            .iter()
+            .zip(names)
+            .filter(|((n, _), _)| *n > 0)
+            .map(|((n, ms), name)| format!("{n} {name} {ms:.1} ms"))
+            .collect();
+        eprintln!(
+            "drawing-trace: silhouettes of a body's {} curved faces from the kernel, {total:.1} ms: {}",
+            geometry.curved.len(),
+            parts.join(", ")
+        );
     }
     let out = Arc::new(out);
     doc.drawing_cache().keep_silhouettes(key, Arc::clone(&out));

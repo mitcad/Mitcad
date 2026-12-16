@@ -480,7 +480,11 @@ copied into the project with the setups that use it:
   axis, the gantry's sides. A zone is a box for now; meshes of a
   modelled machine (a design of the machine itself, its bodies placed by
   its joints at the axes' positions) come with the simulation phase;
-- `tool_changer` (below) and `park`, where the spindle goes at the end.
+- `tool_changer` (below) and `park`, where the spindle goes at the end;
+- `tool_change_z` (Tool Change Height, machine Z; empty: 0): where
+  LinuxCNC, Mach3 and Mach4 go straight up to (`G53 G0 Z`) before every
+  tool change and at the end (Post-processors). A little under machine
+  zero, as -2 mm, keeps the spindle off the Z home switch.
 
 The setup's optional **placement** gives the machine coordinates of
 work zero as the operator sets it up. The work coordinate system places
@@ -516,6 +520,123 @@ operations, for example an operation's Top set below the stock top
 (`rapid_cuts_alone`); Simulate shows them as problems. Posting does not
 block yet (the post gate will).
 
+
+**MitCad's default tool libraries** (user 2026-12-14): **Milling
+(metric)**, 94 tools (end mills 3F aluminium and 4F general 2-20 mm,
+micro 0.5-1.5, bull nose, ball, spot drills, taps M3-M12 spiral point,
+spiral flute and forming, H7 reamers, countersinks, counterbores M3-M10,
+thread mills, a boring head, chamfer mills, face and shoulder mills,
+T-slot cutters, engravers, a probe), and **Drills (metric)**, 57
+(HSS-Co 135° 1-13 mm by 0.5 with every tap drill and clearance size,
+carbide 140° 3-10). Budget-series sizes (D x flute x shank x OAL),
+stick-out 4 x D (flute + 2 when longer), no holder, no brand. Each tool
+has the calculator's speeds for the eight milling materials and Mild
+steel 1040's as its plain speeds, for a 10,000 rpm, 7.5 kW 40-taper
+machine (its notes say to recalculate for yours); counterbores, thread
+mills, the boring head, T-slot cutters and the probe have none (the
+calculator gives none). At start MitCad copies each into the user's
+library folder once (`cam/tools/mitcad-milling-metric.json`,
+`mitcad-drills-metric.json`, listed in `cam/tools/.mitcad-default-libraries`):
+from then on they are the user's to change, rename or delete, never
+overwritten, and a deleted one is not copied again. Tool ids
+(`t-mm-em4-6`) never change, so cribs stay linked. Made from
+`tools/cam-default-libraries` (`make_tables.py` writes the CSVs,
+`libraries.py` the files with the speeds). `MITCAD_DEFAULT_TOOL_LIBRARIES=0`
+copies nothing (the UI tests).
+### The machine's table
+
+A milling machine or router can have a `table` (optional; FX1), drawn
+under the stock in Simulate. It is a picture only: no toolpath, check or
+posted program depends on it, and adding or changing it leaves the
+operations up to date. A lathe has none (refused).
+
+- **Kind** (`kind`): `t_slot` (`slots` along X in the middle of the
+  table, `pitch` between them, `width` of the opening), `grid_plate`
+  (`pitch` of the holes, `first` the first hole from the front left
+  corner, `hole_diameter`, optional `counterbore` `[diameter, depth]`),
+  `bed` (a flat router bed) or `part` (the shape of a part file, FX2).
+- **From a part file** (`cam_table_from_file`): a MitCad design's visible
+  bodies, or a STEP, IGES, BRep, STL or OBJ file, with the axis that is
+  up in the file (Z, Y or X). The table's top is the height with the most
+  flat area facing up, so stops or a vise left on the table stand above
+  it; its front left corner is the origin and its size is read from it.
+  The shape (`file` its name, `mesh` packed as base64 binary) is kept
+  with the machine, so the file is not needed again and the machine
+  brings it to other designs and libraries. It is meshed for a picture:
+  at most 60,000 triangles, as coarse as 1 mm while it has more than
+  6,000; a part with more detail is refused.
+- **Size** (`size`): length in X, width in Y, thickness.
+- **Holes' names:** a letter for the column from the left and a number
+  for the row from the front: A1 is the front left hole, C3 the third
+  along and the third back; after Z comes AA.
+- **Position** (`position`, optional): the top's front left corner in
+  machine coordinates. With it and the setup's machine position
+  (`placement`) the table is drawn where it is; without either it is
+  centered under the stock, touching its bottom.
+
+The query `cam_table` gives it in the setup's work coordinates. In the
+app: **Edit Machine… ▸ Table**, and the player's **Display ▸ Show Table**.
+
+### Fixtures
+
+A milling setup can name bodies of the design as its `fixtures`
+(optional; FX2): a vise, clamps, a plate with dowels, modeled for the job
+or brought in from a file. They are steel:
+
+- **Never machined.** A setup that names no bodies machines every body
+  but the stock body and the fixtures; a body cannot be both.
+- **Checked.** Generate and Simulate check the cutter, the shank, the
+  holder (or the machine's spindle nose) against them along every move,
+  rapids and cuts alike, between operations of one tool too
+  (`collision::fixtures`, the exact distance of the collision check asked
+  only for the triangles near each move). The first hit of each part in
+  each fixture is told per operation: "Contour 1: the cutter runs into
+  the fixture Vise:1." The tool is taken 0.01 mm smaller all round, so a
+  cut that ends exactly on a fixture's face only touches it: facing level
+  with the jaws is no hit. Ball and bull-nose ends are taken as full
+  cylinders, on the safe side.
+- **Only checked.** No toolpath goes round them, and adding or moving one
+  leaves the toolpaths up to date and the program as it was. Posting does
+  not block yet (the post gate will).
+- **Gone is refused.** A setup whose fixture is no longer in the design
+  is not computed until the fixture is taken out of the setup.
+- **Copies of a toolpath pattern** are checked against the fixtures where
+  they are in the design; the fixtures are not copied with them.
+
+The work zero can be a point of a fixture (Work Zero's point), such as a
+dowel's center. A lathe setup has no fixtures. The query `cam_fixtures`
+gives them with their meshes.
+
+### The fixture library
+
+Fixtures of your own (FX2) are **ordinary design files** in the folder
+`cam/fixtures` of the user's CAM library, each named as its file: open
+one to change it, or put any design there.
+
+- **Save as Fixture…** (a body's, several bodies' or a component's menu,
+  in the view and the Browser; `cam_fixture_save`) writes the solid and
+  mesh bodies there under a name, as they are and without their features.
+  The design is unchanged; a fixture of that name is replaced only when
+  asked.
+- **Where it sits** is its file's origin. Bodies saved out of a setup
+  that has them as fixtures keep their place to its stock: the origin is
+  the middle of the stock's underside and the axes are the setup's. Other
+  bodies keep their component's coordinates, so a vise modeled in a file
+  of its own has its origin best where the stock sits, Z up.
+- **Insert Fixture…** (a setup's menu; Libraries › **Fixtures**;
+  `cam_fixture_insert`) copies it into the design as a component of its
+  own, with its origin on the middle of the underside of the setup's
+  stock and its axes along the setup's, and adds its bodies to the
+  setup's Fixtures: one undo step. A copy, not a link: changing the
+  library changes no job. Move it as any component; the jaws are not
+  closed onto the stock. A setup that names no bodies machines every body
+  that is not its own fixture, so another setup's new fixture too: the
+  insert says which setups those are.
+
+The query `cam_fixture_library` lists them, with the size and the meshes
+of one. Code: `core/model/src/document/cam/fixture_library.rs`,
+`core/model/src/cam/library.rs`, `app/cam/CamLibrariesDialog.cpp`.
+
 ### Speeds and feeds calculator
 
 The calculator gives a beginner conservative starting values for wet
@@ -531,6 +652,12 @@ change when the table does.
   Alloy steel 4140, Stainless 304 and 316, Aluminium 6061 and 7075,
   Plastic (POM, nylon, PE), Softwood, Hardwood, MDF, Plywood. Left out,
   everything is as before.
+  **Default Stock Material** (user 2026-12-14): right-click New Setup's
+  Stock Material › Make Default (e.g. Mild steel 1040) and a new setup
+  starts with it, unless the last setup has a material of its own (then
+  that, as before); Back to Built-in Default clears it. Setups made
+  before are not changed. Make Hole Operations makes a tool's speeds for
+  it when the setup has no material, and says so.
 - **A tool's speeds per material** (`cutting_data`: material, rpm, feed,
   plunge feed): an operation of a setup of that stock material takes the
   row for its empty speeds, else the tool's plain `cutting`. A row holds
@@ -557,18 +684,22 @@ fastest feed. Plunge feed 30 % of the feed (50 % in wood). The stepdown
 and stepover by rigidity and cut (slot, pocket, adaptive, facing; 70 % of
 the stepover in 4140 and stainless), never deeper than the flutes; with a
 known spindle power the stepdown is cut back to 80 % of it (the feed,
-when the step down is the operation's own). Drills: 70 % of the milling
-speed, a feed per turn by material and diameter, a peck by material.
+when the step down is the operation's own). Drills: carbide at 70 % of
+the milling speed, HSS and HSS-Co at their own drilling speed (30 m/min
+in soft steel, 23 in 4140, 10 in stainless, 40 in everything else); a
+feed per turn by material and diameter, a peck by material.
 Taps: a slow speed and the feed exactly the pitch times the speed
 (refused when the machine can't run that slowly or that fast). Reamers:
-half the drilling speed, 2.5 times its feed per turn. A Contour is worked
+half the drilling speed, 2.5 times its feed per turn. Spot drills: the
+drilling speed, half its feed per turn. A Contour is worked
 out as a slot (stock round the part may meet the full width), Rest
 Machining and 3D Roughing as a pocket, finishing as a light pass. Not
 worked out (said): slot, dovetail and lollipop mills, thread mills,
 counterbores, boring heads, probes, lathe tools and turning.
 
-The table is MitCad's own conservative numbers (steels with carbide at
-90-120 m/min).
+The table is MitCad's own conservative numbers; steels with carbide at
+the shop's own 150 m/min (1040) and 130 m/min (4140), stainless 100 and
+85 m/min.
 
 ## Tool changers
 
@@ -923,6 +1054,356 @@ a field that cannot be worked out yet (Bottom with nothing picked) says
 plain *Auto*. A pocket whose regions lie at different depths shows their
 range (*Auto (−8 mm to −4 mm by region)*): each region is cut to its own
 floor.
+
+**Notes (B4):** every milling operation's dialog ends with *Notes*, a
+few lines of the machinist's own ("check the clamp before this", "deburr
+by hand after"). They are kept with the operation (`notes`, left out of
+the file when empty), written in the program as one comment line each
+after the operation's name (empty lines skipped; nothing where the post's
+comments are off), and changing them does not make the toolpath out of
+date. Turning operations have none yet (lathe programs stay as they
+were).
+
+**Heights in the view (2026-12-12):** while a milling operation's dialog
+is open, its Clearance, Retract, Feed Height, Top and Bottom are drawn
+as faint planes the size of the stock, each with an arrow handle that
+drags it (the field takes the dragged value; an empty field's handle
+sits at the automatic value). The plane of the field being typed in is
+drawn darker. Beside each height a **Pick** box: ticked, the next click
+in the view on a vertex, a sketch point, an edge level with the work
+plane or a flat face level with it gives that height its Z from the work
+zero (query `cam_height_of`), and the box unticks; anything sloped or
+upright is refused in a note under the heights, which otherwise says how
+to pick. Lathe setups have neither.
+
+**The holes lit in the view (2026-12-13):** while a Drill dialog is open
+on a milling setup, every hole `cam_holes` finds that a tool reaches from
+the setup's side (not a boss, not one under a ledge) is drawn as a disc
+at its top, as wide as its widest step (a counterbore's), in one colour
+per group of alike holes (the eight colours of the components' palette,
+repeated past eight groups). The
+holes this drilling drills, picked or added by its Hole Selection, are
+filled strongly; the others faintly, so Same Diameter or a Diameter
+Range shows at a glance what it takes and what it leaves. A hole whose
+top the kernel cannot test (`open` null) is drawn faint, never added.
+Nothing is changed: a picture only. Lathe setups have none.
+
+**Fix buttons (idea A1, 2026-12-13):** where a refusal has one sure fix,
+the panel offers it as a button under the refusal, and nothing changes
+until it is clicked. Drill: Hole Selection that finds a blind hole too
+shallow for the Bottom offers **Use Bottom -5 mm**, the deepest Bottom
+that keeps the drill's tip in every found blind hole (rounded up to 0.01
+mm, never deeper). The drilling has one Bottom: its through holes are then
+drilled to it too; for both depths, two drillings or Only Same Hole Depth.
+Heights (every milling operation): the panel checks its own heights, typed
+or automatic, and names a conflict under the heights with its fix: a
+Retract under the Top (**Use Retract** at the Top), a Clearance under the
+Retract (**Use Clearance** at the Retract), a Feed Height over the Retract
+(**Clear Feed Height**, which then follows the Retract) or under the Top
+(**Use Feed Height** at the Top).
+Patterns: a Spacing typed closer than the stock is wide (the copies' stock
+overlaps) gets **Use Automatic Spacing**, which clears it to the automatic
+spacing, the stock's size plus 10 mm.
+
+**Post some copies of a pattern (idea B3, 2026-12-13):** Post Process has
+a **Pattern Copies** field when the setup has a toolpath pattern (empty:
+all). "3" posts copy 3 only, "3, 4" those two, numbered as Skipped Copies
+counts them (to cut one part again after a broken tool). The other copies
+are skipped for that post alone, the setup is unchanged, and the program's
+name says so ("Setup 1 - copy 3 only"). The post gate still checks the
+whole setup.
+
+**Sort by Tool says the time it saves (idea A4, 2026-12-13):** besides the
+tool changes before and after, the status line says how much shorter the
+program's moves are ("About 1 min 14 s less per run"), from the timeline
+before and after (every pattern copy counted). Tool changes count 0 s
+until a machine gives their time, so the line says "moves only".
+`cam_setup_sort_by_tool` gives `seconds_before` and `seconds_after`.
+
+**Finish and Generate (idea C3, 2026-12-13):** a milling or turning
+operation's dialog has **Generate**, **Finish** and **Cancel**. Finish
+(Enter) saves and closes, as OK did: the operation stays out of date until
+it is generated. Generate saves, computes this operation's toolpath now
+(with every earlier operation of the setup, which it may follow; kept
+toolpaths cost nothing) and closes; on a lathe setup the whole setup. An
+operation row's **Generate** in the Browser computes that operation (or
+the selected ones of that setup) the same way; the setup's row and the
+ribbon still generate whole setups. The later operations are not computed:
+those that follow the changed one go out of date. The checks of such a
+Generate see that part of the program only; Simulate and Post Process
+check the whole setup.
+
+**Operation panel sections (2026-12-13):** a milling operation's dialog is
+in sections, in the order an operation is set up: (setup and name),
+**Geometry**, **Tool**, **Feeds and speeds**, **Depths**, **Passes**,
+**Drilling**, **Tabs**, **Entry**, **Heights**, **Linking**, **Spindle and
+coolant**, **More**. Feeds and speeds, Entry, Heights (not on Drill),
+Linking, Spindle and coolant and More start folded, each with a line of
+what it holds ("6000 rpm · 900 mm/min · plunge 300 mm/min (from the
+tool)", "Clearance 15 mm · Retract 5 mm"); Tabs is folded while Holding
+Tabs is off. A section opened or folded by a click stays so the next time
+(the user's settings; Tabs is never remembered); an error under a folded
+section's field opens it. A heading shows while any row of its section
+shows. Only the order and folding changed: the same fields, values and
+defaults.
+
+**The tool in the operation tree (2026-12-12):** under each operation in
+the browser a row with its tool, `T3 6 mm flat end mill` (from
+`cam_setups`' operation `tool_name`), so the tools are seen without
+opening the operations; a double-click opens the operation; the warning
+colour where the machine has no such tool or its crib changed.
+
+**Shop numbers and coolant (calculator C1, 2026-12-13).** The shop's own
+numbers live in one file shared by every machine, `cam/cutting-data.json`
+in the user's CAM library folder (`cam_cutting_data`,
+`cam_cutting_data_put`): per material, end mill speed and chip load at 10
+mm (carbide and HSS), drill speed and feed per revolution at a 10 mm
+drill (carbide and HSS/HSS-Co), tap speed. Each number given replaces the
+table's; the answer says `shop` when one was used. The file also keeps the
+materials offered on mills (8 by default) and on routers (6). An
+operation's own Coolant slows steel and stainless: Mist 0.9 of the speed,
+Air or no coolant 0.8 (said in a note); flood is the table's. A tool's row
+is worked out with flood.
+
+The **Cutting Data** tab of the Libraries window (the last tab) edits the
+file: Materials for Milling or Router, one row per material on that list,
+a column per number. A grey number is MitCad's; typing a number makes it
+the shop's (bold); emptying a cell or Reset to MitCad's Numbers (the
+row's menu) takes MitCad's again. Add Material… puts another material on
+the list, Remove from List takes one off. Save writes the file (refused
+in words when another save came in since it was opened). The Stock
+Material pickers (New Setup, the operation's Feeds and speeds) offer the
+list of the setup's machine (the router list on a machine whose rigidity
+is Router), and a material already chosen even when it is not on the list.
+Calculate… ends its line with "(shop numbers)" when one was used.
+
+**Feed per Rev on Drill (calculator S3b).** A drilling drills at its
+Plunge Feed per Minute, so on a milling setup its panel shows **Feed per
+Rev** beside it (the plunge feed over the spindle speed) and hides Feed
+per Minute (it plays no part in drilling; its value is kept). Typing a
+feed per rev sets the plunge feed from the spindle speed, rounded down to
+a whole mm/min, and a new spindle speed keeps the feed per rev; only the
+feed per minute is stored, so programs are as before. A feed per rev over
+5 mm (a slip such as "0.15 m") sets nothing.
+
+**New Setup like the last one (idea C5, 2026-12-13).** A new setup starts
+with the last setup's machine, stock margins (when its stock is around the
+bodies), stock material, work zero box point, orientation and flips, safe
+height, program units, controller and probing; not what belongs to the
+part or the station (name, bodies, fixtures, picked points and axes, the
+machine position, the work offset, manual G-code), nor a lathe's own
+settings. Everything can be changed before OK. Program units: the last
+setup's units carry over when it chose them, Millimeters as well as
+Inches (mitcad#5152: in a design in inches, a setup set to Millimeters is
+followed by a new setup in Millimeters). A setup records the choice:
+`post.units` is stored, and reported by `cam_setups`, only when it was
+given (the panel always gives it; a `cam_setup_add` without it does not),
+and a setup without it posts in millimetres. When the last setup chose
+none, the new setup takes the units the design's length unit gives
+(mitcad#3314: Inches in a design in inches or feet). Files of earlier
+versions wrote the units of every setup, so theirs read as chosen.
+
+**Copy and Paste of operations (idea C2, 2026-12-13).** An operation row's
+**Copy** keeps the operations chosen (selected with it in its setup, else
+it alone); a setup row's **Paste Operations** puts copies of them last in
+that setup, an operation row's **Paste After** right after it. Each copy
+keeps its values and picks and gets the next free name; copies into
+another setup are checked as a move there is (the tool on that setup's
+machine). One undo step for the whole paste. Within one design; between
+designs comes with templates (C1), which match the tools.
+
+**New Operation After (idea C9, 2026-12-13).** A milling operation row's
+**New Operation After ▸** (Facing, Contour, Pocket, Adaptive Clearing,
+Rest Machining, Drill, 2D Chamfer) opens that kind's panel with the
+operation's setup, its tool where the new kind takes it, and its picks
+with their Top and Bottom where they are the same kind of thing (a
+drilling's points to a drilling; outlines, edges and faces between the
+others). Finish puts the new operation right after it.
+
+**Copy Settings From (idea C10, 2026-12-13).** In the More section of a
+milling operation's dialog, **Copy Settings From** (another operation of
+the setup) and **Copy** take that operation's feeds and speeds, heights,
+spindle direction and coolant as its fields have them: a number, an
+expression, or empty (Auto). No picks, tool or depths. A drilling's
+hidden Feed per Minute is left as it is.
+
+**Fixed-size stock (idea I6a, 2026-12-14).** New Setup's Stock has
+**Fixed size** on a mill: the bought size (Size X, Y, Z along the work
+axes) and a **Top Offset**, how far the bodies' top is under the stock's
+top (0: flush). The bodies are centred across. A stock the bodies do not
+fit in is refused in words, with the size it needs. A new setup like the
+last one takes its fixed size too. A lathe's stock stays a bar. Round bar
+stock (upright and lying) comes later.
+
+**Facing options (idea I2, 2026-12-14).** Facing's **Rows** run **Along
+X** (as before), **Along Y**, or **Along the Long Side** of the area faced
+(fewer turns). **One Way** cuts every row the same way: after each row
+the tool rises to the retract height, goes back above the faced area and
+comes down again beside it. With neither set, programs are as before.
+Adaptive facing (loops) ignores both. Not yet: rows at any angle, a picked
+area, a finish pass.
+
+**Chamfer Diameter on Drill (idea I7, 2026-12-14).** A drilling with a
+spot drill, chamfer mill or countersink shows **Chamfer Diameter** under
+Depths: how wide the chamfer is at the Top. Once typed (Tab or Enter) it
+sets the Bottom from the tool's included angle and tip: depth = (chamfer -
+tip) / 2 / tan(angle / 2). A chamfer no wider than the tip, or wider than
+the tool, is refused under the field and sets nothing. Feed per Rev (S3b)
+too now takes effect once typed in full.
+A drilling (every cycle) drills at its Plunge Feed: with no Feed per
+Minute of its own or its tool's (hidden on a mill's drilling) it takes
+the plunge feed, where it used to refuse "Set the operation's feed"
+(user's bug 2026-12-14); what posted before posts the same.
+The field is not saved (the drilling keeps its Bottom): left empty it
+shows the chamfer the Bottom cuts now, "Auto (2 mm)", and Finish takes it
+(user's bug 2026-12-14: an edited Spot's empty field refused Finish).
+
+**Hole Order (idea I14, 2026-12-14).** A drilling on a mill drills its
+holes **Nearest First** (from the work zero, as always), **In Rows**
+(along X from the lowest Y, each row the other way; holes within 0.5 mm
+in Y are one row) or **As Picked**. Kind drill `order` (`rows`, `picked`;
+left out: nearest). The moves between holes are checked as before (B1).
+
+**Holder clearance (idea HA1, 2026-12-14).** Simulate's check of the
+shank, the holder and the spindle against the stock as cut (S5-2), and so
+Post Process's gate, counts the holder (or the spindle nose) coming
+within **1 mm** of the stock as a problem: "Pocket 1: the collet nut comes
+within 1 mm of the stock." The shank is held to a touch only, as before:
+it is drawn as wide as the cutter, so a clearance flags every cut near the
+flutes' full length. Engine `CollisionOptions.shank_clearance` /
+`holder_clearance` (mm; 0 by default). Fixed for now, not per tool.
+
+**Same Thread (idea C6, 2026-12-14).** Drill's Selection Mode has **Same
+Thread**: every hole tapped like a picked hole (its Hole feature's thread,
+`M6x1 - 6H`), whatever its drawn bore, so a plain hole of the same
+diameter is left out. Refused when no picked hole has a thread. Kind drill
+`holes.mode` `same_thread`.
+
+**The setup's tools first (idea C7, 2026-12-14).** An operation panel's
+Tool list shows the tools the setup's operations already cut with first,
+then a line, then the machine's other tools that fit.
+
+**User's morning list (2026-12-14).** A new milling operation's Coolant
+starts at **Flood**, and Coolant is the first row of Feeds and speeds,
+over Calculate…, so the calculator takes it (saved operations keep
+theirs). A **Fixed size** stock has **X Offset** and **Y Offset** (the
+stock's centre moved from the bodies' centre; refused when the bodies then
+stick out), and starts from the box Around the bodies gives when chosen.
+Calculate… on a Drill no longer leaves the hidden Feed per Minute
+unreadable ("check the value"). The holes of a setup are found once per
+revision, so a drilling's panel with many holes picked stays quick.
+
+**Paste into another open design (idea C2, user 2026-12-14).** Copied
+operations paste into a setup of another open design too: each keeps its
+settings; its tool is the same cutter of that setup's machine (shape,
+diameter, flutes' length; one in the same holder first, another holder
+said so), else the tool is copied into that machine, with
+a new number when its own is taken there (said so). The picks stay behind
+(they are the other part's): pick the geometry of the pasted operations.
+
+**Copy and Paste of a whole setup (C2b, user 2026-12-14).** A setup's
+right-click has **Copy**; **Paste Setup** (on a setup's or the CAM
+folder's right-click) makes it a new setup, "Setup 2 (copy)". In the same
+design it is the whole setup with copies of its operations. In another
+open design its bodies, fixtures and work zero stay behind (they are the
+other part's): its panel opens to choose them; its machine comes with it
+when that design has none of its id, else the operations' tools are found
+or added as for operations. Patterns and manual code are not copied (they
+name the operations; said so). In the Browser, **Ctrl+C** and **Ctrl+V**
+on a CAM row do what its right-click's Copy and Paste do (the menus show
+the keys).
+
+**The drill for the holes (hole recognition HR1a, user 2026-12-14).**
+`cam_holes` with `tool_search` (`smaller`, `larger`, `skip`) answers
+`tool`: the drill the drilling's holes call for, from this setup's tools,
+the machine's others, its crib and the user's tool libraries (`skip`
+names the places left out: `setup`, `machine`, `crib`, `user/<file>`).
+A drill from the holes' diameter less Smaller by up to (0.1 mm) to the
+diameter wins, the largest; else one up to Larger by up to (0.5 mm)
+larger, the smallest, as `oversize`; never larger for tapped holes,
+whose drill is the tap drill (major less pitch, up to 0.1 mm over: an
+M8 gets 6.8). Its flutes reach the deepest hole with the point and the
+Break-Through Depth. Several: the setup's, the machine's, the crib's,
+the libraries' in order, then the shortest. An in-range pick names the
+larger drill there is (`also`); in-range drills too short come as
+`short`; none: `make` (the diameter and flute length needed). Holes of
+several diameters get none.
+
+**Accept Oversize (HR1b).** A drilling whose drill is larger than its
+holes (a plain hole's diameter; a tapped hole's tap drill and 0.1 mm)
+comes with a warning in `cam_post`'s `warnings`: the program is written
+as before and the app says it after writing; it never holds the post.
+The drilling's **Accept Oversize** (`oversize_ok`) says it is meant
+(clearance holes) and ends the warning.
+
+**The Drill panel's suggested tool (HR1c).** Under the Tool, a line
+says the drill the holes call for ("Suggested: T6 Ø6.8 drill for the 2
+M8x1.25 - 6H holes (tap drill Ø6.75)"), with **Use T6**, **Add the
+Crib's T7** or **Add from <library>…** (the library's tools of that
+diameter), and **Search…** (the places looked in, ticked; kept for every
+design). Without a fitting drill: **Make This Tool** puts a drill of the
+holes' diameter with long enough flutes in the machine (its lengths and
+holder to check), or **Pick a Tool…**. A drill larger than plain holes
+of one diameter is a warning there, with **Accept Oversize**. A new
+drilling takes the suggested drill while its tool is still the one put
+in, and only from the setup or the machine; a saved drilling's tool is
+never changed. More: **Suggest Tool from Holes** (on; the off switch),
+**Smaller by up to** (0.1 mm) and **Larger by up to** (0.5 mm).
+
+### Make Hole Operations
+
+**Make Hole Operations…** (hole recognition HR2, user 2026-12-14) on a
+mill setup's right-click, and on a Drill panel whose holes have several
+sizes (with its Diameter Range), lists the setup's holes in groups (as
+`cam_holes`' `groups`: size or thread, depth, end, top), each with the
+drill HR1's rule picks for it (a tapped group its tap drill, major less
+pitch) and a tick. Partial holes, holes not open from the setup's side
+and holes larger than any drill (past 20 mm and the largest drill
+searched: "use a Pocket or a Bore") are listed, not ticked. A group's
+drill can be any of the machine's drills instead.
+
+**Make Operations** adds, in one undo step: the tools not in the machine
+(the crib's or a library's as they are; with none fitting, one made to
+the holes, named "(made, check)"; a tool without speeds gets the
+calculator's for the setup's Stock Material, or the default Stock
+Material, none without either), one **Spot** for the ticked
+holes at each top (Spot Drill First, on; the cone to the Spot Diameter,
+the smallest drill's by default, so no hole gets a chamfer: chamfers are
+cut with the part's other chamfers; a spot drill at hand first, then a
+chamfer mill at hand, then the libraries'), then one **Drill** a group
+in tool order. Each Drill keeps its group by its Hole Selection (Same
+Diameter, or Same Thread when tapped, with Only Same Hole Depth and Only
+Same Z Top), so a model change updates it; groups its rule cannot tell
+apart (a counterbored hole and a plain one of its drill) are one Drill;
+a group like a ticked one but unticked makes that Drill take its holes
+as picked. Its Bottom is the holes' wall bottom; through holes and holes
+ending in a drill point get Drill Tip Through Bottom, a flat blind hole
+is drilled to its floor. Then the setup is generated. Tapping and
+counterbores come later (H3, H7). The `cam_hole_plan` query (`setup`,
+`min`, `max`, `tool_search`, `spot`, `spot_diameter`, `skip_groups`,
+`tools` [{group, tool}], `spot_tool`) gives `rows`, `spot`, `tools` and
+`operations` ready for `cam_tool_put` and `cam_operation_add`.
+
+### Setup sheet
+
+**Setup Sheet…** on a setup's right-click (idea A9) saves the setup's
+sheet for the operator as one HTML page (named for the design and the
+setup, in the export folder) and opens it in the browser to print. The
+`cam_setup_sheet` query (`setup`, `design`) gives `{title, html}`: the
+machine, the work offset and work zero, the stock and its top, the
+material, the cycle time and tool changes; the tools in the order they
+are loaded with diameter, stick-out, flute length, holder, the
+operations they cut and their time; the operations with tool, speed,
+time and notes (as text). It is built from the setup's timeline, so it
+says what the posted program does; a setup that does not post gives
+the post's message instead.
+
+**New Operation on a setup's row (HR0, user 2026-12-14).** A setup's
+right-click has **New Operation ▸** the ribbon's operations (milling ones
+on a mill setup, turning ones on a lathe setup), with their names and
+icons: the new operation goes into that setup, last, whichever setup was
+current. An operation's **New Operation After ▸** lists the same milling
+operations (now with the 3D ones), Router Edge apart.
 
 ### Entries, tabs and leads
 
@@ -1358,6 +1839,23 @@ For the program-start and CAM changes in reports #1480 and #1481,
 the contributor checked the generated Mach3, Mach4, Haas and grbl programs
 by reading the posted text. They ran no controller tests on these systems.
 
+**Tool changes on LinuxCNC, Mach3 and Mach4 (2026-12-13):** the order
+of the big CAM systems' posts. Before every tool change (not only the
+first) and at the end the spindle goes straight up in machine
+coordinates, `G53 G0 Z<tool change height>`: the machine's **Tool Change
+Height (machine Z)** (`tool_change_z`; empty: 0, machine zero; -2 keeps
+the spindle off the Z home switch). After the change and its `G43 H` the
+tool stays up there: it moves across in X and Y first, then straight down
+to the operation's clearance, its feed height, and feeds. It never goes
+down at the place where the tool was changed, where a clamp may stand
+(the old order, `G0 Z<safe height>` right after `G43`, did; found on a
+customer job with 45 mm clamps). A machine's park ends the program with
+its own rise. A changer driven by the program (a rack) goes down to the
+safe height after its load as before, the load's own place being the
+rack's. A copy of these posts (Posts of your own) does the same where
+its first move up is a `G53` move, with its own lines. The other
+controllers are as they were.
+
 | | grbl | grblHAL | RepRapFirmware | MillenniumOS | Mach3, Mach4 | LinuxCNC | Carvera, Carvera Air | Estlcam | Haas pre-NGC |
 |---|---|---|---|---|---|---|---|---|---|
 | Header | `G90 G94 G17`, `G21`, `G54` | as grbl | `G90`, `G21`, `G17`, `G54` | `G90 G21 G94`, `M4000` per tool, `G28`, `G6600 W` when asked, `G54` | `G90 G94 G91.1 G40 G49 G17`, `G21`, `G54`, then `G53 G0 Z0` | `%`, `G17 G90 G94 G40 G80`, `G21`, `G64 P<tol>`, `G54`, then `G53 G0 Z0` (no `G49`; before the first `T M6` when the tool length offset is off) | `G90 G94`, `G17`, `G21`, `G54` | `G21` (skipped by Estlcam; a notice says which units to set) | `%`, `O1000`, `G0 G17 G40 G49 G80 G90`, `G21`, `G54` (no feed mode code); no move before the first `M6` |
@@ -1404,7 +1902,8 @@ break the chip; Q is the peck depth, R the retract height) beside its
 moves, which stay for the checks and the simulation. With
 `canned_cycles` on, grblHAL, Mach3, Mach4, LinuxCNC and Haas pre-NGC
 write it modally (`G98` and the first hole, the other holes by X and Y,
-`G80`; G98 takes the tool back to the clearance height between holes;
+`G80`; G98 takes the tool back to the clearance height between holes,
+G99 only to R where the way is clear ("Hops between holes" below);
 on Haas pre-NGC a hole across in X and Y together from the one before is
 reached by a `G1` at the clearance height, which ends the cycle, and the
 cycle is given again there) and MillenniumOS one
@@ -1422,6 +1921,39 @@ G0 X40 Y10                ; across at the clearance height
 G81 X40 Y10 Z-5 R2 F150   ; down to R at this hole, drill, back to R
 G0 Z15
 ```
+
+**Hops between holes (B1):** on a mill the tool goes from one hole to
+the next along the retract height instead of up to the clearance height
+when the way is clear (`ops::drill_with` with a `HopCheck`, built by
+`document/cam/drill_hops.rs`). Clear means: nothing taller than the
+retract height less 1 mm (`HOP_MARGIN`) comes within 1 mm of the parts
+of the tool that reach down to its top (the drill, its shank, the
+holder from the tool's stick-out up, or the spindle nose; a holder
+nobody described is taken 25 mm round from the gauge line up). What is
+checked: the setup's stock as it is before anything is cut (a box's top
+or the stock body; the drilling may run on its own and stock only loses
+material), at every copy of the setup's patterns, and the setup's
+fixtures; a drilling in a pattern is checked as seen from each of its
+copies. After the last hole the tool goes up to the clearance height as
+before. Where the check can't be made (a fixture that can't be meshed),
+every hop goes up as before; lathes are unchanged. The fixtures, the
+stock body's place and the tool's holder are in a drilling's
+fingerprint, so a fixture added or moved makes it out of date. Written
+out, the hop is a `G0` along the retract height. With modal canned
+cycles the controllers differ: Fanuc-like ones (Haas, Mach) go across
+at the height the last hole left the tool at, and G98/G99 only say where
+a hole goes back up to; LinuxCNC goes across at the higher of that and
+the next hole's own return height (checked with `rs274`: a `G98 X30 Y0`
+after a G99 hole climbs to the clearance height on the way there). Both
+follow the toolpath when the holes are `G98` until the hole before the
+first hop along the retract height, `G99` from there on (switched on the
+hole's own line, `G99 X30 Y0`), every later hop along it too, and the
+tool goes up after `G80` by its own `G0 Z`. A drilling whose hops go
+along and then up and over again can't be said so the same everywhere:
+it is written as moves. Where a `G1` carries the tool across (Haas
+pre-NGC, a hole across in X and Y together) the cycles start again from
+the height it feeds at; from the retract height every later hole is G99
+anyway. MillenniumOS's per-hole cycles take the hops as moves.
 
 The cycle's line stands for the toolpath's move down to the retract
 height above its hole, `G0 Z` for the move up after the hole and `G0 X Y`
@@ -1612,6 +2144,42 @@ what it writes updates its copy in `my_post::mill::template_of` (or
 fails until it does, and posts of your own saved before keep what they
 wrote.
 
+### The post gate
+
+Post Process checks a milling program before it writes it (hole-making
+plan H8): `cam_post` with `check` runs the problems Simulate finds
+(simulation S5, "Simulation playback") on the program as posted, some
+operations from the stock the earlier ones leave, on the grid Simulate's
+Stock Detail asks (`resolution`, `max_nodes`). Every problem holds it: a
+rapid move into the stock, a cut into the part, the shank, holder or
+spindle into the stock, the tool into a fixture, a move past the travel or
+into a keep-out zone, a spindle speed or feed beyond the machine, a rapid
+that cuts when its operation runs on its own. Held, nothing is written: the
+answer is `{blocked: true, message, checks}` (the problems as
+`cam_playback` gives them), no `text`. Post Process lists them with **Show
+in Simulate** (the player at the first problem), **Write Anyway…** (asked a
+second time) and Cancel.
+
+`write_anyway` writes it all the same (and checks it, `check` or not): the
+answer has `checks`, and the program lists them after the experimental
+notice, written even when comments are off (`checks_notice`):
+
+```
+(WARNING: written although these safety checks failed.)
+(Find each in Simulate before running this program.)
+(- Facing 1: the tool cuts into the part, 1.50 mm deep, moves 18 to
+  30.)
+```
+
+each check after a dash, wrapped at 60 characters, at most 24 lines with
+the count of those left out, without `;`, `%` or grbl's realtime
+characters. A program without problems is written as before, to the byte.
+Without `check` (scripts, the command line), written as before without the
+check. Lathe programs are not checked yet. Code:
+`core/model/src/document/cam/post_gate.rs`, `core/cam/src/post/mod.rs`
+(`checks_notice`). Tests: `core/model-tests/cam/src/post_gate_h8_tests.rs`,
+`core/cam/src/post/tests.rs`, `tools/ui-cam-post-gate-test.sh`.
+
 ### Posts of your own
 
 mitcad#2838 (GitHub mitcad/Mitcad#895): a post the user trusts stays as
@@ -1702,7 +2270,8 @@ repeat post that comes out different says so before it writes.
   limit*), the tool table, the probing, the notices by the units and one
   work zero (mitcad#2880), the next tool (mitcad#3014), and the first move up
   (`first_retract`: `G53 G0 Z0` in a new copy of LinuxCNC, Mach3 or Mach4; empty, as in
-  copies saved before: the safe height) with its *Disabled* box, the tool
+  copies saved before: the safe height; a `G53` move there is also written before every
+  later tool change and at the end, the tool moving across first after a change) with its *Disabled* box, the tool
   length offset and the length offset height (mitcad#4319, below). Save as My Post is in Post Process and beside
   Edit Machine's Controller, where the post kept is chosen as the
   machine's controller (a machine library's window writes it to that
@@ -1976,7 +2545,9 @@ map, a lathe setup's the turned section (below), a mill-turn's to come.
   check's findings at their moves (`machine::check_with_moves`:
   `spindle` at the operation's first move, `feed` at the first move too
   fast, `travel` and `zone` at the move of the sample; the findings
-  themselves and `cam_generate`'s are unchanged); and `holder` (S5-2):
+  themselves and `cam_generate`'s are unchanged); `fixture` (FX2): the
+  first hit of each part of the tool in each fixture ("Fixtures"); and
+  `holder` (S5-2):
   the first contact in an operation of each part of the tool that does
   not cut (the shank, the holder of the holder library or the user's own
   its holder text names, else the machine's spindle nose, as the player
@@ -2062,7 +2633,7 @@ map, a lathe setup's the turned section (below), a mill-turn's to come.
   The player's **Display** menu, kept per user: **Show Tool**, **Show
   Holder** (off: the cutter alone, a lathe tool's insert alone),
   **See-Through Tool**, **Programmed Point** (a cross at the point the
-  program moves).
+  program moves), **Show Table** ("The machine's table").
 - **The stock's detail** (S4c): Simulate's player asks for a finer grid
   than the tools' (an eighth of the smallest tool): **Display ▸ Stock
   Detail**, kept per user and read when Simulate begins: Coarse (the
@@ -2160,7 +2731,9 @@ map, a lathe setup's the turned section (below), a mill-turn's to come.
   with more than the tolerance, 0.01 mm by default, and the thickest
   places, apart by the smallest tool's diameter); a **gouge** where the
   stock is below the part's lowest height round the node (so that a node
-  on a wall the tool runs along is none); beside the part, the material
+  on a wall the tool runs along is none; on the grid's edge, beyond which
+  the part is not, the stock's bottom counts as round it, so that a tool
+  along a part as wide as its stock touches no part); beside the part, the material
   the stock keeps where the part is not.
 - **Heights out** (`cam_simulate`) go as runs to the micrometre: pairs of
   a height and a count of nodes, a snapshot as its changes from the one

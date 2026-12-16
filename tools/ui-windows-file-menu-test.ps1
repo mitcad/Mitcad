@@ -38,7 +38,7 @@ $env:MITCAD_PROJECTS_DIR = Join-Path $work 'projects'
 New-Item -ItemType Directory -Force $env:MITCAD_PROJECTS_DIR | Out-Null
 
 function Invoke-Cli([string[]]$Arguments) {
-  & $Cli @Arguments *> (Join-Path $work 'cli.log')
+  Ui-Run $Cli @Arguments *> (Join-Path $work 'cli.log')
   if ($LASTEXITCODE -ne 0) {
     Get-Content (Join-Path $work 'cli.log') | Write-Host
     Ui-Fail "mitcad-cli $($Arguments -join ' ')"

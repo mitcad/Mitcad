@@ -110,7 +110,10 @@ pub fn read_redirections(doc: &F3dFile) -> Vec<stream::Redirection> {
 }
 
 /// The design segment of a document (`FusionAssetName.../Design1/` or
-/// `.../FusionDesignSegmentType1/`), the first in archive order.
+/// `.../FusionDesignSegmentType1/`), the first in archive order. Its
+/// streams are read with [`F3dFile::read_design_stream`]'s large limit:
+/// the BulkStream of a design with a long history or many components
+/// passes 256 MiB (mitcad#5136).
 pub fn find_design_streams(doc: &F3dFile) -> Result<Option<DesignStreams>, ZipError> {
     for e in doc.archive().entries() {
         let parts: Vec<&str> = e.name.split('/').collect();
@@ -119,8 +122,9 @@ pub fn find_design_streams(doc: &F3dFile) -> Result<Option<DesignStreams>, ZipEr
             && DESIGN_SEGMENTS.contains(&parts[1])
             && parts[2] == "MetaStream.dat"
         {
-            let meta = doc.archive().read(e)?;
-            let bulk = doc.read(&format!("{}/{}/BulkStream.dat", parts[0], parts[1]))?;
+            let meta = doc.read_design_stream(&e.name)?;
+            let bulk =
+                doc.read_design_stream(&format!("{}/{}/BulkStream.dat", parts[0], parts[1]))?;
             return Ok(Some(DesignStreams {
                 segment_dir: parts[1].to_string(),
                 meta,

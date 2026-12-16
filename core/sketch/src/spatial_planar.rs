@@ -844,10 +844,11 @@ fn flatten<P: Clone>(
             flat.notes.push(crate::said(
                 "the copies of a mirror or pattern stay where they are, no longer bound to \
                  their originals",
+                // The id names the pattern; its kind is no value
+                // (mitcad#5071).
                 format!(
-                    "{} ({}): its copies stay where they are, no longer bound to their originals",
-                    pattern.id,
-                    pattern.type_name()
+                    "{}: its copies stay where they are, no longer bound to their originals",
+                    pattern.id
                 ),
             ));
         }

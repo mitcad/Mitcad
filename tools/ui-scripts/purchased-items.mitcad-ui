@@ -1,0 +1,136 @@
+# SPDX-License-Identifier: MIT
+# A design's purchased items in the application (mitcad#5005) on the design
+# tools/ui-scripts/purchased-items.json makes (Base once, Rail twice and
+# Drawing1 with a Bill of Materials table):
+#   1. Add Purchased Item… (build.purchased_item): a quantity with a unit
+#      refused in the dialog's words, then "Grease EP2, 400 g cartridge",
+#      quantity 1, part number GR-400 added as one undo step;
+#   2. the Browser's Purchased Items folder, the root's last row, the item
+#      in the secondary text color;
+#   3. the Bill of Materials window: the item last, its part number in Copy
+#      as CSV, its quantity typed in place (edit_purchased_item), and the
+#      drawing's table with the item and its part number;
+#   4. Undo of the quantity; Edit Purchased Item… from the Browser row's
+#      double-click;
+#   5. Remove Purchased Item from the window's row menu: the row and the
+#      Browser folder gone.
+# Run by tools/ui-purchased-items-test.sh (Linux).
+wait-idle 60
+expect-ever '^Browser purchased items: none$'
+
+# 1. Add Purchased Item…: the model's refusal in the dialog, then the item.
+capture-undo-depth before
+mark
+command build.purchased_item
+focus-dialog '^Add Purchased Item$'
+wait-log '^Purchased item dialog: add$' 10
+expect-widget-property purchasedItemQuantity text 1
+focus-widget purchasedItemDesignation
+type Grease EP2, 400 g cartridge
+focus-widget purchasedItemQuantity
+key Ctrl+a
+type 2 mm
+mark
+button '^Add$'
+wait-log '^Purchased item refused: Could not add the purchased item: .*unit' 20
+expect-widget-property purchasedItemProblem visible true
+expect-no-log '^Purchased item added: '
+focus-widget purchasedItemQuantity
+key Ctrl+a
+type 1
+focus-widget purchasedItemPartNumber
+type GR-400
+mark
+button '^Add$'
+wait-log '^Purchased item added: Grease EP2, 400 g cartridge: ' 20
+expect-dialog-gone '^Add Purchased Item$'
+focus-main
+wait-idle
+expect-undo-depth ${before} 1
+expect-model-text '{"query":"purchased_items"}' items.0.designation '^Grease EP2, 400 g cartridge$'
+expect-model-text '{"query":"purchased_items"}' items.0.quantity '^1$'
+expect-model-text '{"query":"purchased_items"}' items.0.part_number '^GR-400$'
+
+# 2. The Browser: the folder last under the root, the row in the secondary
+# text color.
+wait-log '^Browser purchased items: \(last row of the root\); Grease EP2, 400 g cartridge$' 20
+wait-log '^Browser row colours: .*secondary #[0-9a-f]{6}: [^;]*Root/Purchased Items/Grease EP2, 400 g cartridge' 20
+
+# 3. The Bill of Materials window: the item after the components, its part
+# number, its quantity typed in place.
+mark
+command build.parts_list
+focus-dialog '^Bill of Materials$'
+wait-log '^Build BOM order: Base, Rail, Grease EP2, 400 g cartridge$' 20
+expect-log '^Build BOM row: 1 x Grease EP2, 400 g cartridge$'
+expect-widget-property buildPartsAddPurchased visible true
+button '^Copy as CSV$'
+expect-clipboard '(?m)^1,"?Grease EP2, 400 g cartridge"?,,GR-400,'
+wait-log '^Build BOM cell Grease EP2, 400 g cartridge Quantity at ' 10
+wait-idle
+mark
+dialog-dblclick-logged '^Build BOM cell Grease EP2, 400 g cartridge Quantity at '
+key Ctrl+a
+type 3
+key Return
+wait-log '^Build BOM purchased item set: Grease EP2, 400 g cartridge Quantity: 3$' 20
+wait-log '^Build BOM row: 3 x Grease EP2, 400 g cartridge$' 20
+expect-no-log '^Build BOM cell refused: '
+wait-idle
+key Escape
+expect-dialog-gone '^Bill of Materials$'
+focus-main
+wait-idle
+expect-undo-depth ${before} 2
+expect-model-text '{"query":"purchased_items"}' items.0.quantity '^3$'
+# The drawing's Bill of Materials table: the item with its part number.
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0.annotations.type=parts_list.label 'Grease EP2, 400 g cartridge'
+expect-model-text '{"query":"drawing","drawing":"D1"}' sheets.0.groups '"text":"GR-400"'
+
+# 4. Undo of the quantity; Edit Purchased Item… from the Browser row.
+command edit.undo
+wait-idle
+expect-model-text '{"query":"purchased_items"}' items.0.quantity '^1$'
+wait-log '^Browser purchased items: \(last row of the root\); Grease EP2, 400 g cartridge$' 20
+# The item, the Browser's last row, is below the rows in sight: brought
+# into sight with End in the tree, as a person scrolls to it; the Browser
+# logs its rows' places again when they move.
+mark
+focus-widget modelBrowserTree
+key End
+wait-log '^Browser Root/Purchased Items/Grease EP2, 400 g cartridge at ' 10
+wait-idle
+mark
+dblclick-logged '^Browser Root/Purchased Items/Grease EP2, 400 g cartridge at '
+focus-dialog '^Edit Purchased Item$'
+wait-log '^Purchased item dialog: edit Grease EP2, 400 g cartridge$' 10
+expect-widget-property purchasedItemPartNumber text GR-400
+focus-widget purchasedItemSupplier
+type Lube Co
+mark
+button '^OK$'
+wait-log '^Purchased item edited: Grease EP2, 400 g cartridge: supplier Lube Co$' 20
+expect-dialog-gone '^Edit Purchased Item$'
+focus-main
+wait-idle
+expect-model-text '{"query":"purchased_items"}' items.0.supplier '^Lube Co$'
+expect-model-text '{"query":"purchased_items"}' items.0.quantity '^1$'
+
+# 5. Remove Purchased Item from the window's row menu.
+mark
+command build.parts_list
+focus-dialog '^Bill of Materials$'
+wait-log '^Build BOM cell Grease EP2, 400 g cartridge Quantity at ' 20
+wait-idle
+mark
+dialog-context-menu-logged '^Build BOM cell Grease EP2, 400 g cartridge Quantity at ' 'Remove Purchased Item'
+wait-log '^Build BOM purchased item removed: Grease EP2, 400 g cartridge$' 20
+wait-log '^Build BOM order: Base, Rail$' 20
+wait-idle
+key Escape
+expect-dialog-gone '^Bill of Materials$'
+focus-main
+wait-idle
+wait-log '^Browser purchased items: none$' 20
+expect-model-text '{"query":"parts_list"}' rows '^(?!.*Grease EP2)'
+expect-never '^Purchased items not read: |Parts list not read'

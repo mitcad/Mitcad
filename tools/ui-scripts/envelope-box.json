@@ -1,0 +1,10 @@
+[
+  {"comment": "An L bracket turned 30 degrees about z for tools/ui-envelope-box-test.sh (mitcad#5019): a 100 x 40 x 10 base and a 10 x 40 x 60 upright at its end joined to it (Body1, 60000 mm3), on a plane whose x axis is turned 30 degrees. Its corners in the component: x -20 .. 86.603, y 0 .. 84.641, z 0 .. 60."},
+  {"cmd": "add_feature", "def": {"type": "box",
+    "plane": {"type": "fixed", "origin": [0, 0, 0], "normal": [0, 0, 1], "x_axis": [0.8660254037844387, 0.5, 0]},
+    "corner": [0, 0], "length": 100, "width": 40, "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box",
+    "plane": {"type": "fixed", "origin": [0, 0, 0], "normal": [0, 0, 1], "x_axis": [0.8660254037844387, 0.5, 0]},
+    "corner": [90, 0], "length": 10, "width": 40, "height": 60, "operation": "join", "participants": ["F1.b0"]}},
+  {"expect": {"bodies": 1, "body": "Body1", "volume": 60000, "tolerance": 1e-6}}
+]

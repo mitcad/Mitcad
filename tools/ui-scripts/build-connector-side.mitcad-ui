@@ -8,7 +8,9 @@
 #   1. Connector: the bracket previewed by default on slot 1 of 2, its wall
 #      towards the side's middle (leans +Y), not flipped.
 #   2. Flip (the panel's check box): the wall on the other edge (leans -Y).
-#   3. F with the pointer over the view reverses Flip: off, then on again.
+#   3. F with the pointer over the view reverses Flip: off, then on again,
+#      the second time typed with a Russian keyboard layout (mitcad#5001:
+#      the Cyrillic letter at F's place).
 #   4. Tab steps Slot (Default, 1, 2, Each Slot): slot 2, flipped (its wall
 #      away from the middle, +Y); Connect places it there.
 #   5. Each Slot: two brackets previewed, one connected on each slot in one
@@ -47,10 +49,13 @@ key F
 wait-log '^Connector: F reverses Flip' 10
 wait-log '^Inspect Connector: .*, slot 1 of 2 slot_x[+]_1, flip off, leans 0,1,0' 30
 wait-idle
+# With a Russian keyboard layout (mitcad#5001): the Cyrillic letter at F's
+# place reverses it as F does.
 mark
-key F
-wait-log '^Connector: F reverses Flip' 10
+key-russian f
+wait-log '^Connector: F reverses Flip \(by the key.s position\)$' 10
 wait-log '^Inspect Connector: .*, slot 1 of 2 slot_x[+]_1, flip on, leans 0,-1,0' 30
+expect-no-log '^Command Fillet started'
 wait-idle
 
 # 4. Tab steps Slot: Default, then 1, then 2; Connect places it there.

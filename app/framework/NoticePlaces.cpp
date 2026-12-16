@@ -75,6 +75,14 @@ QString placesText(const QJsonArray& places) {
       parts << QStringLiteral("joint %1").arg(place.value(QStringLiteral("feature")).toString());
       continue;
     }
+    if (kind == QStringLiteral("sketch")) {
+      // A whole sketch, where an occurrence places it (mitcad#4947: the
+      // pointer over its Browser row).
+      const QString occurrence = place.value(QStringLiteral("occurrence")).toString();
+      parts << QStringLiteral("sketch %1%2").arg(place.value(QStringLiteral("sketch")).toString(),
+                                                 occurrence.isEmpty() ? QString() : QStringLiteral(" at ") + occurrence);
+      continue;
+    }
     // A face's, an edge's or a vertex's body; a region's sketch (mitcad#1334).
     const QString body = place.value(QStringLiteral("body")).toString();
     const QString owner = body.isEmpty() ? place.value(QStringLiteral("sketch")).toString() : body;

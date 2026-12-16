@@ -1129,6 +1129,7 @@ CommandDef flexCommand(const CommandContext& /*context*/, DocumentHost& host) {
           }),
       choiceInput(kSection, QObject::tr("Section"),
                   {{kRound, QStringLiteral("Round")}, {kRectangular, QStringLiteral("Rectangular")}}, kRound)
+          .withTooltip(QObject::tr("The item's cross-section: round, rectangular, or the outline its type gives"))
           .withChoices([shared](const CommandState& state) {
             // In the interface language: the panel shows a list made here
             // as it is (mitcad#3938).
@@ -1156,24 +1157,30 @@ CommandDef flexCommand(const CommandContext& /*context*/, DocumentHost& host) {
           }),
       valueInput(kDiameter, QObject::tr("Diameter"), ValueKind::Length, QStringLiteral("10 mm"))
           .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The outer diameter of the round section"))
           .withVisible([](const CommandState& state) { return roundIn(state); })
           .withOnChange(sizeTyped),
       valueInput(kWidth, QObject::tr("Width"), ValueKind::Length, QStringLiteral("10 mm"))
           .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The rectangular section's size across its flat side"))
           .withVisible([](const CommandState& state) { return state.choice(kSection) == kRectangular; })
           .withOnChange(sizeTyped),
       valueInput(kHeight, QObject::tr("Height"), ValueKind::Length, QStringLiteral("2 mm"))
           .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The rectangular section's thickness, square to its flat side"))
           .withVisible([](const CommandState& state) { return state.choice(kSection) == kRectangular; })
           .withOnChange(sizeTyped),
       valueInput(kCorner, QObject::tr("Corner Radius"), ValueKind::Length, QStringLiteral("0 mm"))
           .withStepMinimum(0.0)
+          .withTooltip(QObject::tr("Rounds the rectangular section's corners; 0: sharp corners"))
           .withVisible([](const CommandState& state) { return state.choice(kSection) == kRectangular; })
           .withOnChange(sizeTyped),
       checkInput(kHollow, QObject::tr("Hollow"), false)
+          .withTooltip(QObject::tr("A tube or a hose: the section is a wall of Wall Thickness around a hole"))
           .withVisible([](const CommandState& state) { return state.choice(kSection) != kOutline; }),
       valueInput(kWall, QObject::tr("Wall Thickness"), ValueKind::Length, QStringLiteral("1 mm"))
           .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("How thick the wall of the hollow item is"))
           .withVisible([](const CommandState& state) {
             return state.checked(kHollow) && state.choice(kSection) != kOutline;
           }),
@@ -1193,9 +1200,11 @@ CommandDef flexCommand(const CommandContext& /*context*/, DocumentHost& host) {
             Choices options{{QString(), QCoreApplication::translate("Choice", "Default")}};
             options += shared->appearances;
             return options;
-          }),
+          })
+          .withTooltip(QObject::tr("How the item looks: one of the design's appearances, or the default look")),
       checkInput(kSaving, QObject::tr("Save as Type"), false).withDisclosure(),
       textInput(kTypeName, QObject::tr("Name"), QString())
+          .withTooltip(QObject::tr("The name the type is saved under in your library's Type list"))
           .withVisible([](const CommandState& state) { return state.checked(kSaving); }),
   };
   def.inputs << noteInput(

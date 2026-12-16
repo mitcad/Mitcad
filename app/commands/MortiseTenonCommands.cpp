@@ -52,10 +52,13 @@ CommandDef mortiseTenonCommand(const CommandContext& context) {
           .withoutMeshes(),
       valueInput(QStringLiteral("width"), QObject::tr("Width"), ValueKind::Length, QStringLiteral("20 mm")).withStepMinimum(0.0, true)
           .withTooltip(QObject::tr("Along the end face's longest edge")),
-      valueInput(QStringLiteral("thickness"), QObject::tr("Thickness"), ValueKind::Length, QStringLiteral("6 mm")).withStepMinimum(0.0, true),
+      valueInput(QStringLiteral("thickness"), QObject::tr("Thickness"), ValueKind::Length, QStringLiteral("6 mm")).withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The tenon's size on the end face square to its width")),
       checkInput(QStringLiteral("through"), QObject::tr("Through"), false)
           .withTooltip(QObject::tr("The tenon reaches the mortise body's far face")),
       valueInput(QStringLiteral("length"), QObject::tr("Length"), ValueKind::Length, QStringLiteral("20 mm")).withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("How far the tenon stands out of the end face; the mortise is deeper by the "
+                                   "clearance"))
           .withVisible(blind),
       valueInput(QStringLiteral("offset_width"), QObject::tr("Offset Along Width"), ValueKind::Length,
                  QStringLiteral("0 mm"))
@@ -63,6 +66,7 @@ CommandDef mortiseTenonCommand(const CommandContext& context) {
           .withVisible(alongWidthShown),
       valueInput(QStringLiteral("offset_thickness"), QObject::tr("Offset Along Thickness"), ValueKind::Length,
                  QStringLiteral("0 mm"))
+          .withTooltip(QObject::tr("The tenon's middle from the end face's middle, along the tenon's thickness"))
           .withVisible(alongThicknessShown),
       valueInput(QStringLiteral("count"), QObject::tr("Count"), ValueKind::Unitless, QStringLiteral("1")).withStepMinimum(1)
           .withTooltip(QObject::tr("How many tenons along the end face's longest edge, each with its mortise")),
@@ -77,7 +81,9 @@ CommandDef mortiseTenonCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("The width across the end face's longest edge")),
       valueInput(QStringLiteral("clearance"), QObject::tr("Clearance"), ValueKind::Length, QStringLiteral("0.1 mm")).withStepMinimum(0.0)
           .withTooltip(QObject::tr("How much larger the mortise is on each side")),
-      choiceInput(QStringLiteral("corners"), QObject::tr("Corners"), kCorners, QStringLiteral("square")),
+      choiceInput(QStringLiteral("corners"), QObject::tr("Corners"), kCorners, QStringLiteral("square"))
+          .withTooltip(QObject::tr("Square: sharp. Rounded: the mortise's as the tool leaves them, the tenon's "
+                                   "to fit")),
       valueInput(QStringLiteral("tool_diameter"), QObject::tr("Tool Diameter"), ValueKind::Length,
                  QStringLiteral("6 mm")).withStepMinimum(0.0, true)
           .withTooltip(QObject::tr("The cutter that rounds the mortise's corners"))

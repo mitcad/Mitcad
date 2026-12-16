@@ -372,19 +372,23 @@ CommandDef explodeStepCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("Components in the browser, or bodies they place"))
           .withAccepts(isPart)
           .withConvert(partItem),
-      choiceInput(QStringLiteral("direction"), QObject::tr("Direction"), kAxes, QStringLiteral("z")),
+      choiceInput(QStringLiteral("direction"), QObject::tr("Direction"), kAxes, QStringLiteral("z"))
+          .withTooltip(QObject::tr("The assembly's X, Y or Z the components move along, or Picked Geometry")),
       selectionInput(QStringLiteral("direction_geometry"), QObject::tr("Direction Geometry"),
                      SelectKind::Edge | SelectKind::Face | SelectKind::Axis | SelectKind::Plane, 0, 1)
           .withTooltip(QObject::tr("An edge, an axis, a face or a plane: along it, or along its normal"))
           .withVisible(picked(QStringLiteral("direction"))),
       valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withTooltip(QObject::tr("How far the components move along the direction"))
           .withManipulator(moveHandle),
-      choiceInput(QStringLiteral("axis"), QObject::tr("Axis"), kAxes, QStringLiteral("z")),
+      choiceInput(QStringLiteral("axis"), QObject::tr("Axis"), kAxes, QStringLiteral("z"))
+          .withTooltip(QObject::tr("The assembly's X, Y or Z the components turn about, or Picked Geometry")),
       selectionInput(QStringLiteral("axis_geometry"), QObject::tr("Axis Geometry"),
                      SelectKind::Edge | SelectKind::Face | SelectKind::Axis | SelectKind::Plane, 0, 1)
           .withTooltip(QObject::tr("An edge, an axis, a round face or a plane to turn about"))
           .withVisible(picked(QStringLiteral("axis"))),
       valueInput(QStringLiteral("angle"), QObject::tr("Angle"), ValueKind::Angle, QStringLiteral("0 deg"))
+          .withTooltip(QObject::tr("How far the components turn about the axis"))
           .withManipulator(turnHandle),
       checkInput(QStringLiteral("trails"), QObject::tr("Trail Lines"), true)
           .withTooltip(QObject::tr("Thin lines from each component back to where the step found it")),

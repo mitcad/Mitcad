@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: MIT
+# Lines committed while the sketch's section read runs long (mitcad#4163),
+# on sketch-section-snaps.json (a cylinder round (-40, 0) and a sphere
+# round (40, 0); Sketch1 on a plane 10 above XY that cuts both, empty).
+# The wrapper (tools/ui-sketch-section-gives-way-test.sh) makes each body's
+# section take 2 s more, deaf to any cancel (MITCAD_TEST_CONTINUED_HANG),
+# as one slow face of a large assembly does in the geometry kernel:
+#   1. The Line tool's first look reads the edges out of the plane, then
+#      the section, which runs.
+#   2. Three lines committed one after the other: each gives the read in
+#      progress way; the wrapper checks from the log that each commit
+#      waited under a second for it, and that each line was added once.
+#   3. The edits paused, the tool's look reads the section again: it
+#      completes with the sections the cancelled reads left running, and
+#      the section snaps are offered.
+expect-ever 'View area'
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F4 \(Sketch1\)'
+key F6
+wait-idle
+
+# 1. The first look: the edges out of the plane, then the section's read.
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+sketch-move 0 30
+wait-log '^Sketch body geometry out of the plane: [1-9]' 20
+
+# 2. Three lines while the section's read runs: each commit gives it way.
+sketch-click-now -10 30
+sketch-click-now 10 30
+wait-log '^Added line c[0-9]+ from [(]-10, 30[)] ' 20
+wait-log '^Computing body geometry: gives way after [0-9]+ ms$' 20
+sketch-click-now 10 10
+wait-log '^Added line c[0-9]+ from [(]10, 30[)] ' 20
+sketch-click-now -10 10
+wait-log '^Added line c[0-9]+ from [(]10, 10[)] ' 20
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+
+# 3. The edits paused: the section completes (since the mark, also if the
+# last read did so before the tool ended).
+command sketch.line
+wait-log '^Sketch tool Line'
+sketch-move 0 30
+wait-log '^Sketch section geometry: [1-9][0-9]* curve' 30
+wait-idle 30
+key Escape
+wait-log '^Sketch tool ended: Line'
+wait-idle

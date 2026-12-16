@@ -10,6 +10,7 @@
 #include <functional>
 #include <optional>
 
+#include <Geom_Curve.hxx>
 #include <Geom_Surface.hxx>
 #include <TopoDS_Face.hxx>
 #include <gp_Pnt.hxx>
@@ -37,15 +38,21 @@ struct LaidFace {
 // is approximated).
 using LaidFaces = std::function<std::optional<LaidFace>(const TopoDS_Face&)>;
 
+// The exact image of an edge's curve (in the shape's coordinates) with the
+// same parameters, or null (the image is approximated): Wrap Body's lines
+// along its axis (mitcad#5024).
+using LaidCurves = std::function<occ::handle<Geom_Curve>(const occ::handle<Geom_Curve>&)>;
+
 // The shape carried through the map, face for face: each face's surface
 // replaced by a B-spline within `tolerance` of the map of it, over the
 // face's parameters (so that its curves on the surface stay as they are),
 // or by the surface `laid` gives it, with its curves on the surface mapped
-// to that surface's parameters; each edge's curve by a B-spline within
-// `tolerance` of the map of it, with the same parameters; each vertex
-// mapped. A map that turns space inside out turns the faces over. The
-// faces keep their names. Null where an approximation fails, or the result
-// is not a valid solid.
-ShapePtr mapped_solid(const Shape& shape, const SpaceMap& map, const LaidFaces& laid, double tolerance);
+// to that surface's parameters; each edge's curve by the curve `curves`
+// gives it, else by a B-spline within `tolerance` of the map of it, with
+// the same parameters; each vertex mapped. A map that turns space inside
+// out turns the faces over. The faces keep their names. Null where an
+// approximation fails, or the result is not a valid solid.
+ShapePtr mapped_solid(const Shape& shape, const SpaceMap& map, const LaidFaces& laid, double tolerance,
+                      const LaidCurves& curves = {});
 
 } // namespace mitcad::geometry::detail

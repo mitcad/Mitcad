@@ -1,0 +1,187 @@
+# SPDX-License-Identifier: MIT
+# The limit fields previewed (mitcad#5096) on joint-limit-preview.json:
+# Base:1 (grounded); Plunger:1 on its top by Joint1 (F6), a slider along z
+# limited to 0 to 40 mm at rest 0 mm; Arm:1 under it by Joint2 (F7), a
+# revolute limited to -45 to 90 degrees at rest 0; Slide:1 on its top by
+# Constraint1 (F8), an align limited to 0 to 20 mm at rest 0 mm; Knob:1 on
+# its top by AsBuiltJoint1 (F9), a slider limited to 0 to 30 mm at rest
+# 0 mm.
+#   1. Joint1 edited: Maximum typed shows the plunger there, Minimum typed
+#      (-58 mm) and stepped with Up too; a minimum over the maximum is
+#      refused and moves nothing; another field puts the plunger back at
+#      its rest value; Rest Value typed moves it, and OK keeps the limits
+#      and the rest value, no position.
+#   2. Joint2 edited: the Minimum's field clicked shows the arm turned to
+#      -45 degrees, Maximum typed (45 degrees) too, another field puts it
+#      back. Play stops when Minimum takes the keyboard.
+#   3. Constraint1 edited: the field the panel focuses as it opens moves
+#      nothing; the row's Maximum and Rest Value typed show the slide
+#      there; OK keeps the rest value.
+#   4. AsBuiltJoint1 edited: Maximum typed shows the knob there, another
+#      field puts it back.
+# Run by tools/ui-joint-limit-preview-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+command view.fit
+wait-idle
+expect-shown-body F2.b0 O2 2000 145 15 10 155 25 30
+expect-shown-body F3.b0 O3 4000 130 15 -10 170 25 0
+expect-shown-body F4.b0 O4 1000 20 15 10 30 25 20
+expect-shown-body F5.b0 O5 1000 250 15 10 260 25 20
+
+# 1. Joint1, the slider.
+mark
+dblclick-logged '^Timeline Joint1 at '
+expect-log '^Editing F6 with Joint'
+wait-log '^Preview Joint: ok' 60
+wait-idle 30
+expect-shown-body F2.b0 O2 2000 145 15 10 155 25 30
+expect-no-log '^Preview Joint: at the value of '
+# Maximum 30 mm: the plunger's bottom 30 mm over the base's top.
+mark
+type-in '^Panel Joint input max_tz at ' '30 mm'
+wait-log '^Preview Joint: at the value of max_tz$' 30
+wait-idle 30
+expect-shown-body F2.b0 O2 2000 145 15 40 155 25 60
+# Minimum -58 mm, as the report typed it: 58 mm under the base's top.
+mark
+type-in '^Panel Joint input min_tz at ' '-58 mm'
+wait-log '^Preview Joint: at the value of min_tz$' 30
+wait-idle 30
+expect-shown-body F2.b0 O2 2000 145 15 -48 155 25 -28
+# Up steps it to -57 mm: the plunger follows.
+mark
+key Up
+wait-log '^Value field .* stepped -58 mm to -57 mm$' 10
+wait-idle 30
+expect-shown-body F2.b0 O2 2000 145 15 -47 155 25 -27
+# A minimum over the maximum: the model's refusal, nothing moved to it.
+mark
+type-in '^Panel Joint input min_tz at ' '35 mm'
+wait-log '^Preview Joint: failed: ' 60
+wait-idle 30
+# Minimum -10 mm, then another field: back at the rest value.
+mark
+type-in '^Panel Joint input min_tz at ' '-10 mm'
+wait-log '^Preview Joint: at the value of min_tz$' 30
+wait-idle 30
+expect-shown-body F2.b0 O2 2000 145 15 0 155 25 20
+mark
+focus-widget input_offset
+wait-idle 30
+expect-shown-body F2.b0 O2 2000 145 15 10 155 25 30
+expect-no-log '^Preview Joint: at the value of '
+# Rest Value 20 mm: the preview follows it, also after the field is left.
+mark
+type-in '^Panel Joint input rest_tz at ' '20 mm'
+wait-log '^Preview Joint: at the value of rest_tz$' 30
+wait-idle 30
+expect-shown-body F2.b0 O2 2000 145 15 30 155 25 50
+mark
+focus-widget input_offset
+wait-idle 30
+expect-shown-body F2.b0 O2 2000 145 15 30 155 25 50
+mark
+button '^OK$'
+wait-log '^Edited F6' 60
+wait-idle 30
+expect-shown-body F2.b0 O2 2000 145 15 30 155 25 50
+expect-model-text '{"query": "feature", "uid": "F6"}' def.position.tz '^null$'
+capture-model-number slide '{"query": "joints"}' joints.0.values.tz
+expect-near ${slide} 20 0 0.001
+capture-model-number low '{"query": "joints"}' joints.0.limits.tz.min
+expect-near ${low} -10 0 0.001
+capture-model-number high '{"query": "joints"}' joints.0.limits.tz.max
+expect-near ${high} 30 0 0.001
+
+# 2. Joint2, the revolute: its frames' x along x, so the arm's 40 mm lie
+# along x at 0 degrees and across both axes at 45 degrees either way.
+mark
+dblclick-logged '^Timeline Joint2 at '
+expect-log '^Editing F7 with Joint'
+wait-log '^Preview Joint: ok' 60
+wait-idle 30
+expect-shown-body F3.b0 O3 4000 130 15 -10 170 25 0
+mark
+focus-widget input_min_rz
+wait-log '^Preview Joint: at the value of min_rz$' 30
+wait-idle 30
+expect-shown-body F3.b0 O3 4000 132.32233047 2.32233047 -10 167.67766953 37.67766953 0
+# Maximum: at 90 degrees as it takes the keyboard, then at 45 typed.
+mark
+type-in '^Panel Joint input max_rz at ' '45 deg'
+wait-log '^Preview Joint: at the value of max_rz$' 30
+wait-idle 30
+expect-shown-body F3.b0 O3 4000 132.32233047 2.32233047 -10 167.67766953 37.67766953 0
+mark
+focus-widget input_offset
+wait-idle 30
+expect-shown-body F3.b0 O3 4000 130 15 -10 170 25 0
+expect-no-log '^Preview Joint: at the value of '
+# Play, then Minimum clicked: Play stops, the arm shown at the minimum.
+mark
+invoke-widget button_animate click
+wait-log '^Animating Joint rz in its panel: ' 30
+wait-log '^Animation of Joint: pass ' 30
+mark
+focus-widget input_min_rz
+wait-log '^Animation of Joint stopped: a limit field took the keyboard' 30
+wait-log '^Preview Joint: at the value of min_rz$' 30
+wait-idle 30
+expect-shown-body F3.b0 O3 4000 132.32233047 2.32233047 -10 167.67766953 37.67766953 0
+mark
+button '^OK$'
+wait-log '^Edited F7' 60
+wait-idle 30
+expect-shown-body F3.b0 O3 4000 130 15 -10 170 25 0
+expect-model-text '{"query": "feature", "uid": "F7"}' def.position.rz '^null$'
+
+# 3. Constraint1, a row's limits.
+mark
+dblclick-logged '^Timeline Constraint1 at '
+expect-log '^Editing F8 with Constraint Set'
+wait-log '^Preview Constraint Set: ok' 60
+wait-idle 30
+expect-shown-body F4.b0 O4 1000 20 15 10 30 25 20
+expect-no-log '^Preview Constraint Set: at the value of '
+mark
+type-in '^Panel Constraint Set input rows[.]0[.]max at ' '15 mm'
+wait-log '^Preview Constraint Set: at the value of rows[.]0[.]max$' 30
+wait-idle 30
+expect-shown-body F4.b0 O4 1000 20 15 25 30 25 35
+mark
+type-in '^Panel Constraint Set input rows[.]0[.]rest at ' '5 mm'
+wait-log '^Preview Constraint Set: at the value of rows[.]0[.]rest$' 30
+wait-idle 30
+expect-shown-body F4.b0 O4 1000 20 15 15 30 25 25
+mark
+button '^OK$'
+wait-log '^Edited F8' 60
+wait-idle 30
+expect-shown-body F4.b0 O4 1000 20 15 15 30 25 25
+
+# 4. AsBuiltJoint1, the same fields as Joint's.
+mark
+dblclick-logged '^Timeline AsBuiltJoint1 at '
+expect-log '^Editing F9 with As-Built Joint'
+wait-log '^Preview As-Built Joint: ok' 60
+wait-idle 30
+expect-shown-body F5.b0 O5 1000 250 15 10 260 25 20
+mark
+type-in '^Panel As-Built Joint input max_tz at ' '20 mm'
+wait-log '^Preview As-Built Joint: at the value of max_tz$' 30
+wait-idle 30
+expect-shown-body F5.b0 O5 1000 250 15 30 260 25 40
+mark
+focus-widget input_min_tz
+wait-log '^Preview As-Built Joint: at the value of min_tz$' 30
+wait-idle 30
+expect-shown-body F5.b0 O5 1000 250 15 10 260 25 20
+mark
+button '^OK$'
+wait-log '^Edited F9' 60
+wait-idle 30
+expect-shown-body F5.b0 O5 1000 250 15 10 260 25 20
+expect-model-text '{"query": "feature", "uid": "F9"}' def.position.tz '^null$'
+expect-never 'TestDriver: FAIL'

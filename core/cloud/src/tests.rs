@@ -3,6 +3,11 @@
 //! browsing, working copies, saves and uploads (offline, a lost race, a
 //! full storage), locks, rights, live events and B-rep blobs, through the
 //! JSON commands the application uses.
+//!
+//! Each test's files go to a scratch folder of its own under
+//! `build/test-scratch/cloud` ([`scratch`]), removed when the test ends,
+//! also when it fails. Set `MITCAD_KEEP_TEST_SCRATCH=1` to keep a failed
+//! test's folder for debugging (mitcad#5025).
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -37,19 +42,154 @@ mod libraries;
 // No chat conversation saved with a design is uploaded (mitcad#3289).
 mod conversation;
 
-/// A folder of the test's own under the build folder (never /tmp).
-fn scratch(name: &str) -> PathBuf {
+// The scratch folders' guard (mitcad#5025).
+mod scratch_folders;
+
+/// Where the tests' scratch folders are made: under the build folder,
+/// never /tmp.
+fn scratch_parent() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../build/test-scratch/cloud")
+}
+
+/// The environment variable that keeps a failed test's scratch folder for
+/// debugging (any value but empty or `0`); without it every folder goes
+/// when its guard drops, a failed assertion's too (mitcad#5025).
+const KEEP_FAILED_SCRATCH: &str = "MITCAD_KEEP_TEST_SCRATCH";
+
+/// A folder of the test's own under the build folder (never /tmp), named
+/// `<name>-<process id>-<count>` and removed when the guard drops (at the
+/// end of the test, also after a failed assertion; [`KEEP_FAILED_SCRATCH`]
+/// keeps a failed test's). Its start removes the folders of the same name
+/// left by earlier runs more than a day ago (a killed run's).
+///
+/// The guard derefs to the folder's path; [`Scratch::within`] points it
+/// at a path inside the folder and still removes the whole folder. Keep
+/// the guard bound for as long as the test uses the folder: a guard only
+/// used as a temporary goes at the end of its statement.
+pub(crate) fn scratch(name: &str) -> Scratch {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let base = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../build/test-scratch/cloud")
-        .join(format!(
-            "{name}-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-        ));
-    let _ = std::fs::remove_dir_all(&base);
-    std::fs::create_dir_all(&base).expect("scratch folder");
-    base
+    let parent = scratch_parent();
+    let day_ago = std::time::SystemTime::now()
+        .checked_sub(Duration::from_secs(24 * 60 * 60))
+        .unwrap_or(std::time::UNIX_EPOCH);
+    remove_stale_scratch(&parent, name, day_ago);
+    let folder = parent.join(format!(
+        "{name}-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).expect("scratch folder");
+    Scratch {
+        path: folder.clone(),
+        folder,
+    }
+}
+
+/// Whether `folder` is a scratch folder of `name`: `<name>-<digits>` or
+/// `<name>-<digits>-<digits>` (the process id and the count; an older form
+/// had the process id only).
+fn is_scratch_of(folder: &str, name: &str) -> bool {
+    let Some(numbers) = folder
+        .strip_prefix(name)
+        .and_then(|rest| rest.strip_prefix('-'))
+    else {
+        return false;
+    };
+    let parts: Vec<&str> = numbers.split('-').collect();
+    (1..=2).contains(&parts.len())
+        && parts
+            .iter()
+            .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Removes the scratch folders of `name` in `parent` last changed before
+/// `older_than`; another name's folders and newer ones stay.
+fn remove_stale_scratch(parent: &Path, name: &str, older_than: std::time::SystemTime) {
+    let Ok(entries) = std::fs::read_dir(parent) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let file_name = entry.file_name();
+        if !file_name
+            .to_str()
+            .is_some_and(|folder| is_scratch_of(folder, name))
+        {
+            continue;
+        }
+        let stale = entry
+            .metadata()
+            .and_then(|meta| meta.modified())
+            .is_ok_and(|changed| changed < older_than);
+        if stale {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+/// Whether a dropping guard keeps its folder: only on a failed test
+/// (`panicking`) and when [`KEEP_FAILED_SCRATCH`] asks for it.
+fn keeps_scratch(panicking: bool) -> bool {
+    panicking
+        && std::env::var_os(KEEP_FAILED_SCRATCH)
+            .is_some_and(|value| !value.is_empty() && value != "0")
+}
+
+/// A test's scratch folder, removed when the guard drops (see [`scratch`]).
+pub(crate) struct Scratch {
+    /// The folder made for the test, removed with all it holds.
+    folder: PathBuf,
+    /// The path the guard stands for: the folder or a path inside it.
+    path: PathBuf,
+}
+
+impl Scratch {
+    /// The same guard, standing for `relative` inside its folder (not
+    /// made); the whole folder is still removed when it drops.
+    pub(crate) fn within(mut self, relative: impl AsRef<Path>) -> Self {
+        self.path = self.folder.join(relative);
+        self
+    }
+
+    /// The same guard, standing for `path` (a path the test got for a
+    /// path inside its folder, e.g. a working copy's root as the service
+    /// answered it); the whole folder is still removed when it drops.
+    fn standing_for(mut self, path: PathBuf) -> Self {
+        self.path = path;
+        self
+    }
+
+    /// The folder the guard removes.
+    fn folder(&self) -> &Path {
+        &self.folder
+    }
+}
+
+impl std::ops::Deref for Scratch {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.path
+    }
+}
+
+impl AsRef<Path> for Scratch {
+    fn as_ref(&self) -> &Path {
+        &self.path
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        if keeps_scratch(std::thread::panicking()) {
+            eprintln!(
+                "{KEEP_FAILED_SCRATCH} is set: the failed test's folder {} is kept",
+                self.folder.display()
+            );
+            return;
+        }
+        let _ = std::fs::remove_dir_all(&self.folder);
+    }
 }
 
 fn cmd(command: Value) -> Value {
@@ -96,8 +236,9 @@ fn sign_in(fake: &FakeService) -> String {
         .to_owned()
 }
 
-/// The project "Gearbox" opened into a new folder; its root.
-fn open_gearbox(fake: &FakeService, name: &str) -> PathBuf {
+/// The project "Gearbox" opened into a new folder; its root (the guard
+/// of the test's scratch folder, see [`scratch`]).
+fn open_gearbox(fake: &FakeService, name: &str) -> Scratch {
     let browse = ok(json!({"cmd": "browse", "service": fake.address}));
     let space = browse["spaces"]
         .as_array()
@@ -111,12 +252,12 @@ fn open_gearbox(fake: &FakeService, name: &str) -> PathBuf {
     let projects = ok(json!({"cmd": "children", "service": fake.address, "id": folder}));
     let project = projects["items"][0].clone();
     assert_eq!(project["name"], "Gearbox");
-    let dir = scratch(name).join("Gearbox");
+    let dir = scratch(name).within("Gearbox");
     let opened = ok(
         json!({"cmd": "open", "service": fake.address, "id": project["id"],
                            "dir": dir.to_string_lossy()}),
     );
-    PathBuf::from(opened["root"].as_str().expect("root"))
+    dir.standing_for(PathBuf::from(opened["root"].as_str().expect("root")))
 }
 
 fn versions_of(fake: &FakeService, name: &str) -> usize {
@@ -658,7 +799,7 @@ fn a_file_shared_alone_opens_read_only() {
     assert_eq!(shared.len(), 1);
     assert_eq!(shared[0]["name"], "clamp.mitcad");
     assert_eq!(shared[0]["access"], "reader");
-    let dir = scratch("shared").join("clamp");
+    let dir = scratch("shared").within("clamp");
     let opened = ok(
         json!({"cmd": "open", "service": fake.address, "id": shared[0]["id"],
                            "dir": dir.to_string_lossy()}),
@@ -692,7 +833,7 @@ fn a_new_project_and_a_moved_one() {
     sign_in(&fake);
     let browse = ok(json!({"cmd": "browse", "service": fake.address}));
     let personal = browse["spaces"][0]["root_id"].clone();
-    let dir = scratch("new").join("Desk lamp");
+    let dir = scratch("new").within("Desk lamp");
     let made = ok(
         json!({"cmd": "create_project", "service": fake.address, "parent_id": personal,
                          "name": "Desk lamp", "dir": dir.to_string_lossy(), "license": "CC-BY-4.0"}),
@@ -712,7 +853,7 @@ fn a_new_project_and_a_moved_one() {
     );
     assert!(fake.world().state_has_project("Desk lamp"));
     // A local project moved: its files are uploaded, the store is not.
-    let local = scratch("move").join("Bracket");
+    let local = scratch("move").within("Bracket");
     std::fs::create_dir_all(local.join(".mitcad/brep")).expect("store");
     std::fs::write(
         local.join(".mitcad/project.json"),
@@ -735,7 +876,7 @@ fn a_new_project_and_a_moved_one() {
         "{moved}"
     );
     // Moved with "source": the local folder stays, the copy is uploaded.
-    let source = scratch("move-source").join("Bracket");
+    let source = scratch("move-source").within("Bracket");
     std::fs::create_dir_all(source.join(".mitcad/brep")).expect("store");
     for name in [
         ".mitcad/project.json",
@@ -745,7 +886,7 @@ fn a_new_project_and_a_moved_one() {
         std::fs::copy(local.join(name), source.join(name)).expect("copied");
     }
     let local = source;
-    let copy = scratch("move-copy").join("Bracket copy");
+    let copy = scratch("move-copy").within("Bracket copy");
     let moved_copy = ok(
         json!({"cmd": "create_project", "service": fake.address, "parent_id": personal,
                                "name": "Bracket 2", "dir": copy.to_string_lossy(),
@@ -767,7 +908,7 @@ fn a_new_project_and_a_moved_one() {
     // A name taken in the space is refused.
     let taken = cmd(
         json!({"cmd": "create_project", "service": fake.address, "parent_id": personal,
-                           "name": "Bracket", "dir": scratch("taken").join("x").to_string_lossy()}),
+                           "name": "Bracket", "dir": scratch("taken").within("x").to_string_lossy()}),
     );
     assert_eq!(taken["error"]["class"], "name_taken");
 }
@@ -801,7 +942,7 @@ fn a_moved_project_takes_its_saved_history_along() {
     let personal = browse["spaces"][0]["root_id"].clone();
     // A local project with three saved versions of its design (the second
     // with a B-rep file) and an unsaved change.
-    let source = scratch("history-source").join("Lamp");
+    let source = scratch("history-source").within("Lamp");
     let author = mitcad_vcs::Identity::new("Ada Example", "ada@example.invalid").expect("author");
     let (repo, _) = mitcad_vcs::ProjectRepo::init(&source, Some(&author)).expect("project");
     let design = source.join("lamp.mitcad");
@@ -828,7 +969,7 @@ fn a_moved_project_takes_its_saved_history_along() {
         .expect("commit");
     }
     edit(&source, "lamp.mitcad", "not saved as a version");
-    let dir = scratch("history-copy").join("Lamp");
+    let dir = scratch("history-copy").within("Lamp");
     let moved = ok(
         json!({"cmd": "create_project", "service": fake.address, "parent_id": personal,
                           "name": "Lamp", "dir": dir.to_string_lossy(), "source": source.to_string_lossy(),
@@ -855,7 +996,7 @@ fn a_moved_project_takes_its_saved_history_along() {
     // A licence the service does not take is refused in words.
     let refused = cmd(
         json!({"cmd": "create_project", "service": fake.address, "parent_id": personal,
-                             "name": "Lamp 2", "dir": scratch("history-refused").join("x").to_string_lossy(),
+                             "name": "Lamp 2", "dir": scratch("history-refused").within("x").to_string_lossy(),
                              "licence": "cc-by-nd-4.0"}),
     );
     assert_eq!(refused["error"]["class"], "bad_request");
@@ -890,7 +1031,7 @@ fn a_moved_project_takes_its_designs_only() {
     let personal = browse["spaces"][0]["root_id"].clone();
     // A project with a design at its top, one in a folder and other files,
     // its versions in git (the design and a note saved together).
-    let source = scratch("designs-only-source").join("Lamp");
+    let source = scratch("designs-only-source").within("Lamp");
     let author = mitcad_vcs::Identity::new("Ada Example", "ada@example.invalid").expect("author");
     let (repo, _) = mitcad_vcs::ProjectRepo::init(&source, Some(&author)).expect("project");
     std::fs::create_dir_all(source.join("parts")).expect("folder");
@@ -910,7 +1051,7 @@ fn a_moved_project_takes_its_designs_only() {
     let designs = json!([".mitcad/project.json", "lamp.mitcad", "parts/shade.mitcad"]);
 
     // The newest versions.
-    let dir = scratch("designs-only-copy").join("Lamp");
+    let dir = scratch("designs-only-copy").within("Lamp");
     let moved = ok(
         json!({"cmd": "create_project", "service": fake.address, "parent_id": personal,
                           "name": "Lamp", "dir": dir.to_string_lossy(), "source": source.to_string_lossy(),
@@ -936,7 +1077,7 @@ fn a_moved_project_takes_its_designs_only() {
     }
 
     // All saved history: the note's saved version is left out too.
-    let dir = scratch("designs-only-history").join("Lamp");
+    let dir = scratch("designs-only-history").within("Lamp");
     let moved = ok(
         json!({"cmd": "create_project", "service": fake.address, "parent_id": personal,
                           "name": "Lamp history", "dir": dir.to_string_lossy(),
@@ -975,7 +1116,7 @@ fn a_moved_project_takes_its_designs_only() {
     );
 
     // A project with no design: refused in words, nothing made.
-    let empty = scratch("designs-only-empty").join("Notes");
+    let empty = scratch("designs-only-empty").within("Notes");
     std::fs::create_dir_all(empty.join(".mitcad")).expect("project");
     std::fs::write(
         empty.join(".mitcad/project.json"),
@@ -985,7 +1126,7 @@ fn a_moved_project_takes_its_designs_only() {
     std::fs::write(empty.join("notes.txt"), "a note\n").expect("note");
     let refused = cmd(
         json!({"cmd": "create_project", "service": fake.address, "parent_id": personal,
-                             "name": "Notes", "dir": scratch("designs-only-refused").join("Notes").to_string_lossy(),
+                             "name": "Notes", "dir": scratch("designs-only-refused").within("Notes").to_string_lossy(),
                              "source": empty.to_string_lossy()}),
     );
     assert!(
@@ -1027,7 +1168,7 @@ fn a_published_design_is_a_project_of_its_own() {
     let browse = ok(json!({"cmd": "browse", "service": fake.address}));
     let personal = browse["spaces"][0]["root_id"].clone();
     // A project with two designs, a note and a B-rep file of another body.
-    let source = scratch("publish-design-source").join("Garden");
+    let source = scratch("publish-design-source").within("Garden");
     let author = mitcad_vcs::Identity::new("Ada Example", "ada@example.invalid").expect("author");
     let (repo, _) = mitcad_vcs::ProjectRepo::init(&source, Some(&author)).expect("project");
     let data = b"DBRep_DrawableShape bench body".repeat(20);
@@ -1063,7 +1204,7 @@ fn a_published_design_is_a_project_of_its_own() {
     repo.commit(&saved, "Garden", &author).expect("commit");
     let before = files_under(&source);
 
-    let dir = scratch("publish-design-copy").join("Bench");
+    let dir = scratch("publish-design-copy").within("Bench");
     let design = source.join("parts/garden-bench.mitcad");
     let made = ok(
         json!({"cmd": "create_project", "service": fake.address, "parent_id": personal,
@@ -1119,9 +1260,9 @@ fn a_published_design_is_a_project_of_its_own() {
     assert_eq!(*tagged[0].1, json!(["outdoor", "slatted-seat"]), "{state}");
 
     // A design outside a project (its data inside) goes alone too.
-    let loose = scratch("publish-design-loose").join("hook.mitcad");
+    let loose = scratch("publish-design-loose").within("hook.mitcad");
     std::fs::write(&loose, mitcad_model::file::empty_design()).expect("design");
-    let dir = scratch("publish-design-loose-copy").join("Hook");
+    let dir = scratch("publish-design-loose-copy").within("Hook");
     let made = ok(
         json!({"cmd": "create_project", "service": fake.address, "parent_id": personal,
                           "name": "Hook", "dir": dir.to_string_lossy(),

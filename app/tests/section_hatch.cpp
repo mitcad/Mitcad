@@ -6,15 +6,18 @@
 // origin, at 45 and at 135 degrees; an L-shaped cap's lines stop at its
 // inside corner; the measure of the distance from the plane reads a hatch
 // moved off it; a face left without a triangulation among meshed caps is
-// neither hatched nor meshed (mitcad#4530).
+// neither hatched nor meshed (mitcad#4530); caps of a small and a large
+// body hatched at the section's one spacing (mitcad#5023).
 #include "UnitTests.hpp"
 #include "view/SectionHatch.hpp"
 
 #include <cmath>
 #include <cstdio>
+#include <set>
 #include <utility>
 #include <vector>
 
+#include <Bnd_Box.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
@@ -95,7 +98,7 @@ bool onACap(const TopoDS_Shape& caps, const gp_Pnt& point, double tolerance) {
 
 void hatchTests(const char* name, const gp_Ax3& plane, double size, bool mirrored) {
   const TopoDS_Shape caps = capsOf(plane, size);
-  const TopoDS_Shape hatch = mitcad::sectionHatch(caps, plane, mirrored);
+  const TopoDS_Shape hatch = mitcad::sectionHatch(caps, plane, mirrored, 0.0);
   CHECK(!hatch.IsNull());
   if (hatch.IsNull()) {
     std::fprintf(stderr, "  (%s, %g mm)\n", name, size);
@@ -169,7 +172,7 @@ void unmeshedFaceTests() {
   TopLoc_Location location;
   CHECK(!BRep_Tool::Triangulation(square, location).IsNull());
   CHECK(BRep_Tool::Triangulation(apart, location).IsNull());
-  const TopoDS_Shape hatch = mitcad::sectionHatch(caps, plane, false);
+  const TopoDS_Shape hatch = mitcad::sectionHatch(caps, plane, false, 0.0);
   CHECK(!hatch.IsNull());
   int lines = 0;
   int onApart = 0;
@@ -191,7 +194,102 @@ void unmeshedFaceTests() {
   TopoDS_Compound bare;
   builder.MakeCompound(bare);
   builder.Add(bare, capOf(plane, {{20, 0}, {30, 0}, {30, 10}, {20, 10}}));
-  CHECK(!mitcad::sectionHatch(bare, plane, false).IsNull());
+  CHECK(!mitcad::sectionHatch(bare, plane, false, 0.0).IsNull());
+}
+
+// The lines of `hatch` on the faces left of x = 20 of the plane's own
+// coordinates (`onLeft`) or right of it (`onRight`), by their number k
+// across: each line lies (k + 0.5) spacings across from the plane's
+// origin. A line off that grid is counted in `offGrid`.
+void linesByFace(const TopoDS_Shape& hatch, const gp_Ax3& plane, bool mirrored, double spacing,
+                 std::set<long>& onLeft, std::set<long>& onRight, int& offGrid) {
+  const gp_Vec x(plane.XDirection());
+  const gp_Vec y(plane.YDirection());
+  const gp_Vec across = mirrored ? (x + y) / std::sqrt(2.0) : (x - y) / std::sqrt(2.0);
+  for (TopExp_Explorer edges(hatch, TopAbs_EDGE); edges.More(); edges.Next()) {
+    TopoDS_Vertex first;
+    TopoDS_Vertex last;
+    TopExp::Vertices(TopoDS::Edge(edges.Current()), first, last);
+    const gp_Vec p(plane.Location(), BRep_Tool::Pnt(first));
+    const double k = p.Dot(across) / spacing - 0.5;
+    if (std::abs(k - std::round(k)) > 1e-6) {
+      ++offGrid;
+    }
+    (p.Dot(x) < 20.0 ? onLeft : onRight).insert(std::lround(k));
+  }
+}
+
+// One spacing for every cap of a section (mitcad#5023): the caps of a
+// 10 mm and of a 200 mm block cut by one plane, hatched together or each
+// apart (two bodies' caps, as the section worker hatches them), at the
+// spacing of the blocks' box (a 150th of its diagonal): every line of both
+// lies on the one grid of (k + 0.5) spacings across from the plane's
+// origin, each face's lines one spacing apart without a gap and as many
+// as its width across holds at that spacing (the 10 mm face no longer
+// gets about eight lines of its own), each face's lines the same hatched
+// together or alone, and the plane moved along the blocks gives the same
+// spacing and lines.
+void oneSpacingTests() {
+  Bnd_Box shown;
+  CHECK(mitcad::sectionHatchSpacing(shown) == 0.0);
+  shown.Add(gp_Pnt(0, 0, 0));
+  shown.Add(gp_Pnt(10, 10, 10));
+  shown.Add(gp_Pnt(50, 0, 0));
+  shown.Add(gp_Pnt(250, 200, 200));
+  const double spacing = mitcad::sectionHatchSpacing(shown);
+  CHECK(std::abs(spacing - std::sqrt(250.0 * 250.0 + 2.0 * 200.0 * 200.0) / 150.0) < 1e-9);
+  std::set<long> firstSmall;
+  for (const double z : {3.0, 7.0}) {
+    const gp_Ax3 plane(gp_Pnt(0, 0, z), gp_Dir(0, 0, 1), gp_Dir(1, 0, 0));
+    const TopoDS_Face smallCap = capOf(plane, {{0, 0}, {10, 0}, {10, 10}, {0, 10}});
+    const TopoDS_Face largeCap = capOf(plane, {{50, 0}, {250, 0}, {250, 200}, {50, 200}});
+    TopoDS_Compound both;
+    BRep_Builder builder;
+    builder.MakeCompound(both);
+    builder.Add(both, smallCap);
+    builder.Add(both, largeCap);
+    for (const bool mirrored : {false, true}) {
+      std::set<long> smallTogether;
+      std::set<long> largeTogether;
+      std::set<long> smallAlone;
+      std::set<long> largeAlone;
+      std::set<long> none;
+      int offGrid = 0;
+      linesByFace(mitcad::sectionHatch(both, plane, mirrored, spacing), plane, mirrored, spacing, smallTogether,
+                  largeTogether, offGrid);
+      linesByFace(mitcad::sectionHatch(smallCap, plane, mirrored, spacing), plane, mirrored, spacing, smallAlone,
+                  none, offGrid);
+      linesByFace(mitcad::sectionHatch(largeCap, plane, mirrored, spacing), plane, mirrored, spacing, none,
+                  largeAlone, offGrid);
+      CHECK(offGrid == 0);
+      CHECK(none.empty());
+      CHECK(smallTogether == smallAlone);
+      CHECK(largeTogether == largeAlone);
+      // Lines one spacing apart across each face, as many as its width
+      // across (10 and 200 times the square root of 2) holds.
+      for (const auto& [lines, width] : {std::make_pair(smallAlone, 10.0 * std::sqrt(2.0)),
+                                         std::make_pair(largeAlone, 200.0 * std::sqrt(2.0))}) {
+        CHECK(!lines.empty());
+        if (lines.empty()) {
+          continue;
+        }
+        const long count = static_cast<long>(lines.size());
+        CHECK(*lines.rbegin() - *lines.begin() + 1 == count);
+        CHECK(std::abs(static_cast<double>(count) - width / spacing) <= 1.0);
+      }
+      if (!mirrored) {
+        if (firstSmall.empty()) {
+          firstSmall = smallAlone;
+        } else {
+          CHECK(smallAlone == firstSmall);
+        }
+      }
+      if (offGrid != 0 || smallTogether != smallAlone || largeTogether != largeAlone) {
+        std::fprintf(stderr, "  (one spacing at z %g, %s: %d lines off the grid)\n", z,
+                     mirrored ? "135 deg" : "45 deg", offGrid);
+      }
+    }
+  }
 }
 
 void planeTests(const char* name, const gp_Ax3& plane) {
@@ -213,9 +311,10 @@ int sectionHatchTests() {
   planeTests("slanted", gp_Ax3(gp_Pnt(1234.5, -678.9, 4321.0), normal, xDirection));
   // No caps, no hatch; a null hatch is 0 off the plane.
   const gp_Ax3 xy;
-  CHECK(mitcad::sectionHatch(TopoDS_Shape(), xy, false).IsNull());
+  CHECK(mitcad::sectionHatch(TopoDS_Shape(), xy, false, 1.0).IsNull());
   CHECK(mitcad::sectionHatchPlaneDistance(TopoDS_Shape(), xy) == 0.0);
   unmeshedFaceTests();
+  oneSpacingTests();
   return failures;
 }
 MITCAD_UNIT_TEST(sectionHatchTests);

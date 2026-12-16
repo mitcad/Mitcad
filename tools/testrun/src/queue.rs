@@ -336,16 +336,23 @@ impl Entry {
     }
 
     /// `movable` under the client's rules and its nodes (`hosts`, `caps`:
-    /// those it may use at the decision): a long entry waits for a node
-    /// while the machine of the runs is above the CPU gate by the client's
-    /// reading of it (mitcad#3963) or one of those nodes will take it
-    /// (`cluster::for_a_node`, mitcad#4067).
+    /// those it may use at the decision): an entry of `cluster::node_wall`
+    /// or more waits for a node while the machine of the runs is above the
+    /// CPU gate by the client's reading of it (mitcad#3963) or one of those
+    /// nodes will take it (`cluster::for_a_node`, mitcad#4067,
+    /// mitcad#4906).
     pub fn movable_under(&self, rules: &Rules, hosts: &[Option<Host>], caps: &[u64]) -> Movable {
         let movable = self.movable();
-        let node_will_take = self.wall >= schedule::LONG_WALL
+        let node_will_take = self.wall >= cluster::node_wall(self.ui)
             && cluster::will_take_any(&self.node_candidate(), &movable, hosts, caps);
         Movable {
-            for_a_node: cluster::for_a_node(self.wall, rules.load, rules.cpu_gate, node_will_take),
+            for_a_node: cluster::for_a_node(
+                self.wall,
+                self.ui,
+                rules.load,
+                rules.cpu_gate,
+                node_will_take,
+            ),
             ..movable
         }
     }
@@ -384,6 +391,9 @@ pub struct Rules {
     pub node_reserve: u64,
     /// The old placement, this machine first (`cluster::local_first`).
     pub local_first: bool,
+    /// The machine of the runs' whole cores (`schedule::Limits::full_cores`,
+    /// mitcad#4906); 0 (a client from before it): its `cores`.
+    pub full_cores: f64,
 }
 
 impl Default for Rules {
@@ -404,6 +414,7 @@ impl Default for Rules {
             memory_floor: o.memory_floor,
             node_reserve: o.node_reserve,
             local_first: false,
+            full_cores: 0.0,
         }
     }
 }
@@ -422,6 +433,7 @@ impl Rules {
             pair_window: 0.6,
             pair_weight: 0.5,
             memory_floor: self.memory_floor,
+            full_cores: self.full_cores,
         }
     }
 }
@@ -2039,6 +2051,7 @@ fn ui_rules(o: &Options) -> Rules {
         memory_floor: o.memory_floor,
         node_reserve: o.node_reserve,
         local_first: cluster::local_first(o.local_first),
+        full_cores: crate::processor::whole_cores_here(cores),
     }
 }
 
@@ -2420,6 +2433,7 @@ mod tests {
                 threads,
                 load: 0.0,
                 cores: threads as f64,
+                full_cores: threads as f64,
             }),
             age: Duration::ZERO,
         }

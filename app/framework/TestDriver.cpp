@@ -119,8 +119,27 @@
 #include "ComputeProgress.hpp"
 #include "Theme.hpp"
 #include "TreeItemDelegate.hpp"
+#include "KeyPosition.hpp"
 #include "mitcad/geometry/geometry.hpp"
 #include "mitcad/io/mesh.hpp"
+
+#if defined(Q_OS_WIN)
+// The process's committed memory for the footprint checks (mitcad#4110):
+// GetProcessMemoryInfo from kernel32 (K32GetProcessMemoryInfo), without
+// linking psapi. After every other header, so that none of them meets
+// windows.h's macros.
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef PSAPI_VERSION
+#define PSAPI_VERSION 2
+#endif
+#include <windows.h>
+#include <psapi.h>
+#endif
 
 namespace mitcad {
 
@@ -156,6 +175,7 @@ const TestDriver::StepSpec kSpecs[] = {
     {"key-down", 1, 1, TestDriver::kInputOfTarget},
     {"key-up", 1, 1, TestDriver::kInputOfTarget},
     {"key-chord", 2, 5, TestDriver::kInputOfTarget},
+    {"key-russian", 1, -1, TestDriver::kInputOfTarget},
     {"qt-type-now", 2, -1, TestDriver::kPlain},
     {"qt-choice", 2, 2, TestDriver::kInputOfTarget},
     {"type", 1, -1, TestDriver::kInputOfTarget},
@@ -361,9 +381,19 @@ namespace {
 // The process's memory as the system counts it against the installed RAM
 // (mitcad#2452, mitcad#2485): on macOS the physical footprint, which holds
 // the graphics memory on Apple silicon and is what the memory guard reads;
-// on Linux the resident set. In MB; negative where it is not known.
+// on Linux the resident set; on Windows the private memory committed
+// (mitcad#4110), which a trimmed working set does not hide. In MB; negative
+// where it is not known.
 double processFootprintMb() {
-#if defined(Q_OS_MACOS)
+#if defined(Q_OS_WIN)
+  PROCESS_MEMORY_COUNTERS_EX counters{};
+  counters.cb = static_cast<DWORD>(sizeof counters);
+  if (GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters),
+                           static_cast<DWORD>(sizeof counters)) == 0) {
+    return -1;
+  }
+  return static_cast<double>(counters.PrivateUsage) / (1024.0 * 1024.0);
+#elif defined(Q_OS_MACOS)
   task_vm_info_data_t info{};
   mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
   if (task_info(mach_task_self(), TASK_VM_INFO, reinterpret_cast<task_info_t>(&info), &count) != KERN_SUCCESS) {
@@ -1622,7 +1652,8 @@ void TestDriver::sendKey(const KeyPress& press) {
   // A key is a shortcut unless the focused widget takes it (a line edit
   // asks to keep the letters): what the platform does before it delivers
   // a key press.
-  QKeyEvent offer(QEvent::ShortcutOverride, press.key, modifiers, press.text);
+  QKeyEvent offer(QEvent::ShortcutOverride, press.key, modifiers, press.nativeScanCode, press.nativeVirtualKey, 0,
+                  press.text);
   offer.ignore();
   QCoreApplication::sendEvent(receiver, &offer);
   if (!popup && !offer.isAccepted() && triggerShortcut(window, press)) {
@@ -1634,14 +1665,14 @@ void TestDriver::sendKey(const KeyPress& press) {
   // it): the release then goes where the focus is now, as the platform
   // sends it, and nowhere when nothing takes keys.
   const QPointer<QWidget> pressed(receiver);
-  QKeyEvent down(QEvent::KeyPress, press.key, modifiers, press.text);
+  QKeyEvent down(QEvent::KeyPress, press.key, modifiers, press.nativeScanCode, press.nativeVirtualKey, 0, press.text);
   QCoreApplication::sendEvent(receiver, &down);
   QWidget* releaseWindow = nullptr;
   QWidget* released = pressed ? pressed.data() : keyReceiver(releaseWindow);
   if (released == nullptr) {
     return;
   }
-  QKeyEvent up(QEvent::KeyRelease, press.key, modifiers, press.text);
+  QKeyEvent up(QEvent::KeyRelease, press.key, modifiers, press.nativeScanCode, press.nativeVirtualKey, 0, press.text);
   QCoreApplication::sendEvent(released, &up);
 }
 
@@ -2608,6 +2639,45 @@ void TestDriver::run(const Step& step) {
     return;
   }
 
+  // --- Keys typed with a Russian keyboard layout (mitcad#5001): each Latin
+  // letter key as that layout types it, the Cyrillic letter at its place
+  // with the native codes this platform gives that place, so that the
+  // shortcuts match it by its place (KeyPosition.hpp).
+  if (name == QLatin1String("key-russian")) {
+    if (mac::test::active()) {
+      fail(line, QStringLiteral("key-russian requires the Qt UI"));
+      return;
+    }
+    m_lastPressed.clear();
+    std::vector<KeyPress> presses;
+    for (const QString& spec : a) {
+      KeyPress press;
+      QString error;
+      if (!parseKeySpec(spec, press.key, press.modifiers, press.text, error)) {
+        fail(line, error);
+        return;
+      }
+      const int letter = russianLetterAt(press.key);
+      if (letter == 0) {
+        fail(line, QStringLiteral("'%1' is no Latin letter key").arg(spec));
+        return;
+      }
+      const NativeKeyCode native = nativeCodeOf(platformNativeKeyCodes(), press.key);
+      press.key = letter;
+      press.nativeScanCode = native.scanCode;
+      press.nativeVirtualKey = native.virtualKey;
+      if (!press.text.isEmpty()) {
+        const QChar upper(static_cast<char16_t>(letter));
+        press.text = press.modifiers.testFlag(Qt::ShiftModifier) ? QString(upper) : QString(upper.toLower());
+      }
+      presses.push_back(press);
+    }
+    for (const KeyPress& press : presses) {
+      queue([this, press] { sendKey(press); });
+    }
+    return;
+  }
+
   // --- A key held on its own, and a chord with it (mitcad#1421: Ctrl held
   // alone hides a command's preview; Ctrl+Z and Ctrl+S show it again)
   if (name == QLatin1String("key-down") || name == QLatin1String("key-up") || name == QLatin1String("key-chord")) {
@@ -3190,9 +3260,12 @@ void TestDriver::run(const Step& step) {
                slash = entry.indexOf(QLatin1Char('/'), slash + 1)) {
             const QString head = entry.left(slash);
             for (QAction* action : menu->actions()) {
+              // By its text before a tab, or whole with what follows the
+              // tab ("Appearance\tfx/More…": the fx mark shown, mitcad#4924).
+              const QString shown = plainText(action->text());
               if (action->menu() != nullptr && action->isEnabled() &&
-                  plainText(action->text()).section(QLatin1Char('\t'), 0, 0).compare(plainText(head),
-                                                                                  Qt::CaseInsensitive) == 0) {
+                  (shown.section(QLatin1Char('\t'), 0, 0).compare(plainText(head), Qt::CaseInsensitive) == 0 ||
+                   shown.compare(plainText(head), Qt::CaseInsensitive) == 0)) {
                 m_found = action;
                 *rest = entry.mid(slash + 1);
                 return true;

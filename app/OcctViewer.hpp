@@ -144,6 +144,7 @@ struct ProxyMesh;
 namespace cam {
 struct ToolpathScene;
 struct ToolSolid;
+struct TableSolid;
 struct StockMesh;
 enum class StockLook; // CamStock.hpp
 struct UncutStock;
@@ -404,6 +405,10 @@ enum class VisualStyle {
   // Every shown body faint in its own colour, as the bodies outside the
   // active component are drawn (mitcad#3256); appended last as above.
   Translucent,
+  // Drawn as Shaded; the body under the pointer drawn see-through in the
+  // hover colour with its edges, those behind its faces too (mitcad#5160,
+  // OcctViewer::updateHoverReveal); appended last as above.
+  ShadedHiddenEdgesOnHover,
 };
 
 // How the orientation cube is projected (mitcad#774): as the view is
@@ -654,6 +659,10 @@ public:
     // on the section worker, in the direction the group's place gives it,
     // a null shape for no lines); worked out here from `faces` otherwise.
     std::optional<TopoDS_Shape> hatch = std::nullopt;
+    // The spacing (mm) of a hatch worked out here (mitcad#5023): the
+    // section's one spacing (sectionHatchSpacing of the bodies shown); 0
+    // takes the group's own caps' size.
+    double hatchSpacing = 0.0;
   };
   void setSectionCaps(const std::vector<SectionCap>& caps, const gp_Ax3& plane);
   // Cosmetic threads: rings on the threaded faces, drawn over the bodies
@@ -725,6 +734,13 @@ public:
   // frame once per tool, then moved by setCamToolPlace. An empty solid
   // clears it. Logs "CAM tool solid overlay: …" when it changes.
   void setCamToolSolid(const cam::ToolSolid& solid, bool seeThrough);
+  // The machine's table in Simulate (FX1, view/CamTableOverlay.cpp,
+  // cam::tableSolid): in the design's layer, under the stock's; never
+  // picked and left out of Fit. An empty one clears it.
+  void setCamTable(const cam::TableSolid& table);
+  // The setup's fixtures in Simulate (FX2, cam::fixturesSolid): as the
+  // table, but in the stock's layer, see-through when asked.
+  void setCamFixtures(const cam::TableSolid& fixtures, bool seeThrough);
   // Where the tool solid's frame is: its origin (the tip) and its X, Y and
   // Z axes in the design.
   void setCamToolPlace(const std::array<double, 3>& origin, const std::array<double, 3>& x,
@@ -1592,6 +1608,7 @@ public:
   // A model job owns the document and its geometry. Keep drawing cached
   // presentations, but do not resolve owners or call command predicates.
   void setPickingSuspended(bool suspended);
+  bool pickingSuspended() const { return m_pickingSuspended; }
   // A click on the view that picked nothing because a job held picking
   // (mitcad#3827: an edge clicked while Fillet's preview was computed) is
   // kept and taken where it was once the job has ended, as a click there
@@ -1927,6 +1944,17 @@ public:
   // frame(s) between the views"), otherwise it jumps; the logs give the
   // camera it goes to, also while it glides.
   void lookAtSketchPlane(bool saveCamera = true, const TopoDS_Shape& face = TopoDS_Shape());
+  // Entering a 2D sketch (mitcad#5163, GitHub mitcad/Mitcad#1687): always
+  // saves the camera that restoreCamera() puts back and activates the 2D
+  // projection rule; turns to the plane as lookAtSketchPlane(true, face)
+  // only when `turn` is set (Preferences › Sketch › Look at the sketch
+  // plane when a sketch opens) or when the plane is seen within 10° of
+  // edge-on from the view (kSketchEdgeOnDegrees), so that it can be drawn
+  // on ("Sketch view turned: plane seen edge-on"). Otherwise the eye,
+  // target and up stay as they are, without a glide ("Sketch view kept:
+  // the preference is off"); only the projection follows the 2D rule.
+  void beginSketchView(const TopoDS_Shape& face, bool turn);
+  static constexpr double kSketchEdgeOnDegrees = 10.0;
   // Input to the sketch (a press, a wheel step, a key) while the view
   // glides into it ends the glide at its end first, so that the input
   // works on the sketch's view (mitcad#4293); any other glide is left as
@@ -2235,6 +2263,13 @@ public:
   // refused, when the click picked nothing (mitcad#474: Create Sketch says
   // why a face cannot take a sketch); once per click.
   std::optional<SelectionItem> takeRefusedClick();
+  // Whether a widget position (logical pixels, as clickPosition) is empty
+  // space (mitcad#5069: Measure's click that clears its picks): no card
+  // over the view covers it, and nothing the view picks now lies under it
+  // (the model point a middle double-click's "empty space" asks for,
+  // modelPointAt; not the cube or what keeps its place on the screen). The
+  // hover picks again afterwards.
+  bool emptySpaceAt(const QPointF& position);
   // Whether the last click was a double click's second one, as the system
   // classed its events by their own times (Qt's MouseButtonDblClick): not
   // by when the app got round to the click's pick, which comes later under
@@ -2509,6 +2544,12 @@ private:
   void wrapOrbitCursor(const QMouseEvent* event);
   void resetOrbitWrap();
   QPointF orbitPosition(const QMouseEvent* event);
+  // A cube drag's hidden pointer (mitcad#4234): hidden once the drag goes
+  // further than a click, shown again at the release (put back where the
+  // press was), when the system refuses or puts back a jump, or when the
+  // drag is cut off.
+  void hideCubeDragPointer(const QMouseEvent* event, const QPointF& at);
+  void showCubeDragPointer(bool putBack);
   Aspect_VKeyMouse viewButtons(Qt::MouseButtons buttons) const;
   Aspect_VKeyFlags viewFlags(Qt::KeyboardModifiers modifiers) const;
   // The keys that decide a press on the view (mitcad#1571): those of the
@@ -2669,6 +2710,9 @@ private:
   // (finishSketchGlide: "ended", "ended at its end", "taken over by
   // another camera move", ...).
   void startSketchGlide();
+  // The turn of lookAtSketchPlane once the camera is saved: entering a
+  // sketch (`saveCamera`: its origin or face kept in view) or Look At.
+  void turnToSketchPlane(bool saveCamera, const TopoDS_Shape& face);
   void stepSketchGlide(bool beforeFrame);
   void finishSketchGlide(const QString& how);
   bool m_sketchGlide = false;
@@ -3123,6 +3167,12 @@ private:
   // Rolls the view about its direction of sight (clockwise positive, as Qt's rotation
   // gesture counts).
   void rollView(double degrees);
+  // Roll near the edge (mitcad#5006, view/OrbitRoll.hpp): as an orbit
+  // starts, whether it rolls (the setting on, Constrained orbit off, a mouse
+  // drag's press in the band along the view's edges); while it turns, the
+  // roll by the angle the pointer swept about the view's centre since the
+  // last move. False when the orbit is OCCT's own.
+  bool edgeRollOrbit(const occ::handle<V3d_View>& view, bool lockZUp);
   // The arrow, the sketch pen or the sketch tool's precision cursor for the
   // screen's ratio (viewCursor in framework/Cursors.hpp); `log` tells which
   // (for UI tests), not each snap.
@@ -3486,6 +3536,9 @@ private:
     QString reason;
     QPointer<QOpenGLContext> lost;
     bool released = false;
+    // Found in the first frame after another view let go of its context
+    // (mitcad#5171): the notice says that, not a driver restart.
+    bool otherViewGone = false;
   };
   GlReset m_glReset;
   quint64 m_glResetGeneration = 0;   // the wait for a working context told once
@@ -3515,6 +3568,25 @@ private:
   void watchGlContext();
   void glContextAboutToGo(QOpenGLContext* glContext);
   bool viewContextWorks() const;
+  // Another 3D view let go of its OpenGL context (mitcad#5171, a design's
+  // tab closed, a design moved to another window): every view shares its
+  // OpenGL objects with it (Qt::AA_ShareOpenGLContexts). The view numbered
+  // `gone` (m_viewNumber) told every other one through the views alive
+  // (OcctViewer.cpp's liveViews). Each is drawn in full and its window
+  // composed anew; its first frame after that reads its OpenGL state
+  // (checkAfterOtherViewGone).
+  void noteOtherViewGone(int gone);
+  void tellOtherViewsGone();
+  // In that first frame, after OCCT drew it: the state logged
+  // (view/ViewGlState.hpp), and a state the view cannot draw with makes
+  // it let go of OCCT's resources and attach again, as after a graphics
+  // driver reset.
+  void checkAfterOtherViewGone();
+  // This view's number in the run's log (1 for the first view made).
+  int m_viewNumber = 0;
+  // The number of the view that let go of its context since this view's
+  // last drawn frame; 0 when none did.
+  int m_otherViewGone = 0;
 #ifdef MITCAD_OCCT_EGL
   // Qt on X11 with GLX (mitcad#2292, framework/GraphicsStart.hpp's
   // ViewEglContext): OCCT draws in the view's own EGL context into a
@@ -3645,6 +3717,13 @@ private:
   bool m_cubePress = false; // the left button went down on the cube
   QPointF m_rightPressPosition;
   bool m_orbitKey = false; // F4 held (MiddlePanF4: the left button orbits)
+  // Roll near the edge (mitcad#5006): whether the last gesture OCCT got
+  // began with a mouse press in the view (a button, F4, the left and the
+  // right button, a pointer move gesture), not on the orientation cube nor
+  // by a trackpad scroll; and, while an orbit that began in the band rolls,
+  // the pointer's last position (device pixels) its next step sweeps from.
+  bool m_edgeRollSource = false;
+  std::optional<QPointF> m_edgeRoll;
   // The keys of the press that put the first mouse button down on the view,
   // until all are up (mitcad#1571): a key pressed or released meanwhile does
   // not change what the press is.
@@ -3796,6 +3875,12 @@ private:
   // An orbit goes on past the edge of the screen, on the screen it began.
   OrbitWrap m_orbitWrap;
   QPointer<QScreen> m_orbitScreen;
+  // A drag on the orientation cube hides the pointer and puts it back at
+  // the press at the release (mitcad#4234): whether the override cursor is
+  // set, and the press's global position and screen.
+  bool m_cubeDragHidden = false;
+  QPoint m_cubeDragPress;
+  QPointer<QScreen> m_cubeDragScreen;
   Graphic3d_ZLayerId m_hiddenLayer = Graphic3d_ZLayerId_UNKNOWN;
   Graphic3d_ZLayerId m_edgeLayer = Graphic3d_ZLayerId_UNKNOWN;
   // Sketch entities' halos, just before the top layer (mitcad#302).
@@ -3905,6 +3990,10 @@ private:
   QString m_loggedCamStock = QStringLiteral("CAM stock overlay: none");
   // Simulate's tool as solids (setCamToolSolid, S4a).
   occ::handle<AIS_InteractiveObject> m_camToolSolid;
+  // The machine's table (setCamTable, FX1).
+  occ::handle<AIS_InteractiveObject> m_camTable;
+  // The fixtures (setCamFixtures, FX2).
+  occ::handle<AIS_InteractiveObject> m_camFixtures;
   QString m_loggedCamToolSolid = QStringLiteral("CAM tool solid overlay: none");
   // The uncut stock (setCamUncutStock, mitcad#2552): its object, its log
   // line without the state, the line logged last; recolored for the
@@ -4186,6 +4275,38 @@ private:
   int drawBrowserHover();
   // After a scene change: drawn again when a body shown changed.
   void refreshBrowserHover();
+  // Shaded with Hidden Edges on Hover (mitcad#5160): the body under the
+  // pointer in the view, drawn as the Browser's hover draws a body row's
+  // (drawBrowserHover's shadows) while no Browser row is hovered, with its
+  // edges (the style's faces draw none) in the hover colour through
+  // everything, in the Browser hover's layer without depth: never meshed,
+  // never picked. Its edges' object is kept for the body last shown and
+  // its shape (m_hoverRevealSource), so that pointing at it again computes
+  // nothing.
+  BrowserHover m_hoverReveal;
+  occ::handle<AIS_Shape> m_hoverRevealEdges;
+  TopoDS_Shape m_hoverRevealSource;
+  QString m_hoverRevealLook; // its colour and width, set on its lines
+  // The pointer left the view (a Leave) and has not moved in it since: no
+  // body revealed.
+  bool m_pointerOutside = false;
+  // The hover's whole body shown now, or none: in that style, outside a
+  // sketch's edit and the rendered view, not during a navigation
+  // (hoverHeldBack), not with the pointer out of the view (to a Browser
+  // row: it shows again when the pointer moves onto the body in the view);
+  // a Browser row's hover drawn meanwhile wins. Logged when it changes
+  // ("View hover reveal: <body> shown", "View hover reveal: hidden").
+  // Called with every frame, when the pointer leaves the view and when the
+  // style, a sketch's edit or the rendered view changes.
+  void updateHoverReveal();
+  // The revealed body as logged: its uid, " in <occurrence>" when placed
+  // by one.
+  QString hoverRevealName() const;
+  // The hover target drawBrowserHover draws: the Browser row's, else the
+  // view's revealed body, else none.
+  const BrowserHover* drawnHover() const;
+  // The revealed body's edges over everything, or none (entry null).
+  void drawHoverRevealEdges(const BodyEntry* entry);
   // The image references drawn and their textures, by digest and opacity
   // (setImageReferences, mitcad#782).
   std::vector<occ::handle<AIS_InteractiveObject>> m_imageReferences;

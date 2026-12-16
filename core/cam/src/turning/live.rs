@@ -1252,6 +1252,7 @@ pub fn simulate_live(
                 spindle: op.direction,
                 coolant: op.coolant,
                 toolpath: live.path.clone(),
+                notes: String::new(),
             });
         }
         let mut simulation = simulate(&milling, initial.clone(), None, |_, _| {});

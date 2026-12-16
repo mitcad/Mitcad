@@ -2493,15 +2493,17 @@ std::vector<int> faces_named_after(const Shape& body, const std::string& base) {
 // surface and meet along edges into one face over all the turns, holding
 // all their names, and the edges along one curve between the same two
 // faces into one edge, the geometry as it was. A base whose joined faces
-// would not be valid keeps its pieces; `refused` counts them.
-ShapePtr with_whole_faces(const ShapePtr& body, const std::vector<std::string>& bases, int& refused) {
+// would not be valid keeps its pieces; `refused` counts them. A rounded
+// profile's arcs, on rational surfaces, are joined only with `arcs`
+// (ThreadOptions::join_arcs, mitcad#4964).
+ShapePtr with_whole_faces(const ShapePtr& body, const std::vector<std::string>& bases, bool arcs, int& refused) {
   ShapePtr current = body;
   for (const std::string& base : bases) {
     const std::vector<int> faces = faces_named_after(*current, base);
     if (faces.size() < 2) {
       continue;
     }
-    if (ShapePtr joined = detail::join_surface_pieces(*current, faces)) {
+    if (ShapePtr joined = detail::join_surface_pieces(*current, faces, arcs)) {
       current = joined;
     } else {
       ++refused;
@@ -3299,6 +3301,9 @@ ThreadOptions thread_options() {
   options.parallel = environment("MITCAD_THREAD_PARALLEL").value_or("1") != "0";
   options.merged = environment("MITCAD_THREAD_MERGE").value_or("1") != "0";
   options.shared = environment("MITCAD_THREAD_SHARE").value_or("1") != "0";
+  options.whole = environment("MITCAD_THREAD_WHOLE").value_or("1") != "0";
+  const std::optional<std::string> arcs = environment("MITCAD_THREAD_JOIN_ARCS");
+  options.join_arcs = arcs && !arcs->empty() && *arcs != "0";
   return options;
 }
 
@@ -3571,8 +3576,9 @@ ShapePtr modeled_thread(const Shape& body, const ThreadSpec& spec) {
       trace.mark("screws");
       // The pieces joined into whole faces where asked (mitcad#4833). Where
       // the joined faces would not be valid the pieces stay as they are:
-      // the same geometry, a face a turn (traced).
-      if (spec.whole_faces) {
+      // the same geometry, a face a turn (traced). (Not with
+      // MITCAD_THREAD_WHOLE=0: ThreadOptions::whole.)
+      if (spec.whole_faces && options.whole) {
         // The thread's faces checked in their pieces, a turn each, before
         // they are joined; detail::join_surface_pieces checks each face it
         // joins and those whose edges it joins. Checked again after the
@@ -3588,8 +3594,9 @@ ShapePtr modeled_thread(const Shape& body, const ThreadSpec& spec) {
         }
         const int pieces = current->face_count();
         int refused = 0;
-        current = with_whole_faces(current, bases, refused);
-        trace.note("whole=" + std::to_string(pieces) + "->" + std::to_string(current->face_count()));
+        current = with_whole_faces(current, bases, options.join_arcs, refused);
+        trace.note("whole=" + std::to_string(pieces) + "->" + std::to_string(current->face_count()) +
+                   (options.join_arcs ? " whole=arcs" : ""));
         if (refused > 0) {
           trace.note("whole=invalid(" + std::to_string(refused) + ")");
         }

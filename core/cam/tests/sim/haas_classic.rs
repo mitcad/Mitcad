@@ -997,7 +997,9 @@ fn mini_mill() -> Machine {
         zones: vec![],
         tool_changer: ToolChanger::Controller,
         park: Some([-200.0, 0.0, 0.0]),
+        table: None,
         lathe: None,
+        tool_change_z: None,
     }
 }
 
@@ -1010,6 +1012,7 @@ fn op(name: &str, tool: Tool, rpm: f64, coolant: Coolant, toolpath: Toolpath) ->
         spindle: SpindleDirection::Cw,
         coolant,
         toolpath,
+        notes: String::new(),
     }
 }
 
@@ -1126,6 +1129,7 @@ fn holes(peck: bool, chip_break: bool) -> Program {
             feed: 200.0,
             plunge_feed: 150.0,
         },
+        order: Default::default(),
     };
     let mut p = Program::new("Holes", 15.0);
     p.operations.push(op(

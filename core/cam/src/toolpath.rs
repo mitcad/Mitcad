@@ -85,7 +85,9 @@ impl CycleKind {
 /// of the toolpath: from above the first hole at the `clearance` height
 /// (where the move before them ends), each hole down from `retract` to
 /// `bottom` at `feed`, in pecks of `peck` (zero: in one go), back up to
-/// the clearance height between holes and after the last.
+/// the clearance height between holes and after the last; or between two
+/// holes straight across at the retract height, where the moves say so
+/// (B1: the way was found clear).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DrillCycle {
     pub first: usize,

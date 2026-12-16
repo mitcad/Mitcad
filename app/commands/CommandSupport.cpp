@@ -721,11 +721,15 @@ QVector<InputDef> operationInputs(bool newComponent) {
   if (!newComponent) {
     choices.removeLast();
   }
-  return {choiceInput(QStringLiteral("operation"), QObject::tr("Operation"), choices, kNewBody),
+  return {choiceInput(QStringLiteral("operation"), QObject::tr("Operation"), choices, kNewBody)
+              .withTooltip(QObject::tr("Whether the shape makes a new body or joins, cuts or intersects the bodies "
+                                       "under Objects")),
           selectionInput(QStringLiteral("objects"), QObject::tr("Objects"), SelectKind::Body, 0, 0)
               .withoutMeshes()
               // None picked: every eligible body (mitcad#3545).
               .withTargetScope()
+              .withTooltip(QObject::tr("The bodies the shape joins, cuts or intersects; none picked: all eligible "
+                                       "bodies"))
               .withVisible([](const CommandState& state) {
                 const QString operation = state.choice(QStringLiteral("operation"));
                 return operation != kNewBody && operation != QStringLiteral("new_component");
@@ -788,6 +792,8 @@ QVector<InputDef> objectInputs(const QString& suffix, std::function<bool(const C
                   {{QStringLiteral("to_body"), QStringLiteral("To Body")},
                    {QStringLiteral("through_body"), QStringLiteral("Through Body")}},
                   QStringLiteral("to_body"))
+          .withTooltip(QObject::tr("To Body: ends at the first face of the body reached. Through Body: at its "
+                                   "last one"))
           .withVisible([shown, bodyShown](const CommandState& s) { return shown(s) && bodyShown(s); }),
   };
 }
@@ -1685,12 +1691,16 @@ QVector<InputDef> directionInputs() {
                   {{QStringLiteral("normal"), QStringLiteral("Along Sketch Normal")},
                    {QStringLiteral("vector"), QStringLiteral("Along Vector")}},
                   QStringLiteral("normal"))
+          .withTooltip(QObject::tr("How the sketch curves cut: swept along their sketch's normal or along a vector"))
           .withVisible(shown),
       valueInput(QStringLiteral("dx"), QObject::tr("Direction X"), ValueKind::Unitless, QStringLiteral("0"))
+          .withTooltip(QObject::tr("The sweep vector's X value; only the vector's direction counts, not its length"))
           .withVisible(vector),
       valueInput(QStringLiteral("dy"), QObject::tr("Direction Y"), ValueKind::Unitless, QStringLiteral("0"))
+          .withTooltip(QObject::tr("The sweep vector's Y value; only the vector's direction counts, not its length"))
           .withVisible(vector),
       valueInput(QStringLiteral("dz"), QObject::tr("Direction Z"), ValueKind::Unitless, QStringLiteral("1"))
+          .withTooltip(QObject::tr("The sweep vector's Z value; only the vector's direction counts, not its length"))
           .withVisible(vector),
   };
 }
@@ -2349,6 +2359,152 @@ QString measuredPicksFrom(QJsonObject& definition, const QString& component, con
     placed.insert(key, picks);
   }
   definition = placed;
+  return QString();
+}
+
+// Body edges as Extrude's and Revolve's profiles (mitcad#3535, mitcad#5020),
+// shared with Surface Extrude and Surface Revolve.
+
+// Whether a pick is a body edge (mitcad#3535, mitcad#5020).
+bool isEdgeItem(const SelectionItem& item) { return item.kind == SelectKind::Edge; }
+
+// The edges of a thin extrusion's `thin.edges` (mitcad#3535) or of a
+// profile of body edges (`profile_edges`, mitcad#5020) as items; none when
+// it has none or one of them is not shown.
+std::optional<Selection> wallEdgeItems(const QJsonValue& value, const CommandContext& context) {
+  const QJsonObject edges = value.toObject();
+  const QJsonArray names = edges.value(QStringLiteral("edges")).toArray();
+  if (names.isEmpty()) {
+    return std::nullopt;
+  }
+  Selection items;
+  for (const QJsonValue& name : names) {
+    const SelectionItem item =
+        itemOf(QJsonObject{{QStringLiteral("body"), edges.value(QStringLiteral("body"))}, {QStringLiteral("edge"), name}},
+               context);
+    if (!item.isValid()) {
+      return std::nullopt;
+    }
+    items.append(item);
+  }
+  return items;
+}
+
+// Whether `item`, an edge, joins what Profiles hold: nothing, or edges of
+// its body picked at the same place.
+bool edgeJoins(const SelectionItem& item, const Selection& held) {
+  return std::all_of(held.begin(), held.end(), [&item](const SelectionItem& kept) {
+    return kept.kind == SelectKind::Edge && kept.owner == item.owner &&
+           (kept.occurrence.isEmpty() || item.occurrence.isEmpty() || kept.occurrence == item.occurrence);
+  });
+}
+
+// The middle of body edges a thin extrusion follows and the way its walls
+// go (mitcad#3535), or an extrusion of the areas or a surface they bound
+// (mitcad#5020), as the model finds the edges' plane (`edges_plane` in
+// core/model/src/features/extrude/thin_source.rs): the outward normal of
+// the first planar face of the body whose plane holds every edge; else the
+// plane the edges span, its normal away from the middle of the body's box.
+// None when the edges or their body are not shown, or span no plane.
+std::optional<std::pair<gp_Pnt, gp_Dir>> edgesBase(const Selection& items, const CommandContext& context) {
+  Selection edges;
+  for (const SelectionItem& item : items) {
+    if (isEdgeItem(item)) {
+      edges.append(item);
+    }
+  }
+  const std::optional<gp_Pnt> center = centerOf(edges, context);
+  if (edges.isEmpty() || !center) {
+    return std::nullopt;
+  }
+  // Points along each edge, in the design (placed by its occurrence).
+  std::vector<gp_Pnt> points;
+  for (const SelectionItem& item : edges) {
+    for (TopExp_Explorer found(context.itemShape(item), TopAbs_EDGE); found.More(); found.Next()) {
+      const BRepAdaptor_Curve curve(TopoDS::Edge(found.Current()));
+      const double first = curve.FirstParameter();
+      const double last = curve.LastParameter();
+      for (int i = 0; i <= 8; ++i) {
+        points.push_back(curve.Value(first + (last - first) * i / 8.0));
+      }
+    }
+  }
+  if (points.size() < 2) {
+    return std::nullopt;
+  }
+  Bnd_Box box;
+  for (const gp_Pnt& p : points) {
+    box.Add(p);
+  }
+  const double tolerance = std::max(1e-5, 1e-6 * std::sqrt(box.SquareExtent()));
+  const auto holds = [&points, tolerance](const gp_Pln& plane) {
+    return std::all_of(points.begin(), points.end(),
+                       [&plane, tolerance](const gp_Pnt& p) { return plane.Distance(p) <= tolerance; });
+  };
+  const SelectionItem bodyItem{SelectKind::Body, edges.first().owner, QString(), QString(),
+                               edges.first().occurrence};
+  const TopoDS_Shape body = context.itemShape(bodyItem);
+  for (TopExp_Explorer faces(body, TopAbs_FACE); faces.More(); faces.Next()) {
+    const std::optional<gp_Pln> plane = geometry::face_plane(TopoDS::Face(faces.Current()));
+    if (plane && holds(*plane)) {
+      return std::make_pair(*center, plane->Axis().Direction());
+    }
+  }
+  // The plane the edges span: the farthest point from the first, then the
+  // one farthest from the line through both.
+  const gp_Pnt& start = points.front();
+  const gp_Pnt farthest = *std::max_element(points.begin(), points.end(), [&start](const gp_Pnt& a, const gp_Pnt& b) {
+    return start.SquareDistance(a) < start.SquareDistance(b);
+  });
+  const gp_Vec along(start, farthest);
+  gp_Vec widest;
+  for (const gp_Pnt& p : points) {
+    const gp_Vec across = along.Crossed(gp_Vec(start, p));
+    if (across.SquareMagnitude() > widest.SquareMagnitude()) {
+      widest = across;
+    }
+  }
+  if (along.Magnitude() <= tolerance || widest.Magnitude() / along.Magnitude() <= tolerance) {
+    return std::nullopt;
+  }
+  gp_Dir normal(widest);
+  if (!holds(gp_Pln(start, normal))) {
+    return std::nullopt;
+  }
+  Bnd_Box bounds;
+  BRepBndLib::Add(body, bounds);
+  if (!bounds.IsVoid()) {
+    double x0 = 0.0, y0 = 0.0, z0 = 0.0, x1 = 0.0, y1 = 0.0, z1 = 0.0;
+    bounds.Get(x0, y0, z0, x1, y1, z1);
+    const gp_Pnt middle((x0 + x1) / 2.0, (y0 + y1) / 2.0, (z0 + z1) / 2.0);
+    if (gp_Vec(start, middle).Dot(gp_Vec(normal)) > 0.0) {
+      normal.Reverse();
+    }
+  }
+  return std::make_pair(*center, normal);
+}
+
+QString surfaceProfileEdges(const Selection& picked, QJsonObject& profileEdges) {
+  Selection edges;
+  for (const SelectionItem& item : picked) {
+    if (isEdgeItem(item)) {
+      edges.append(item);
+    }
+  }
+  if (edges.isEmpty()) {
+    return QString();
+  }
+  if (edges.size() != picked.size()) {
+    return QObject::tr("Select body edges alone, without profiles or curves.");
+  }
+  QJsonArray names;
+  for (const SelectionItem& edge : edges) {
+    if (edge.owner != edges.first().owner) {
+      return QObject::tr("Select edges of one body.");
+    }
+    names.append(edge.name);
+  }
+  profileEdges = {{QStringLiteral("body"), edges.first().owner}, {QStringLiteral("edges"), names}};
   return QString();
 }
 

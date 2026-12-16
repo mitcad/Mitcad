@@ -70,9 +70,35 @@
 # Final bodies against the stored ones (mitcad#4794, the checks of
 # 14.12.2026): a body 51 faces against 50, revolved faces left in halves
 # on the way as in 99ef321f (mitcad#4831), the one face of the face
-# difference, so the plate's 229 faces are checked exactly; and the plate
-# up to 0.026 mm off from the rounding #38 on, whose corner faces differ
-# (mitcad#4830).
+# difference, so the plate's 229 faces are checked exactly. The plate's
+# 0.026 mm (0.02569 in this row's check of 15.12.2026; mitcad#4830,
+# mitcad#5118) is the rounding
+# #37 (Fillet11, 0.8 along ten edges of the tab's end face; the trace's
+# item 38). At x = -7 and 7 its edge along the profile's convex corner
+# arc, tighter than its ball, gets a B-spline face of 1.204 mm2 where the
+# file's is 1.079 mm2, 0.031 and 0.028 mm off; beside it the rounding of
+# the side plane's edge is a cylinder of 1.830 mm2 (the file's 1.926) and
+# the next side's a torus of 2.398 mm2 (the file's 2.455). Both maxima of
+# the final comparison lie in that face's box: the replay's samples
+# 0.0241 mm off at x = -6.67, y = 22.09, z = 160.45, the file's 0.0257 mm
+# at x = -6.62, y = 21.73, z = 160.34. The bodies before #37 lie equally
+# far from its worst points (0.159 and 0.156 mm), so #37 is the first
+# item that departs there. It is the corner of 547b68ad's #56: port patch
+# 4997 builds it as the file does (on 15.12.2026, with the patch in dev,
+# #37's new faces lay on the file's within 0.01 mm in the import's own
+# check, and run on the file's own state before it, its corner face was
+# 1.080 mm2 and 0.001 mm off; DRAW on the dumped states, mitcad#5047).
+# The patch was taken out of dev again for two regressions of other
+# roundings and comes back with mitcad#4997. With it (the traced import
+# of mitcad#5047), the plate's largest distance was 0.024 mm, all of it
+# at one end of the rounding #38 (radius 2, the tab's start face along
+# its bottom edge, which goes on tangentially into the profile's corner
+# arcs of 0.5): at x = -6.5 the file's rounding stops 0.16 mm short of
+# the edge's end, keeping the sharp corner and a sliver of the start face
+# (0.0024 mm2), while at x = 6.5 it runs to the end, as the replay's does
+# at both; the rounding run on the file's own state before it gives the
+# replay's faces (DRAW on the dumped states, mitcad#5047, mitcad#5097).
+# #90 gives the file's 152 faces within 0.0003 mm.
 face difference: 1
 surface deviation: 0.026
 parametric: #17,#30,#51,#87,#89,#91,#92,#95,#97

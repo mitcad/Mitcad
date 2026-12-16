@@ -22,6 +22,7 @@ class QAction;
 class QComboBox;
 class QEvent;
 class QFormLayout;
+class QHBoxLayout;
 class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
@@ -219,6 +220,9 @@ private:
     // The key of the input whose heading's section the row is in; empty
     // for none.
     QString section;
+    // Whether its input is shown at the last refresh (folded or not): a
+    // heading shows while any row of its section does.
+    bool shownNow = false;
     QLabel* note = nullptr;      // error or value under the field
     QPushButton* select = nullptr;
     QToolButton* clear = nullptr;
@@ -315,7 +319,9 @@ private:
   QWidget* makeHeading(Row& row, const InputDef& input, const CommandState& state);
   // Opens or folds the section of the heading of input `key`; the rows
   // shown again. Logged "Panel <command> section <heading> shown|folded".
-  void setSectionOpen(const QString& key, bool open);
+  // `byUser`: a click on the heading, which a remembered section keeps
+  // (InputDef::headingRemember); an error opening it or a script does not.
+  void setSectionOpen(const QString& key, bool open, bool byUser = false);
   // The heading's line after it shown while folded and not empty.
   void updateHeadingSummary(Row& row);
   // Whether the row is in a folded section (a list's row: its list).
@@ -401,6 +407,9 @@ private:
   // The prompt for an input still to be picked under the title
   // (setPickPrompt, mitcad#3467); null unless the command asks for it.
   QLabel* m_pickPrompt = nullptr;
+  // The title row (the icon, the name and the buttons addHeaderAction
+  // adds after it, mitcad#4943), also when the prompt is under it.
+  QHBoxLayout* m_titleRow = nullptr;
   // A new error or warning not yet scrolled into view (revealMessage).
   bool m_revealMessage = false;
   // Where in the panel the message box was when it was last brought into

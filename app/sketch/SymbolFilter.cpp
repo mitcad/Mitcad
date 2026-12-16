@@ -44,15 +44,13 @@ bool projectedEntity(const SketchModel& model, const QString& id) {
       return true;
     }
   }
-  for (const PointData& p : model.points) {
-    if (p.id == id) {
-      return p.reference;
-    }
+  // By the model's index (mitcad#4966): asked for each entity the view
+  // draws.
+  if (const PointData* p = model.point(id)) {
+    return p->reference;
   }
-  for (const CurveData& c : model.curves) {
-    if (c.id == id) {
-      return c.reference;
-    }
+  if (const CurveData* c = model.curve(id)) {
+    return c->reference;
   }
   return false;
 }

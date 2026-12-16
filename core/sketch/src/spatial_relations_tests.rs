@@ -1085,3 +1085,118 @@ fn driven_dimensions_get_reference_parameters() {
     assert!(def.dimension(driven).unwrap().value.is_some());
     reads_back(&def, &params);
 }
+
+/// mitcad#5100: the refusals of the direction and segment relations are one
+/// whole text per relation, never the relation's English word put into a
+/// shared text as a value, so each translates as a whole; the ids stay in
+/// the agents' detail.
+#[test]
+fn direction_and_segment_refusals_are_whole_texts_per_relation() {
+    use crate::polygon_segments::{SegmentRef, SegmentTo};
+    use mitcad_model_base::notice::FeatureError;
+
+    let mut params = Parameters::default();
+    let mut e = edit(SpatialSketchDef::default(), &mut params);
+    let line = free_line(&mut e, [0.0, 0.0, 0.0], [10.0, 0.0, 0.0]);
+    let circle = e
+        .add_circle(At([0.0, 30.0, 0.0]), 5.0, [0.0, 0.0, 1.0], None, false)
+        .unwrap();
+    let spline = e
+        .add_spline(&SplineRequest::control(
+            vec![
+                At([0.0, 40.0, 0.0]),
+                At([5.0, 45.0, 0.0]),
+                At([10.0, 40.0, 0.0]),
+                At([15.0, 45.0, 0.0]),
+            ],
+            3,
+        ))
+        .unwrap();
+    let (base, _, _) = e.finish().unwrap();
+    let segment = SegmentRef {
+        curve: spline.spline,
+        a: spline.points[0],
+        b: spline.points[1],
+    };
+
+    // The message a person reads, and the detail agents read.
+    let refused = |params: &mut Parameters, kind: SpatialConstraintKind| {
+        let mut e = edit(base.clone(), params);
+        e.add_constraint(kind).unwrap();
+        let error = e.finish().unwrap_err();
+        let shown = FeatureError::from_text(&error);
+        assert!(
+            !shown.message.contains(&format!("c{}", line.0)),
+            "{}",
+            shown.message
+        );
+        (shown.message, shown.detail)
+    };
+
+    let (message, detail) = refused(
+        &mut params,
+        SpatialConstraintKind::Parallel { a: line, b: line },
+    );
+    assert_eq!(message, "a parallel relation needs two different curves");
+    assert!(
+        detail.ends_with(": a parallel relation needs two different curves"),
+        "{detail}"
+    );
+    let (message, _) = refused(
+        &mut params,
+        SpatialConstraintKind::Perpendicular {
+            a: line,
+            b: spline.spline,
+        },
+    );
+    assert_eq!(
+        message,
+        "a perpendicular relation takes two lines, or a line and an arc or circle (its normal)"
+    );
+
+    let (message, _) = refused(
+        &mut params,
+        SpatialConstraintKind::SegmentParallel {
+            segment,
+            to: SegmentTo::Segment(segment),
+        },
+    );
+    assert_eq!(message, "a parallel relation needs two different segments");
+    let (message, detail) = refused(
+        &mut params,
+        SpatialConstraintKind::SegmentEqual {
+            segment,
+            to: SegmentTo::Curve(circle),
+        },
+    );
+    assert_eq!(
+        message,
+        "an equal relation takes a control polygon segment with a line or another segment"
+    );
+    assert!(
+        detail.contains(&format!("c{} is not a line or another segment", circle.0)),
+        "{detail}"
+    );
+    let (message, _) = refused(
+        &mut params,
+        SpatialConstraintKind::SegmentPerpendicular {
+            segment,
+            to: SegmentTo::Curve(spline.spline),
+        },
+    );
+    assert_eq!(
+        message,
+        "a perpendicular relation takes a control polygon segment with a line, an arc or circle \
+         (its normal), or another segment"
+    );
+
+    // An angle's refusal names the angle, as a whole text of its own.
+    let mut e = edit(base.clone(), &mut params);
+    e.add_dimension(SpatialDimensionKind::Angle { a: line, b: line }, None, true)
+        .unwrap();
+    let error = e.finish().unwrap_err();
+    assert_eq!(
+        FeatureError::from_text(&error).message,
+        "an angle needs two different curves"
+    );
+}

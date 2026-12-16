@@ -3100,6 +3100,8 @@ mod tests {
             stepover: None,
             cutting: cutting(),
             direction: Direction::Climb,
+            along_y: false,
+            one_way: false,
             adaptive: Some(Adaptive {
                 max_engagement: 40.0,
                 ..Default::default()

@@ -436,6 +436,181 @@ Check the internet connection and open the tutorial again.</source>
     </message>
 </context>
 <context>
+    <name>CamCuttingDataPage</name>
+    <message>
+        <source>Carbide end mill
+m/min</source>
+        <translation>Karbür parmak freze
+m/min</translation>
+    </message>
+    <message>
+        <source>A carbide end mill&apos;s cutting speed</source>
+        <translation>Karbür parmak frezenin kesme hızı</translation>
+    </message>
+    <message>
+        <source>Chip load
+at 10 mm</source>
+        <translation>Talaş yükü
+10 mm&apos;de</translation>
+    </message>
+    <message>
+        <source>A 10 mm carbide end mill&apos;s chip load per tooth (mm); smaller and larger tools are scaled from it</source>
+        <translation>10 mm karbür parmak frezenin diş başına talaş yükü (mm). Daha küçük ve daha büyük takımlar buna göre ölçeklenir</translation>
+    </message>
+    <message>
+        <source>HSS end mill
+m/min</source>
+        <translation>HSS parmak freze
+m/min</translation>
+    </message>
+    <message>
+        <source>An HSS end mill&apos;s cutting speed (HSS-Co: 1.15 times)</source>
+        <translation>HSS parmak frezenin kesme hızı (HSS-Co: 1,15 kat)</translation>
+    </message>
+    <message>
+        <source>A 10 mm HSS end mill&apos;s chip load per tooth (mm)</source>
+        <translation>10 mm HSS parmak frezenin diş başına talaş yükü (mm)</translation>
+    </message>
+    <message>
+        <source>Carbide drill
+m/min</source>
+        <translation>Karbür matkap
+m/min</translation>
+    </message>
+    <message>
+        <source>A carbide drill&apos;s cutting speed</source>
+        <translation>Karbür matkabın kesme hızı</translation>
+    </message>
+    <message>
+        <source>Feed per rev
+at 10 mm</source>
+        <translation>Devir başına ilerleme
+10 mm&apos;de</translation>
+    </message>
+    <message>
+        <source>A 10 mm carbide drill&apos;s feed per revolution (mm); other sizes are scaled from it</source>
+        <translation>10 mm karbür matkabın devir başına ilerlemesi (mm). Diğer boyutlar buna göre ölçeklenir</translation>
+    </message>
+    <message>
+        <source>HSS drill
+m/min</source>
+        <translation>HSS matkap
+m/min</translation>
+    </message>
+    <message>
+        <source>An HSS or HSS-Co drill&apos;s cutting speed</source>
+        <translation>HSS veya HSS-Co matkabın kesme hızı</translation>
+    </message>
+    <message>
+        <source>A 10 mm HSS drill&apos;s feed per revolution (mm)</source>
+        <translation>10 mm HSS matkabın devir başına ilerlemesi (mm)</translation>
+    </message>
+    <message>
+        <source>HSS tap
+m/min</source>
+        <translation>HSS kılavuz
+m/min</translation>
+    </message>
+    <message>
+        <source>An HSS tap&apos;s cutting speed (its feed is its pitch)</source>
+        <translation>HSS kılavuzun kesme hızı (ilerlemesi hatvesidir)</translation>
+    </message>
+</context>
+<context>
+    <name>CamHoleTool</name>
+    <message>
+        <source>This drill is %1 mm over the Ø%2 holes. OK for clearance holes? Tick Accept Oversize.</source>
+        <translation>Bu matkap Ø%2 deliklerden %1 mm büyük. Geçme delikleri için uygun mu? Fazla boyutu kabul et seçeneğini işaretle.</translation>
+    </message>
+    <message>
+        <source>Make Hole Operations…</source>
+        <translation>Delik operasyonları oluştur…</translation>
+    </message>
+    <message>
+        <source>Search…</source>
+        <translation>Ara…</translation>
+    </message>
+    <message>
+        <source>Make This Tool</source>
+        <translation>Bu takımı oluştur</translation>
+    </message>
+    <message>
+        <source>Pick a Tool…</source>
+        <translation>Takım seç…</translation>
+    </message>
+    <message>
+        <source>Suggested and chosen: %1</source>
+        <translation>Önerilen ve seçilen: %1</translation>
+    </message>
+    <message>
+        <source>Suggested: %1</source>
+        <translation>Önerilen: %1</translation>
+    </message>
+    <message>
+        <source>Use T%1</source>
+        <translation>T%1 kullan</translation>
+    </message>
+    <message>
+        <source>Add the Crib&apos;s T%1</source>
+        <translation>Takım dolabındaki T%1&apos;i ekle</translation>
+    </message>
+    <message>
+        <source>Add from %1…</source>
+        <translation>%1 içinden ekle…</translation>
+    </message>
+</context>
+<context>
+    <name>CamOperationSections</name>
+    <message>
+        <source>Geometry</source>
+        <translation>Geometri</translation>
+    </message>
+    <message>
+        <source>Tool</source>
+        <translation>Takım</translation>
+    </message>
+    <message>
+        <source>Feeds and speeds</source>
+        <translation>İlerleme ve devir</translation>
+    </message>
+    <message>
+        <source>Depths</source>
+        <translation>Derinlikler</translation>
+    </message>
+    <message>
+        <source>Passes</source>
+        <translation>Paso</translation>
+    </message>
+    <message>
+        <source>Drilling</source>
+        <translation>Delme</translation>
+    </message>
+    <message>
+        <source>Tabs</source>
+        <translation>Tablar</translation>
+    </message>
+    <message>
+        <source>Entry</source>
+        <translation>Giriş</translation>
+    </message>
+    <message>
+        <source>Heights</source>
+        <translation>Yükseklikler</translation>
+    </message>
+    <message>
+        <source>Linking</source>
+        <translation>Bağlantı hareketleri</translation>
+    </message>
+    <message>
+        <source>Spindle</source>
+        <translation>İş mili</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Diğer</translation>
+    </message>
+</context>
+<context>
     <name>CamPlayer</name>
     <message numerus="yes">
         <source>+ %n tool change(s)</source>
@@ -531,6 +706,50 @@ Check the internet connection and open the tutorial again.</source>
 </context>
 <context>
     <name>Choice</name>
+    <message>
+        <source>Along the Long Side</source>
+        <translation>Uzun kenar boyunca</translation>
+    </message>
+    <message>
+        <source>As Picked</source>
+        <translation>Seçildiği gibi</translation>
+    </message>
+    <message>
+        <source>Box point</source>
+        <translation>Kutu noktası</translation>
+    </message>
+    <message>
+        <source>Choose an operation</source>
+        <translation>Bir işlem seçin</translation>
+    </message>
+    <message>
+        <source>Fixed size</source>
+        <translation>Sabit boyut</translation>
+    </message>
+    <message>
+        <source>In Rows</source>
+        <translation>Sıralar halinde</translation>
+    </message>
+    <message>
+        <source>Model only</source>
+        <translation>Yalnızca model</translation>
+    </message>
+    <message>
+        <source>Nearest First</source>
+        <translation>Önce en yakın</translation>
+    </message>
+    <message>
+        <source>Same Thread</source>
+        <translation>Aynı diş</translation>
+    </message>
+    <message>
+        <source>Stock and model</source>
+        <translation>Ham parça ve model</translation>
+    </message>
+    <message>
+        <source>Stock only</source>
+        <translation>Yalnızca ham parça</translation>
+    </message>
     <message>
         <source>Millimeters</source>
         <translation>Milimetre</translation>
@@ -4223,6 +4442,14 @@ Check the internet connection and open the tutorial again.</source>
         <source>M24</source>
         <translation>M24</translation>
     </message>
+    <message>
+        <source>Enforcer</source>
+        <translation>Zorlayıcı</translation>
+    </message>
+    <message>
+        <source>Blocker</source>
+        <translation>Engelleyici</translation>
+    </message>
 </context>
 <context>
     <name>CloudAddress</name>
@@ -6146,6 +6373,22 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Anne babanın.</translation>
     </message>
     <message>
+        <source>Decimals</source>
+        <translation>Ondalık</translation>
+    </message>
+    <message>
+        <source>Fractional Inches</source>
+        <translation>Kesirli inç</translation>
+    </message>
+    <message>
+        <source>Feet and Fractional Inches</source>
+        <translation>Fit ve kesirli inç</translation>
+    </message>
+    <message>
+        <source>Drawing&apos;s</source>
+        <translation>Teknik resmin</translation>
+    </message>
+    <message>
         <source>Above</source>
         <translation>Yukarı</translation>
     </message>
@@ -6907,6 +7150,18 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Cancel</source>
         <translation>İptal</translation>
+    </message>
+    <message>
+        <source>%1 is T%2 here, in another holder: check its stick-out.</source>
+        <translation>%1 burada T%2, başka bir tutucuda: çıkıntı boyunu kontrol et.</translation>
+    </message>
+    <message>
+        <source>T%1 is taken in this design: %2 is T%3 here.</source>
+        <translation>T%1 bu tasarımda kullanılıyor: %2 burada T%3.</translation>
+    </message>
+    <message>
+        <source>%1 added as T%2.</source>
+        <translation>%1, T%2 olarak eklendi.</translation>
     </message>
 </context>
 <context>
@@ -8260,6 +8515,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Versiyonları olan projeler listelenmemiştir.</translation>
     </message>
     <message>
+        <source>Choose a design, or several with Ctrl+click and Shift+click.</source>
+        <translation>Bir tasarım seçin veya Ctrl+tıklama ile ve Shift+tıklama ile birkaç tane seçin.</translation>
+    </message>
+    <message>
         <source>Choose a design.</source>
         <translation>Bir tasarım seç.</translation>
     </message>
@@ -8419,8 +8678,78 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Projenin tasarımlarının her yeni parçasına tasarımı kaydedildiğinde bir sonraki parça numarası verilir</translation>
     </message>
     <message>
+        <source>Design policy (saved as a version)</source>
+        <translation>Tasarım politikası (sürüm olarak kaydedilir)</translation>
+    </message>
+    <message>
+        <source>The preset New Design starts the project&apos;s designs with</source>
+        <translation>Yeni Tasarım&apos;ın projenin tasarımlarını başlattığı önayar</translation>
+    </message>
+    <message>
+        <source>Default preset:</source>
+        <translation>Öntanımlı önayar:</translation>
+    </message>
+    <message>
+        <source>Enforce: designs keep to the allowed presets</source>
+        <translation>Zorunlu kıl: tasarımlar izin verilen önayarlarda kalır</translation>
+    </message>
+    <message>
+        <source>Refuses a change that takes a design&apos;s Root beyond the allowed presets</source>
+        <translation>Bir tasarımın Kök&apos;ünü izin verilen önayarların dışına çıkaran değişikliği reddeder</translation>
+    </message>
+    <message>
+        <source>Allowed presets:</source>
+        <translation>İzin verilen önayarlar:</translation>
+    </message>
+    <message>
         <source>None</source>
         <translation>Hiçbiri</translation>
+    </message>
+    <message>
+        <source>New designs start with each person&apos;s own choice, and keep any policy</source>
+        <translation>Yeni tasarımlar herkesin kendi seçimiyle başlar ve her politikayı korur</translation>
+    </message>
+    <message>
+        <source>The default preset is always allowed</source>
+        <translation>Öntanımlı önayara her zaman izin verilir</translation>
+    </message>
+    <message>
+        <source>Designs of this preset are allowed in the project</source>
+        <translation>Bu önayarın tasarımlarına projede izin verilir</translation>
+    </message>
+    <message>
+        <source>The project&apos;s designs could not be checked: %1</source>
+        <translation>Projenin tasarımları denetlenemedi: %1</translation>
+    </message>
+    <message>
+        <source>other settings</source>
+        <translation>diğer ayarlar</translation>
+    </message>
+    <message>
+        <source>No design policy: each design keeps its own.</source>
+        <translation>Tasarım politikası yok: her tasarım kendi politikasını korur.</translation>
+    </message>
+    <message>
+        <source>A template only: new designs start as %1, and their policies can be changed freely.</source>
+        <translation>Yalnızca bir şablon: yeni tasarımlar %1 olarak başlar ve politikaları serbestçe değiştirilebilir.</translation>
+    </message>
+    <message numerus="yes">
+        <source>All %n design(s) of the project match the policy.</source>
+        <translation>
+            <numerusform>Projenin %n tasarımının tümü politikaya uyuyor.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n design(s) of the project do not match the policy: %1%2. They stay as they are; open each one and change its Root to an allowed preset in Design Policy. Until then only changes toward the policy are accepted in them.</source>
+        <translation>
+            <numerusform>Projenin %n tasarımı politikaya uymuyor: %1%2. Oldukları gibi kalırlar; her birini aç ve Tasarım Politikası&apos;nda Kök&apos;ünü izin verilen bir önayara değiştir. O zamana kadar bunlarda yalnızca politikaya doğru değişiklikler kabul edilir.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source> and %n more</source>
+        <translation>
+            <numerusform> ve %n tane daha</numerusform>
+        </translation>
     </message>
     <message>
         <source>Text before each number, such as the project&apos;s code</source>
@@ -8719,7 +9048,7 @@ Check the internet connection and open the tutorial again.</source>
     </message>
     <message>
         <source>Git</source>
-        <translation>Git.</translation>
+        <translation>Git</translation>
     </message>
     <message>
         <source>MitCad Cloud</source>
@@ -9945,44 +10274,92 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Elementler</translation>
     </message>
     <message>
+        <source>The rolling elements: printed dumbbells, rollers or balls, or bought airsoft balls</source>
+        <translation>Yuvarlanma elemanları: basılmış halterler, makaralar veya bilyeler ya da satın alınmış airsoft bilyeleri</translation>
+    </message>
+    <message>
         <source>Groove Into</source>
         <translation>Kanal açılacak yüz</translation>
+    </message>
+    <message>
+        <source>A round face of a body to cut the raceway into; that body becomes one race</source>
+        <translation>Yuvarlanma yolunun açılacağı gövdenin yuvarlak yüzü; bu gövde bir bilezik olur</translation>
     </message>
     <message>
         <source>Offset</source>
         <translation>Öteleme</translation>
     </message>
     <message>
+        <source>How far along the face from its end; 0: in the middle of the face</source>
+        <translation>Yüz boyunca ucundan ne kadar uzakta; 0: yüzün ortasında</translation>
+    </message>
+    <message>
         <source>Fit Clearance</source>
         <translation>Uzunluk</translation>
+    </message>
+    <message>
+        <source>How far a size&apos;s bore may be from the shaft, or its outside from the hole, and still fit</source>
+        <translation>Bir boyutun deliğinin milden veya dış çapının delikten en çok ne kadar ayrık olabileceği ve yine de oturması</translation>
+    </message>
+    <message>
+        <source>A standard size, which sets the bore, outside diameter and width; Custom: type them</source>
+        <translation>Delik, dış çap ve genişliği belirleyen standart bir boyut; Özel: bunları kendiniz yazın</translation>
     </message>
     <message>
         <source>Bore</source>
         <translation>Mil deliği</translation>
     </message>
     <message>
+        <source>The diameter of the inner race&apos;s hole</source>
+        <translation>İç bileziğin delik çapı</translation>
+    </message>
+    <message>
         <source>Outside Diameter</source>
         <translation>Dış çapı</translation>
+    </message>
+    <message>
+        <source>The diameter of the outer race&apos;s outside</source>
+        <translation>Dış bileziğin dış çapı</translation>
     </message>
     <message>
         <source>Width</source>
         <translation>Genişlik</translation>
     </message>
     <message>
+        <source>The bearing&apos;s length along its axis</source>
+        <translation>Rulmanın eksen boyunca uzunluğu</translation>
+    </message>
+    <message>
         <source>Flange</source>
         <translation>Flanş</translation>
+    </message>
+    <message>
+        <source>A flange round the outer race at the face on the plane</source>
+        <translation>Düzlemdeki yüzde dış bileziğin çevresinde bir flanş</translation>
     </message>
     <message>
         <source>Flange Diameter</source>
         <translation>Flanş çapı</translation>
     </message>
     <message>
+        <source>The flange&apos;s outside diameter, larger than the bearing&apos;s outside</source>
+        <translation>Flanşın dış çapı, rulmanın dış çapından büyük</translation>
+    </message>
+    <message>
         <source>Flange Thickness</source>
         <translation>Flanş Kalınlığı</translation>
     </message>
     <message>
+        <source>How thick the flange is along the axis, less than the width</source>
+        <translation>Flanşın eksen boyunca kalınlığı, genişlikten az</translation>
+    </message>
+    <message>
         <source>Radial Clearance</source>
         <translation>Radial boşluk</translation>
+    </message>
+    <message>
+        <source>The gap across the round faces between the elements and the races</source>
+        <translation>Elemanlarla bilezikler arasında yuvarlak yüzler boyunca boşluk</translation>
     </message>
     <message>
         <source>Printing</source>
@@ -9993,32 +10370,64 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Axial boşluk</translation>
     </message>
     <message>
+        <source>The gap along the axis at the sloped faces between the elements and the races</source>
+        <translation>Elemanlarla bilezikler arasında eğimli yüzlerde eksen boyunca boşluk</translation>
+    </message>
+    <message>
         <source>Element Gap</source>
         <translation>Element Farkı</translation>
+    </message>
+    <message>
+        <source>The smallest gap between two elements; empty: 0.6 mm, with airsoft balls room for the cage</source>
+        <translation>İki eleman arasındaki en küçük boşluk; boş: 0.6 mm, airsoft bilyelerde kafes için yer</translation>
     </message>
     <message>
         <source>Elements</source>
         <translation>Elementler</translation>
     </message>
     <message>
+        <source>How many elements, at least 3; empty: the most that fit</source>
+        <translation>Eleman sayısı, en az 3; boş: sığabilecek en fazla sayı</translation>
+    </message>
+    <message>
         <source>Element Diameter</source>
         <translation>Element çapı</translation>
+    </message>
+    <message>
+        <source>The elements&apos; largest diameter; empty: the largest that leaves the races their walls</source>
+        <translation>Elemanların en büyük çapı; boş: bileziklere duvarlarını bırakan en büyük çap</translation>
     </message>
     <message>
         <source>Chamfer</source>
         <translation>Pah</translation>
     </message>
     <message>
+        <source>The races&apos; chamfers at the bore and the outside</source>
+        <translation>Bileziklerin delikteki ve dış çaptaki pahları</translation>
+    </message>
+    <message>
         <source>Smallest Wall</source>
         <translation>En Küçük Duvar</translation>
+    </message>
+    <message>
+        <source>The thinnest wall a race, an element or the cage may have</source>
+        <translation>Bir bileziğin, elemanın veya kafesin sahip olabileceği en ince duvar</translation>
     </message>
     <message>
         <source>Flank Angle</source>
         <translation>Yan Açı</translation>
     </message>
     <message>
+        <source>The sloped faces&apos; angle from the axis: their overhang when printed with the axis vertical</source>
+        <translation>Eğimli yüzlerin eksenden açısı: eksen dikey basıldığında çıkıntı açıları</translation>
+    </message>
+    <message>
         <source>Operation</source>
         <translation>Operasyon</translation>
+    </message>
+    <message>
+        <source>New Component: a component of its own, named after the size. New Body: in the active component</source>
+        <translation>Yeni Bileşen: boyuta göre adlandırılan kendi bileşeni. Yeni Gövde: etkin bileşende</translation>
     </message>
     <message>
         <source>Pitch diameter %1</source>
@@ -10453,6 +10862,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Bileşenin gideceği yer: düzlem, nokta, yüzey veya profilin yan ya da sonu</translation>
     </message>
     <message>
+        <source>How the component&apos;s length is found: up to what it meets, typed, or to a face</source>
+        <translation>Bileşenin uzunluğunun nasıl bulunduğu: temas ettiği yere kadar, yazılan değer veya bir yüze kadar</translation>
+    </message>
+    <message>
         <source>The component&apos;s length: typed, in the box at the cursor, or dragged by its handle</source>
         <translation>Bileşenin uzunluğu: işaretleyicideki kutuda yazılmıştır veya eldiveniyle çekilmiştir</translation>
     </message>
@@ -10513,6 +10926,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Miter Açısı</translation>
     </message>
     <message>
+        <source>The end cut&apos;s angle from square, on the component Miter cuts</source>
+        <translation>Miter&apos;in kestiği bileşende uç kesimin dik açıdan sapma açısı</translation>
+    </message>
+    <message>
         <source>The distance from the reference From names; 0 is flush, or centered</source>
         <translation>Adlardan referansa olan mesafe; 0 düz veya merkezde</translation>
     </message>
@@ -10567,6 +10984,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Placement</source>
         <translation>Konumu</translation>
+    </message>
+    <message>
+        <source>What a click in Place On places the component on; Automatic: by where the click is</source>
+        <translation>Yerleştir&apos;de bir tıklamanın bileşeni üzerine yerleştirdiği öğe; Otomatik: tıklamanın yerine göre</translation>
     </message>
     <message>
         <source>Lines</source>
@@ -11393,6 +11814,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Son Tablo</translation>
     </message>
     <message>
+        <source>Where whole boards do not fill the span: the last one cut, or the gaps spread</source>
+        <translation>Tam tahtaların aralığı doldurmadığı yerde: sonuncunun kesilmesi veya boşlukların yayılması</translation>
+    </message>
+    <message>
         <source>Each member fastened to the members it stands on, reaches or crosses</source>
         <translation>Her uzuv, üzerinde durduğu uzuvlara bağlanır, uzar ya da geçebilir.</translation>
     </message>
@@ -11423,6 +11848,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>A member of the set</source>
         <translation>Bir set üyesi.</translation>
+    </message>
+    <message>
+        <source>A center distance for studs, joists or rafters, or a gap between deck, fence or cladding boards</source>
+        <translation>Dikme, kiriş veya çatı kirişleri için aks aralığı ya da zemin, çit veya kaplama tahtaları arasındaki boşluk</translation>
     </message>
     <message>
         <source>A fixed count, spread evenly over the span; 0: from the distance</source>
@@ -11467,8 +11896,24 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Bir duvarın başlangıcından uzunluğu (sonu onunla birlikte hareket eder); bir zeminin ilk tarafı</translation>
     </message>
     <message>
+        <source>A rectangular floor&apos;s second side, square to its first</source>
+        <translation>Dikdörtgen bir zeminin birinci kenarına dik ikinci kenarı</translation>
+    </message>
+    <message>
+        <source>The studs&apos;, joists&apos; or rafters&apos; center distance, from the start</source>
+        <translation>Dikme, kiriş veya çatı kirişlerinin başlangıçtan itibaren aks aralığı</translation>
+    </message>
+    <message>
+        <source>One top plate on the studs, or two, the second lying on the first</source>
+        <translation>Dikmelerin üzerinde bir üst plaka veya iki plaka, ikincisi birincinin üstünde</translation>
+    </message>
+    <message>
         <source>How the wall meets the walls it joins: Butt, Lapped plates or Straight</source>
         <translation>Duvarın bağlandığı duvarlarla nasıl buluştuğu: Çekme, Lapped plates veya Düz</translation>
+    </message>
+    <message>
+        <source>The roof&apos;s slope from the horizontal</source>
+        <translation>Çatının yataydan eğimi</translation>
     </message>
     <message>
         <source>The members&apos; size (studs, joists, rafters)</source>
@@ -11499,6 +11944,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Thickness</source>
         <translation>Kalınlık</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s thickness, for a sheet whose source leaves it open</source>
+        <translation>Kalınlığı kaynağında açık bırakılmış bir sac için sacın kalınlığı</translation>
     </message>
     <message>
         <source>Does not fit: %1</source>
@@ -11537,6 +11986,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Junction</translation>
     </message>
     <message>
+        <source>Where two profiles meet, to connect; a click near one in the view chooses it</source>
+        <translation>Bağlanacak iki profilin buluştuğu yer; görünümde birinin yakınına tıklamak onu seçer</translation>
+    </message>
+    <message>
         <source>Joinery: cut in the members</source>
         <translation>Marangozluk: elemanları kesin</translation>
     </message>
@@ -11573,8 +12026,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Somun ve vidalarla</translation>
     </message>
     <message>
+        <source>The connector&apos;s nuts and screws placed with it</source>
+        <translation>Bağlayıcının onunla birlikte yerleştirilen somunları ve vidaları</translation>
+    </message>
+    <message>
         <source>With End Machining</source>
         <translation>Son Makineleme ile</translation>
+    </message>
+    <message>
+        <source>The machining the connector needs cut into the profiles, such as a bore in an end</source>
+        <translation>Bağlayıcının profillere açılmasını gerektirdiği işleme, örneğin uçta bir delik</translation>
     </message>
     <message>
         <source>Puts the connector&apos;s legs the other way round between the profiles (F over the view)</source>
@@ -11683,6 +12144,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Kapalı: Çıkarılırlar. Açılmış: bağlantı noktası olmadan bağlanır.</translation>
     </message>
     <message>
+        <source>The connector&apos;s nuts or screws of one kind, to give another size</source>
+        <translation>Bağlayıcının aynı türden somunları veya vidaları, başka bir boyut vermek için</translation>
+    </message>
+    <message>
+        <source>The size every fastener of that kind takes, a row of its library component</source>
+        <translation>O türdeki her bağlantı elemanının aldığı boyut, kütüphane bileşeninin bir satırı</translation>
+    </message>
+    <message>
         <source>Pick a connector of the Build tab.</source>
         <translation>İnşa sekmesinin bir bağlantı noktasını seçin.</translation>
     </message>
@@ -11773,8 +12242,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Bir bileşenin uzunluğunu yürüttüğü bileşene bağlar ya da bir sayıya çevirir</translation>
     </message>
     <message>
+        <source>The Build component whose length is bound or detached</source>
+        <translation>Uzunluğu bağlı veya ayrık olan Yapım bileşeni</translation>
+    </message>
+    <message>
+        <source>Detached: a number. Bound: it follows the face it runs to when that moves</source>
+        <translation>Ayrık: bir sayı. Bağlı: ulaştığı yüz hareket ettiğinde onu izler</translation>
+    </message>
+    <message>
         <source>Value</source>
         <translation>Değer</translation>
+    </message>
+    <message>
+        <source>The detached component&apos;s length, from end A to end B</source>
+        <translation>Ayrık bileşenin A ucundan B ucuna uzunluğu</translation>
     </message>
     <message>
         <source>Bound To</source>
@@ -11857,6 +12338,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Kesilmek için sonuna yakın: sonları A ve B gösterir; Shift + tıklama birden uygulanır</translation>
     </message>
     <message>
+        <source>The component&apos;s end the cut and the machining are for; the click chooses it</source>
+        <translation>Kesimin ve işlemenin ait olduğu bileşen ucu; tıklama onu seçer</translation>
+    </message>
+    <message>
         <source>Joint</source>
         <translation>Bağlantı</translation>
     </message>
@@ -11907,6 +12392,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>A bore (tapped when a thread is given) in the chosen end; None takes the end machining away</source>
         <translation>Seçilmiş sonda bir delik (bir iplik verildiğinde tıkanır); Hiç kimse son makinelemeyi kaldırmaz.</translation>
+    </message>
+    <message>
+        <source>The bore&apos;s diameter; for a thread, its tap drill&apos;s</source>
+        <translation>Deliğin çapı; vida dişi için kılavuz matkabınınki</translation>
+    </message>
+    <message>
+        <source>How deep the bore goes into the end, from its end face</source>
+        <translation>Deliğin uç yüzünden itibaren uca ne kadar derine gittiği</translation>
     </message>
     <message>
         <source>Thread</source>
@@ -12001,6 +12494,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Bileşenler</translation>
     </message>
     <message>
+        <source>The components to turn a quarter turn about their axes</source>
+        <translation>Eksenleri etrafında çeyrek tur döndürülecek bileşenler</translation>
+    </message>
+    <message>
+        <source>The components to turn end for end</source>
+        <translation>Uçtan uca çevrilecek bileşenler</translation>
+    </message>
+    <message>
         <source>Pick components of the Build tab.</source>
         <translation>İnşa sekmesinin bileşenlerini seçin.</translation>
     </message>
@@ -12031,6 +12532,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Moves a component along its side or rail, or off the plane or face it is on</source>
         <translation>Bir bileşeni yan tarafı veya rayları boyunca, ya da üzerinde olduğu düzlemden veya yüzeyden uzaklaştırır</translation>
+    </message>
+    <message>
+        <source>The component to move: on a profile&apos;s side, a rail, a plane or a face</source>
+        <translation>Taşınacak bileşen: bir profilin yanında, bir rayda, bir düzlemde veya bir yüzde</translation>
     </message>
     <message>
         <source>The distance from the reference From names, or off the plane or face along its normal</source>
@@ -12103,6 +12608,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Outward: the plate past the end; Inward: the component cut back, the plate in its place</source>
         <translation>Dışarı: plaka sonun ötesinde; İçe doğru: bileşen geri kesilir, plak yerinde kalır</translation>
+    </message>
+    <message>
+        <source>The plate&apos;s thickness along the profile&apos;s axis</source>
+        <translation>Plakanın profilin ekseni boyunca kalınlığı</translation>
     </message>
     <message>
         <source>The plate set in from the outside of the section; 0: flush</source>
@@ -12289,20 +12798,40 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Bir araya dönen dişlileri hareketli bağlantılarla birleşik yerlere yerleştirir.</translation>
     </message>
     <message>
+        <source>Planets round a sun, gears in a row, a rack, two bevel gears, a worm or a crown gear</source>
+        <translation>Bir güneş dişli etrafında planetler, sıralı dişliler, bir kremayer, iki konik dişli, bir sonsuz vida veya bir taç dişli</translation>
+    </message>
+    <message>
         <source>Module</source>
         <translation>Modül</translation>
+    </message>
+    <message>
+        <source>The tooth size of every gear: the pitch is pi times it</source>
+        <translation>Her dişlinin diş boyutu: adım bunun pi katıdır</translation>
     </message>
     <message>
         <source>Face Width</source>
         <translation>Yüz Genişliği</translation>
     </message>
     <message>
+        <source>The gears&apos; width; a worm drive&apos;s wheel&apos;s, a crown gear&apos;s teeth along its radius</source>
+        <translation>Dişlilerin genişliği; sonsuz vida düzeninde çarkınki, taç dişlide dişlerinin yarıçap boyunca olanı</translation>
+    </message>
+    <message>
         <source>Sun Teeth</source>
         <translation>Güneş Dişleri</translation>
     </message>
     <message>
+        <source>The sun&apos;s teeth; the ring&apos;s follow from the sun&apos;s and the planets&apos;</source>
+        <translation>Güneş dişlinin dişleri; halka dişlinin dişleri güneşinkilerden ve planetlerinkilerden çıkar</translation>
+    </message>
+    <message>
         <source>Planet Teeth</source>
         <translation>Gezegen Dişleri</translation>
+    </message>
+    <message>
+        <source>The teeth of each planet</source>
+        <translation>Her planetin dişleri</translation>
     </message>
     <message>
         <source>Planets</source>
@@ -12341,6 +12870,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Pinion Dişleri</translation>
     </message>
     <message>
+        <source>The pinion&apos;s teeth; a crown drive&apos;s pinion has fewer than its crown gear</source>
+        <translation>Pinyonun dişleri; bir taç düzeninin pinyonu taç dişlisinden daha az dişlidir</translation>
+    </message>
+    <message>
         <source>Rack Teeth</source>
         <translation>Rack Dişleri</translation>
     </message>
@@ -12353,12 +12886,24 @@ Check the internet connection and open the tutorial again.</source>
         <translation>İlk dişler</translation>
     </message>
     <message>
+        <source>The teeth of the first bevel gear, the one on the placement&apos;s axis</source>
+        <translation>Birinci konik dişlinin dişleri, yerleşimin ekseni üzerindeki</translation>
+    </message>
+    <message>
         <source>Second Teeth</source>
         <translation>İkinci Dişleri</translation>
     </message>
     <message>
+        <source>The teeth of the second bevel gear, which the first meshes with</source>
+        <translation>İkinci konik dişlinin dişleri, birincinin kavradığı</translation>
+    </message>
+    <message>
         <source>Shaft Angle</source>
         <translation>Açısal</translation>
+    </message>
+    <message>
+        <source>The angle between the two bevel gears&apos; axes</source>
+        <translation>İki konik dişlinin eksenleri arasındaki açı</translation>
     </message>
     <message>
         <source>Starts</source>
@@ -12371,6 +12916,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Wheel Teeth</source>
         <translation>Tekerlek Dişleri</translation>
+    </message>
+    <message>
+        <source>The wheel&apos;s teeth; the ratio is these over the worm&apos;s starts</source>
+        <translation>Çarkın dişleri; oran, bunların sonsuz vidanın ağız sayısına bölümüdür</translation>
     </message>
     <message>
         <source>Lead Angle</source>
@@ -12401,6 +12950,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Basınç Açısı</translation>
     </message>
     <message>
+        <source>The angle of the tooth flanks, the same for every gear of the drive</source>
+        <translation>Diş yanaklarının açısı, düzenin her dişlisi için aynı</translation>
+    </message>
+    <message>
         <source>Helical Teeth</source>
         <translation>Sarmal Dişleri</translation>
     </message>
@@ -12413,6 +12966,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Sarmal Açısı</translation>
     </message>
     <message>
+        <source>The angle of the helical teeth to the axis</source>
+        <translation>Helisel dişlerin eksene açısı</translation>
+    </message>
+    <message>
         <source>Left-handed</source>
         <translation>Sol el.</translation>
     </message>
@@ -12423,6 +12980,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Backlash</source>
         <translation>Backlash</translation>
+    </message>
+    <message>
+        <source>The play in each mesh: every tooth is thinner by half of it</source>
+        <translation>Her kavramadaki boşluk: her diş bunun yarısı kadar incedir</translation>
     </message>
     <message>
         <source>Sun Bore</source>
@@ -12471,6 +13032,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Wall Thickness</source>
         <translation>Duvar Kalınlığı</translation>
+    </message>
+    <message>
+        <source>The casing&apos;s wall; empty: twice the module, at least 3 mm</source>
+        <translation>Muhafazanın duvarı; boş: modülün iki katı, en az 3 mm</translation>
     </message>
     <message>
         <source>Clearance</source>
@@ -12715,6 +13280,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Ortasından yan tarafa</translation>
     </message>
     <message>
+        <source>Turns the component in quarter turns about the side&apos;s normal</source>
+        <translation>Bileşeni yüzün normali etrafında çeyrek turlarla döndürür</translation>
+    </message>
+    <message>
         <source>End for end along the profile</source>
         <translation>Profilin her tarafı.</translation>
     </message>
@@ -12735,6 +13304,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Rivet çekirdeğinin başı: düz bir koltuk veya ince azaltılmış biri</translation>
     </message>
     <message>
+        <source>What the rivet nuts set in the tube&apos;s wall are made of</source>
+        <translation>Borunun duvarına yerleştirilen perçin somunların malzemesi</translation>
+    </message>
+    <message>
+        <source>How deep the profile&apos;s holes go into it from the side&apos;s face</source>
+        <translation>Profilin deliklerinin kenar yüzünden içeri ne kadar derine gittiği</translation>
+    </message>
+    <message>
         <source>Screws</source>
         <translation>Screws</translation>
     </message>
@@ -12745,6 +13322,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Washer</source>
         <translation>Pul</translation>
+    </message>
+    <message>
+        <source>A washer under each screw&apos;s head; none under a countersunk head</source>
+        <translation>Her vidanın başının altında bir pul; havşa başlı vidada yok</translation>
     </message>
     <message>
         <source>Nut</source>
@@ -12835,6 +13416,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Ahşap panellerden yapılmış ve ahşap bağlantılarla birleştirilmiş bir dolap, kutu veya çekmece</translation>
     </message>
     <message>
+        <source>What the panels make: a cabinet with shelves, a box, or a drawer with its front</source>
+        <translation>Panellerin yaptığı: raflı bir dolap, bir kutu veya önlü bir çekmece</translation>
+    </message>
+    <message>
         <source>Outside, from side to side</source>
         <translation>Dışarıda, yan yana</translation>
     </message>
@@ -12857,6 +13442,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>How deep the dados, rabbets and grooves are; empty: a third of the thickness</source>
         <translation>Ne kadar derin dairelerin, çizgilerin ve çukurların; boş: kalınlığının üçte biri</translation>
+    </message>
+    <message>
+        <source>The panels&apos; material; None: they keep the material they have</source>
+        <translation>Panellerin malzemesi; Hiçbiri: sahip oldukları malzemeyi korurlar</translation>
     </message>
     <message>
         <source>Drawers</source>
@@ -12887,12 +13476,24 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Geri!</translation>
     </message>
     <message>
+        <source>A back panel set in rabbets at the sides&apos; back edges, or none</source>
+        <translation>Yanların arka kenarlarındaki rabetlere oturan bir arka panel veya yok</translation>
+    </message>
+    <message>
         <source>Back Thickness</source>
         <translation>Arka Kalınlığı</translation>
     </message>
     <message>
+        <source>The back panel&apos;s thickness, from the front to the back</source>
+        <translation>Arka panelin kalınlığı, önden arkaya</translation>
+    </message>
+    <message>
         <source>Doors</source>
         <translation>Kapı.</translation>
+    </message>
+    <message>
+        <source>Door panels over the front, as thick as the panels</source>
+        <translation>Ön tarafta, panellerle aynı kalınlıkta kapı panelleri</translation>
     </message>
     <message>
         <source>Door Gap</source>
@@ -12915,12 +13516,24 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Alt</translation>
     </message>
     <message>
+        <source>The bottom held all round: in a groove above the walls&apos; lower edge, or in a rabbet flush with it</source>
+        <translation>Her tarafta tutulan taban: duvarların alt kenarının üstündeki bir oluğa veya onunla aynı hizada bir rabete</translation>
+    </message>
+    <message>
         <source>Bottom Thickness</source>
         <translation>Alt Kalınlığı</translation>
     </message>
     <message>
+        <source>The bottom panel&apos;s thickness, apart from the walls&apos;; its groove or rabbet fits it</source>
+        <translation>Taban panelinin kalınlığı, duvarlarınkinden ayrı; oluğu veya rabeti buna uyar</translation>
+    </message>
+    <message>
         <source>Lid</source>
         <translation>Üyeler</translation>
+    </message>
+    <message>
+        <source>A lid on the top, lifted off or hinged, or sliding in grooves out of the front</source>
+        <translation>Üstte bir kapak, çıkarılabilir veya menteşeli ya da önden oluklarda kayan</translation>
     </message>
     <message>
         <source>Lid Thickness</source>
@@ -13007,6 +13620,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Şekil</translation>
     </message>
     <message>
+        <source>The shape of every cell; Polygon: as many sides as Sides</source>
+        <translation>Her hücrenin şekli; Çokgen: Kenarları kadar kenar</translation>
+    </message>
+    <message>
         <source>Sides</source>
         <translation>Kenarları</translation>
     </message>
@@ -13038,6 +13655,18 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Extent</source>
         <translation>Boyut</translation>
+    </message>
+    <message>
+        <source>Distance: the cells cut as deep as Depth. Through All: through the bodies</source>
+        <translation>Uzaklık: hücreler Derinlik kadar derin keser. Tümünü Geç: gövdelerin içinden</translation>
+    </message>
+    <message>
+        <source>How deep the cells cut from the sketch plane; Symmetric: to each side</source>
+        <translation>Hücrelerin çizim düzleminden ne kadar derin kestiği; Simetrik: her iki yana</translation>
+    </message>
+    <message>
+        <source>One Side: into the face the sketch lies on, or flipped. Symmetric: both sides</source>
+        <translation>Tek taraflı: çizimin üzerinde durduğu yüzün içine veya ters çevrilmiş. Simetrik: her iki taraf</translation>
     </message>
     <message>
         <source>Cut along the sketch normal instead of into the face</source>
@@ -13296,6 +13925,18 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Bir gövdenin kenarlarını ve yüzlerini seç.</translation>
     </message>
     <message>
+        <source>Whether the shape makes a new body or joins, cuts or intersects the bodies under Objects</source>
+        <translation>Şeklin yeni bir gövde mi yaptığı, yoksa Nesneler altındaki gövdelere mi birleştiği, onları mı kestiği ya da onlarla mı kesiştiği</translation>
+    </message>
+    <message>
+        <source>The bodies the shape joins, cuts or intersects; none picked: all eligible bodies</source>
+        <translation>Şeklin birleştirdiği, kestiği veya kesiştiği gövdeler; hiçbiri seçilmezse: uygun tüm gövdeler</translation>
+    </message>
+    <message>
+        <source>Select body edges alone, without profiles or curves.</source>
+        <translation>Profil veya eğri olmadan yalnızca gövde kenarlarını seçin.</translation>
+    </message>
+    <message>
         <source>Select edges of one body.</source>
         <translation>Bir gövdenin kenarlarını seç.</translation>
     </message>
@@ -13330,6 +13971,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Body Extent</source>
         <translation>Gövde Uzunluğu</translation>
+    </message>
+    <message>
+        <source>To Body: ends at the first face of the body reached. Through Body: at its last one</source>
+        <translation>Gövdeye: ulaşılan gövdenin ilk yüzünde biter. Gövdenin içinden: son yüzünde</translation>
     </message>
     <message>
         <source>%1 is in %2: pick a plane of %3, or a face of %2.</source>
@@ -13384,16 +14029,32 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Bölme Tipi</translation>
     </message>
     <message>
+        <source>How the sketch curves cut: swept along their sketch&apos;s normal or along a vector</source>
+        <translation>Çizim eğrilerinin nasıl kestiği: çizimin normali boyunca veya bir vektör boyunca süpürülürler</translation>
+    </message>
+    <message>
         <source>Direction X</source>
         <translation>X yönünde</translation>
+    </message>
+    <message>
+        <source>The sweep vector&apos;s X value; only the vector&apos;s direction counts, not its length</source>
+        <translation>Süpürme vektörünün X değeri; yalnızca vektörün yönü sayılır, uzunluğu değil</translation>
     </message>
     <message>
         <source>Direction Y</source>
         <translation>Y yönünde</translation>
     </message>
     <message>
+        <source>The sweep vector&apos;s Y value; only the vector&apos;s direction counts, not its length</source>
+        <translation>Süpürme vektörünün Y değeri; yalnızca vektörün yönü sayılır, uzunluğu değil</translation>
+    </message>
+    <message>
         <source>Direction Z</source>
         <translation>Yön Z</translation>
+    </message>
+    <message>
+        <source>The sweep vector&apos;s Z value; only the vector&apos;s direction counts, not its length</source>
+        <translation>Süpürme vektörünün Z değeri; yalnızca vektörün yönü sayılır, uzunluğu değil</translation>
     </message>
     <message>
         <source>The direction is zero.</source>
@@ -13808,6 +14469,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Kesir yerine yolun uzunluğu</translation>
     </message>
     <message>
+        <source>The distance along the path from its start</source>
+        <translation>Yol boyunca başlangıçtan uzaklık</translation>
+    </message>
+    <message>
         <source>Reverse Normal</source>
         <translation>Ters Normal</translation>
     </message>
@@ -13938,12 +14603,24 @@ Check the internet connection and open the tutorial again.</source>
         <translation>X</translation>
     </message>
     <message>
+        <source>The point&apos;s distance from the origin along its X axis</source>
+        <translation>Noktanın orijinden X ekseni boyunca uzaklığı</translation>
+    </message>
+    <message>
         <source>Y</source>
         <translation>Y</translation>
     </message>
     <message>
+        <source>The point&apos;s distance from the origin along its Y axis</source>
+        <translation>Noktanın orijinden Y ekseni boyunca uzaklığı</translation>
+    </message>
+    <message>
         <source>Z</source>
         <translation>Z</translation>
+    </message>
+    <message>
+        <source>The point&apos;s distance from the origin along its Z axis</source>
+        <translation>Noktanın orijinden Z ekseni boyunca uzaklığı</translation>
     </message>
     <message>
         <source>Add Point</source>
@@ -14332,6 +15009,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Kareden, 0&apos;dan 90 dereceye kadar; 0 kare bir son</translation>
     </message>
     <message>
+        <source>The section&apos;s axis the end&apos;s cut turns about, and which way it leans</source>
+        <translation>Ucun kesiminin etrafında döndüğü kesitin ekseni ve hangi yöne eğildiği</translation>
+    </message>
+    <message>
         <source>Which way the panel&apos;s wood grain runs, in the view and the cut list</source>
         <translation>Panelin ahşap tabakasının görüntüde ve kesim listesinde hangi yönde ilerlediği</translation>
     </message>
@@ -14394,6 +15075,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Tool Diameter</source>
         <translation>Araç çapı</translation>
+    </message>
+    <message>
+        <source>The router bit&apos;s diameter: each relief is a round cut as wide as the bit</source>
+        <translation>Freze ucunun çapı: her tahliye, uç kadar geniş yuvarlak bir kesimdir</translation>
     </message>
     <message>
         <source>Extra</source>
@@ -14500,8 +15185,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Oranı</translation>
     </message>
     <message>
+        <source>The first gear&apos;s teeth to the second&apos;s, as 1 : 2</source>
+        <translation>Birinci dişlinin dişlerinin ikincininkilere oranı, 1 : 2 olarak</translation>
+    </message>
+    <message>
         <source>Gears</source>
         <translation>Dişliler.</translation>
+    </message>
+    <message>
+        <source>The pairs that fit, the best first: the chosen one shows in the view</source>
+        <translation>Uyan çiftler, en iyisi ilk: seçilen çift görünümde gösterilir</translation>
     </message>
     <message>
         <source>Center distance</source>
@@ -14524,16 +15217,48 @@ Check the internet connection and open the tutorial again.</source>
         <translation>İkinci Ortak</translation>
     </message>
     <message>
+        <source>The kind of teeth the list takes; Crown: a crown gear and its spur pinion</source>
+        <translation>Listenin aldığı diş türü; Taç: bir taç dişli ve düz pinyonu</translation>
+    </message>
+    <message>
+        <source>The pressure angle of the teeth the list takes; 20° is the usual one</source>
+        <translation>Listenin aldığı dişlerin basınç açısı; 20° olağan olandır</translation>
+    </message>
+    <message>
         <source>Modules</source>
         <translation>Modüller</translation>
+    </message>
+    <message>
+        <source>All Standard: every standard module. From To: only the modules in a range</source>
+        <translation>Tüm Standartlar: her standart modül. Gönderici: yalnızca bir aralıktaki modüller</translation>
+    </message>
+    <message>
+        <source>The smallest module the list takes</source>
+        <translation>Listenin aldığı en küçük modül</translation>
     </message>
     <message>
         <source>To</source>
         <translation>İki.</translation>
     </message>
     <message>
+        <source>The largest module the list takes</source>
+        <translation>Listenin aldığı en büyük modül</translation>
+    </message>
+    <message>
+        <source>How wide the gears are along their axes; a crown gear&apos;s: its teeth&apos;s length</source>
+        <translation>Dişlilerin eksenleri boyunca genişliği; taç dişlide: dişlerinin uzunluğu</translation>
+    </message>
+    <message>
         <source>Bore Clearance</source>
         <translation>Boşluk</translation>
+    </message>
+    <message>
+        <source>Added to the shaft&apos;s diameter for the bore of a gear on a shaft</source>
+        <translation>Mil üzerindeki bir dişlinin deliği için milin çapına eklenir</translation>
+    </message>
+    <message>
+        <source>New Component: each gear a component of its own. New Body: two bodies of the active component</source>
+        <translation>Yeni Bileşen: her dişli kendi bileşeni. Yeni Gövde: etkin bileşenin iki gövdesi</translation>
     </message>
     <message>
         <source>Profile shift %1</source>
@@ -14560,12 +15285,24 @@ Check the internet connection and open the tutorial again.</source>
         <translation>İkinci rulman şaftı veya ekseni</translation>
     </message>
     <message>
+        <source>The first pulley&apos;s teeth to the second&apos;s, as 1 : 2</source>
+        <translation>Birinci kasnağın dişlerinin ikincininkilere oranı, 1 : 2 olarak</translation>
+    </message>
+    <message>
         <source>Belt Profile</source>
         <translation>Kemer Profili</translation>
     </message>
     <message>
+        <source>The timing belt&apos;s tooth profile and pitch, which the pulleys are made for</source>
+        <translation>Kasnakların yapıldığı triger kayışının diş profili ve adımı</translation>
+    </message>
+    <message>
         <source>Pulleys</source>
         <translation>Kazıklar</translation>
+    </message>
+    <message>
+        <source>The pulley pairs that fit, the best first, with the nearest belt and its travel</source>
+        <translation>Uyan kasnak çiftleri, en iyisi ilk, en yakın kayış ve yolu ile</translation>
     </message>
     <message>
         <source>Belt</source>
@@ -14582,6 +15319,18 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Belt Width</source>
         <translation>Kemer Genişlik</translation>
+    </message>
+    <message>
+        <source>The width of the belt the pulleys are made for</source>
+        <translation>Kasnakların yapıldığı kayışın genişliği</translation>
+    </message>
+    <message>
+        <source>Added to the shaft&apos;s diameter for the bore of a pulley on a shaft</source>
+        <translation>Mil üzerindeki bir kasnağın deliği için milin çapına eklenir</translation>
+    </message>
+    <message>
+        <source>New Component: each pulley a component of its own. New Body: two bodies of the active component</source>
+        <translation>Yeni Bileşen: her kasnak kendi bileşeni. Yeni Gövde: etkin bileşenin iki gövdesi</translation>
     </message>
     <message>
         <source>Belt length %1</source>
@@ -14652,6 +15401,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Kabartılacak yüz ya da üzerine izdüşüm alınacak tek gövdenin yüzleri; yok: çizim düzlemi</translation>
     </message>
     <message>
+        <source>How far the profiles are raised from the face or sunk into it</source>
+        <translation>Profillerin yüzden ne kadar yükseltildiği veya yüze ne kadar gömüldüğü</translation>
+    </message>
+    <message>
         <source>Raised and joined, sunk and cut, or raised as a new body or component</source>
         <translation>Yükseltilip birleştirilir, gömülüp kesilir ya da yeni bir gövde veya bileşen olarak yükseltilir</translation>
     </message>
@@ -14700,6 +15453,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Bir olaydaki bir bileşen ya da gövdeler; hiç: aktif bileşen ve içinde yerleştirilmiş bileşenler</translation>
     </message>
     <message>
+        <source>A skin of flat faces around the source, or the smallest box holding it</source>
+        <translation>Kaynağı saran düz yüzlerden bir kabuk ya da onu içeren en küçük kutu</translation>
+    </message>
+    <message>
         <source>Automatic Detail Size</source>
         <translation>Otomatik Detay Boyutu</translation>
     </message>
@@ -14714,6 +15471,78 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Gaps and holes narrower than this are closed over; wider openings stay open</source>
         <translation>Bundan daha dar boşluklar ve delikler kapatılıyor; geniş açıklıklar açık kalıyor.</translation>
+    </message>
+    <message>
+        <source>The plane, flat face or coordinate system the box is square to; none: the component&apos;s axes</source>
+        <translation>Kutunun hizalandığı düzlem, düz yüz veya koordinat sistemi; yok: bileşenin eksenleri</translation>
+    </message>
+    <message>
+        <source>How far the box stands off the source on every side</source>
+        <translation>Kutunun her tarafta kaynaktan ne kadar uzakta durduğu</translation>
+    </message>
+    <message>
+        <source>Offset per Side</source>
+        <translation>Taraf Başına Öteleme</translation>
+    </message>
+    <message>
+        <source>A different offset on each of the box&apos;s six sides</source>
+        <translation>Kutunun altı kenarının her birinde farklı bir öteleme</translation>
+    </message>
+    <message>
+        <source>Low X Offset</source>
+        <translation>Düşük X Ötelemesi</translation>
+    </message>
+    <message>
+        <source>How far the box&apos;s side at the lowest X of its frame stands off the source</source>
+        <translation>Kutunun çerçevesinin en düşük X değerindeki kenarının kaynaktan ne kadar uzakta durduğu</translation>
+    </message>
+    <message>
+        <source>High X Offset</source>
+        <translation>Yüksek X Ötelemesi</translation>
+    </message>
+    <message>
+        <source>How far the box&apos;s side at the highest X of its frame stands off the source</source>
+        <translation>Kutunun çerçevesinin en yüksek X değerindeki kenarının kaynaktan ne kadar uzakta durduğu</translation>
+    </message>
+    <message>
+        <source>Low Y Offset</source>
+        <translation>Düşük Y Ötelemesi</translation>
+    </message>
+    <message>
+        <source>How far the box&apos;s side at the lowest Y of its frame stands off the source</source>
+        <translation>Kutunun çerçevesinin en düşük Y değerindeki kenarının kaynaktan ne kadar uzakta durduğu</translation>
+    </message>
+    <message>
+        <source>High Y Offset</source>
+        <translation>Yüksek Y Ötelemesi</translation>
+    </message>
+    <message>
+        <source>How far the box&apos;s side at the highest Y of its frame stands off the source</source>
+        <translation>Kutunun çerçevesinin en yüksek Y değerindeki kenarının kaynaktan ne kadar uzakta durduğu</translation>
+    </message>
+    <message>
+        <source>Low Z Offset</source>
+        <translation>Düşük Z Ötelemesi</translation>
+    </message>
+    <message>
+        <source>How far the box&apos;s side at the lowest Z of its frame stands off the source</source>
+        <translation>Kutunun çerçevesinin en düşük Z değerindeki kenarının kaynaktan ne kadar uzakta durduğu</translation>
+    </message>
+    <message>
+        <source>High Z Offset</source>
+        <translation>Yüksek Z Ötelemesi</translation>
+    </message>
+    <message>
+        <source>How far the box&apos;s side at the highest Z of its frame stands off the source</source>
+        <translation>Kutunun çerçevesinin en yüksek Z değerindeki kenarının kaynaktan ne kadar uzakta durduğu</translation>
+    </message>
+    <message>
+        <source>Round To</source>
+        <translation>Yuvarlama Değeri</translation>
+    </message>
+    <message>
+        <source>Each size rounded up to a multiple of this, evenly on both sides; 0 mm: as it is</source>
+        <translation>Her boyut bunun bir katına yukarı yuvarlanır, her iki tarafa eşit dağıtılır; 0 mm: olduğu gibi</translation>
     </message>
     <message>
         <source>Pick one component, or bodies of one occurrence.</source>
@@ -14764,6 +15593,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Her ara için bir boyut; o olmadan büyüklükleri serbesttir</translation>
     </message>
     <message>
+        <source>The size of each interval, the value of the common spacing dimension</source>
+        <translation>Her aralığın boyutu, ortak aralık ölçüsünün değeri</translation>
+    </message>
+    <message>
         <source>Pick at least three points, circles, arcs or lines.</source>
         <translation>En az üç nokta, çember, yarık veya çizgi seçin.</translation>
     </message>
@@ -14800,6 +15633,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Eşit boşluk nesneleri, sıralama, ölçüm ve boşlukları değiştirir</translation>
     </message>
     <message>
+        <source>The equal spacing to change: its constraint, or one of its objects</source>
+        <translation>Değiştirilecek eşit aralık: kısıtlaması veya nesnelerinden biri</translation>
+    </message>
+    <message>
         <source>Pick an equal spacing&apos;s symbol or one of its objects.</source>
         <translation>Bir eşit boşluk sembolü veya onun nesnelerinden birini seçin.</translation>
     </message>
@@ -14816,6 +15653,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Tarayıcının bileşenleri, ya da yerleştirdikleri gövdeler</translation>
     </message>
     <message>
+        <source>The assembly&apos;s X, Y or Z the components move along, or Picked Geometry</source>
+        <translation>Bileşenlerin boyunca hareket ettiği montajın X, Y veya Z ekseni ya da Seçilmiş Geometri</translation>
+    </message>
+    <message>
         <source>Direction Geometry</source>
         <translation>Yön Geometrisi</translation>
     </message>
@@ -14824,8 +15665,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Bir kenar, bir eksen, bir yüzey veya düzlem: ona göre ya da normaline göre</translation>
     </message>
     <message>
+        <source>How far the components move along the direction</source>
+        <translation>Bileşenlerin yön boyunca ne kadar hareket ettiği</translation>
+    </message>
+    <message>
         <source>Axis</source>
         <translation>Eksen</translation>
+    </message>
+    <message>
+        <source>The assembly&apos;s X, Y or Z the components turn about, or Picked Geometry</source>
+        <translation>Bileşenlerin etrafında döndüğü montajın X, Y veya Z ekseni ya da Seçilmiş Geometri</translation>
     </message>
     <message>
         <source>Axis Geometry</source>
@@ -14834,6 +15683,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>An edge, an axis, a round face or a plane to turn about</source>
         <translation>Döndürülecek bir kenar, eksen, yuvarlak yüzey veya düzlem</translation>
+    </message>
+    <message>
+        <source>How far the components turn about the axis</source>
+        <translation>Bileşenlerin eksen etrafında ne kadar döndüğü</translation>
     </message>
     <message>
         <source>Trail Lines</source>
@@ -15008,20 +15861,28 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Profillerin ya da duvarların eğrileri boyunca bir katı</translation>
     </message>
     <message>
-        <source>Profiles, one planar face or curves of sketches; for a thin extrusion, also body edges</source>
-        <translation>Profiller, bir düzlemsel yüz ya da çizimlerin eğrileri; ince bir ekstrüzyon için gövde kenarları</translation>
+        <source>Profiles, one planar face, curves of sketches, or edges of one body</source>
+        <translation>Profiller, tek bir düzlemsel yüz, eskiz eğrileri veya tek bir gövdenin kenarları</translation>
     </message>
     <message>
-        <source>Extrude takes the areas of profiles or a face. Thin Extrude follows body edges: set Type to Thin Extrude to select them.</source>
-        <translation>Çıkar profillerin veya yüzlerin alanlarını alır. İnce Çıkar gövde kenarlarını takip eder: bunları seçmek için Tipi İnce Çıkarma&apos;ya ayarlayın.</translation>
+        <source>Profiles holds edges of another body: select edges of one body.</source>
+        <translation>Profiller başka bir gövdenin kenarlarını içeriyor: tek bir gövdenin kenarlarını seçin.</translation>
     </message>
     <message>
-        <source>Profiles holds edges of another body: walls follow edges of one body.</source>
-        <translation>Profiller başka bir gövdenin kenarlarını tutar: duvarlar bir gövdenin kenarını takip eder.</translation>
+        <source>An extrusion of edges starts at the edges&apos; plane or an offset from it.</source>
+        <translation>Kenarların çıkarılması, kenarların düzleminde veya ondan bir ofsetle başlar.</translation>
+    </message>
+    <message>
+        <source>Profiles of one sketch, one planar face, sketch curves that close, or edges of one body</source>
+        <translation>Tek bir eskizin profilleri, tek bir düzlemsel yüz, kapanan eskiz eğrileri veya tek bir gövdenin kenarları</translation>
     </message>
     <message>
         <source>Profiles holds sketch items or a face, which body edges do not join: clear Profiles first.</source>
         <translation>Profiller, gövde kenarlarının birleşmediği çizim öğeleri veya bir yüz içerir: önce Profiles&apos;ı temizleyin.</translation>
+    </message>
+    <message>
+        <source>How far the profiles go from the start along the arrow; negative: the other way</source>
+        <translation>Profillerin başlangıçtan ok boyunca ne kadar gittiği; negatif: ters yönde</translation>
     </message>
     <message>
         <source>Profiles holds body edges, which go alone: clear Profiles first.</source>
@@ -15056,6 +15917,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Profillerin başlayacağı düzlem, yüzey, nokta veya doğru çizgi</translation>
     </message>
     <message>
+        <source>One Side, Two Sides with an extent each, or Symmetric: the same both ways</source>
+        <translation>Tek taraflı, her biri kendi uzantısıyla İki Yüzlü veya Simetrik: her iki yönde aynı</translation>
+    </message>
+    <message>
         <source>Wrap Onto</source>
         <translation>Dönüştürme</translation>
     </message>
@@ -15068,6 +15933,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Ölçüm</translation>
     </message>
     <message>
+        <source>Half Length: Distance goes each way from the start. Whole Length: it is the total</source>
+        <translation>Yarı Uzunluk: Uzaklık başlangıçtan her yöne gider. Tüm Uzunluk: toplamdır</translation>
+    </message>
+    <message>
         <source>Wall Location</source>
         <translation>Duvar Konumu</translation>
     </message>
@@ -15076,12 +15945,24 @@ Check the internet connection and open the tutorial again.</source>
         <translation>1. taraf profilin malzemesinden uzakta ya da açık bir eğrinin sağında yer alır</translation>
     </message>
     <message>
+        <source>How thick the thin wall along the profile&apos;s curves is</source>
+        <translation>Profilin eğrileri boyunca ince duvarın kalınlığı</translation>
+    </message>
+    <message>
         <source>Wall Location 2</source>
         <translation>Duvar Konumu 2</translation>
     </message>
     <message>
+        <source>The second side&apos;s wall: Side 1 lies away from the profile&apos;s material</source>
+        <translation>İkinci tarafın duvarı: Sayfa 1 profilin malzemesinden uzakta durur</translation>
+    </message>
+    <message>
         <source>Wall Thickness 2</source>
         <translation>Duvar Kalınlığı 2</translation>
+    </message>
+    <message>
+        <source>How thick the thin wall of the second side is</source>
+        <translation>İkinci tarafın ince duvarının kalınlığı</translation>
     </message>
     <message>
         <source>Local Bodies</source>
@@ -15102,10 +15983,6 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Extrude takes a planar face; the selected face is not planar.</source>
         <translation>Extrude düz bir yüze sahiptir; seçilen yüz düz değildir.</translation>
-    </message>
-    <message>
-        <source>Extrude takes the areas of profiles or a face; set Type to Thin Extrude to follow body edges.</source>
-        <translation>Çıkar profil veya yüz alanlarını alır; gövde kenarlarını takip etmek için Tipi İnce Çıkar&apos;a ayarlayın.</translation>
     </message>
     <message>
         <source>Select body edges alone, without profiles, curves or a face.</source>
@@ -15148,10 +16025,6 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Bir yüzeyin ekstrüzyonu yüzde veya ondan bir offset&apos;te başlar.</translation>
     </message>
     <message>
-        <source>Walls along edges start at the edges&apos; plane or an offset from it.</source>
-        <translation>Kenarları boyunca duvarlar, kenarların düzleminde veya ondan bir sapma ile başlar.</translation>
-    </message>
-    <message>
         <source>To Next starts at the profile plane or an offset from it.</source>
         <translation>To Next profil düzleminde veya ondan bir offset&apos;te başlar.</translation>
     </message>
@@ -15172,12 +16045,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Bir eksen etrafındaki çizim profillerini bir katıya dönüştürür</translation>
     </message>
     <message>
-        <source>Profiles of one sketch, or one planar face, or sketch curves that close, of one sketch or several</source>
-        <translation>Bir çizim ya da bir düzlem yüzeyinin profilleri, ya da bir çizim veya daha fazlasının kapanan çizim eğrileri</translation>
-    </message>
-    <message>
         <source>A sketch line, an origin or construction axis, a straight edge, or a cylindrical face</source>
         <translation>Bir çizim çizgisi, bir başlangıç veya yapı eksenleri, düz bir kenar ya da silindir yüzey</translation>
+    </message>
+    <message>
+        <source>Full: a whole turn. Angle: by the angles below. To Object: up to a plane, face or body</source>
+        <translation>Tam: tam tur. Açı: aşağıdaki açılara göre. Nesne: bir düzleme, yüze veya gövdeye kadar</translation>
+    </message>
+    <message>
+        <source>One Side, Two Sides with an angle each, or Symmetric: Angle to each side</source>
+        <translation>Tek taraflı, her biri kendi açısıyla İki Yüzlü veya Simetrik: her iki yana Açı</translation>
     </message>
     <message>
         <source>Right-handed about the axis; negative turns the other way</source>
@@ -15188,12 +16065,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Açı2</translation>
     </message>
     <message>
+        <source>How far side two turns, the other way about the axis; negative: it ends past the profile</source>
+        <translation>İkinci tarafın eksen etrafında ters yönde ne kadar döndüğü; negatif: profilin ötesinde biter</translation>
+    </message>
+    <message>
         <source>Project Axis</source>
         <translation>Proje Ekseni</translation>
     </message>
     <message>
         <source>Revolve about the axis projected into the sketch plane</source>
         <translation>Skeç düzlemine projelenmiş eksen etrafında dön</translation>
+    </message>
+    <message>
+        <source>A revolution of edges does not project its axis.</source>
+        <translation>Kenarların döndürülmesi eksenini izdüşürmez.</translation>
     </message>
     <message>
         <source>Revolve takes a planar face of a solid or surface body; the selected face is a mesh body&apos;s (triangles without surfaces).</source>
@@ -15240,16 +16125,36 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Tangent zinciri</translation>
     </message>
     <message>
+        <source>Also remove the faces joined to the picked ones through smooth edges</source>
+        <translation>Seçilenlere düzgün kenarlarla bağlı yüzleri de kaldır</translation>
+    </message>
+    <message>
+        <source>Where the wall goes: inside the body, outside it, or both</source>
+        <translation>Duvarın gittiği yer: gövdenin içinde, dışında veya her ikisinde</translation>
+    </message>
+    <message>
         <source>Inside Thickness</source>
         <translation>İç Kalınlık</translation>
+    </message>
+    <message>
+        <source>The wall&apos;s thickness inside the body&apos;s faces</source>
+        <translation>Duvarın gövdenin yüzlerinin içindeki kalınlığı</translation>
     </message>
     <message>
         <source>Outside Thickness</source>
         <translation>Dış Kalınlık</translation>
     </message>
     <message>
+        <source>The wall&apos;s thickness outside the body&apos;s faces</source>
+        <translation>Duvarın gövdenin yüzlerinin dışındaki kalınlığı</translation>
+    </message>
+    <message>
         <source>Shell Type</source>
         <translation>Shell Tipi</translation>
+    </message>
+    <message>
+        <source>Rounded rounds the outer corners of an outside wall; Sharp keeps them sharp</source>
+        <translation>Yuvarlak, dış duvarın dış köşelerini yuvarlar; Açık bunları keskin tutar</translation>
     </message>
     <message>
         <source>Own Thickness</source>
@@ -15262,6 +16167,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Faces whose wall has this thickness</source>
         <translation>Duvarları bu kadar kalın olan yüzler</translation>
+    </message>
+    <message>
+        <source>These faces&apos; wall thickness inside the body</source>
+        <translation>Bu yüzlerin gövdenin içindeki duvar kalınlığı</translation>
+    </message>
+    <message>
+        <source>These faces&apos; wall thickness outside the body</source>
+        <translation>Bu yüzlerin gövdenin dışındaki duvar kalınlığı</translation>
     </message>
     <message>
         <source>Add Faces</source>
@@ -15300,6 +16213,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Bir düzlemin normali, bir kenarın yönü veya yuvarlak bir yüzün ekseni; yok: düzlemin normali</translation>
     </message>
     <message>
+        <source>The faces to tilt about where they meet the plane</source>
+        <translation>Düzlemle buluştukları yerde eğilecek yüzler</translation>
+    </message>
+    <message>
         <source>Fixed Edges</source>
         <translation>Sabit kenarlar</translation>
     </message>
@@ -15320,6 +16237,18 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Taslak Kenarları</translation>
     </message>
     <message>
+        <source>One Side, Two Sides: the other side by Angle 2, or Symmetric: both by Angle</source>
+        <translation>Tek taraflı, İki Yüzlü: diğer taraf Açı2 ile veya Simetrik: ikisi de Açı ile</translation>
+    </message>
+    <message>
+        <source>How far the faces lean from the pull direction</source>
+        <translation>Yüzlerin çekme yönünden ne kadar eğildiği</translation>
+    </message>
+    <message>
+        <source>How far the faces on the other side lean from the pull direction</source>
+        <translation>Diğer taraftaki yüzlerin çekme yönünden ne kadar eğildiği</translation>
+    </message>
+    <message>
         <source>Flip Pull Direction</source>
         <translation>Flip Çekme Yönü</translation>
     </message>
@@ -15330,6 +16259,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Draft the faces on the other side of the parting line</source>
         <translation>Ayrım çizgisinin diğer tarafındaki yüzeylere çıkış açısı ver</translation>
+    </message>
+    <message>
+        <source>Also take the faces or edges that continue the picked ones smoothly</source>
+        <translation>Seçilenleri düzgün biçimde sürdüren yüzleri veya kenarları da al</translation>
     </message>
     <message>
         <source>Select the pull direction.</source>
@@ -15360,6 +16293,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Yüzleri normallerine göre hareket ettirir; çevresindeki yüzler takip eder</translation>
     </message>
     <message>
+        <source>Faces of one body to move along their normals</source>
+        <translation>Normalleri boyunca taşınacak bir gövdenin yüzleri</translation>
+    </message>
+    <message>
         <source>Positive out of the material</source>
         <translation>Maddeden pozitif çıktı.</translation>
     </message>
@@ -15380,6 +16317,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Kaynak Yüzleri</translation>
     </message>
     <message>
+        <source>Faces of one body to replace with the target</source>
+        <translation>Hedefle değiştirilecek bir gövdenin yüzleri</translation>
+    </message>
+    <message>
         <source>Target Faces</source>
         <translation>Hedef Yüzler</translation>
     </message>
@@ -15390,6 +16331,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Moves a plane target along its normal</source>
         <translation>Bir düzlem hedefini normali boyunca hareket ettirir</translation>
+    </message>
+    <message>
+        <source>Also replace the faces that continue the selected ones smoothly</source>
+        <translation>Seçilenleri düzgün biçimde sürdüren yüzleri de değiştir</translation>
     </message>
     <message>
         <source>Split Face</source>
@@ -15404,8 +16349,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Yüzleri bölmek</translation>
     </message>
     <message>
+        <source>Faces of one body the splitting tool cuts</source>
+        <translation>Bölme aracının kestiği bir gövdenin yüzleri</translation>
+    </message>
+    <message>
         <source>Extend Splitting Tool</source>
         <translation>Bölme Aracı</translation>
+    </message>
+    <message>
+        <source>Extends a face or sketch curves of the tool so that they cut through the body</source>
+        <translation>Aracın bir yüzünü veya çizim eğrilerini gövdeyi kesecek şekilde uzatır</translation>
     </message>
     <message>
         <source>Pieces</source>
@@ -15438,6 +16391,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Bodies to Split</source>
         <translation>Cesetler bölünecek.</translation>
+    </message>
+    <message>
+        <source>The bodies the splitting tool cuts into pieces</source>
+        <translation>Bölme aracının parçalara kestiği gövdeler</translation>
+    </message>
+    <message>
+        <source>Extends a face or sketch curves of the tool so that they cut through the bodies</source>
+        <translation>Aracın bir yüzünü veya çizim eğrilerini gövdeleri kesecek şekilde uzatır</translation>
     </message>
     <message>
         <source>Keep</source>
@@ -15476,12 +16437,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Yüzleri kaldırır ve gövdeyi iyileştirir: etrafındaki yüzler onu kapatmak için genişler.</translation>
     </message>
     <message>
+        <source>Faces of one body to remove; the faces around extend to close the gap</source>
+        <translation>Kaldırılacak bir gövdenin yüzleri; çevredeki yüzler boşluğu kapatmak için uzar</translation>
+    </message>
+    <message>
         <source>Fill Cavity</source>
         <translation>Boşluk Doldur</translation>
     </message>
     <message>
         <source>Fills a closed pocket or slit of a body with material up to a plane</source>
         <translation>Gövdenin kapalı bir cebini ya da yarısını malzeme ile düzineye kadar doldurur</translation>
+    </message>
+    <message>
+        <source>The body whose pocket or slit is filled, in the view or the browser</source>
+        <translation>Cebi veya yarığı doldurulacak gövde, görünümde veya tarayıcıda</translation>
     </message>
     <message>
         <source>Cap</source>
@@ -15588,6 +16557,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Yarıçapı</translation>
     </message>
     <message>
+        <source>One radius, a chord length, radii along the chain or a distance per face; Full Round: worked out</source>
+        <translation>Tek radyus, bir kiriş uzunluğu, zincir boyunca radyuslar veya yüz başına bir uzaklık; Tam Döngü: hesaplanır</translation>
+    </message>
+    <message>
         <source>The radius, or the first size of the other radius types</source>
         <translation>Yarıçapı, ya da diğer yarıçap türlerinin ilk büyüklüğü</translation>
     </message>
@@ -15640,6 +16613,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Devamlılık</translation>
     </message>
     <message>
+        <source>Tangent: a circular rounding. Curvature: it also bends as little as the faces where it touches them</source>
+        <translation>Teğet: dairesel bir yuvarlama. Eğrilik: temas ettiği yüzler kadar az bükülür</translation>
+    </message>
+    <message>
         <source>Tangency Weight</source>
         <translation>Tanjansiyon ağırlığı</translation>
     </message>
@@ -15668,6 +16645,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Zincir boyunca, başlangıçtaki 0&apos;dan sondaki 1&apos;e kadar</translation>
     </message>
     <message>
+        <source>The rounding&apos;s radius at that position along the chain</source>
+        <translation>Yuvarlamanın zincir boyunca o konumdaki radyusu</translation>
+    </message>
+    <message>
         <source>Add Mid Radius</source>
         <translation>Orta yarıçap ekle</translation>
     </message>
@@ -15684,6 +16665,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Spline set (1, 2, …) control radius is of</translation>
     </message>
     <message>
+        <source>A control radius between the set&apos;s Radius and End Radius, in order along the chain</source>
+        <translation>Takımın Radius ile Son Yarıçapı arasında bir kontrol radyusu, zincir boyunca sırayla</translation>
+    </message>
+    <message>
         <source>Add Control Radius</source>
         <translation>Kontrol Radiusu Ekle</translation>
     </message>
@@ -15698,6 +16683,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Corner Type</source>
         <translation>Köşe Tipi</translation>
+    </message>
+    <message>
+        <source>How roundings meet at a corner: as a rolling ball, or stopped short and closed by a smooth patch</source>
+        <translation>Yuvarlamaların bir köşede nasıl buluştuğu: yuvarlanan bir top gibi veya kısa kesilip düzgün bir yamayla kapatılarak</translation>
     </message>
     <message>
         <source>G2 roundings meet in a free-form patch, not a ball; Setback starts it 1.5 times the radius from the corner</source>
@@ -15776,6 +16765,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Çizgi Tipi</translation>
     </message>
     <message>
+        <source>The bevel&apos;s size: one distance on both faces, a distance on each, or a distance and an angle</source>
+        <translation>Pahın boyutu: iki yüzde tek uzaklık, her birinde bir uzaklık veya bir uzaklık ve bir açı</translation>
+    </message>
+    <message>
         <source>From the edge on each face, or on the reference face; its arrow drags it</source>
         <translation>Her yüzeyin veya referans yüzeyinin kenarından; onun ok çizmesi onu çekiyor</translation>
     </message>
@@ -15790,6 +16783,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>The face the first distance and the angle are measured on; none: each edge&apos;s first face</source>
         <translation>İlk mesafe ve açı ölçülen yüzey; hiç: her kenar için ilk yüzey</translation>
+    </message>
+    <message>
+        <source>Also bevel the edges that continue the selected ones smoothly</source>
+        <translation>Seçilenleri düzgün biçimde sürdüren kenarlara da pah kır</translation>
     </message>
     <message>
         <source>How three bevelled edges meet: a corner face, a miter or a smooth blend</source>
@@ -15814,6 +16811,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Distances</source>
         <translation>Mesafeler</translation>
+    </message>
+    <message>
+        <source>One distance along all three edges of the corner, or one along each edge</source>
+        <translation>Köşenin üç kenarı boyunca tek uzaklık veya her kenar boyunca bir uzaklık</translation>
     </message>
     <message>
         <source>Along each of the vertex&apos;s three edges; its arrow drags it</source>
@@ -16030,12 +17031,40 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Bölüm</translation>
     </message>
     <message>
+        <source>The item&apos;s cross-section: round, rectangular, or the outline its type gives</source>
+        <translation>Öğenin kesiti: yuvarlak, dikdörtgen veya türünün verdiği dış hat</translation>
+    </message>
+    <message>
+        <source>The outer diameter of the round section</source>
+        <translation>Yuvarlak kesitin dış çapı</translation>
+    </message>
+    <message>
+        <source>The rectangular section&apos;s size across its flat side</source>
+        <translation>Dikdörtgen kesitin düz kenarı boyunca boyutu</translation>
+    </message>
+    <message>
+        <source>The rectangular section&apos;s thickness, square to its flat side</source>
+        <translation>Dikdörtgen kesitin düz kenarına dik kalınlığı</translation>
+    </message>
+    <message>
         <source>Corner Radius</source>
         <translation>Köşe Yarıçapı</translation>
     </message>
     <message>
+        <source>Rounds the rectangular section&apos;s corners; 0: sharp corners</source>
+        <translation>Dikdörtgen kesitin köşelerini yuvarlar; 0: keskin köşeler</translation>
+    </message>
+    <message>
         <source>Hollow</source>
         <translation>Boşluk</translation>
+    </message>
+    <message>
+        <source>A tube or a hose: the section is a wall of Wall Thickness around a hole</source>
+        <translation>Bir tüp veya hortum: kesit, bir deliğin etrafında Duvar Kalınlığı kadar bir duvardır</translation>
+    </message>
+    <message>
+        <source>How thick the wall of the hollow item is</source>
+        <translation>İçi boş öğenin duvarının kalınlığı</translation>
     </message>
     <message>
         <source>Bend Radius</source>
@@ -16062,8 +17091,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Görünüm</translation>
     </message>
     <message>
+        <source>How the item looks: one of the design&apos;s appearances, or the default look</source>
+        <translation>Öğenin görünümü: tasarımın görünümlerinden biri veya öntanımlı görünüm</translation>
+    </message>
+    <message>
         <source>Save as Type</source>
         <translation>Tür olarak Kaydet</translation>
+    </message>
+    <message>
+        <source>The name the type is saved under in your library&apos;s Type list</source>
+        <translation>Türün kütüphanenizin Tür listesinde kaydedildiği ad</translation>
     </message>
     <message>
         <source>Save to My Library</source>
@@ -16186,6 +17223,22 @@ Check the internet connection and open the tutorial again.</source>
         <translation>0 yüzeyde bir yüzey oluşturur; daha fazlası üzerinde duran sağlam bir yüzey yaratır</translation>
     </message>
     <message>
+        <source>The cage&apos;s size along X</source>
+        <translation>Kafesin X boyunca boyutu</translation>
+    </message>
+    <message>
+        <source>The cage&apos;s size along Y</source>
+        <translation>Kafesin Y boyunca boyutu</translation>
+    </message>
+    <message>
+        <source>The cage&apos;s size along Z, a cylinder&apos;s axis</source>
+        <translation>Kafesin Z boyunca boyutu, bir silindirin ekseni</translation>
+    </message>
+    <message>
+        <source>The cylinder&apos;s or sphere&apos;s diameter</source>
+        <translation>Silindirin veya kürenin çapı</translation>
+    </message>
+    <message>
         <source>Divisions</source>
         <translation>Bölümler</translation>
     </message>
@@ -16202,12 +17255,24 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Merkezi X</translation>
     </message>
     <message>
+        <source>Where the cage&apos;s center is along X from the origin</source>
+        <translation>Kafesin merkezinin orijinden X boyunca nerede olduğu</translation>
+    </message>
+    <message>
         <source>Center Y</source>
         <translation>Merkezi Y</translation>
     </message>
     <message>
+        <source>Where the cage&apos;s center is along Y from the origin</source>
+        <translation>Kafesin merkezinin orijinden Y boyunca nerede olduğu</translation>
+    </message>
+    <message>
         <source>Center Z</source>
         <translation>Merkezi Z</translation>
+    </message>
+    <message>
+        <source>Where the cage&apos;s center is along Z from the origin</source>
+        <translation>Kafesin merkezinin orijinden Z boyunca nerede olduğu</translation>
     </message>
     <message>
         <source>Symmetry</source>
@@ -16290,20 +17355,40 @@ Check the internet connection and open the tutorial again.</source>
         <translation>X Uzaklığı</translation>
     </message>
     <message>
+        <source>How far the picks move along X</source>
+        <translation>Seçilenlerin X boyunca ne kadar hareket ettiği</translation>
+    </message>
+    <message>
         <source>Y Distance</source>
         <translation>Y Uzaklığı</translation>
+    </message>
+    <message>
+        <source>How far the picks move along Y</source>
+        <translation>Seçilenlerin Y boyunca ne kadar hareket ettiği</translation>
     </message>
     <message>
         <source>Z Distance</source>
         <translation>Z Uzaklığı</translation>
     </message>
     <message>
+        <source>How far the picks move along Z</source>
+        <translation>Seçilenlerin Z boyunca ne kadar hareket ettiği</translation>
+    </message>
+    <message>
         <source>The axis through the picks&apos; middle they turn about</source>
         <translation>Çekiçlerin ortasından geçen eksen döner.</translation>
     </message>
     <message>
+        <source>How far the picks turn about the axis</source>
+        <translation>Seçilenlerin eksen etrafında ne kadar döndüğü</translation>
+    </message>
+    <message>
         <source>Scale Factor</source>
         <translation>Ölçüm Faktörü</translation>
+    </message>
+    <message>
+        <source>How much the picks grow about their middle; 1: no change</source>
+        <translation>Seçilenlerin ortaları etrafında ne kadar büyüdüğü; 1: değişiklik yok</translation>
     </message>
     <message>
         <source>Along the faces&apos; normals; negative goes inwards</source>
@@ -16396,96 +17481,252 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Spor, sarmal, halka, rack, bevel, taç, sikloid, fener dişlileri ve solucanlar</translation>
     </message>
     <message>
+        <source>The gear: involute or cycloidal, ring, rack, bevel, worm, crown, lantern or disc</source>
+        <translation>Dişli: evolvent veya sikloidal, halka, kremayer, konik, sonsuz vida, taç, fener veya disk</translation>
+    </message>
+    <message>
+        <source>The tooth size: the pitch is pi times it; a helical gear&apos;s normal, a worm&apos;s axial module</source>
+        <translation>Diş boyutu: adım bunun pi katıdır; helisel dişlide normal, sonsuz vidada eksenel modül</translation>
+    </message>
+    <message>
+        <source>The number of teeth; a rack&apos;s give its length when Length is empty</source>
+        <translation>Diş sayısı; Uzunluk boşken bir kremayerinki uzunluğunu verir</translation>
+    </message>
+    <message>
         <source>Pins</source>
         <translation>Pinler</translation>
+    </message>
+    <message>
+        <source>The lantern gear&apos;s pins, at least 5; for a driver, those of the lantern gear it drives</source>
+        <translation>Fener dişlinin pimleri, en az 5; bir sürücü için, tahrik ettiği fener dişlinin pimleri</translation>
     </message>
     <message>
         <source>Lobes</source>
         <translation>Lobes.</translation>
     </message>
     <message>
+        <source>The disc&apos;s lobes, at least 5; its ring has one pin more</source>
+        <translation>Diskin lobları, en az 5; halkasında bir pim daha fazla olur</translation>
+    </message>
+    <message>
         <source>Pin Diameter</source>
         <translation>Pin çapı</translation>
+    </message>
+    <message>
+        <source>The diameter of the pins; empty: half the pitch</source>
+        <translation>Pimlerin çapı; boş: adımın yarısı</translation>
     </message>
     <message>
         <source>Eccentricity</source>
         <translation>Eğrilik</translation>
     </message>
     <message>
+        <source>The disc&apos;s center from the pin ring&apos;s, below half the module; empty: 0.35 modules</source>
+        <translation>Diskin merkezinin pim halkasının merkezinden uzaklığı, modülün yarısından az; boş: 0.35 modül</translation>
+    </message>
+    <message>
+        <source>The worm&apos;s threads, 1 to 8; for a throated wheel, those of its worm</source>
+        <translation>Sonsuz vidanın ağızları, 1 ile 8; boğazlı çark için, sonsuz vidasının ağızları</translation>
+    </message>
+    <message>
+        <source>How steeply the threads climb at the worm&apos;s pitch diameter; larger: a thicker worm</source>
+        <translation>Diş ağızlarının sonsuz vidanın adım çapında ne kadar dik tırmandığı; daha büyük: daha kalın sonsuz vida</translation>
+    </message>
+    <message>
         <source>Throated</source>
         <translation>Boğazlı.</translation>
+    </message>
+    <message>
+        <source>The wheel&apos;s face hollow round the worm, so more of each tooth touches it</source>
+        <translation>Çarkın sonsuz vida etrafındaki yüz çukuru, böylece her dişin daha fazlası ona temas eder</translation>
+    </message>
+    <message>
+        <source>The angle of the tooth flanks; gears that mesh share it</source>
+        <translation>Diş yanaklarının açısı; kavrayan dişliler bunu paylaşır</translation>
+    </message>
+    <message>
+        <source>The teeth&apos;s width: along the axis, a bevel gear&apos;s along its cone, a crown&apos;s radially</source>
+        <translation>Dişlerin genişliği: eksen boyunca, konik dişlide konisi boyunca, taç dişlide radyal</translation>
+    </message>
+    <message>
+        <source>The worm&apos;s length along its axis</source>
+        <translation>Sonsuz vidanın eksen boyunca uzunluğu</translation>
     </message>
     <message>
         <source>Mesh With</source>
         <translation>Ağı ile</translation>
     </message>
     <message>
+        <source>A gear, one of its faces or its feature: turns this gear so the teeth engage</source>
+        <translation>Bir dişli, yüzlerinden biri veya unsuru: bu dişliyi dişler kavrayacak şekilde döndürür</translation>
+    </message>
+    <message>
         <source>Mesh Angle</source>
         <translation>Ağ Açısı</translation>
+    </message>
+    <message>
+        <source>The direction from the other gear&apos;s center in which this gear lies beside it</source>
+        <translation>Bu dişlinin diğer dişlinin yanında bulunduğu, diğer dişlinin merkezinden bakılan yön</translation>
     </message>
     <message>
         <source>Toward</source>
         <translation>Yön</translation>
     </message>
     <message>
+        <source>The point or axis toward which the gear lies beside its mate, as kept from before</source>
+        <translation>Dişlinin eşinin yanında bulunduğu nokta veya eksen, önceden kaldığı gibi</translation>
+    </message>
+    <message>
+        <source>Where along the rack the gear lies, from the middle of the rack&apos;s teeth</source>
+        <translation>Dişlinin kremayer boyunca bulunduğu yer, kremayerin dişlerinin ortasından</translation>
+    </message>
+    <message>
+        <source>Teeth along a helix of the Helix Angle instead of straight teeth</source>
+        <translation>Düz dişler yerine Sarmal Açısı kadar bir helis boyunca dişler</translation>
+    </message>
+    <message>
+        <source>The angle of the teeth to the axis, up to 45 degrees</source>
+        <translation>Dişlerin eksene açısı, en çok 45 derece</translation>
+    </message>
+    <message>
         <source>Spiral Angle</source>
         <translation>Spiral Açı</translation>
+    </message>
+    <message>
+        <source>The angle of the curved teeth to the lines from the apex, below 60 degrees</source>
+        <translation>Eğri dişlerin tepe noktasından çıkan çizgilere açısı, 60 derecenin altında</translation>
     </message>
     <message>
         <source>Left-Handed</source>
         <translation>Sol el</translation>
     </message>
     <message>
+        <source>The hand of the helix, the worm&apos;s threads or the spiral; right-handed when off</source>
+        <translation>Helisin yönü, sonsuz vidanın ağızları veya spiral; kapalıyken sağ elli</translation>
+    </message>
+    <message>
         <source>Gap</source>
         <translation>Aralık</translation>
+    </message>
+    <message>
+        <source>A gap between the two halves, cut a quarter module below the roots; 0: none</source>
+        <translation>İki yarı arasında, diş diplerinin çeyrek modül altında kesilen boşluk; 0: yok</translation>
     </message>
     <message>
         <source>Rim Thickness</source>
         <translation>Çevre Kalınlığı</translation>
     </message>
     <message>
+        <source>A ring&apos;s rim outside its roots, a crown gear&apos;s disc below its teeth, a pin ring&apos;s wall</source>
+        <translation>Bir halkanın diş diplerinin dışındaki kenarı, bir taç dişlinin dişlerinin altındaki diski, bir pim halkasının duvarı</translation>
+    </message>
+    <message>
         <source>Disc Thickness</source>
         <translation>Disk Kalınlığı</translation>
+    </message>
+    <message>
+        <source>The thickness of each of the two discs; empty: a pin&apos;s diameter</source>
+        <translation>İki diskin her birinin kalınlığı; boş: bir pimin çapı</translation>
+    </message>
+    <message>
+        <source>The rack&apos;s height from its back to its tooth tips</source>
+        <translation>Kremayerin sırtından diş uçlarına kadar yüksekliği</translation>
+    </message>
+    <message>
+        <source>The rack&apos;s length, at least its teeth&apos;s; empty: the teeth times the pitch</source>
+        <translation>Kremayerin uzunluğu, en az dişlerininki; boş: dişler çarpı adım</translation>
+    </message>
+    <message>
+        <source>The angle between the axes of the bevel gear and its mate</source>
+        <translation>Konik dişli ile eşinin eksenleri arasındaki açı</translation>
     </message>
     <message>
         <source>Mate Teeth</source>
         <translation>Dişleri eşleştir</translation>
     </message>
     <message>
+        <source>The teeth of the mate: a bevel gear&apos;s mate, a worm&apos;s wheel, a crown gear&apos;s pinion</source>
+        <translation>Eşin dişleri: konik dişlinin eşi, sonsuz vidanın çarkı, taç dişlinin pinyonu</translation>
+    </message>
+    <message>
         <source>Make the Pair</source>
         <translation>Çift Yap</translation>
+    </message>
+    <message>
+        <source>Also makes the mate, placed to mesh: the bevel gear, wheel, pinion or pin ring</source>
+        <translation>Kavrayacak şekilde yerleştirilmiş eşi de yapar: konik dişli, çark, pinyon veya pim halkası</translation>
     </message>
     <message>
         <source>Wheel Width</source>
         <translation>Tekerlek Genişliği</translation>
     </message>
     <message>
+        <source>The face width of the worm&apos;s wheel; empty: half the worm&apos;s outside diameter</source>
+        <translation>Sonsuz vida çarkının yüz genişliği; boş: sonsuz vidanın dış çapının yarısı</translation>
+    </message>
+    <message>
         <source>Pinion Width</source>
         <translation>Pinion Genişliği</translation>
+    </message>
+    <message>
+        <source>The face width of the pinion; empty: the crown gear&apos;s face width plus two modules</source>
+        <translation>Pinyonun yüz genişliği; boş: taç dişlinin yüz genişliği artı iki modül</translation>
+    </message>
+    <message>
+        <source>Each tooth is thinner by half of it, so gears with the same value mesh with that play</source>
+        <translation>Her diş bunun yarısı kadar incedir, böylece aynı değere sahip dişliler bu boşlukla kavrar</translation>
     </message>
     <message>
         <source>Profile Shift</source>
         <translation>Profil Shift</translation>
     </message>
     <message>
+        <source>Moves the teeth away from the axis, in modules: -1 to 0.8</source>
+        <translation>Dişleri eksenden uzaklaştırır, modül cinsinden: -1 ile 0.8</translation>
+    </message>
+    <message>
         <source>Output Holes</source>
         <translation>Çıkış Delikleri</translation>
+    </message>
+    <message>
+        <source>The number of holes for the output pins, at least 2; 0: no holes</source>
+        <translation>Çıkış pimleri için delik sayısı, en az 2; 0: delik yok</translation>
     </message>
     <message>
         <source>Hole Circle</source>
         <translation>Delik Çemberi</translation>
     </message>
     <message>
+        <source>The diameter of the circle through the holes&apos; centers; empty: worked out</source>
+        <translation>Deliklerin merkezlerinden geçen dairenin çapı; boş: hesaplanır</translation>
+    </message>
+    <message>
         <source>Output Pin Diameter</source>
         <translation>Çıkış Pin çapı</translation>
+    </message>
+    <message>
+        <source>The output pins&apos; diameter; each hole is a pin and twice the eccentricity across</source>
+        <translation>Çıkış pimlerinin çapı; her delik bir pim ve eksantrikliğin iki katı genişliğindedir</translation>
     </message>
     <message>
         <source>Addendum Rolling Circle</source>
         <translation>Aşağıdakiler eklenmiştir:</translation>
     </message>
     <message>
+        <source>The diameter of the circle that draws the flanks toward the tips; empty: 7.5 modules</source>
+        <translation>Yanakları uçlara doğru çizen dairenin çapı; boş: 7.5 modül</translation>
+    </message>
+    <message>
         <source>Dedendum Rolling Circle</source>
         <translation>Dedendum Dönüşüm Çemberi</translation>
+    </message>
+    <message>
+        <source>The diameter of the circle that draws the flanks toward the roots; empty: 7.5 modules</source>
+        <translation>Yanakları diş diplerine doğru çizen dairenin çapı; boş: 7.5 modül</translation>
+    </message>
+    <message>
+        <source>None; Plain: a round hole, on a shaft the shaft&apos;s; Thread: a thread&apos;s tap drill</source>
+        <translation>Hiçbiri; Sade: yuvarlak bir delik, milde milin deliği; Vida dişi: bir vida dişinin kılavuz matkabı</translation>
     </message>
     <message>
         <source>Bore and hub</source>
@@ -16496,24 +17737,48 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Delik çapı</translation>
     </message>
     <message>
+        <source>The diameter of the plain bore through the gear and its hub</source>
+        <translation>Dişli ve göbeği boyunca düz deliğin çapı</translation>
+    </message>
+    <message>
         <source>Thread Size</source>
         <translation>Diş boyutu</translation>
+    </message>
+    <message>
+        <source>The bore&apos;s thread, such as M8x1.25: the bore is its tap drill</source>
+        <translation>Deliğin vida dişi, örneğin M8x1.25: delik onun kılavuz matkabıdır</translation>
     </message>
     <message>
         <source>Keyway</source>
         <translation>Anahtarlar</translation>
     </message>
     <message>
+        <source>A DIN 6885 keyway in the bore, sized for its diameter</source>
+        <translation>Delikte, çapına göre boyutlandırılmış bir DIN 6885 kama yuvası</translation>
+    </message>
+    <message>
         <source>Hub</source>
         <translation>Hub</translation>
+    </message>
+    <message>
+        <source>A hub on the gear&apos;s end face; on a bevel or crown gear, on its back</source>
+        <translation>Dişlinin uç yüzünde bir göbek; konik veya taç dişlide, sırtında</translation>
     </message>
     <message>
         <source>Hub Diameter</source>
         <translation>Hub çapı</translation>
     </message>
     <message>
+        <source>The hub&apos;s outside diameter; empty: the bore with a 2 mm wall all round</source>
+        <translation>Göbeğin dış çapı; boş: her tarafta 2 mm duvarlı delik</translation>
+    </message>
+    <message>
         <source>Hub Length</source>
         <translation>Hub uzunluğu</translation>
+    </message>
+    <message>
+        <source>How far the hub stands out from the gear</source>
+        <translation>Göbeğin dişliden ne kadar çıktığı</translation>
     </message>
     <message>
         <source>Pick a face or a plane for it</source>
@@ -16728,6 +17993,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Somun boşluğu</translation>
     </message>
     <message>
+        <source>Added to the nut&apos;s width across flats and to its height for the pocket</source>
+        <translation>Cep için somunun anahtar ağzı genişliğine ve yüksekliğine eklenir</translation>
+    </message>
+    <message>
         <source>Width Across Flats</source>
         <translation>Düzlemler Arası Genişlik</translation>
     </message>
@@ -16740,28 +18009,56 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Cep işleme</translation>
     </message>
     <message>
+        <source>At Start: the pocket opens on the entry face. Inside: moved in by Pocket Offset</source>
+        <translation>Başlangıçta: cep giriş yüzünde açılır. İçeride: Cep Değişimi kadar içeri alınır</translation>
+    </message>
+    <message>
         <source>Pocket Offset</source>
         <translation>Cep Değişimi</translation>
+    </message>
+    <message>
+        <source>How far the pocket&apos;s top lies below the hole&apos;s start</source>
+        <translation>Cebin üstünün deliğin başlangıcının ne kadar altında olduğu</translation>
     </message>
     <message>
         <source>Insertion Slot</source>
         <translation>Ekleme Slotu</translation>
     </message>
     <message>
+        <source>A slot as wide as the pocket, run out sideways to slide the nut in</source>
+        <translation>Cep kadar geniş bir kanal, somunu kaydırmak için yana uzatılmış</translation>
+    </message>
+    <message>
         <source>Slot Direction</source>
         <translation>Slot Yönü</translation>
+    </message>
+    <message>
+        <source>Angle: the slot runs out by Slot Distance. Up to Face: it reaches the Exit Face</source>
+        <translation>Açı: kanal Slot Uzaklığı kadar uzar. Yüze doğru: Yüzden Çık&apos;a kadar uzanır</translation>
     </message>
     <message>
         <source>Pocket Angle</source>
         <translation>Cep Açısı</translation>
     </message>
     <message>
+        <source>The hexagon turned about the hole&apos;s axis; a slot leaves along its first flat</source>
+        <translation>Deliğin ekseni etrafında döndürülmüş altıgen; kanal ilk düz kenarı boyunca çıkar</translation>
+    </message>
+    <message>
         <source>Slot Distance</source>
         <translation>Slot Uzaklığı</translation>
     </message>
     <message>
+        <source>How far from the hole&apos;s axis the slot runs out, usually out of the body</source>
+        <translation>Kanalın deliğin ekseninden ne kadar uzağa çıktığı, genellikle gövdenin dışına</translation>
+    </message>
+    <message>
         <source>Exit Face</source>
         <translation>Yüzden Çık</translation>
+    </message>
+    <message>
+        <source>The face or plane the insertion slot runs out to, from each hole</source>
+        <translation>Takma kanalının her delikten çıktığı yüz veya düzlem</translation>
     </message>
     <message>
         <source>Custom %1%2 × %3</source>
@@ -17172,6 +18469,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Delik ayarları kaydedildi; birini seçmek paneli doldurur ve konumlanmayı korur</translation>
     </message>
     <message>
+        <source>By Pick: where Place On puts it, on a face, a point or a shaft. From Sketch: at sketch points</source>
+        <translation>Seçenekle: Yerleştir&apos;in onu koyduğu yer, bir yüz, bir nokta veya bir mil. Sketch&apos;ten: çizim noktalarında</translation>
+    </message>
+    <message>
         <source>Edge Offset 1</source>
         <translation>Kenar Değişimi 1</translation>
     </message>
@@ -17234,8 +18535,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Bölgeler</translation>
     </message>
     <message>
+        <source>Distance: as deep as Depth. To: up to an object. All: through every body it reaches</source>
+        <translation>Uzaklık: Derinlik kadar derin. İki: bir nesneye kadar. Hepsi: ulaştığı her gövdenin içinden</translation>
+    </message>
+    <message>
+        <source>How far beyond the object the hole ends; negative: short of it</source>
+        <translation>Deliğin nesnenin ötesinde ne kadar uzakta bittiği; negatif: önünde</translation>
+    </message>
+    <message>
         <source>Hole Type</source>
         <translation>Delik Tipi</translation>
+    </message>
+    <message>
+        <source>A plain bore, or one with a counterbore, countersink or counterdrill at its start, or a nut pocket</source>
+        <translation>Düz delik veya başlangıcında counterbore, countersink ya da counterdrill olan delik veya bir somun cebi</translation>
     </message>
     <message>
         <source>Hole Tap Type</source>
@@ -17250,12 +18563,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Delik Noktası</translation>
     </message>
     <message>
+        <source>The bottom of a hole of a depth: Angle, a drill&apos;s cone, or Flat</source>
+        <translation>Derinlikli bir deliğin dibi: Açı, matkabın konisi veya Düz</translation>
+    </message>
+    <message>
         <source>Screw Standard</source>
         <translation>Screw Standart</translation>
     </message>
     <message>
         <source>Metric or inch screws; an inch flat head&apos;s countersink is 82 degrees</source>
         <translation>Metrik veya inç vidalar; bir inç düz baş&apos;ın countersink 82 derecedir</translation>
+    </message>
+    <message>
+        <source>The nut the pocket holds; with Screw Size it fills the pocket&apos;s width and depth</source>
+        <translation>Cebin tuttuğu somun; Screw Boyutu ile cebin genişliğini ve derinliğini doldurur</translation>
     </message>
     <message>
         <source>Screw Size</source>
@@ -17280,6 +18601,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>The wall&apos;s angle to the axis; positive narrows the hole as it goes deeper</source>
         <translation>Duvarın eksene olan açısı; pozitif, delik daha derine gittikçe daralır</translation>
+    </message>
+    <message>
+        <source>From the hole&apos;s start to the shoulder; the drill point is extra</source>
+        <translation>Deliğin başından omuza kadar; matkap ucu ekstradır</translation>
     </message>
     <message>
         <source>Counterbore Diameter</source>
@@ -17322,8 +18647,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Delik Noktası Açısı</translation>
     </message>
     <message>
+        <source>The full angle of the drill&apos;s cone at the hole&apos;s bottom</source>
+        <translation>Matkap konisinin deliğin dibindeki tam açısı</translation>
+    </message>
+    <message>
+        <source>The thread&apos;s hand; a right-hand thread tightens turning clockwise</source>
+        <translation>Vida dişinin yönü; sağ vida dişi saat yönünde çevrilerek sıkılır</translation>
+    </message>
+    <message>
         <source>Modeled</source>
         <translation>Modellendi</translation>
+    </message>
+    <message>
+        <source>Cut the thread into the hole&apos;s wall; otherwise only listed</source>
+        <translation>Vida dişini deliğin duvarına keser; aksi halde yalnızca listelenir</translation>
     </message>
     <message>
         <source>Objects to Cut</source>
@@ -17384,6 +18721,18 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Full Length</source>
         <translation>Tam Uzunluk</translation>
+    </message>
+    <message>
+        <source>Thread the whole face; off: only Length of it, Offset from Thread Location&apos;s end</source>
+        <translation>Tüm yüze vida dişi aç; kapalı: yalnızca Uzunluk kadarı, Diş konumu ucundan Öteleme kadar</translation>
+    </message>
+    <message>
+        <source>How long the thread is along the face&apos;s axis</source>
+        <translation>Vida dişinin yüzün ekseni boyunca uzunluğu</translation>
+    </message>
+    <message>
+        <source>How far from the end Thread Location names the thread starts</source>
+        <translation>Vida dişinin Diş konumu&apos;nun adlandırdığı uçtan ne kadar uzakta başladığı</translation>
     </message>
     <message>
         <source>Thread Location</source>
@@ -17786,6 +19135,46 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Toplam alan</translation>
     </message>
     <message>
+        <source>What a click picks: faces, edges and vertices, whole bodies, sketch geometry or points on faces</source>
+        <translation>Tıklamanın seçtiği: yüzler, kenarlar ve köşe noktaları, tüm gövdeler, çizim geometrisi veya yüzlerdeki noktalar</translation>
+    </message>
+    <message>
+        <source>The item measured: a face, edge, vertex, datum or sketch item; Ctrl+click adds edges</source>
+        <translation>Ölçülen öğe: bir yüz, kenar, köşe noktası, referans veya çizim öğesi; Ctrl+tıklama kenar ekler</translation>
+    </message>
+    <message>
+        <source>A second item: the distance and angle between the two; empty: the first alone</source>
+        <translation>İkinci öğe: ikisi arasındaki uzaklık ve açı; boş: yalnızca birincisi</translation>
+    </message>
+    <message>
+        <source>The body measured: its volume and surface area</source>
+        <translation>Ölçülen gövde: hacmi ve yüzey alanı</translation>
+    </message>
+    <message>
+        <source>A second body: the distance between the two; empty: the first alone</source>
+        <translation>İkinci gövde: ikisi arasındaki uzaklık; boş: yalnızca birincisi</translation>
+    </message>
+    <message>
+        <source>The sketch curve or point measured; Ctrl+click adds curves</source>
+        <translation>Ölçülen çizim eğrisi veya noktası; Ctrl+tıklama eğri ekler</translation>
+    </message>
+    <message>
+        <source>A second sketch curve or point: the distance and angle between the two</source>
+        <translation>İkinci çizim eğrisi veya noktası: ikisi arasındaki uzaklık ve açı</translation>
+    </message>
+    <message>
+        <source>Where the first click hits a face, without snapping: the distance starts there</source>
+        <translation>İlk tıklamanın bir yüze isabet ettiği yer, yakalama olmadan: uzaklık orada başlar</translation>
+    </message>
+    <message>
+        <source>Where the second click hits a face: the distance ends there</source>
+        <translation>İkinci tıklamanın bir yüze isabet ettiği yer: uzaklık orada biter</translation>
+    </message>
+    <message>
+        <source>Design: positions and directions in the design&apos;s coordinates. Sketch: in the sketch&apos;s own</source>
+        <translation>Tasarım: konumlar ve yönler tasarımın koordinatlarında. Çizim: çizimin kendi koordinatlarında</translation>
+    </message>
+    <message>
         <source>Checking the bodies for interference</source>
         <translation>Cesetleri müdahale için kontrol ediyoruz.</translation>
     </message>
@@ -17844,8 +19233,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Bir düzlem ya da düz yüzey; yuvarlak bir yüzeyin veya dairesel bir kenarın ekseninden geçerek; düz bir kenar üzerinde</translation>
     </message>
     <message>
+        <source>How far the cut plane lies from the plane picked, along its normal</source>
+        <translation>Kesme düzleminin seçilen düzlemden normali boyunca ne kadar uzakta olduğu</translation>
+    </message>
+    <message>
         <source>An axis to turn the plane about</source>
         <translation>Uçağı döndürmek için bir eksen</translation>
+    </message>
+    <message>
+        <source>Turns the cut plane about the Axis, or about the round face&apos;s own axis</source>
+        <translation>Kesme düzlemini Eksen etrafında veya yuvarlak yüzün kendi ekseni etrafında döndürür</translation>
     </message>
     <message>
         <source>Cut away the other side</source>
@@ -18032,8 +19429,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Ağırlık, filament uzunluğu ve baskı maliyeti hakkında</translation>
     </message>
     <message>
+        <source>Its density gives the weight: the bodies&apos; own material, or one for them all</source>
+        <translation>Yoğunluğu ağırlığı verir: gövdelerin kendi malzemesi veya hepsi için tek bir malzeme</translation>
+    </message>
+    <message>
         <source>Line width</source>
         <translation>Çizgi genişliği</translation>
+    </message>
+    <message>
+        <source>How wide each extruded line is; with the walls, how thick the shell is</source>
+        <translation>Her ekstrüde edilen çizginin genişliği; duvarlarla birlikte kabuğun kalınlığı</translation>
     </message>
     <message>
         <source>The perimeters around each layer</source>
@@ -18044,8 +19449,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Katman Yüksekliği</translation>
     </message>
     <message>
+        <source>How thick each printed layer is</source>
+        <translation>Her basılan katmanın kalınlığı</translation>
+    </message>
+    <message>
         <source>Top/bottom layers</source>
         <translation>Üst/alt katmanlar</translation>
+    </message>
+    <message>
+        <source>How many solid layers close the print at the top and at the bottom</source>
+        <translation>Baskıyı üstte ve altta kaç dolu katman kapatır</translation>
     </message>
     <message>
         <source>Infill %</source>
@@ -18058,6 +19471,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Filament diameter</source>
         <translation>Filament çapı</translation>
+    </message>
+    <message>
+        <source>The filament&apos;s diameter, which turns the volume printed into a length</source>
+        <translation>Filamentin çapı, basılan hacmi bir uzunluğa çevirir</translation>
     </message>
     <message>
         <source>Price €/kg</source>
@@ -18500,6 +19917,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>İki seçim arasındaki en küçük mesafe, bir boşlukla korunur ve güncellenir</translation>
     </message>
     <message>
+        <source>What a click picks: whole bodies and components, or faces, edges and vertices</source>
+        <translation>Tıklamanın seçtiği: tüm gövdeler ve bileşenler veya yüzler, kenarlar ve köşe noktaları</translation>
+    </message>
+    <message>
         <source>Bodies and components measured from: a click adds or removes one</source>
         <translation>Gövdeler ve parçalar ölçüldü: bir tıklama bir tane ekler veya çıkarır</translation>
     </message>
@@ -18760,6 +20181,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Hareket minimum ve maksimum arasında kalır.</translation>
     </message>
     <message>
+        <source>The smallest value this motion of the joint may reach</source>
+        <translation>Bağlantının bu hareketinin ulaşabileceği en küçük değer</translation>
+    </message>
+    <message>
+        <source>The largest value this motion of the joint may reach</source>
+        <translation>Bağlantının bu hareketinin ulaşabileceği en büyük değer</translation>
+    </message>
+    <message>
         <source>%1 Rest</source>
         <translation>%1 dinlen.</translation>
     </message>
@@ -18770,6 +20199,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Rest Value</source>
         <translation>Dinlenme Değeri</translation>
+    </message>
+    <message>
+        <source>The value this motion is held at unless driven or dragged</source>
+        <translation>Sürülmedikçe veya sürüklenmedikçe bu hareketin tutulduğu değer</translation>
     </message>
     <message>
         <source>Return on Release</source>
@@ -19248,6 +20681,18 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Hareket</translation>
     </message>
     <message>
+        <source>Which of the joint&apos;s free motions is driven: a turn or a slide</source>
+        <translation>Bağlantının serbest hareketlerinden hangisinin sürüldüğü: bir dönme veya bir kayma</translation>
+    </message>
+    <message>
+        <source>The angle the joint&apos;s turn goes to: the components follow</source>
+        <translation>Bağlantının dönmesinin gittiği açı: bileşenler onu izler</translation>
+    </message>
+    <message>
+        <source>The distance the joint&apos;s slide goes to: the components follow</source>
+        <translation>Bağlantının kaymasının gittiği uzaklık: bileşenler onu izler</translation>
+    </message>
+    <message>
         <source>The joint has no free motion.</source>
         <translation>Eklemde serbest hareket yok.</translation>
     </message>
@@ -19356,12 +20801,36 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Ofset ya da açı minimum ve maksimum arasında kalır</translation>
     </message>
     <message>
+        <source>The smallest offset the components may move to</source>
+        <translation>Bileşenlerin hareket edebileceği en küçük öteleme</translation>
+    </message>
+    <message>
+        <source>The largest offset the components may move to</source>
+        <translation>Bileşenlerin hareket edebileceği en büyük öteleme</translation>
+    </message>
+    <message>
+        <source>The smallest angle the components may turn to</source>
+        <translation>Bileşenlerin dönebileceği en küçük açı</translation>
+    </message>
+    <message>
+        <source>The largest angle the components may turn to</source>
+        <translation>Bileşenlerin dönebileceği en büyük açı</translation>
+    </message>
+    <message>
         <source>Rest</source>
         <translation>Dinlen.</translation>
     </message>
     <message>
         <source>The value it is held at unless dragged</source>
         <translation>Çekilmediği takdirde tutulması gereken değer</translation>
+    </message>
+    <message>
+        <source>The offset held unless dragged, between the minimum and the maximum</source>
+        <translation>Sürüklenmedikçe tutulan öteleme, en küçük ile en büyük arasında</translation>
+    </message>
+    <message>
+        <source>The angle held unless dragged, between the minimum and the maximum</source>
+        <translation>Sürüklenmedikçe tutulan açı, en küçük ile en büyük arasında</translation>
     </message>
     <message>
         <source>Add Constraint</source>
@@ -19552,6 +21021,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Sürücüye göre takipçinin değeri (mm veya radyan)</translation>
     </message>
     <message>
+        <source>What touches the cam: a knife&apos;s point, a roller or a flat face</source>
+        <translation>Kama temas eden: bir bıçak ucu, bir makara veya düz bir yüz</translation>
+    </message>
+    <message>
         <source>Roller Radius</source>
         <translation>Roller Yarıçapı</translation>
     </message>
@@ -19642,12 +21115,28 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Ölçme</translation>
     </message>
     <message>
+        <source>Curve Start: Distance to the first kerf. Curve Middle: to the bend&apos;s middle</source>
+        <translation>Eğri Başlama: ilk kerf&apos;e Uzaklık. Eğri Ortası: bükümün ortasına</translation>
+    </message>
+    <message>
         <source>From the board&apos;s end to the bend&apos;s start or middle</source>
         <translation>Tahtanın sonuna doğru, eğriliğin başlangıcına ya da ortasına.</translation>
     </message>
     <message>
         <source>Specify By</source>
         <translation>Belirle</translation>
+    </message>
+    <message>
+        <source>The values that give the bend; End to End solves the rest from the board&apos;s length</source>
+        <translation>Bükümü veren değerler; Sondan Sona kalanı tahtanın uzunluğundan çözer</translation>
+    </message>
+    <message>
+        <source>The bend&apos;s radius, on the side Measured On says</source>
+        <translation>Bükümün radyusu, Ölçüldü&apos;nün söylediği tarafta</translation>
+    </message>
+    <message>
+        <source>How far the board turns over the bend, at most 360 degrees</source>
+        <translation>Tahtanın büküm boyunca ne kadar döndüğü, en çok 360 derece</translation>
     </message>
     <message>
         <source>The bend&apos;s span, from end to end of its arc</source>
@@ -19670,6 +21159,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Takım</translation>
     </message>
     <message>
+        <source>The blade or bit that cuts the kerfs, which gives their section</source>
+        <translation>Kerfleri kesen testere bıçağı veya uç, kesitlerini verir</translation>
+    </message>
+    <message>
         <source>From Library</source>
         <translation>Kütüphaneden</translation>
     </message>
@@ -19680,6 +21173,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Kerf Width</source>
         <translation>Kerf Genişliği</translation>
+    </message>
+    <message>
+        <source>The saw blade&apos;s or straight bit&apos;s cutting width</source>
+        <translation>Testere bıçağının veya düz ucun kesme genişliği</translation>
     </message>
     <message>
         <source>Tip Width</source>
@@ -19706,8 +21203,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Koniklik tanımı</translation>
     </message>
     <message>
+        <source>How the bit&apos;s taper is given: its included angle, or the length it widens over</source>
+        <translation>Ucun konikliğinin nasıl verildiği: kapsadığı açı veya genişlediği uzunluk</translation>
+    </message>
+    <message>
         <source>Included Angle</source>
         <translation>İçerik Açısı</translation>
+    </message>
+    <message>
+        <source>The angle between the bit&apos;s two flanks, below 180 degrees</source>
+        <translation>Ucun iki yanağı arasındaki açı, 180 derecenin altında</translation>
     </message>
     <message>
         <source>How deep the bit cuts; for a tapered bit, where it reaches its diameter</source>
@@ -19952,6 +21457,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Choose the appearance</source>
         <translation>Görünümü seçin</translation>
+    </message>
+    <message>
+        <source>The bodies that take the appearance</source>
+        <translation>Görünümü alacak gövdeler</translation>
+    </message>
+    <message>
+        <source>Single faces that take it over their body&apos;s; Default takes theirs away</source>
+        <translation>Gövdelerinin görünümünün yerine geçen tekil yüzler; Öntanımlı onlarınkini kaldırır</translation>
     </message>
     <message>
         <source>Select bodies or faces</source>
@@ -20520,8 +22033,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Son yüzünün en uzun kenarı boyunca</translation>
     </message>
     <message>
+        <source>The tenon&apos;s size on the end face square to its width</source>
+        <translation>Genişliğine dik uç yüzdeki zıvananın boyutu</translation>
+    </message>
+    <message>
         <source>The tenon reaches the mortise body&apos;s far face</source>
         <translation>Tenon, döşeme vücudunun uzak yüzüne ulaşır.</translation>
+    </message>
+    <message>
+        <source>How far the tenon stands out of the end face; the mortise is deeper by the clearance</source>
+        <translation>Zıvananın uç yüzden ne kadar çıktığı; zıvana yuvası boşluk kadar daha derindir</translation>
     </message>
     <message>
         <source>Offset Along Width</source>
@@ -20534,6 +22055,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Offset Along Thickness</source>
         <translation>Kalınlıkla Ortak Değişim</translation>
+    </message>
+    <message>
+        <source>The tenon&apos;s middle from the end face&apos;s middle, along the tenon&apos;s thickness</source>
+        <translation>Zıvananın ortasının uç yüzün ortasına uzaklığı, zıvananın kalınlığı boyunca</translation>
     </message>
     <message>
         <source>How many tenons along the end face&apos;s longest edge, each with its mortise</source>
@@ -20566,6 +22091,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>How much larger the mortise is on each side</source>
         <translation>Her iki tarafındaki kazıklar ne kadar büyük?</translation>
+    </message>
+    <message>
+        <source>Square: sharp. Rounded: the mortise&apos;s as the tool leaves them, the tenon&apos;s to fit</source>
+        <translation>Kare: keskin. Yuvarlak: zıvana yuvasınınki takımın bıraktığı gibi, zıvananınki uyacak biçimde</translation>
     </message>
     <message>
         <source>The cutter that rounds the mortise&apos;s corners</source>
@@ -20778,16 +22307,56 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Hareket Tipi</translation>
     </message>
     <message>
+        <source>Free Move: distances and angles; Translate: distances; Rotate: about an axis; others: by picks</source>
+        <translation>Özgür Hareket: uzaklıklar ve açılar; Çevir: uzaklıklar; Döndür: bir eksen etrafında; diğerleri: seçimlerle</translation>
+    </message>
+    <message>
+        <source>How far it moves along the X axis</source>
+        <translation>X ekseni boyunca ne kadar hareket ettiği</translation>
+    </message>
+    <message>
+        <source>How far it moves along the Y axis</source>
+        <translation>Y ekseni boyunca ne kadar hareket ettiği</translation>
+    </message>
+    <message>
+        <source>How far it moves along the Z axis</source>
+        <translation>Z ekseni boyunca ne kadar hareket ettiği</translation>
+    </message>
+    <message>
         <source>X Angle</source>
         <translation>X Açısı</translation>
+    </message>
+    <message>
+        <source>How far it turns about the X axis, before the Y and Z turns</source>
+        <translation>X ekseni etrafında ne kadar döndüğü, Y ve Z dönüşlerinden önce</translation>
     </message>
     <message>
         <source>Y Angle</source>
         <translation>Y Açısı</translation>
     </message>
     <message>
+        <source>How far it turns about the Y axis, after the X turn</source>
+        <translation>Y ekseni etrafında ne kadar döndüğü, X dönüşünden sonra</translation>
+    </message>
+    <message>
         <source>Z Angle</source>
         <translation>Z Açısı</translation>
+    </message>
+    <message>
+        <source>How far it turns about the Z axis, after the X and Y turns</source>
+        <translation>Z ekseni etrafında ne kadar döndüğü, X ve Y dönüşlerinden sonra</translation>
+    </message>
+    <message>
+        <source>The axis to move along: an axis, an edge, a sketch line or a round face&apos;s axis</source>
+        <translation>Boyunca hareket edilecek eksen: bir eksen, bir kenar, bir çizim çizgisi veya yuvarlak bir yüzün ekseni</translation>
+    </message>
+    <message>
+        <source>How far the faces move along the Direction</source>
+        <translation>Yüzlerin Yön boyunca ne kadar hareket ettiği</translation>
+    </message>
+    <message>
+        <source>The axis to turn about: an axis, an edge, a sketch line or a round face&apos;s axis</source>
+        <translation>Etrafında dönülecek eksen: bir eksen, bir kenar, bir çizim çizgisi veya yuvarlak bir yüzün ekseni</translation>
     </message>
     <message>
         <source>Right-handed about the axis</source>
@@ -20798,8 +22367,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Başlangıç Noktası</translation>
     </message>
     <message>
+        <source>The point that moves: a point, a vertex or a circular edge&apos;s center</source>
+        <translation>Hareket eden nokta: bir nokta, bir köşe noktası veya dairesel bir kenarın merkezi</translation>
+    </message>
+    <message>
         <source>Target Point</source>
         <translation>Hedef Noktası</translation>
+    </message>
+    <message>
+        <source>Where the Origin Point moves to: a point, a vertex or a circular edge&apos;s center</source>
+        <translation>Başlangıç Noktası&apos;nın gittiği yer: bir nokta, bir köşe noktası veya dairesel bir kenarın merkezi</translation>
     </message>
     <message>
         <source>Along</source>
@@ -20808,6 +22385,22 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>The whole way to the Target Point, or only along X, Y or Z</source>
         <translation>Hedef noktasına kadar tüm yol, ya da sadece X, Y veya Z boyunca</translation>
+    </message>
+    <message>
+        <source>The point that moves to the position: a point, a vertex or a circular edge&apos;s center</source>
+        <translation>Konuma giden nokta: bir nokta, bir köşe noktası veya dairesel bir kenarın merkezi</translation>
+    </message>
+    <message>
+        <source>The position&apos;s X: where the Point ends up along the X axis</source>
+        <translation>Konumun X değeri: Nokta&apos;nın X ekseni boyunca bittiği yer</translation>
+    </message>
+    <message>
+        <source>The position&apos;s Y: where the Point ends up along the Y axis</source>
+        <translation>Konumun Y değeri: Nokta&apos;nın Y ekseni boyunca bittiği yer</translation>
+    </message>
+    <message>
+        <source>The position&apos;s Z: where the Point ends up along the Z axis</source>
+        <translation>Konumun Z değeri: Nokta&apos;nın Z ekseni boyunca bittiği yer</translation>
     </message>
     <message>
         <source>A coordinate system, or the point where the frame is: a vertex, a point or a circle&apos;s center</source>
@@ -20906,6 +22499,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Nesneyi Taşı</translation>
     </message>
     <message>
+        <source>Bodies: moves or copies bodies and curves; Components: moves placed components</source>
+        <translation>Gövdeler: gövdeleri ve eğrileri taşır veya kopyalar; Bileşenler: yerleştirilmiş bileşenleri taşır</translation>
+    </message>
+    <message>
         <source>What the angles turn about and the distances move from</source>
         <translation>Açıların etrafında döndüğü ve mesafelerin başladığı nokta</translation>
     </message>
@@ -20970,6 +22567,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Bir nokta, eksen veya düzlem diğeriyle karşılaştığı için cisimleri hareket ettirir</translation>
     </message>
     <message>
+        <source>The bodies that move</source>
+        <translation>Hareket eden gövdeler</translation>
+    </message>
+    <message>
         <source>A point, an axis or a plane of what moves</source>
         <translation>Hareket eden bir nokta, eksen veya düzlem</translation>
     </message>
@@ -20990,6 +22591,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Varlıklar</translation>
     </message>
     <message>
+        <source>The bodies to scale</source>
+        <translation>Ölçeklenecek gövdeler</translation>
+    </message>
+    <message>
         <source>The point that stays; the origin at first</source>
         <translation>Kalan nokta, ilk başlangıç.</translation>
     </message>
@@ -20998,16 +22603,36 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Ölçüm Tipi</translation>
     </message>
     <message>
+        <source>Uniform: one factor in every direction; Non Uniform: a factor each along X, Y and Z</source>
+        <translation>Üniforma: her yönde tek çarpan; Birebir Olmayan: X, Y ve Z boyunca birer çarpan</translation>
+    </message>
+    <message>
+        <source>Greater than 1 enlarges, less than 1 shrinks</source>
+        <translation>1&apos;den büyük büyütür, 1&apos;den küçük küçültür</translation>
+    </message>
+    <message>
         <source>X Scale</source>
         <translation>X ölçeği</translation>
+    </message>
+    <message>
+        <source>The factor along the X axis; 1: unchanged</source>
+        <translation>X ekseni boyunca çarpan; 1: değişmez</translation>
     </message>
     <message>
         <source>Y Scale</source>
         <translation>Y Ölçeği</translation>
     </message>
     <message>
+        <source>The factor along the Y axis; 1: unchanged</source>
+        <translation>Y ekseni boyunca çarpan; 1: değişmez</translation>
+    </message>
+    <message>
         <source>Z Scale</source>
         <translation>Z ölçeği</translation>
+    </message>
+    <message>
+        <source>The factor along the Z axis; 1: unchanged</source>
+        <translation>Z ekseni boyunca çarpan; 1: değişmez</translation>
     </message>
     <message>
         <source>A target body cannot be a tool too.</source>
@@ -21030,12 +22655,28 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Araç Gövdeleri</translation>
     </message>
     <message>
+        <source>The bodies joined to, cut from or intersected with the target</source>
+        <translation>Hedefe birleştirilen, ondan kesilen veya onunla kesiştirilen gövdeler</translation>
+    </message>
+    <message>
         <source>Target Bodies</source>
         <translation>Hedef Gövdeler</translation>
     </message>
     <message>
+        <source>The bodies the tools cut, picked one by one in any component</source>
+        <translation>Araçların kestiği gövdeler, herhangi bir bileşende tek tek seçilir</translation>
+    </message>
+    <message>
         <source>Target Body</source>
         <translation>Hedef Gövde</translation>
+    </message>
+    <message>
+        <source>The body that keeps the result</source>
+        <translation>Sonucu tutan gövde</translation>
+    </message>
+    <message>
+        <source>Join: adds the tools; Cut: removes them; Intersect: keeps only what they share</source>
+        <translation>Katılın: araçları ekler; Kes: onları çıkarır; Kesişim: yalnızca ortak olanı tutar</translation>
     </message>
     <message>
         <source>Targets</source>
@@ -21050,8 +22691,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Yeni Bileşen</translation>
     </message>
     <message>
+        <source>The result goes into a new component</source>
+        <translation>Sonuç yeni bir bileşene gider</translation>
+    </message>
+    <message>
         <source>Keep Tools</source>
         <translation>Kaldır Araçları</translation>
+    </message>
+    <message>
+        <source>The tool bodies stay after the combine; off: they go</source>
+        <translation>Araç gövdeleri birleştirmeden sonra kalır; kapalı: giderler</translation>
     </message>
     <message>
         <source>The gap the cut leaves around the tool bodies on every side</source>
@@ -21092,6 +22741,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Planar faces of one body, one panel each; faces that meet at an edge go in separate steps</source>
         <translation>Bir gövdenin düzlemsel yüzleri, her biri bir panel; bir kenar üzerinde buluşan yüzler ayrı adımlarda gidiyor</translation>
+    </message>
+    <message>
+        <source>The panels&apos; thickness: how far each face is pushed into the body</source>
+        <translation>Panellerin kalınlığı: her yüzün gövdeye ne kadar itildiği</translation>
     </message>
     <message>
         <source>Result</source>
@@ -21150,8 +22803,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Model Tipi</translation>
     </message>
     <message>
+        <source>What is copied: whole bodies, features of the timeline, a pocket&apos;s or boss&apos;s faces, or components</source>
+        <translation>Kopyalanan: tüm gövdeler, zaman çizelgesinin unsurları, bir cebin veya çıkıntının yüzleri ya da bileşenler</translation>
+    </message>
+    <message>
+        <source>The bodies to copy</source>
+        <translation>Kopyalanacak gövdeler</translation>
+    </message>
+    <message>
         <source>Features in the timeline, or a face a feature made</source>
         <translation>Zaman çizgisindeki unsurlar, ya da bir yüze yapılan unsur</translation>
+    </message>
+    <message>
+        <source>All faces of a pocket or a boss: a cut&apos;s walls and floor, or a boss&apos;s sides and top</source>
+        <translation>Bir cebin veya çıkıntının tüm yüzleri: bir kesimin duvarları ve tabanı veya bir çıkıntının yanları ve üstü</translation>
     </message>
     <message>
         <source>Component occurrences in the browser, or bodies they place</source>
@@ -21206,6 +22871,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Yön Tipi</translation>
     </message>
     <message>
+        <source>How many along Direction 1, the original counted</source>
+        <translation>Yön 1 boyunca kaç tane, orijinal dahil</translation>
+    </message>
+    <message>
         <source>Copies against the direction</source>
         <translation>Yönlendirmeye karşı kopyalar.</translation>
     </message>
@@ -21234,6 +22903,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Miktar 2</translation>
     </message>
     <message>
+        <source>How many along Direction 2, the original counted</source>
+        <translation>Yön 2 boyunca kaç tane, orijinal dahil</translation>
+    </message>
+    <message>
         <source>Flip 2</source>
         <translation>Dönüştür 2</translation>
     </message>
@@ -21256,6 +22929,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Quantity 3</source>
         <translation>Miktar 3</translation>
+    </message>
+    <message>
+        <source>How many along Direction 3, the original counted</source>
+        <translation>Yön 3 boyunca kaç tane, orijinal dahil</translation>
     </message>
     <message>
         <source>Flip 3</source>
@@ -21286,8 +22963,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Bir eksen, düz veya dairesel bir kenar, bir çizim çizgisi ya da silindir yüzey</translation>
     </message>
     <message>
+        <source>How many about the axis, the original counted</source>
+        <translation>Eksen etrafında kaç tane, orijinal dahil</translation>
+    </message>
+    <message>
         <source>Total Angle</source>
         <translation>Toplam Açı</translation>
+    </message>
+    <message>
+        <source>The angle the copies spread over; a full turn spaces them evenly</source>
+        <translation>Kopyaların yayıldığı açı; tam tur bunları eşit aralıklarla dizer</translation>
     </message>
     <message>
         <source>Symmetric</source>
@@ -21306,8 +22991,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Kopyaların tekrar döndüğü ikinci bir eksen; hiç: tek bir eksen</translation>
     </message>
     <message>
+        <source>How many about the second axis, the original counted</source>
+        <translation>İkinci eksen etrafında kaç tane, orijinal dahil</translation>
+    </message>
+    <message>
         <source>Total Angle 2</source>
         <translation>Toplam Açı 2</translation>
+    </message>
+    <message>
+        <source>The angle the copies spread over about the second axis; a full turn: evenly</source>
+        <translation>Kopyaların ikinci eksen etrafında yayıldığı açı; tam tur: eşit aralıklı</translation>
     </message>
     <message>
         <source>Symmetric 2</source>
@@ -21338,12 +23031,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Yön üzerindeki Model bir çizimdeki çizgileri, yayı ve dairesi takip eder. Bu eğriyi izlemek için, onu 3B çizimde kullanın veya yanından geçen bir gövde kenarına gidin.</translation>
     </message>
     <message>
+        <source>How many along the path, the original counted</source>
+        <translation>Yol boyunca kaç tane, orijinal dahil</translation>
+    </message>
+    <message>
         <source>Start Point</source>
         <translation>Başlangıç Noktası</translation>
     </message>
     <message>
         <source>Where the original is on the path, 0 at its start and 1 at its end</source>
         <translation>Orijinal yolun üzerinde olduğunda, başlangıçta 0 ve sonda 1</translation>
+    </message>
+    <message>
+        <source>Identical: every copy turned as the original. Path Direction: copies turn as the path turns</source>
+        <translation>Aynı: her kopya orijinal gibi döner. Yolu Yönlendirme: kopyalar yol döndükçe döner</translation>
     </message>
     <message>
         <source>Copies the other way along the path</source>
@@ -21372,6 +23073,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>A mirror image about a plane</source>
         <translation>Bir uçağın ayna görüntüsü</translation>
+    </message>
+    <message>
+        <source>The plane or planar face the objects are mirrored across</source>
+        <translation>Nesnelerin karşısına yansıtıldığı düzlem veya düzlemsel yüz</translation>
     </message>
     <message>
         <source>Join a mirrored body to its original where they touch</source>
@@ -21406,8 +23111,36 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Referans</translation>
     </message>
     <message>
+        <source>The edge or line Distance 1 is measured from; the nearest straight edge until you pick one</source>
+        <translation>Uzaklık 1&apos;in ölçüldüğü kenar veya çizgi; siz birini seçene kadar en yakın düz kenar</translation>
+    </message>
+    <message>
         <source>Reference 2</source>
         <translation>Referans 2</translation>
+    </message>
+    <message>
+        <source>The edge or line Distance 2 is measured from; the nearest straight edge until you pick one</source>
+        <translation>Uzaklık 2&apos;nin ölçüldüğü kenar veya çizgi; siz birini seçene kadar en yakın düz kenar</translation>
+    </message>
+    <message>
+        <source>Where it goes: a shaft&apos;s or hole&apos;s round edge or side, an axis, a point, or a face or plane</source>
+        <translation>Gittiği yer: bir milin veya deliğin yuvarlak kenarı ya da yanı, bir eksen, bir nokta veya bir yüz ya da düzlem</translation>
+    </message>
+    <message>
+        <source>The plane or flat face the feature lies on at the point; first the origin plane facing you</source>
+        <translation>Unsurun noktada üzerinde durduğu düzlem veya düz yüz; önce size bakan orijin düzlemi</translation>
+    </message>
+    <message>
+        <source>How far the point lies from Reference 1</source>
+        <translation>Noktanın Referans 1&apos;e ne kadar uzakta olduğu</translation>
+    </message>
+    <message>
+        <source>How far the point lies from Reference 2</source>
+        <translation>Noktanın Referans 2&apos;ye ne kadar uzakta olduğu</translation>
+    </message>
+    <message>
+        <source>Moves the feature along its axis from where it is placed</source>
+        <translation>Unsuru yerleştirildiği yerden ekseni boyunca taşır</translation>
     </message>
     <message>
         <source>Distance 1</source>
@@ -21416,6 +23149,18 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Align to</source>
         <translation>Buraya doğrula</translation>
+    </message>
+    <message>
+        <source>The edge, line or flat face Angle is measured from; empty on a face: Reference 1</source>
+        <translation>Açı&apos;nın ölçüldüğü kenar, çizgi veya düz yüz; bir yüzde boşsa: Referans 1</translation>
+    </message>
+    <message>
+        <source>Turns the feature about its axis, from the line Align to gives</source>
+        <translation>Unsuru ekseni etrafında, Buraya doğrula&apos;nın verdiği çizgiden başlayarak döndürür</translation>
+    </message>
+    <message>
+        <source>Added to the shaft&apos;s diameter for the bore on the shaft</source>
+        <translation>Mil üzerindeki delik için milin çapına eklenir</translation>
     </message>
     <message>
         <source>Pick where it goes: a shaft or a hole, an axis, a point or a face</source>
@@ -21438,6 +23183,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Bir patron, dudak, çizgi, yüze takılıp durma ya da plastik bir çizgi.</translation>
     </message>
     <message>
+        <source>The feature to add on a face, or Plastic Rule: design values the features take</source>
+        <translation>Bir yüze eklenecek unsur veya Plastik kural: unsurların aldığı tasarım değerleri</translation>
+    </message>
+    <message>
         <source>The face it stands on (a click places it); for a lip or groove the rim face round the opening</source>
         <translation>Durumdaki yüzey (klikle yerleştirilir); bir dudak veya çizgi için açılışın etrafındaki kenar yüzeyi</translation>
     </message>
@@ -21446,12 +23195,24 @@ Check the internet connection and open the tutorial again.</source>
         <translation>X noktası</translation>
     </message>
     <message>
+        <source>The point it stands on, set where the face is clicked; it is put onto the face</source>
+        <translation>Üzerinde durduğu nokta, yüze tıklanan yerde belirlenir; yüzün üzerine konur</translation>
+    </message>
+    <message>
         <source>Point Y</source>
         <translation>Y Noktası</translation>
     </message>
     <message>
         <source>Point Z</source>
         <translation>Z Noktası</translation>
+    </message>
+    <message>
+        <source>The post&apos;s diameter at the face</source>
+        <translation>Direğin yüzdeki çapı</translation>
+    </message>
+    <message>
+        <source>How high it rises from the face</source>
+        <translation>Yüzden ne kadar yükseldiği</translation>
     </message>
     <message>
         <source>Hole Diameter</source>
@@ -21472,6 +23233,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Root Fillet</source>
         <translation>Root Filet</translation>
+    </message>
+    <message>
+        <source>Rounds the post&apos;s root where it meets the face; 0: none</source>
+        <translation>Direğin yüzle buluştuğu yerdeki dibini yuvarlar; 0: yok</translation>
+    </message>
+    <message>
+        <source>How many ribs stand evenly round the post; 0: none</source>
+        <translation>Direğin etrafında eşit aralıklarla kaç kaburga durur; 0: yok</translation>
     </message>
     <message>
         <source>Rib Thickness</source>
@@ -21562,16 +23331,36 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Deliğin kalıp çıkış açısı</translation>
     </message>
     <message>
+        <source>Round: Width is its diameter. Rectangle: Length along a direction, Width across</source>
+        <translation>Yuvarlak: Genişlik çapıdır. Dikdörtgen: Uzunluk bir yön boyunca, Genişlik karşısında</translation>
+    </message>
+    <message>
         <source>A round rest&apos;s diameter</source>
         <translation>Yuvarlak bir duvarın çapı</translation>
+    </message>
+    <message>
+        <source>A snap fit&apos;s arm from the face to its tip; a rectangle rest&apos;s side along Length Along</source>
+        <translation>Bir geçmeli bağlantının yüzden ucuna kolu; bir dikdörtgen dayanağın Uzunluk boyunca kenarı</translation>
     </message>
     <message>
         <source>Length Along</source>
         <translation>Uzunluk</translation>
     </message>
     <message>
+        <source>The direction the rectangle&apos;s length runs in</source>
+        <translation>Dikdörtgenin uzunluğunun uzandığı yön</translation>
+    </message>
+    <message>
+        <source>How deep the groove cuts down into the rim face, before its gap</source>
+        <translation>Oluğun yaka yüzüne, boşluğundan önce ne kadar derin kestiği</translation>
+    </message>
+    <message>
         <source>Added to the width and depth; 0: the plastic rule&apos;s clearance</source>
         <translation>Genişlik ve derinliğe eklenmiştir. 0: plastik çizginin boşluğu</translation>
+    </message>
+    <message>
+        <source>The rim face&apos;s edge the band follows: the opening&apos;s or the face&apos;s outer edge</source>
+        <translation>Bandın izlediği yaka yüzünün kenarı: açıklığın veya yüzün dış kenarı</translation>
     </message>
     <message>
         <source>Follow Tangency</source>
@@ -21594,6 +23383,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Yan yüzün kalıp çıkış açısı</translation>
     </message>
     <message>
+        <source>The arm&apos;s thickness, away from the side the catch points to</source>
+        <translation>Kolun kalınlığı, mandalın işaret ettiği taraftan uzağa</translation>
+    </message>
+    <message>
         <source>0: a solid rest</source>
         <translation>0: sağlam bir dinlenme</translation>
     </message>
@@ -21602,12 +23395,24 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Yakalama Derinliği</translation>
     </message>
     <message>
+        <source>How far the catch at the arm&apos;s tip sticks out</source>
+        <translation>Kolun ucundaki mandalın ne kadar çıktığı</translation>
+    </message>
+    <message>
         <source>Catch Length</source>
         <translation>Yakalama Uzunluğu</translation>
     </message>
     <message>
+        <source>The catch&apos;s length along the arm, from its foot to the tip; shorter than the arm</source>
+        <translation>Mandalın kol boyunca ayağından ucuna uzunluğu; koldan kısa</translation>
+    </message>
+    <message>
         <source>Catch Toward</source>
         <translation>Yakala</translation>
+    </message>
+    <message>
+        <source>The direction the catch points in, across the arm</source>
+        <translation>Mandalın kolun karşısında işaret ettiği yön</translation>
     </message>
     <message>
         <source>Draft Angle</source>
@@ -21618,32 +23423,84 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Plastik kural</translation>
     </message>
     <message>
+        <source>The rule whose draft and clearance a value left at 0 takes; None: no rule</source>
+        <translation>Değeri 0 bırakılmış bir kalıp çıkış açısının ve boşluğun aldığı kural; Hiçbiri: kural yok</translation>
+    </message>
+    <message>
+        <source>The rule&apos;s name, as the features&apos; Plastic Rule list shows it</source>
+        <translation>Kuralın adı, unsurların Plastik kural listesinde gösterildiği gibi</translation>
+    </message>
+    <message>
+        <source>The material the rule is for; may stay empty</source>
+        <translation>Kuralın ait olduğu malzeme; boş kalabilir</translation>
+    </message>
+    <message>
         <source>Nominal Wall</source>
         <translation>Nominal Duvar</translation>
+    </message>
+    <message>
+        <source>The wall thickness the molded part is designed with</source>
+        <translation>Kalıplanan parçanın tasarlandığı duvar kalınlığı</translation>
     </message>
     <message>
         <source>Nominal Radius</source>
         <translation>Nominal Yarıçapı</translation>
     </message>
     <message>
+        <source>The radius the part&apos;s rounded edges and corners are designed with</source>
+        <translation>Parçanın yuvarlatılmış kenarlarının ve köşelerinin tasarlandığı radyus</translation>
+    </message>
+    <message>
+        <source>The gap between parts that fit together; a groove&apos;s Gap of 0 takes it</source>
+        <translation>Birbirine uyan parçalar arasındaki boşluk; 0 olan bir oluğun Aralık değeri bunu alır</translation>
+    </message>
+    <message>
+        <source>The draft a boss, rest or side draft takes where its own angle is 0</source>
+        <translation>Kendi açısı 0 olan bir çıkıntının, dayanağın veya yanın aldığı kalıp çıkış açısı</translation>
+    </message>
+    <message>
         <source>Smallest Draft</source>
         <translation>En Küçük Taslak</translation>
+    </message>
+    <message>
+        <source>A feature whose draft is below it gets a warning</source>
+        <translation>Kalıp çıkış açısı bunun altında olan bir unsur uyarı alır</translation>
+    </message>
+    <message>
+        <source>A boss&apos;s wall round its hole or a hollow rest&apos;s wall thinner than it gets a warning</source>
+        <translation>Deliğinin etrafındaki bir çıkıntının duvarı veya içi boş bir dayanağın duvarı bundan ince olursa uyarı alır</translation>
     </message>
     <message>
         <source>Largest Wall</source>
         <translation>En Büyük Duvar</translation>
     </message>
     <message>
+        <source>A boss&apos;s wall round its hole or a hollow rest&apos;s wall thicker than it gets a warning</source>
+        <translation>Deliğinin etrafındaki bir çıkıntının duvarı veya içi boş bir dayanağın duvarı bundan kalın olursa uyarı alır</translation>
+    </message>
+    <message>
         <source>Knife Edge</source>
         <translation>Bıçağın ucu</translation>
+    </message>
+    <message>
+        <source>A design value of the rule: the narrowest edge the molded part should have</source>
+        <translation>Kuralın bir tasarım değeri: kalıplanan parçanın sahip olması gereken en dar kenar</translation>
     </message>
     <message>
         <source>Reveal Height</source>
         <translation>Yüksekliği Göster</translation>
     </message>
     <message>
+        <source>A design value of the rule: the height of the step where two parts meet</source>
+        <translation>Kuralın bir tasarım değeri: iki parçanın buluştuğu yerdeki basamağın yüksekliği</translation>
+    </message>
+    <message>
         <source>Thickness Variation</source>
         <translation>Kalınlık Değişkenliği</translation>
+    </message>
+    <message>
+        <source>A design value of the rule: how much a wall may differ from the nominal wall</source>
+        <translation>Kuralın bir tasarım değeri: bir duvarın nominal duvardan ne kadar farklı olabileceği</translation>
     </message>
     <message>
         <source>The rule needs a name.</source>
@@ -22266,6 +24123,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Unsur, gövde veya bileşenleri seçili noktalara kopyalar</translation>
     </message>
     <message>
+        <source>What is copied to the points: bodies, features or components</source>
+        <translation>Noktalara kopyalanan: gövdeler, unsurlar veya bileşenler</translation>
+    </message>
+    <message>
+        <source>The bodies to copy to each target point</source>
+        <translation>Her hedef noktaya kopyalanacak gövdeler</translation>
+    </message>
+    <message>
         <source>Target Points</source>
         <translation>Hedef Noktaları</translation>
     </message>
@@ -22284,6 +24149,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Anchor Point</source>
         <translation>Ankraj Noktası</translation>
+    </message>
+    <message>
+        <source>The point of the objects that goes to each target point</source>
+        <translation>Nesnelerin her hedef noktaya giden noktası</translation>
     </message>
     <message>
         <source>Select sources in the active component&apos;s displayed occurrence, or use Components.</source>
@@ -22318,16 +24187,44 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Torus</translation>
     </message>
     <message>
+        <source>One Side: the height goes along the normal from the placement. Symmetric: half each way</source>
+        <translation>Tek taraflı: yükseklik yerleşimden normal boyunca gider. Simetrik: her yöne yarısı</translation>
+    </message>
+    <message>
         <source>A box: corner, length, width and height</source>
         <translation>Bir kutu: köşe, uzunluk, genişlik ve yükseklik</translation>
+    </message>
+    <message>
+        <source>From the corner along the line Angle is measured from; on a face, Reference 1</source>
+        <translation>Köşeden, Açı&apos;nın ölçüldüğü çizgi boyunca; bir yüzde, Referans 1</translation>
+    </message>
+    <message>
+        <source>From the corner square to Length, in the placement&apos;s plane</source>
+        <translation>Köşeden Uzunluk&apos;a dik, yerleşimin düzleminde</translation>
+    </message>
+    <message>
+        <source>Along the placement&apos;s normal; negative: the other way</source>
+        <translation>Yerleşimin normali boyunca; negatif: ters yönde</translation>
     </message>
     <message>
         <source>A cylinder standing on a face, an axis or a point</source>
         <translation>Bir yüzey, bir eksen veya bir nokta üzerinde duran bir silindir</translation>
     </message>
     <message>
+        <source>The round base&apos;s diameter, centered where the cylinder is placed</source>
+        <translation>Yuvarlak tabanın çapı, silindirin yerleştirildiği yerde ortalanır</translation>
+    </message>
+    <message>
+        <source>Along the placement&apos;s normal from the base; negative: the other way</source>
+        <translation>Tabandan yerleşimin normali boyunca; negatif: ters yönde</translation>
+    </message>
+    <message>
         <source>A sphere centered where it is placed</source>
         <translation>Yerleştirildiği yere merkezli bir küre</translation>
+    </message>
+    <message>
+        <source>The sphere&apos;s diameter, centered where it is placed</source>
+        <translation>Kürenin çapı, yerleştirildiği yerde ortalanır</translation>
     </message>
     <message>
         <source>A ring about where it is placed</source>
@@ -22338,16 +24235,32 @@ Check the internet connection and open the tutorial again.</source>
         <translation>İç çapı</translation>
     </message>
     <message>
+        <source>The ring&apos;s diameter; Torus Position puts the tube inside, on or outside it</source>
+        <translation>Halkanın çapı; Torus Konum tüpü içine, üzerine veya dışına koyar</translation>
+    </message>
+    <message>
         <source>Torus Diameter</source>
         <translation>Torus çapı</translation>
+    </message>
+    <message>
+        <source>The diameter of the tube&apos;s round section: how thick the ring is</source>
+        <translation>Tüpün yuvarlak kesitinin çapı: halkanın ne kadar kalın olduğu</translation>
     </message>
     <message>
         <source>Torus Position</source>
         <translation>Torus Konum</translation>
     </message>
     <message>
+        <source>Where the tube lies against Inner Diameter: inside it, centered on it or outside it</source>
+        <translation>Tüpün İç çapı&apos;na göre durduğu yer: içinde, üzerinde ortalanmış veya dışında</translation>
+    </message>
+    <message>
         <source>A cone or a frustum standing on a face, an axis or a point</source>
         <translation>Bir yüzeyin, bir eksenin veya bir noktanın üzerinde duran bir koni ya da frustum</translation>
+    </message>
+    <message>
+        <source>The base&apos;s radius; the base is centered where the cone is placed</source>
+        <translation>Tabanın yarıçapı; taban, koninin yerleştirildiği yerde ortalanır</translation>
     </message>
     <message>
         <source>Top Radius</source>
@@ -22360,6 +24273,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>An empty component in the active one, or components made of bodies</source>
         <translation>Aktif bileşenin içinde boş bir bileşen, ya da gövdelerden oluşan bileşenler</translation>
+    </message>
+    <message>
+        <source>An empty component in the active one, or a component made of each body picked</source>
+        <translation>Etkin bileşende boş bir bileşen veya seçilen her gövdeden yapılmış bir bileşen</translation>
     </message>
     <message>
         <source>Empty: Component1, Component2, …</source>
@@ -22652,36 +24569,120 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Kontrol Kemeri</translation>
     </message>
     <message>
+        <source>Another pulley: the belt round both as they are placed, and the nearest belt</source>
+        <translation>Başka bir kasnak: yerleştirildikleri gibi ikisinin etrafındaki kayış ve en yakın kayış</translation>
+    </message>
+    <message>
         <source>Belts</source>
         <translation>Kemer.</translation>
+    </message>
+    <message>
+        <source>Where the nearest belt comes from: the library&apos;s closed belts, or every whole number of teeth</source>
+        <translation>En yakın kayışın geldiği yer: kütüphanenin kapalı kayışları veya her tam diş sayısı</translation>
+    </message>
+    <message>
+        <source>Toothed: a timing belt pulley. Idler: a smooth wheel. Toothed Idler: teeth on a bearing bore</source>
+        <translation>Ürünler: bir triger kayışı kasnağı. İmdat!: düz bir tekerlek. Dişsiz Idler: rulman deliğinde dişler</translation>
+    </message>
+    <message>
+        <source>The belt&apos;s tooth profile; the grooves follow its published dimensions</source>
+        <translation>Kayışın diş profili; oluklar yayımlanmış ölçülerini izler</translation>
+    </message>
+    <message>
+        <source>The number of teeth; the pitch diameter is the teeth times the pitch, over pi</source>
+        <translation>Diş sayısı; adım çapı, diş sayısı çarpı adım bölü pi&apos;dir</translation>
+    </message>
+    <message>
+        <source>The idler&apos;s outside diameter, on which the back of the belt runs</source>
+        <translation>Boşta kasnağın dış çapı, kayışın sırtının üzerinde döndüğü</translation>
+    </message>
+    <message>
+        <source>The width of the belt the pulley takes</source>
+        <translation>Kasnağın aldığı kayışın genişliği</translation>
     </message>
     <message>
         <source>Belt Clearance</source>
         <translation>Kemer boşluğu</translation>
     </message>
     <message>
+        <source>Added to the belt width: the toothed part is this much wider than the belt</source>
+        <translation>Kayış genişliğine eklenir: dişli kısım kayıştan bu kadar daha geniştir</translation>
+    </message>
+    <message>
         <source>Pitch Correction</source>
         <translation>Ses Düzeltmesi</translation>
+    </message>
+    <message>
+        <source>Added to the diameter of the teeth; a negative value gives the belt a looser fit</source>
+        <translation>Dişlerin çapına eklenir; negatif değer kayışa daha gevşek bir geçme verir</translation>
     </message>
     <message>
         <source>Flanges</source>
         <translation>Flanş</translation>
     </message>
     <message>
+        <source>Flanges that keep the belt on: none, one on the side away from the hub, or both</source>
+        <translation>Kayışı yerinde tutan flanşlar: yok, göbekten uzak tarafta bir tane veya ikisi</translation>
+    </message>
+    <message>
+        <source>The flanges&apos; diameter; empty: the outside diameter plus the grooves&apos; depth and 1 mm all round</source>
+        <translation>Flanşların çapı; boş: dış çap artı oluk derinliği ve her tarafta 1 mm</translation>
+    </message>
+    <message>
+        <source>How thick each flange is along the axis</source>
+        <translation>Her flanşın eksen boyunca kalınlığı</translation>
+    </message>
+    <message>
+        <source>The diameter of the plain bore through the whole pulley</source>
+        <translation>Tüm kasnaktan geçen düz deliğin çapı</translation>
+    </message>
+    <message>
+        <source>The bore&apos;s thread, such as M5x0.8: the bore is its tap drill</source>
+        <translation>Deliğin vida dişi, örneğin M5x0.8: delik onun kılavuz matkabıdır</translation>
+    </message>
+    <message>
+        <source>A hub on the side away from the plane, which takes the set screws</source>
+        <translation>Düzlemden uzak tarafta, tespit vidalarını alan bir göbek</translation>
+    </message>
+    <message>
+        <source>The hub&apos;s outside diameter; empty: the bore with a wall all round</source>
+        <translation>Göbeğin dış çapı; boş: her tarafta duvarlı delik</translation>
+    </message>
+    <message>
+        <source>How far the hub stands out from the pulley along its axis</source>
+        <translation>Göbeğin kasnaktan eksen boyunca ne kadar çıktığı</translation>
+    </message>
+    <message>
         <source>Set Screws</source>
         <translation>Screws Set</translation>
+    </message>
+    <message>
+        <source>Tap drills for set screws through the hub, 90 degrees apart</source>
+        <translation>Göbekten geçen, 90 derece arayla tespit vidaları için kılavuz delikleri</translation>
     </message>
     <message>
         <source>Set Screw Count</source>
         <translation>Screw Count&apos; i ayarla</translation>
     </message>
     <message>
+        <source>How many set screws, 1 to 4</source>
+        <translation>Kaç tespit vidası, 1 ile 4</translation>
+    </message>
+    <message>
         <source>Set Screw Size</source>
         <translation>Screw Boyutları</translation>
     </message>
     <message>
+        <source>The set screws&apos; thread, such as M3x0.5: the holes are its tap drills</source>
+        <translation>Tespit vidalarının vida dişi, örneğin M3x0.5: delikler onun kılavuz delikleridir</translation>
+    </message>
+    <message>
         <source>Set Screw Position</source>
         <translation>Screw Konumunu Ayarla</translation>
+    </message>
+    <message>
+        <source>From the outer end of the hub; empty: the middle of the hub</source>
+        <translation>Göbeğin dış ucundan; boş: göbeğin ortası</translation>
     </message>
     <message>
         <source>middle of the hub</source>
@@ -22708,6 +24709,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Routerin oturduğu düzlemsel yüzey: bit&apos;in ekseni ona dikdörtgendir</translation>
     </message>
     <message>
+        <source>Select a planar face: the router sits on it.</source>
+        <translation>Düz bir yüz seçin: router onun üzerine oturur.</translation>
+    </message>
+    <message>
         <source>Edges: the bearing runs along them. A Path: the bit&apos;s center follows sketch curves</source>
         <translation>Kenarları: Yönlendirici onları takip eder. Bir Yol: Bit&apos;in merkezi çizim eğrilerini izler</translation>
     </message>
@@ -22728,12 +24733,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Tasarım makinelerinin bir yönlendirici parçası profili ve boyutlarını doldurur.</translation>
     </message>
     <message>
+        <source>The shape the bit cuts; Custom: sketch lines of its half profile</source>
+        <translation>Ucun kestiği şekil; Özel: yarı profilinin çizim çizgileri</translation>
+    </message>
+    <message>
         <source>Profile Curves</source>
         <translation>Profil Eğrileri</translation>
     </message>
     <message>
         <source>Sketch lines of the bit&apos;s half profile: its axis the sketch&apos;s Y axis, from its lowest point up</source>
         <translation>Bit&apos;in yarı profilinin çizim çizgileri: ekseni en düşük noktadan yukarıya doğru çizimin Y ekseni</translation>
+    </message>
+    <message>
+        <source>The radius of the profile&apos;s round: a roundover&apos;s, a cove&apos;s, an ogee&apos;s or a bead&apos;s</source>
+        <translation>Profilin yuvarlağının radyusu: bir yuvarlatmanın, bir oyuğun, bir ogee&apos;nin veya bir boncuğun</translation>
     </message>
     <message>
         <source>The bit&apos;s largest cutting diameter</source>
@@ -22760,8 +24773,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Kesim Uzunluğu</translation>
     </message>
     <message>
+        <source>How long the bit&apos;s cutting edge is: the deepest cut it makes</source>
+        <translation>Ucun kesici kenarının uzunluğu: yaptığı en derin kesim</translation>
+    </message>
+    <message>
         <source>Tip Diameter</source>
         <translation>Tip çapı</translation>
+    </message>
+    <message>
+        <source>The cutting diameter at the bottom of the profile; Auto: the bearing&apos;s</source>
+        <translation>Profilin dibindeki kesme çapı; Otomatik: rulmanınki</translation>
     </message>
     <message>
         <source>Bearing Diameter</source>
@@ -22820,12 +24841,40 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Standart</translation>
     </message>
     <message>
+        <source>Involute teeth of ISO 4156 or DIN 5480, or ISO 14&apos;s straight-sided keys</source>
+        <translation>ISO 4156 veya DIN 5480&apos;in evolvent dişleri ya da ISO 14&apos;ün düz yanaklı kamaları</translation>
+    </message>
+    <message>
+        <source>The number of keys, the minor and the major diameter, light or medium series</source>
+        <translation>Kama sayısı, iç ve dış çap, hafif veya orta seri</translation>
+    </message>
+    <message>
         <source>Reference Diameter</source>
         <translation>Referans çapı</translation>
     </message>
     <message>
+        <source>The first number of the DIN 5480 size; a shaft&apos;s face fills it in</source>
+        <translation>DIN 5480 boyutunun ilk sayısı; bir milin yüzü bunu doldurur</translation>
+    </message>
+    <message>
+        <source>The tooth size: the pitch is pi times it</source>
+        <translation>Diş boyutu: adım bunun pi katıdır</translation>
+    </message>
+    <message>
+        <source>The number of teeth, 6 to 100; picking the face fills it in from its diameter</source>
+        <translation>Diş sayısı, 6 ile 100; yüzü seçmek bunu çapından doldurur</translation>
+    </message>
+    <message>
+        <source>The flanks&apos; angle; only 30° offers a choice of root</source>
+        <translation>Yanakların açısı; yalnızca 30° diş dibi seçimi sunar</translation>
+    </message>
+    <message>
         <source>Root</source>
         <translation>Root</translation>
+    </message>
+    <message>
+        <source>The shape of the spaces&apos; bottom: flat or rounded</source>
+        <translation>Boşlukların dibinin şekli: düz veya yuvarlak</translation>
     </message>
     <message>
         <source>The shaft&apos;s teeth thinner than the bore&apos;s spaces</source>
@@ -22850,6 +24899,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Start from the face&apos;s other end</source>
         <translation>Yüzün diğer ucundan başla.</translation>
+    </message>
+    <message>
+        <source>Turns the first tooth about the axis</source>
+        <translation>İlk dişi eksen etrafında döndürür</translation>
     </message>
     <message>
         <source>Pick a face of the shaft&apos;s spline.</source>
@@ -22932,6 +24985,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Kapalı: kuralların eğri yarıçapı</translation>
     </message>
     <message>
+        <source>The bend&apos;s inside radius, in place of the rules&apos;</source>
+        <translation>Bükümün iç radyusu, kuralların yerine</translation>
+    </message>
+    <message>
         <source>Own Bend Relief</source>
         <translation>Özel Eğri Reliefi</translation>
     </message>
@@ -22946,6 +25003,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Relief Width</source>
         <translation>Relief Genişliği</translation>
+    </message>
+    <message>
+        <source>How wide the bend relief cuts into the face, in place of the rules&apos;</source>
+        <translation>Büküm tahliyesinin yüze ne kadar geniş kestiği, kuralların yerine</translation>
     </message>
     <message>
         <source>Relief Depth</source>
@@ -23000,6 +25061,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Parçanın malzemesinden, diğeri metal; metal katmanlar, tahta kıvrımları, lazerli kağıt birleşimleri</translation>
     </message>
     <message>
+        <source>The sheet&apos;s thickness, for every face and flange of these rules</source>
+        <translation>Bu kuralların her yüzü ve flanşı için sacın kalınlığı</translation>
+    </message>
+    <message>
         <source>The default inside radius of bends</source>
         <translation>Eğrilerin varsayılan iç yarıçapı</translation>
     </message>
@@ -23048,12 +25113,32 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Tablosunu Kapat</translation>
     </message>
     <message>
+        <source>The board&apos;s thickness; a fold takes the matching row of the nearest thickness</source>
+        <translation>Tahtanın kalınlığı; bir katlama, en yakın kalınlığın ilgili satırını alır</translation>
+    </message>
+    <message>
+        <source>The flute this row is for; Any: every flute</source>
+        <translation>Bu satırın ait olduğu flüt; Herhangi biri: her flüt</translation>
+    </message>
+    <message>
+        <source>For creases along the flutes, across them, or either</source>
+        <translation>Flütler boyunca, flütlere dik veya her ikisi için katlama çizgileri</translation>
+    </message>
+    <message>
         <source>Front</source>
         <translation>Ön</translation>
     </message>
     <message>
+        <source>For folds with the sheet&apos;s front inside the fold, outside it, or either</source>
+        <translation>Sacın ön yüzü katın içinde, dışında veya herhangi biri olan katlamalar için</translation>
+    </message>
+    <message>
         <source>Measured</source>
         <translation>Ölçülmüş</translation>
+    </message>
+    <message>
+        <source>Whether the value is a measured deduction or a flat length</source>
+        <translation>Değerin ölçülmüş bir düşüm mü yoksa düz bir uzunluk mu olduğu</translation>
     </message>
     <message>
         <source>Value per 90°</source>
@@ -23090,6 +25175,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Slit Length</source>
         <translation>Çizgi Uzunluğu</translation>
+    </message>
+    <message>
+        <source>How long each slit of the kerf bend&apos;s lattice is, along the bend line</source>
+        <translation>Kerf bükümün kafesinin her yarığının büküm çizgisi boyunca uzunluğu</translation>
     </message>
     <message>
         <source>Slit Gap</source>
@@ -23140,6 +25229,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Eğme Relief Genişliği</translation>
     </message>
     <message>
+        <source>How wide a bend relief cuts into the face</source>
+        <translation>Bir büküm tahliyesinin yüze ne kadar geniş kestiği</translation>
+    </message>
+    <message>
         <source>Bend Relief Depth</source>
         <translation>Eğme Relief Derinliği</translation>
     </message>
@@ -23156,6 +25249,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Köşe Relief Genişliği</translation>
     </message>
     <message>
+        <source>The width of the relief cut where two bends meet</source>
+        <translation>İki bükümün buluştuğu yerdeki tahliye kesiminin genişliği</translation>
+    </message>
+    <message>
         <source>Corner Relief Depth</source>
         <translation>Köşe Relief Derinliği</translation>
     </message>
@@ -23170,6 +25267,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>A sheet-metal body of the thickness of its rules from closed sketch profiles</source>
         <translation>Kapatılmış çizim profillerinden gelen kurallarının kalınlığındaki bir metal levha gövde</translation>
+    </message>
+    <message>
+        <source>Closed sketch profiles the sheet&apos;s outline is made of</source>
+        <translation>Sacın dış hattını oluşturan kapalı çizim profilleri</translation>
     </message>
     <message>
         <source>New Body: a sheet of its own; Join: added to the sheet picked as the target</source>
@@ -23286,6 +25387,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>How much of the edge the flange covers; from the middle it may pass the edge&apos;s ends</source>
         <translation>Flanşın kenarların ne kadarını kapladığı; ortadan kenarların uçlarını geçebilir</translation>
+    </message>
+    <message>
+        <source>How far the wall starts in from the edge&apos;s start</source>
+        <translation>Duvarın kenarın başlangıcından ne kadar içeriden başladığı</translation>
+    </message>
+    <message>
+        <source>How far the wall ends short of the edge&apos;s other end</source>
+        <translation>Duvarın kenarın diğer ucundan ne kadar önce bittiği</translation>
     </message>
     <message>
         <source>Before the Middle</source>
@@ -23406,6 +25515,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>How much of the edge the hem covers</source>
         <translation>Kenarların ne kadarını kapladığını göster</translation>
+    </message>
+    <message>
+        <source>How far the hem starts in from the edge&apos;s start</source>
+        <translation>Kıvrımın kenarın başlangıcından ne kadar içeriden başladığı</translation>
+    </message>
+    <message>
+        <source>How far the hem ends short of the edge&apos;s other end</source>
+        <translation>Kıvrımın kenarın diğer ucundan ne kadar önce bittiği</translation>
     </message>
     <message>
         <source>A hem goes only on a straight edge of the sheet.</source>
@@ -23572,6 +25689,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Sabit Kenar</translation>
     </message>
     <message>
+        <source>The side of the line, seen along its direction, that stays; the other side folds</source>
+        <translation>Çizginin yönü boyunca bakıldığında kalan taraf; diğer taraf katlanır</translation>
+    </message>
+    <message>
+        <source>Where the bend lies against the line; At Edge: the bend starts at the line</source>
+        <translation>Bükümün çizgiye göre nerede durduğu; Kenarlarda: büküm çizgide başlar</translation>
+    </message>
+    <message>
         <source>Corner Round</source>
         <translation>Köşe yuvarlak</translation>
     </message>
@@ -23590,6 +25715,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>The edges through the thickness at the corners</source>
         <translation>Kenarları köşelerdeki kalınlıktan geçer.</translation>
+    </message>
+    <message>
+        <source>The rounding&apos;s radius at each corner, seen on the face</source>
+        <translation>Her köşedeki radyus, yüzde görülen</translation>
     </message>
     <message>
         <source>Two distances along the corner&apos;s edges, or one and the bevel&apos;s angle</source>
@@ -23630,6 +25759,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Off: the rules&apos; corner relief</source>
         <translation>Kapalı: kuralların köşesi hafif</translation>
+    </message>
+    <message>
+        <source>The notch cut where the two bends meet: rectangular, round or a tear</source>
+        <translation>İki bükümün buluştuğu yere açılan çentik: dikdörtgen, yuvarlak veya yırtık</translation>
     </message>
     <message>
         <source>Relief Size</source>
@@ -23716,6 +25849,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Profiller: malzemeye dikdörtgen; Düzgün: çizim normaline göre; Plana: düz yüzeyleri keser</translation>
     </message>
     <message>
+        <source>Closed sketch profiles to cut through the sheet&apos;s thickness</source>
+        <translation>Sacın kalınlığı boyunca kesilecek kapalı çizim profilleri</translation>
+    </message>
+    <message>
         <source>The flat face the sketch lies on or is parallel to; a second face is cut too</source>
         <translation>Eskizin üzerinde durduğu veya paralel olduğu düz yüz; ikinci bir yüz de kesilir</translation>
     </message>
@@ -23734,6 +25871,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>How far the cut reaches along the sketch&apos;s normal; Symmetric: through all on both sides</source>
         <translation>Kesimin eskizin normali boyunca ne kadar uzağa uzandığı; Simetrik: her iki yanda tümünün içinden</translation>
+    </message>
+    <message>
+        <source>How far the cut reaches from the sketch along its normal</source>
+        <translation>Kesimin çizimden normali boyunca ne kadar uzandığı</translation>
     </message>
     <message>
         <source>On: cuts against the sketch&apos;s normal</source>
@@ -23776,6 +25917,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Bir metal levha gövdeyi veya yüzlerinden birini seçin</translation>
     </message>
     <message>
+        <source>The diameter of each round hole</source>
+        <translation>Her yuvarlak deliğin çapı</translation>
+    </message>
+    <message>
         <source>The distance between neighboring hole centers</source>
         <translation>Komşu delik merkezleri arasındaki mesafe</translation>
     </message>
@@ -23790,6 +25935,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Pattern</source>
         <translation>Örnek</translation>
+    </message>
+    <message>
+        <source>Staggered: each row offset from the last; Square: holes in rows and columns</source>
+        <translation>Değişken: her sıra bir öncekinden kaydırılmış; Kare: sıralar ve sütunlar halinde delikler</translation>
     </message>
     <message>
         <source>Fixed Panel</source>
@@ -24332,6 +26481,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Bölümün kenarının ne kadarını kapsadığı</translation>
     </message>
     <message>
+        <source>How far the sheet starts in from the edge&apos;s start</source>
+        <translation>Sacın kenarın başlangıcından ne kadar içeriden başladığı</translation>
+    </message>
+    <message>
+        <source>How far the sheet ends short of the edge&apos;s other end</source>
+        <translation>Sacın kenarın diğer ucundan ne kadar önce bittiği</translation>
+    </message>
+    <message>
         <source>How far along the edge from the point</source>
         <translation>Kenar boyunca noktadan ne kadar uzakta</translation>
     </message>
@@ -24556,8 +26713,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Screw çapı</translation>
     </message>
     <message>
+        <source>The slot&apos;s width and the mating plate&apos;s hole, with the clearance</source>
+        <translation>Yuvanın genişliği ve eşleşen plakanın deliği, boşlukla birlikte</translation>
+    </message>
+    <message>
         <source>Slot Length</source>
         <translation>Slot Uzunluğu</translation>
+    </message>
+    <message>
+        <source>How deep the slot goes into the plate from the end face</source>
+        <translation>Yuvanın uç yüzünden plakaya ne kadar derine gittiği</translation>
     </message>
     <message>
         <source>Nut Width</source>
@@ -24572,12 +26737,24 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Somun kalınlığı</translation>
     </message>
     <message>
+        <source>The nut&apos;s thickness: how deep its pocket is along the slot</source>
+        <translation>Somunun kalınlığı: cebinin yuva boyunca ne kadar derin olduğu</translation>
+    </message>
+    <message>
         <source>Nut Distance</source>
         <translation>Somun mesafesi</translation>
     </message>
     <message>
         <source>From the end face to the nut&apos;s pocket</source>
         <translation>Uç yüzeyden somun yuvasına kadar</translation>
+    </message>
+    <message>
+        <source>Room added on each side of the slot and the nut&apos;s pocket</source>
+        <translation>Yuvanın ve somun cebinin her iki yanına eklenen boşluk</translation>
+    </message>
+    <message>
+        <source>How many slots, each in the middle of an equal share of the face&apos;s length</source>
+        <translation>Kaç yuva, her biri yüzün uzunluğunun eşit bir payının ortasında</translation>
     </message>
     <message>
         <source>The screw&apos;s hole goes into another plate than the slot&apos;s.</source>
@@ -24592,8 +26769,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Yaşayan bir çark: bir çizim çizgisi boyunca bükülmüş bir levha, düz deseninde yarılmış</translation>
     </message>
     <message>
+        <source>How long each slit is, along the bend line</source>
+        <translation>Her yarığın büküm çizgisi boyunca uzunluğu</translation>
+    </message>
+    <message>
         <source>Slit lattice</source>
         <translation>Slit grid</translation>
+    </message>
+    <message>
+        <source>The uncut sheet between two slits of a row</source>
+        <translation>Bir sıranın iki yarığı arasındaki kesilmemiş sac</translation>
+    </message>
+    <message>
+        <source>The distance between two rows of slits, across the bend line</source>
+        <translation>İki yarık sırası arasındaki uzaklık, büküm çizgisine dik</translation>
     </message>
     <message>
         <source>Slit Width</source>
@@ -24620,12 +26809,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Sayfa Kalınlığı</translation>
     </message>
     <message>
+        <source>The thickness of the six plates</source>
+        <translation>Altı plakanın kalınlığı</translation>
+    </message>
+    <message>
         <source>Inside Size</source>
         <translation>İç Boyut</translation>
     </message>
     <message>
         <source>The box is the room inside the plates</source>
         <translation>Kutu, levhaların içindeki oda.</translation>
+    </message>
+    <message>
+        <source>The fingers&apos; width at every edge; about 2 to 3 times the sheet&apos;s thickness</source>
+        <translation>Parmakların her kenardaki genişliği; sac kalınlığının yaklaşık 2 ila 3 katı</translation>
     </message>
     <message>
         <source>Cut Sheet Width</source>
@@ -24636,8 +26833,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Kesim planı</translation>
     </message>
     <message>
+        <source>The width of the cut sheet the plates are laid out on</source>
+        <translation>Plakaların üzerine yerleştirildiği kesilmiş sacın genişliği</translation>
+    </message>
+    <message>
         <source>Cut Sheet Height</source>
         <translation>Kesim planı yüksekliği</translation>
+    </message>
+    <message>
+        <source>The height of the cut sheet the plates are laid out on</source>
+        <translation>Plakaların üzerine yerleştirildiği kesilmiş sacın yüksekliği</translation>
     </message>
     <message>
         <source>Glue Flap</source>
@@ -24676,8 +26881,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Tarz</translation>
     </message>
     <message>
+        <source>The standard box style: its blank, flaps, creases and folds</source>
+        <translation>Standart kutu stili: açınımı, kanatları, katlama çizgileri ve katlamaları</translation>
+    </message>
+    <message>
         <source>Inside</source>
         <translation>İçeride</translation>
+    </message>
+    <message>
+        <source>The box&apos;s inside width, measured between its long side panels</source>
+        <translation>Kutunun iç genişliği, uzun yan panelleri arasında ölçülür</translation>
+    </message>
+    <message>
+        <source>The box&apos;s inside height, measured between its closed flaps</source>
+        <translation>Kutunun iç yüksekliği, kapalı kanatları arasında ölçülür</translation>
     </message>
     <message>
         <source>Board</source>
@@ -24692,12 +26909,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Tahta Kalınlığı</translation>
     </message>
     <message>
+        <source>The custom board&apos;s thickness</source>
+        <translation>Özel tahtanın kalınlığı</translation>
+    </message>
+    <message>
         <source>Crease Deduction</source>
         <translation>Karşılaştırma</translation>
     </message>
     <message>
         <source>The measured deduction of a 90° crease of this board</source>
         <translation>Bu tablonun 90 derecelik bir kıvrımına ilişkin ölçülen çıkarma</translation>
+    </message>
+    <message>
+        <source>The flap after the last side panel, glued to the first to close the box</source>
+        <translation>Son yan panelden sonraki kanat, kutuyu kapatmak için birincisine yapıştırılır</translation>
     </message>
     <message>
         <source>Tuck</source>
@@ -24844,12 +27069,28 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Yön %1</translation>
     </message>
     <message>
+        <source>A point or curve of the pattern: one of its originals or copies</source>
+        <translation>Desenin bir noktası veya eğrisi: orijinallerinden ya da kopyalarından biri</translation>
+    </message>
+    <message>
+        <source>Pick a point or curve of the pattern.</source>
+        <translation>Desenin bir noktasını veya eğrisini seç.</translation>
+    </message>
+    <message>
+        <source>The plane of a 3D sketch&apos;s mirror, picked by one of its curves</source>
+        <translation>Bir 3D çizimin ayna düzlemi, eğrilerinden biriyle seçilir</translation>
+    </message>
+    <message>
         <source>An axis, a straight edge or another sketch&apos;s line; none: the sketch axis chosen below</source>
         <translation>Bir eksen, düz bir kenar veya başka bir çizimin çizgisi; yok: aşağıda seçilen çizim ekseni</translation>
     </message>
     <message>
         <source>Sketch Axis %1</source>
         <translation>Çizim ekseni %1</translation>
+    </message>
+    <message>
+        <source>The 3D sketch&apos;s X, Y or Z axis the copies go along, with no direction picked</source>
+        <translation>Yön seçilmediğinde kopyaların boyunca gittiği 3B çizimin X, Y veya Z ekseni</translation>
     </message>
     <message>
         <source>Quantity %1</source>
@@ -24872,6 +27113,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Boşluk %1</translation>
     </message>
     <message>
+        <source>Spacing: from one copy to the next. Extent: from the first copy to the last</source>
+        <translation>Boşluk: bir kopyadan sonrakine. Boyut: ilk kopyadan sonuncuya</translation>
+    </message>
+    <message>
         <source>Symmetric %1</source>
         <translation>Simetrik %1</translation>
     </message>
@@ -24888,8 +27133,36 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Miktar en az 1 olmalıdır.</translation>
     </message>
     <message>
+        <source>The directions, quantities and spacings of a 3D sketch&apos;s rectangular pattern</source>
+        <translation>Bir 3D çizimin dikdörtgen deseninin yönleri, adetleri ve aralıkları</translation>
+    </message>
+    <message>
+        <source>The 3D sketch&apos;s X, Y or Z axis the copies turn about, with no axis picked</source>
+        <translation>Eksen seçilmediğinde kopyaların etrafında döndüğü 3B çizimin X, Y veya Z ekseni</translation>
+    </message>
+    <message>
+        <source>The instances about the axis, the original included</source>
+        <translation>Eksen etrafındaki örnekler, orijinal dahil</translation>
+    </message>
+    <message>
+        <source>The angle the copies spread over about the axis; 360°: a full turn</source>
+        <translation>Kopyaların eksen etrafında yayıldığı açı; 360°: tam tur</translation>
+    </message>
+    <message>
+        <source>The 3D sketch&apos;s axis the copies turn about again, with no second axis picked</source>
+        <translation>İkinci eksen seçilmediğinde kopyaların yeniden etrafında döndüğü 3B çizimin ekseni</translation>
+    </message>
+    <message>
+        <source>The angle the copies spread over about the second axis; 360°: a full turn</source>
+        <translation>Kopyaların ikinci eksen etrafında yayıldığı açı; 360°: tam tur</translation>
+    </message>
+    <message>
         <source>Copies of 3D sketch geometry around an axis, and again around a second one</source>
         <translation>3D çizim geometrisinin bir eksen etrafında ve ikinci bir eksen etrafında yeniden kopyaları</translation>
+    </message>
+    <message>
+        <source>The axes, quantities and angles of a 3D sketch&apos;s circular pattern</source>
+        <translation>Bir 3D çizimin dairesel deseninin eksenleri, adetleri ve açıları</translation>
     </message>
     <message>
         <source>An axis, an edge, another sketch&apos;s line or a cylinder; none: the sketch axis below</source>
@@ -25868,6 +28141,182 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Eğriliği Göster</translation>
     </message>
     <message>
+        <source>A line of the sketch, or the sketch&apos;s x or y axis</source>
+        <translation>Çizimin bir çizgisi veya çizimin x ya da y ekseni</translation>
+    </message>
+    <message>
+        <source>The sketch curves to offset</source>
+        <translation>Ötelenecek çizim eğrileri</translation>
+    </message>
+    <message>
+        <source>A pick takes the whole chain of curves joined end to end</source>
+        <translation>Bir seçim, uç uca birleşen tüm eğri zincirini alır</translation>
+    </message>
+    <message>
+        <source>The distance of the copy from the picked curves</source>
+        <translation>Kopyanın seçilen eğrilerden uzaklığı</translation>
+    </message>
+    <message>
+        <source>The sketch curves and points to mirror</source>
+        <translation>Yansıtılacak çizim eğrileri ve noktaları</translation>
+    </message>
+    <message>
+        <source>The angle the copies spread over about the center; 360°: a full turn</source>
+        <translation>Kopyaların merkez etrafında yayıldığı açı; 360°: tam tur</translation>
+    </message>
+    <message>
+        <source>The sketch curves and points to copy</source>
+        <translation>Kopyalanacak çizim eğrileri ve noktaları</translation>
+    </message>
+    <message>
+        <source>The point the copies turn about; none: the sketch origin</source>
+        <translation>Kopyaların etrafında döndüğü nokta; yok: çizimin orijini</translation>
+    </message>
+    <message>
+        <source>The number of instances around the center, the originals included</source>
+        <translation>Merkez etrafındaki örnek sayısı, orijinaller dahil</translation>
+    </message>
+    <message>
+        <source>The number of instances along the direction, the originals included</source>
+        <translation>Yön boyunca örnek sayısı, orijinaller dahil</translation>
+    </message>
+    <message>
+        <source>The radius of the arc that rounds each corner</source>
+        <translation>Her köşeyi yuvarlayan yayın yarıçapı</translation>
+    </message>
+    <message>
+        <source>Equal Distance: one distance on both lines; or two distances; or a distance and an angle</source>
+        <translation>Eşit Mesafe: iki çizgide tek uzaklık; veya iki uzaklık; veya bir uzaklık ve bir açı</translation>
+    </message>
+    <message>
+        <source>How far the bevel starts from the corner along its line; Equal Distance: along both</source>
+        <translation>Pahın köşeden kendi çizgisi boyunca ne kadar uzakta başladığı; Eşit Mesafe: ikisi boyunca</translation>
+    </message>
+    <message>
+        <source>How far the bevel starts from the corner, along the other line</source>
+        <translation>Pahın köşeden diğer çizgi boyunca ne kadar uzakta başladığı</translation>
+    </message>
+    <message>
+        <source>The bevel&apos;s angle from the line that takes Distance</source>
+        <translation>Pahın Uzaklık&apos;ı alan çizgiden açısı</translation>
+    </message>
+    <message>
+        <source>The sketch curves, points and texts to move or copy</source>
+        <translation>Taşınacak veya kopyalanacak çizim eğrileri, noktaları ve metinleri</translation>
+    </message>
+    <message>
+        <source>Translate: by distances; Rotate: about a point; Point to Point: from one point to another</source>
+        <translation>Çevir: uzaklıklarla; Döndür: bir nokta etrafında; Noktadan noktaya: bir noktadan diğerine</translation>
+    </message>
+    <message>
+        <source>How far the objects move along the sketch&apos;s x axis</source>
+        <translation>Nesnelerin çizimin x ekseni boyunca ne kadar hareket ettiği</translation>
+    </message>
+    <message>
+        <source>How far the objects move along the sketch&apos;s y axis</source>
+        <translation>Nesnelerin çizimin y ekseni boyunca ne kadar hareket ettiği</translation>
+    </message>
+    <message>
+        <source>How far the objects turn about the pivot; positive: counter-clockwise</source>
+        <translation>Nesnelerin pivot etrafında ne kadar döndüğü; pozitif: saat yönünün tersi</translation>
+    </message>
+    <message>
+        <source>Moves a copy and leaves the objects where they are</source>
+        <translation>Bir kopyayı taşır ve nesneleri yerinde bırakır</translation>
+    </message>
+    <message>
+        <source>The sketch curves, points and texts to scale</source>
+        <translation>Ölçeklenecek çizim eğrileri, noktaları ve metinleri</translation>
+    </message>
+    <message>
+        <source>Scale with Geometry: the objects&apos; dimensions scale too; Keep Values: they stay</source>
+        <translation>Geometri ile ölçekle: nesnelerin ölçüleri de ölçeklenir; Değerleri Koru: kalırlar</translation>
+    </message>
+    <message>
+        <source>Scales a copy and leaves the objects as they are</source>
+        <translation>Bir kopyayı ölçekler ve nesneleri olduğu gibi bırakır</translation>
+    </message>
+    <message>
+        <source>A curve or point of the sketch pattern to change</source>
+        <translation>Değiştirilecek çizim deseninin bir eğrisi veya noktası</translation>
+    </message>
+    <message>
+        <source>The number of instances, the originals included; a rectangular pattern&apos;s in its first direction</source>
+        <translation>Örnek sayısı, orijinaller dahil; dikdörtgen desende birinci yönündeki</translation>
+    </message>
+    <message>
+        <source>A curve the offset made, which picks the offset to change</source>
+        <translation>Ofsetin yaptığı bir eğri; ofsetin değiştirileceğini seçer</translation>
+    </message>
+    <message>
+        <source>The distance of the offset curves from their source</source>
+        <translation>Ofset eğrilerinin kaynaklarından uzaklığı</translation>
+    </message>
+    <message>
+        <source>The conic curve whose Rho to change</source>
+        <translation>Rho&apos;su değiştirilecek konik eğri</translation>
+    </message>
+    <message>
+        <source>The text&apos;s font: the bundled one, an installed one or a font file</source>
+        <translation>Metnin yazı tipi: pakete dahil olan, yüklü olan veya bir yazı tipi dosyası</translation>
+    </message>
+    <message>
+        <source>The text or web address the code reads as</source>
+        <translation>Kodun okuduğu metin veya web adresi</translation>
+    </message>
+    <message>
+        <source>Where the code&apos;s lower left corner is along the sketch&apos;s x axis</source>
+        <translation>Kodun sol alt köşesinin çizimin x ekseni boyunca nerede olduğu</translation>
+    </message>
+    <message>
+        <source>Where the code&apos;s lower left corner is along the sketch&apos;s y axis</source>
+        <translation>Kodun sol alt köşesinin çizimin y ekseni boyunca nerede olduğu</translation>
+    </message>
+    <message>
+        <source>The QR code of the sketch to change, picked by its outline</source>
+        <translation>Değiştirilecek çizimin QR kodu, dış hattından seçilir</translation>
+    </message>
+    <message>
+        <source>The sketch text to change, picked by a letter&apos;s outline</source>
+        <translation>Değiştirilecek çizim metni, bir harfin dış hattından seçilir</translation>
+    </message>
+    <message>
+        <source>How tall the letters are</source>
+        <translation>Harflerin ne kadar yüksek olduğu</translation>
+    </message>
+    <message>
+        <source>How far the text turns about its anchor from the sketch&apos;s x axis</source>
+        <translation>Metnin çapası etrafında çizimin x ekseninden ne kadar döndüğü</translation>
+    </message>
+    <message>
+        <source>How the lines line up at the anchor or in the frame; on a path, placed from the curve&apos;s start</source>
+        <translation>Satırların çapada veya çerçevede nasıl hizalandığı; bir yolda, eğrinin başlangıcından yerleştirilir</translation>
+    </message>
+    <message>
+        <source>Which height of the text is at the anchor or the frame: baseline, top, middle or bottom</source>
+        <translation>Metnin hangi yüksekliğinin çapada veya çerçevede olduğu: taban hattı, üst, orta veya alt</translation>
+    </message>
+    <message>
+        <source>Extra space between the characters, in percent of the height; 0: the font&apos;s</source>
+        <translation>Karakterler arasında ekstra boşluk, yüksekliğin yüzdesi olarak; 0: yazı tipinin kendisi</translation>
+    </message>
+    <message>
+        <source>Mirrors the text left to right; on a path, along the curve</source>
+        <translation>Metni soldan sağa yansıtır; bir yolda, eğri boyunca</translation>
+    </message>
+    <message>
+        <source>Mirrors the text upside down; on a path, to the curve&apos;s other side</source>
+        <translation>Metni baş aşağı yansıtır; bir yolda, eğrinin diğer tarafına</translation>
+    </message>
+    <message>
+        <source>The baseline on the curve, the text on its left; off: it hangs on the right</source>
+        <translation>Taban hattı eğrinin üzerinde, metin solunda; kapalı: sağında asılı kalır</translation>
+    </message>
+    <message>
+        <source>Spreads the text over the whole length of the curve</source>
+        <translation>Metni eğrinin tüm uzunluğuna yayar</translation>
+    </message>
+    <message>
         <source>Draw the Curvature Comb of the previewed curve</source>
         <translation>Önizlenen eğrinin eğrilik tırnağını çizin</translation>
     </message>
@@ -26680,6 +29129,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Profiller (onların sınırları) ve açık veya kapalı, tek bir çizimdeki eğriler</translation>
     </message>
     <message>
+        <source>Profiles holds profiles or sketch curves, which body edges do not join: clear Profiles first.</source>
+        <translation>Profiller gövde kenarlarının birleşmediği profilleri veya eskiz eğrilerini içeriyor: önce Profiller alanını temizleyin.</translation>
+    </message>
+    <message>
         <source>Also take the curves joined to the selected ones</source>
         <translation>Seçilenlere bağlanan eğrileri de al</translation>
     </message>
@@ -26692,6 +29145,26 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Profillerin sınırlarını ve eğrileri yüzeylere çiziyor, kapaklar olmadan</translation>
     </message>
     <message>
+        <source>The way body edges go: a straight edge, an axis or a plane&apos;s normal</source>
+        <translation>Gövde kenarlarının yönü: düz bir kenar, bir eksen veya bir düzlemin normali</translation>
+    </message>
+    <message>
+        <source>One Side, Two Sides with a distance each, or Symmetric: Distance each way</source>
+        <translation>Tek taraflı, her biri kendi uzaklığıyla İki Yüzlü veya Simetrik: her iki yönde Uzaklık</translation>
+    </message>
+    <message>
+        <source>How far the surfaces reach from the profiles&apos; sketch plane; Symmetric: each way</source>
+        <translation>Yüzeylerin profillerin çizim düzleminden ne kadar uzandığı; Simetrik: her iki yönde</translation>
+    </message>
+    <message>
+        <source>How far side two reaches against the normal; negative: it ends on the other side</source>
+        <translation>İkinci tarafın normalin tersine ne kadar uzandığı; negatif: diğer tarafta biter</translation>
+    </message>
+    <message>
+        <source>Along takes a straight edge, an axis or a plane.</source>
+        <translation>Along düz bir kenar, bir eksen veya bir düzlem alır.</translation>
+    </message>
+    <message>
         <source>Surface Revolve</source>
         <translation>Yüzey Dönüşü</translation>
     </message>
@@ -26702,6 +29175,18 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>A sketch line, an origin or construction axis, or a straight edge</source>
         <translation>Bir çizim çizgisi, bir başlangıç veya yapı eksenleri ya da düz bir kenar</translation>
+    </message>
+    <message>
+        <source>Full: a whole turn. Angle: by the angles below</source>
+        <translation>Tam: tam tur. Açı: aşağıdaki açılara göre</translation>
+    </message>
+    <message>
+        <source>How far the curves turn about the axis</source>
+        <translation>Eğrilerin eksen etrafında ne kadar döndüğü</translation>
+    </message>
+    <message>
+        <source>How far side two turns, the other way about the axis</source>
+        <translation>İkinci tarafın eksen etrafında ters yönde ne kadar döndüğü</translation>
     </message>
     <message>
         <source>Select the axis.</source>
@@ -26746,6 +29231,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Sketch curves or edges, joined end to end</source>
         <translation>Eğrileri veya kenarları çizin, sondan sona bağlanmış</translation>
+    </message>
+    <message>
+        <source>Perpendicular turns the profile with the path; Parallel keeps its direction</source>
+        <translation>Dik, profili yolla birlikte döndürür; Paralel yönünü korur</translation>
     </message>
     <message>
         <source>Surface Loft</source>
@@ -26980,8 +29469,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>İki yüz arasındaki kenar için: şerit bırakılan yüz</translation>
     </message>
     <message>
+        <source>How wide the strip is, from the edges out</source>
+        <translation>Şeridin kenarlardan dışarı doğru genişliği</translation>
+    </message>
+    <message>
         <source>Along the face&apos;s normal, continuing the face, or at an angle from the normal</source>
         <translation>Yüz boyunca normal, yüze devam eder ya da normalden bir açı ile.</translation>
+    </message>
+    <message>
+        <source>The strip&apos;s angle from the normal of the face beside</source>
+        <translation>Şeridin yandaki yüzün normalinden açısı</translation>
+    </message>
+    <message>
+        <source>How the strips meet at the chain&apos;s corners: mitered or rounded</source>
+        <translation>Şeritlerin zincirin köşelerinde nasıl buluştuğu: gönyeli veya yuvarlak</translation>
     </message>
     <message>
         <source>The face beside must be of the edges&apos; body.</source>
@@ -27040,6 +29541,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Kesim Aracı Uzat</translation>
     </message>
     <message>
+        <source>Extends a face or sketch curves of the tool so that they cut across the surface</source>
+        <translation>Aracın bir yüzünü veya çizim eğrilerini yüzeyi boyunca kesecek şekilde uzatır</translation>
+    </message>
+    <message>
         <source>Click the surface on each piece to keep</source>
         <translation>Tutmak için her parçanın yüzeyine tıkla</translation>
     </message>
@@ -27062,6 +29567,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Restores a face towards its surface: holes closed, outline put back</source>
         <translation>Bir yüzeyi yüzeyine geri döndürür: delikler kapatılıp, çizgi geri konur</translation>
+    </message>
+    <message>
+        <source>The face to restore towards its underlying surface</source>
+        <translation>Altındaki yüzeye doğru geri yüklenecek yüz</translation>
     </message>
     <message>
         <source>Close Holes</source>
@@ -27140,6 +29649,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>%1 Süreklilik</translation>
     </message>
     <message>
+        <source>How the blend meets the faces at these edges</source>
+        <translation>Geçişin bu kenarlardaki yüzlerle nasıl buluştuğu</translation>
+    </message>
+    <message>
         <source>%1 Bulge</source>
         <translation>%1 Bulge</translation>
     </message>
@@ -27208,6 +29721,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Eğrilerden oluşan bir döngü ya da eğriler ağı ile dolu bir yüzey</translation>
     </message>
     <message>
+        <source>Fill a Loop: a face inside a closed loop. Network: through curves and curves crossing them</source>
+        <translation>Döngüyü Doldur: kapalı bir döngünün içinde bir yüz. Ağ: eğriler ve onları kesen eğriler boyunca</translation>
+    </message>
+    <message>
         <source>Boundary Curves</source>
         <translation>Sınır Eğrileri</translation>
     </message>
@@ -27222,6 +29739,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Tangent to Sketch Plane</source>
         <translation>Tanjant Düzlem Çiz</translation>
+    </message>
+    <message>
+        <source>Profiles&apos; boundaries, sketch curves of one sketch or several, or edges of one body</source>
+        <translation>Profillerin sınırları, bir veya birkaç eskizin eğrileri veya tek bir gövdenin kenarları</translation>
     </message>
     <message>
         <source>The surface leaves the curves of planar sketches along their sketch&apos;s plane</source>
@@ -27388,6 +29909,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>İki yüzey arasındaki kenar için: eşleşme devam eden yüzey</translation>
     </message>
     <message>
+        <source>How the rebuilt face meets the target at its edges</source>
+        <translation>Yeniden oluşturulan yüzün kenarlarında hedefle nasıl buluştuğu</translation>
+    </message>
+    <message>
         <source>Select the face to match.</source>
         <translation>Uyumlu olacak yüzü seç.</translation>
     </message>
@@ -27422,6 +29947,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Iterations</source>
         <translation>İterasyonlar</translation>
+    </message>
+    <message>
+        <source>How many smoothing steps are run one after another</source>
+        <translation>Art arda kaç yumuşatma adımı çalıştırıldığı</translation>
     </message>
     <message>
         <source>Keep Tangents at Edges</source>
@@ -27736,6 +30265,94 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Dönüşümler, tamam olmasına gerek yok</translation>
     </message>
     <message>
+        <source>Along the path alone, or also turned by a guide rail or by the faces the path lies on</source>
+        <translation>Yalnızca yol boyunca veya ayrıca bir kılavuz rayla ya da yolun üzerinde durduğu yüzlerle de döndürülerek</translation>
+    </message>
+    <message>
+        <source>Perpendicular: the profile keeps its angle to the path. Parallel: it keeps its direction</source>
+        <translation>Dik: profil yola açısını korur. Paralel: yönünü korur</translation>
+    </message>
+    <message>
+        <source>Positive widens the profile as it goes along the path; negative narrows it</source>
+        <translation>Pozitif, profili yol boyunca giderken genişletir; negatif daraltır</translation>
+    </message>
+    <message>
+        <source>How far the profile turns about the path over the swept length</source>
+        <translation>Profilin süpürülen uzunluk boyunca yol etrafında ne kadar döndüğü</translation>
+    </message>
+    <message>
+        <source>How the rail sizes the profile: Scale evenly, Stretch only toward the rail, or None</source>
+        <translation>Rayın profili nasıl boyutlandırdığı: eşit biçimde Ölçek, yalnızca raya doğru Uzat veya Hiçbiri</translation>
+    </message>
+    <message>
+        <source>None, Rails the sections follow, or a Centerline the loft runs along</source>
+        <translation>Hiçbiri, kesitlerin izlediği Rails veya loftun boyunca gittiği bir Orta çizgi</translation>
+    </message>
+    <message>
+        <source>Symmetric: the wall centered on the curves; Side 1 or Side 2: all of it on that side</source>
+        <translation>Simetrik: duvar eğrilerin üzerinde ortalanır; Sayfa 1 veya Sayfa 2: tamamı o tarafta</translation>
+    </message>
+    <message>
+        <source>How thick the wall is, across its curves</source>
+        <translation>Duvarın eğrilerine dik kalınlığı</translation>
+    </message>
+    <message>
+        <source>To Next: the wall grows up to the faces it reaches. Depth: as far as Depth</source>
+        <translation>Bir Sonrakiye: duvar ulaştığı yüzlere kadar büyür. Derinlik: Derinlik kadar</translation>
+    </message>
+    <message>
+        <source>How far the wall grows from its curves</source>
+        <translation>Duvarın eğrilerinden ne kadar büyüdüğü</translation>
+    </message>
+    <message>
+        <source>Which two of revolutions, height and pitch size the coil; Spiral: a flat spiral</source>
+        <translation>Devir, yükseklik ve adımdan hangi ikisi bobini boyutlandırır; Spiral: düz bir spiral</translation>
+    </message>
+    <message>
+        <source>The coil&apos;s diameter; Section Position puts the section inside, on or outside it</source>
+        <translation>Bobinin çapı; Bölüm Konum kesiti içine, üzerine veya dışına koyar</translation>
+    </message>
+    <message>
+        <source>Which way the coil winds about its axis</source>
+        <translation>Bobinin ekseni etrafında hangi yöne sarıldığı</translation>
+    </message>
+    <message>
+        <source>How high the coil rises along its axis, at the section&apos;s center</source>
+        <translation>Bobinin ekseni boyunca, kesitin merkezinde ne kadar yükseldiği</translation>
+    </message>
+    <message>
+        <source>How far the coil rises per turn; a spiral: how much its radius grows per turn</source>
+        <translation>Bobinin tur başına ne kadar yükseldiği; bir spiral: yarıçapının tur başına ne kadar büyüdüğü</translation>
+    </message>
+    <message>
+        <source>The coil&apos;s cross section: a circle, a square, or a triangle with a corner pointing out or in</source>
+        <translation>Bobinin kesiti: bir daire, bir kare veya bir köşesi dışa ya da içe bakan bir üçgen</translation>
+    </message>
+    <message>
+        <source>Where the section lies against Diameter: inside it, centered on it or outside it</source>
+        <translation>Kesitin Çap&apos;a göre durduğu yer: içinde, üzerinde ortalanmış veya dışında</translation>
+    </message>
+    <message>
+        <source>The circle&apos;s diameter, the square&apos;s side or the triangle&apos;s height</source>
+        <translation>Dairenin çapı, karenin kenarı veya üçgenin yüksekliği</translation>
+    </message>
+    <message>
+        <source>The pipe&apos;s cross section, square to the path at its start</source>
+        <translation>Borunun kesiti, yola başlangıcında dik</translation>
+    </message>
+    <message>
+        <source>A tube with a wall of Section Thickness; off: a solid bar</source>
+        <translation>Bölüm Kalınlığı kadar duvarlı bir tüp; kapalı: dolu bir çubuk</translation>
+    </message>
+    <message>
+        <source>How thick the hollow pipe&apos;s wall is, inward from the outside</source>
+        <translation>İçi boş borunun duvarının dıştan içe doğru kalınlığı</translation>
+    </message>
+    <message>
+        <source>Which two of revolutions, height and pitch you give; the third follows</source>
+        <translation>Devir, yükseklik ve adımdan hangi ikisini verdiğiniz; üçüncüsü bunlardan çıkar</translation>
+    </message>
+    <message>
         <source>The rise per turn</source>
         <translation>Tur başına yükselme</translation>
     </message>
@@ -27766,6 +30383,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Turns sketch profiles about an axis while they rise along it, as a screw moves</source>
         <translation>Skeç profillerini bir eksen etrafında döndürür, bir vida hareket ederken bu eksen üzerinde yükselirler</translation>
+    </message>
+    <message>
+        <source>The sketch profiles that turn about the axis as they rise along it</source>
+        <translation>Eksen boyunca yükselirken etrafında dönen çizim profilleri</translation>
     </message>
     <message>
         <source>How far the profiles rise along the axis</source>
@@ -27810,6 +30431,46 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Select one plane by itself, or faces and bodies.</source>
         <translation>Tek başına bir düzlem seçin, ya da yüzler ve gövdeler.</translation>
+    </message>
+    <message>
+        <source>Projected Curve</source>
+        <translation>Yansıtılmış eğri</translation>
+    </message>
+    <message>
+        <source>A 3D curve where a sketch&apos;s curves fall onto faces, projected along a direction</source>
+        <translation>Bir çizimin eğrilerinin yüzlere düştüğü, bir yön boyunca yansıtılmış 3B eğri</translation>
+    </message>
+    <message>
+        <source>Curves of one sketch or 3D sketch, joined end to end</source>
+        <translation>Tek bir çizimin veya 3B çizimin uç uca eklenmiş eğrileri</translation>
+    </message>
+    <message>
+        <source>The faces or bodies the curves are projected onto</source>
+        <translation>Eğrilerin yansıtılacağı yüzler veya gövdeler</translation>
+    </message>
+    <message>
+        <source>An axis, a straight edge, a sketch line or a plane&apos;s normal; none: the sketch&apos;s normal</source>
+        <translation>Bir eksen, düz bir kenar, bir çizim çizgisi veya bir düzlemin normali; hiçbiri: çizimin normali</translation>
+    </message>
+    <message>
+        <source>Both Sides</source>
+        <translation>Her İki Yan</translation>
+    </message>
+    <message>
+        <source>Project both ways along the direction</source>
+        <translation>Yön boyunca her iki yöne yansıt</translation>
+    </message>
+    <message>
+        <source>Project against the direction</source>
+        <translation>Yönün tersine yansıt</translation>
+    </message>
+    <message>
+        <source>Select the sketch curves to project.</source>
+        <translation>Yansıtılacak çizim eğrilerini seçin.</translation>
+    </message>
+    <message>
+        <source>Select the faces or bodies to project onto.</source>
+        <translation>Üzerine yansıtılacak yüzleri veya gövdeleri seçin.</translation>
     </message>
     <message>
         <source>Helix Curve</source>
@@ -28369,6 +31030,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>İzlenmiş resim; görüntüde başka bir resmin üzerine tıklayarak onu seçebilirsiniz</translation>
     </message>
     <message>
+        <source>Whole Image: all; Region: an area; Magnetic: an edge by clicks; Brush Corridor: a brushed edge</source>
+        <translation>Tüm Resim: hepsi; Bölge: bir alan; Manyetik: tıklamalarla bir kenar; Broşür Koridoru: fırçalanmış bir kenar</translation>
+    </message>
+    <message>
         <source>Box: drag over the part to trace. Paint: brush over it</source>
         <translation>Kutu: izlenecek parçanın üzerine çekin. Boya: üzerinde fırçala</translation>
     </message>
@@ -28471,6 +31136,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>A fillet, groove, spot or stake weld between two parts, its bead in the model</source>
         <translation>İki parça arasında bir filet, çizgi, nokta veya kazık döküm, modelindeki perçem</translation>
+    </message>
+    <message>
+        <source>Fillet: in the corner. Groove: a butt joint&apos;s V. Spot: nuggets on a lap. Stake: through the other</source>
+        <translation>Köşe kaynağı: köşede. Groove: alın birleşiminin V&apos;si. Spot: bindirmede kaynak noktaları. Tavsiye ederim: diğerinin içinden</translation>
     </message>
     <message>
         <source>The part whose edges are welded: a member&apos;s end, a plate&apos;s edge</source>
@@ -28585,6 +31254,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Düğme çapı</translation>
     </message>
     <message>
+        <source>Each round dowel&apos;s diameter, and its holes&apos; in both parts</source>
+        <translation>Her yuvarlak dübelin çapı ve iki parçadaki deliklerinin çapı</translation>
+    </message>
+    <message>
         <source>Fingers</source>
         <translation>Parmaklar.</translation>
     </message>
@@ -28641,8 +31314,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Marangoz bıçağı, bisküvinin eğriliğini veren.</translation>
     </message>
     <message>
+        <source>The wide bore for the screw&apos;s head, out of the part&apos;s side</source>
+        <translation>Vidanın başı için geniş delik, parçanın yanından</translation>
+    </message>
+    <message>
         <source>Pilot Diameter</source>
         <translation>Pilot çapı</translation>
+    </message>
+    <message>
+        <source>The narrow hole for the screw, from the end face on into the other part</source>
+        <translation>Vida için dar delik, uç yüzden diğer parçanın içine doğru</translation>
     </message>
     <message>
         <source>Pilot Length</source>
@@ -28675,6 +31356,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>A woodworking joint between two parts, both cut to fit</source>
         <translation>İki parça arasındaki ahşap iş birliği, her ikisi de uygun şekilde kesilmiş.</translation>
+    </message>
+    <message>
+        <source>The kind of joint between the two parts; the rows below change with it</source>
+        <translation>İki parça arasındaki birleşim türü; aşağıdaki satırlar buna göre değişir</translation>
     </message>
     <message>
         <source>Side Face</source>
@@ -28911,6 +31596,34 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>The template&apos;s own property, filled in per sheet</source>
         <translation>Şablonun kendi özelliği, her sayfa için doldurulur</translation>
+    </message>
+    <message>
+        <source>The mass, with the components below it</source>
+        <translation>Altındaki bileşenlerle birlikte kütle</translation>
+    </message>
+    <message>
+        <source>The volume, with the components below it</source>
+        <translation>Altındaki bileşenlerle birlikte hacim</translation>
+    </message>
+    <message>
+        <source>The surface area, with the components below it</source>
+        <translation>Altındaki bileşenlerle birlikte yüzey alanı</translation>
+    </message>
+    <message>
+        <source>A sheet metal component&apos;s thickness</source>
+        <translation>Sac metal bileşenin kalınlığı</translation>
+    </message>
+    <message>
+        <source>A library or BUILD part&apos;s length</source>
+        <translation>Bir kütüphane veya BUILD parçasının uzunluğu</translation>
+    </message>
+    <message>
+        <source>What kind of component it is</source>
+        <translation>Bileşenin türü</translation>
+    </message>
+    <message>
+        <source>The property Description</source>
+        <translation>Açıklama özelliği</translation>
     </message>
     <message>
         <source>Insert Property</source>
@@ -29689,6 +32402,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>%1 bağlantılı olarak eklensin, böylece dosyayı takip etsin ya da burada düzenlenebilecek bir kopya olarak?</translation>
     </message>
     <message>
+        <source>%1 is linked in one of its presets.</source>
+        <translation>%1, önayarlarından birinde bağlıdır.</translation>
+    </message>
+    <message>
+        <source>%1 is linked in one of its configuration rows.</source>
+        <translation>%1, yapılandırma satırlarından birinde bağlıdır.</translation>
+    </message>
+    <message>
         <source>The copy of %1 in the project is linked in one of its presets. Changes to the copy come in with Update Link.</source>
         <translation>Projedeki %1&apos;in kopyası önayarlarından birinde bağlantılıdır. Kopyaya yapılan değişiklikler Güncelleme Bağlantısı ile gelir.</translation>
     </message>
@@ -29743,6 +32464,24 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Configuration &amp;row:</source>
         <translation>Yapılandı&amp;rma satırı:</translation>
+    </message>
+    <message numerus="yes">
+        <source>Insert these %n designs linked, so that they follow their files, or as copies that can be edited here?</source>
+        <translation>
+            <numerusform>Bu %n tasarımı dosyalarını izleyecek şekilde bağlı olarak mı, yoksa burada düzenlenebilen kopyalar olarak mı ekleyelim?</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Each design comes in whole and follows its file</source>
+        <translation>Her tasarım bütün olarak gelir ve dosyasını izler</translation>
+    </message>
+    <message>
+        <source>Each design and its history become a component of this design</source>
+        <translation>Her tasarım ve geçmişi bu tasarımın bir bileşeni olur</translation>
+    </message>
+    <message>
+        <source>To bring only chosen parts of a design, insert that design on its own.</source>
+        <translation>Bir tasarımın yalnızca seçilen parçalarını getirmek için o tasarımı tek başına ekleyin.</translation>
     </message>
     <message>
         <source>Hidden in the design: it brings no bodies while it is hidden</source>
@@ -29831,6 +32570,34 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Insert as a &amp;Copy</source>
         <translation>&amp;Kopya olarak Ekle</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n designs are outside this design&apos;s project, so links to them are not followed: changes to their files will not come in.</source>
+        <translation>
+            <numerusform>%n tasarım bu tasarımın projesinin dışında, bu yüzden bunlara giden bağlantılar izlenmez: dosyalarındaki değişiklikler gelmez.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n designs are outside this design&apos;s folder, so links to them are not followed: changes to their files will not come in.</source>
+        <translation>
+            <numerusform>%n tasarım bu tasarımın klasörünün dışında, bu yüzden bunlara giden bağlantılar izlenmez: dosyalarındaki değişiklikler gelmez.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Copy them into the project&apos;s parts folder and link the copies, or insert them as copies that can be edited here.</source>
+        <translation>Projenin parçalar klasörüne kopyalayıp kopyaları bağlayın ya da burada düzenlenebilen kopyalar olarak ekleyin.</translation>
+    </message>
+    <message>
+        <source>Copy them into the parts folder beside this design and link the copies, or insert them as copies that can be edited here.</source>
+        <translation>Bu tasarımın yanındaki parçalar klasörüne kopyalayıp kopyaları bağlayın ya da burada düzenlenebilen kopyalar olarak ekleyin.</translation>
+    </message>
+    <message>
+        <source>The copies in the project are linked and followed when the design opens</source>
+        <translation>Projedeki kopyalar bağlanır ve tasarım açıldığında izlenir</translation>
+    </message>
+    <message>
+        <source>Insert as &amp;Copies</source>
+        <translation>&amp;Kopya Olarak Ekle</translation>
     </message>
     <message>
         <source>Import STEP Assembly</source>
@@ -30675,6 +33442,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Default design preset on the General page of Tools › Preferences asks again</source>
         <translation>Araçlar › Seçenekler&apos;in Genel sayfasındaki varsayılan tasarım önayarlaması tekrar soruyor</translation>
+    </message>
+    <message>
+        <source>This project&apos;s design policy allows only these presets: %1.</source>
+        <translation>Bu projenin tasarım politikası yalnızca şu önayarlara izin verir: %1.</translation>
+    </message>
+    <message>
+        <source>This project&apos;s design policy starts new designs as %1.</source>
+        <translation>Bu projenin tasarım politikası yeni tasarımları %1 olarak başlatır.</translation>
     </message>
     <message>
         <source>Ask</source>
@@ -32135,6 +34910,26 @@ Birlikte tutulduğunda, bileşenler: %2</translation>
     <message>
         <source>Could not start sheet %1 on %2.</source>
         <translation>%2 üzerindeki %1 sayfa başlatılamadı.</translation>
+    </message>
+    <message>
+        <source>The paper does not have the sheet&apos;s size: it would print at %1 of its size, not at the drawing&apos;s scale.</source>
+        <translation>Kağıt sayfanın boyutunda değil: boyutunun %1 oranında yazdırılır, çizimin ölçeğinde değil.</translation>
+    </message>
+    <message numerus="yes">
+        <source>The paper does not have the size of %n sheet(s), which would print scaled, not at the drawing&apos;s scale.</source>
+        <translation>
+            <numerusform>Kağıt %n sayfanın boyutunda değil; bu sayfalar ölçeklenerek yazdırılır, çizimin ölçeğinde değil.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Page %1 at %2 of its size</source>
+        <translation>Sayfa %1, boyutunun %2 oranında</translation>
+    </message>
+    <message numerus="yes">
+        <source>and %n more page(s)</source>
+        <translation>
+            <numerusform>ve %n sayfa daha</numerusform>
+        </translation>
     </message>
     <message>
         <source>Could not read %1.</source>
@@ -34383,6 +37178,22 @@ Birlikte tutulduğunda, bileşenler: %2</translation>
         <translation>Özel adım</translation>
     </message>
     <message>
+        <source>A pitch outside the series, across the grooves</source>
+        <translation>Oluklar arasında, seri dışı bir adım</translation>
+    </message>
+    <message>
+        <source>The knurl covers the whole face; cleared: a band of Length</source>
+        <translation>Tırtıl tüm yüzü kaplar; temizlenmişse: Uzunluk kadar bir bant</translation>
+    </message>
+    <message>
+        <source>How long the knurled band is along the shaft&apos;s axis</source>
+        <translation>Tırtıllı bandın milin ekseni boyunca uzunluğu</translation>
+    </message>
+    <message>
+        <source>How far the band starts from the face&apos;s end chosen in Measured From</source>
+        <translation>Bandın, Ölçüm başlangıcı&apos;nda seçilen yüzün ucundan ne kadar uzakta başladığı</translation>
+    </message>
+    <message>
         <source>Measured From</source>
         <translation>Ölçüm başlangıcı</translation>
     </message>
@@ -34437,6 +37248,86 @@ Birlikte tutulduğunda, bileşenler: %2</translation>
     <message>
         <source>The centerline holds curves or edges the panel cannot show.</source>
         <translation>Orta çizgi, panelin gösteremediği eğriler veya kenarlar içerir.</translation>
+    </message>
+    <message>
+        <source>The design has no purchased item %1.</source>
+        <translation>Tasarımda %1 diye satın alınan bir ürün yok.</translation>
+    </message>
+    <message>
+        <source>Add Purchased Item…</source>
+        <translation>Satın alınan ürün ekle…</translation>
+    </message>
+    <message>
+        <source>Adds something bought but not modeled, such as grease, to the Bill of Materials</source>
+        <translation>Gres gibi satın alınmış ama modellenmemiş bir şeyi malzeme listesine ekler</translation>
+    </message>
+    <message>
+        <source>Support Regions</source>
+        <translation>Destek bölgeleri</translation>
+    </message>
+    <message>
+        <source>Marks areas of a body where the slicer adds supports or adds none</source>
+        <translation>Bir gövdenin dilimleyicinin destek eklediği veya eklemediği alanlarını işaretler</translation>
+    </message>
+    <message>
+        <source>Mark As</source>
+        <translation>Şu olarak işaretle</translation>
+    </message>
+    <message>
+        <source>Enforcer: supports are added there. Blocker: none are</source>
+        <translation>Zorlayıcı: oraya destek eklenir. Engelleyici: eklenmez</translation>
+    </message>
+    <message>
+        <source>Whole faces to mark; with profiles, the faces they mark on</source>
+        <translation>İşaretlenecek yüzlerin tamamı; profillerle birlikte, profillerin işaretlediği yüzler</translation>
+    </message>
+    <message>
+        <source>Sketch profiles projected along their sketch&apos;s normal onto the body</source>
+        <translation>Çizim profilleri, çizimin normali boyunca gövde üzerine izdüşürülür</translation>
+    </message>
+    <message>
+        <source>The solid or mesh body the profiles mark, when no face is picked</source>
+        <translation>Yüz seçilmediğinde profillerin işaretlediği katı veya ağ gövde</translation>
+    </message>
+    <message>
+        <source>The faces picked are not on the body picked.</source>
+        <translation>Seçilen yüzler seçilen gövde üzerinde değil.</translation>
+    </message>
+    <message>
+        <source>Pick faces to mark, or sketch profiles and the body they mark.</source>
+        <translation>İşaretlenecek yüzleri ya da çizim profillerini ve işaretledikleri gövdeyi seç.</translation>
+    </message>
+    <message>
+        <source>Pick the body the profiles mark.</source>
+        <translation>Profillerin işaretlediği gövdeyi seç.</translation>
+    </message>
+    <message>
+        <source>Wrap Body</source>
+        <translation>Gövdeyi sar</translation>
+    </message>
+    <message>
+        <source>Bends bodies round an axis, keeping the lengths of a neutral face</source>
+        <translation>Gövdeleri bir eksen etrafında bükerken nötr yüzün uzunluklarını korur</translation>
+    </message>
+    <message>
+        <source>Solids and surface bodies to bend</source>
+        <translation>Bükülecek katı ve yüzey gövdeleri</translation>
+    </message>
+    <message>
+        <source>Neutral Face</source>
+        <translation>Nötr yüz</translation>
+    </message>
+    <message>
+        <source>A planar face or a plane whose lengths stay</source>
+        <translation>Uzunlukları değişmeyen düzlemsel bir yüz veya düzlem</translation>
+    </message>
+    <message>
+        <source>An axis parallel to the neutral face, at the radius to bend round</source>
+        <translation>Nötr yüze paralel, bükme yarıçapı kadar uzakta bir eksen</translation>
+    </message>
+    <message>
+        <source>Bend the other way, round the axis mirrored in the neutral face</source>
+        <translation>Diğer yöne bük, nötr yüzde yansıtılmış eksen etrafında</translation>
     </message>
 </context>
 <context>
@@ -34836,6 +37727,10 @@ Birlikte tutulduğunda, bileşenler: %2</translation>
         <translation>Bölgeler</translation>
     </message>
     <message>
+        <source>Supports</source>
+        <translation>Destekler</translation>
+    </message>
+    <message>
         <source>Parameters</source>
         <translation>Parametreler</translation>
     </message>
@@ -35026,6 +37921,1154 @@ Birlikte tutulduğunda, bileşenler: %2</translation>
     <message>
         <source>Mount</source>
         <translation>Yükle</translation>
+    </message>
+    <message>
+        <source>2-Point Circle</source>
+        <translation>2- Noktalı Daire</translation>
+    </message>
+    <message>
+        <source>2D Chamfer</source>
+        <translation>2B pah kırma</translation>
+    </message>
+    <message>
+        <source>3-Point Circle</source>
+        <translation>3- noktalı daire</translation>
+    </message>
+    <message>
+        <source>Add Comment</source>
+        <translation>Yorum Ekle</translation>
+    </message>
+    <message>
+        <source>Add Revision</source>
+        <translation>Revizyon Ekle</translation>
+    </message>
+    <message>
+        <source>Align Mesh</source>
+        <translation>Ağı Doğrula</translation>
+    </message>
+    <message>
+        <source>Back View</source>
+        <translation>Arka Görünüm</translation>
+    </message>
+    <message>
+        <source>Balloon</source>
+        <translation>Balon</translation>
+    </message>
+    <message>
+        <source>Baseline</source>
+        <translation>Taban hattı</translation>
+    </message>
+    <message>
+        <source>Belt Drive</source>
+        <translation>Kayış tahrik</translation>
+    </message>
+    <message>
+        <source>Bend Order</source>
+        <translation>Düzenle</translation>
+    </message>
+    <message>
+        <source>Blend Curve</source>
+        <translation>Eğriyi Karıştır</translation>
+    </message>
+    <message>
+        <source>Blend Surface</source>
+        <translation>Yüzey Karışımı</translation>
+    </message>
+    <message>
+        <source>Bottom View</source>
+        <translation>Alt Görünüm</translation>
+    </message>
+    <message>
+        <source>Boundary Fill</source>
+        <translation>Sınır Dolumu</translation>
+    </message>
+    <message>
+        <source>Box</source>
+        <translation>Kutu</translation>
+    </message>
+    <message>
+        <source>Break</source>
+        <translation>Kes.</translation>
+    </message>
+    <message>
+        <source>Bridge</source>
+        <translation>Köprü.</translation>
+    </message>
+    <message>
+        <source>Cancel Block</source>
+        <translation>Bloku iptal et</translation>
+    </message>
+    <message>
+        <source>Cell Grid</source>
+        <translation>Hücre Ağı</translation>
+    </message>
+    <message>
+        <source>Center of Mass</source>
+        <translation>Kütle Merkezi</translation>
+    </message>
+    <message>
+        <source>Centerline</source>
+        <translation>Orta çizgi</translation>
+    </message>
+    <message>
+        <source>Circular Pattern</source>
+        <translation>Dairesel Model</translation>
+    </message>
+    <message>
+        <source>Clone Body</source>
+        <translation>Gövdeyi Klonla</translation>
+    </message>
+    <message>
+        <source>Close Project</source>
+        <translation>Projeyi Kapat</translation>
+    </message>
+    <message>
+        <source>Collinear</source>
+        <translation>Kollinear</translation>
+    </message>
+    <message>
+        <source>Comment Pins</source>
+        <translation>Yorum Pinleri</translation>
+    </message>
+    <message>
+        <source>Concentric</source>
+        <translation>Konsantrik</translation>
+    </message>
+    <message>
+        <source>Conic Curve</source>
+        <translation>Konik Eğri</translation>
+    </message>
+    <message>
+        <source>Constraint Set</source>
+        <translation>Kısıtlama Seti</translation>
+    </message>
+    <message>
+        <source>Construction</source>
+        <translation>İnşaat</translation>
+    </message>
+    <message>
+        <source>Contact Set</source>
+        <translation>Kişi Seçimi</translation>
+    </message>
+    <message>
+        <source>Contour Flange</source>
+        <translation>Kontür Flanş</translation>
+    </message>
+    <message>
+        <source>Contour Roll</source>
+        <translation>Kontur</translation>
+    </message>
+    <message>
+        <source>Convert Mesh</source>
+        <translation>Çevir</translation>
+    </message>
+    <message>
+        <source>Corner Relief</source>
+        <translation>Köşe Yardımı</translation>
+    </message>
+    <message>
+        <source>Corner Round</source>
+        <translation>Köşe yuvarlak</translation>
+    </message>
+    <message>
+        <source>Corner Seam</source>
+        <translation>Köşe Dikişi</translation>
+    </message>
+    <message>
+        <source>Create Block</source>
+        <translation>Blok Yap</translation>
+    </message>
+    <message>
+        <source>Create Drawing</source>
+        <translation>Çizim Yarat</translation>
+    </message>
+    <message>
+        <source>Curvature Map</source>
+        <translation>Eğrilik Haritası</translation>
+    </message>
+    <message>
+        <source>Cut</source>
+        <translation>Kes.</translation>
+    </message>
+    <message>
+        <source>Cycle Arcs</source>
+        <translation>Yay Geçişi</translation>
+    </message>
+    <message>
+        <source>Cycle Bodies</source>
+        <translation>Gövde Geçişi</translation>
+    </message>
+    <message>
+        <source>Cycle Circles</source>
+        <translation>Daire Geçişi</translation>
+    </message>
+    <message>
+        <source>Cycle Lines</source>
+        <translation>Çizgi Geçişi</translation>
+    </message>
+    <message>
+        <source>Datum Label</source>
+        <translation>Tarih Etiketi</translation>
+    </message>
+    <message>
+        <source>Decimate Mesh</source>
+        <translation>Üçgen Azalt</translation>
+    </message>
+    <message>
+        <source>Delete Face</source>
+        <translation>Yüzü Sil</translation>
+    </message>
+    <message>
+        <source>Design Policy</source>
+        <translation>Politika</translation>
+    </message>
+    <message>
+        <source>Dogbone</source>
+        <translation>Dogbone.</translation>
+    </message>
+    <message>
+        <source>Draft</source>
+        <translation>Kalıp çıkış açısı</translation>
+    </message>
+    <message>
+        <source>Draft Analysis</source>
+        <translation>Çıkış Açısı</translation>
+    </message>
+    <message>
+        <source>Drawing Book</source>
+        <translation>Çizme Kitabı</translation>
+    </message>
+    <message>
+        <source>Edge Polygon</source>
+        <translation>Kenar Çokgen</translation>
+    </message>
+    <message>
+        <source>Edit Block</source>
+        <translation>Bloku Düzenle</translation>
+    </message>
+    <message>
+        <source>Edit Form</source>
+        <translation>Formu Düzenle</translation>
+    </message>
+    <message>
+        <source>Edit Offset</source>
+        <translation>Değiştir</translation>
+    </message>
+    <message>
+        <source>Edit Options</source>
+        <translation>Seçenekler</translation>
+    </message>
+    <message>
+        <source>Edit Parameters</source>
+        <translation>Param. Düzenle</translation>
+    </message>
+    <message>
+        <source>Edit Pattern</source>
+        <translation>Örneği Düzenle</translation>
+    </message>
+    <message>
+        <source>Edit QR Code</source>
+        <translation>QR Düzenle</translation>
+    </message>
+    <message>
+        <source>Edit Rho</source>
+        <translation>Rho Düzenle</translation>
+    </message>
+    <message>
+        <source>Edit Sheet Rules</source>
+        <translation>Kural Düzenle</translation>
+    </message>
+    <message>
+        <source>Edit Text</source>
+        <translation>Metin Düzenle</translation>
+    </message>
+    <message>
+        <source>Emboss</source>
+        <translation>Baskı</translation>
+    </message>
+    <message>
+        <source>End Cycle</source>
+        <translation>Sonlandır</translation>
+    </message>
+    <message>
+        <source>Envelope</source>
+        <translation>Zarf</translation>
+    </message>
+    <message>
+        <source>Equal Spacing</source>
+        <translation>Eşit Aralıklarla</translation>
+    </message>
+    <message>
+        <source>Equation Curve</source>
+        <translation>Denklem Eğrisi</translation>
+    </message>
+    <message>
+        <source>Explode Block</source>
+        <translation>Bloku Patlat</translation>
+    </message>
+    <message>
+        <source>Explode Step</source>
+        <translation>Patlat Adım</translation>
+    </message>
+    <message>
+        <source>Explode Text</source>
+        <translation>Metin Patlama</translation>
+    </message>
+    <message>
+        <source>Export Die Line</source>
+        <translation>İhraç Et</translation>
+    </message>
+    <message>
+        <source>Export Drawing</source>
+        <translation>Çizim İhracı</translation>
+    </message>
+    <message>
+        <source>Extend to Meet</source>
+        <translation>Toplantıya Uzat</translation>
+    </message>
+    <message>
+        <source>Facing</source>
+        <translation>Alın frezeleme</translation>
+    </message>
+    <message>
+        <source>Fade Bodies</source>
+        <translation>Boşluklar</translation>
+    </message>
+    <message>
+        <source>Fair Surface</source>
+        <translation>Açık yüzey</translation>
+    </message>
+    <message>
+        <source>Fill Cavity</source>
+        <translation>Boşluk Doldur</translation>
+    </message>
+    <message>
+        <source>Fill Hole</source>
+        <translation>Delik Doldur</translation>
+    </message>
+    <message>
+        <source>Find in Design</source>
+        <translation>Tasarımda Bul</translation>
+    </message>
+    <message>
+        <source>Finish Block</source>
+        <translation>Bloku Sonlandır</translation>
+    </message>
+    <message>
+        <source>Fit</source>
+        <translation>Sığdır</translation>
+    </message>
+    <message>
+        <source>Fit Point Spline</source>
+        <translation>Nokta Spline</translation>
+    </message>
+    <message>
+        <source>Fit Surface</source>
+        <translation>Uygunlaştır</translation>
+    </message>
+    <message>
+        <source>Flat Pack</source>
+        <translation>Düz Paket</translation>
+    </message>
+    <message>
+        <source>Flex</source>
+        <translation>Flex</translation>
+    </message>
+    <message>
+        <source>Front View</source>
+        <translation>Ön Görünüm</translation>
+    </message>
+    <message>
+        <source>Full Screen</source>
+        <translation>Tam Ekran</translation>
+    </message>
+    <message>
+        <source>Gear</source>
+        <translation>Dişli çark</translation>
+    </message>
+    <message>
+        <source>Gear Pair</source>
+        <translation>Dişli çifti</translation>
+    </message>
+    <message>
+        <source>Glue Flap</source>
+        <translation>Yapıştırma Flap</translation>
+    </message>
+    <message>
+        <source>Grid Settings</source>
+        <translation>Grid Ayarları</translation>
+    </message>
+    <message>
+        <source>Grooving</source>
+        <translation>Kanal açma</translation>
+    </message>
+    <message>
+        <source>Helix Curve</source>
+        <translation>Sarmal Eğri</translation>
+    </message>
+    <message>
+        <source>Hem</source>
+        <translation>Ev.</translation>
+    </message>
+    <message>
+        <source>Hide/Show</source>
+        <translation>Gizle/Göster</translation>
+    </message>
+    <message>
+        <source>Highlight Only</source>
+        <translation>Sadece İyileştir</translation>
+    </message>
+    <message>
+        <source>Hole Callout</source>
+        <translation>Açıklama</translation>
+    </message>
+    <message>
+        <source>Hole Table</source>
+        <translation>Delik Tablosu</translation>
+    </message>
+    <message>
+        <source>Home</source>
+        <translation>Ev.</translation>
+    </message>
+    <message>
+        <source>Insert Block</source>
+        <translation>Blok Ekle</translation>
+    </message>
+    <message>
+        <source>Insert Board</source>
+        <translation>Tablo Ekle</translation>
+    </message>
+    <message>
+        <source>Insert Points</source>
+        <translation>Noktaları Ekle</translation>
+    </message>
+    <message>
+        <source>Insert SVG</source>
+        <translation>SVG&apos;i yerleştir.</translation>
+    </message>
+    <message>
+        <source>Interference</source>
+        <translation>Karışıklık.</translation>
+    </message>
+    <message>
+        <source>Invert Selection</source>
+        <translation>Seçimi Ters Et</translation>
+    </message>
+    <message>
+        <source>Invert Visibility</source>
+        <translation>Görünürlük</translation>
+    </message>
+    <message>
+        <source>Isometric View</source>
+        <translation>Izometrik</translation>
+    </message>
+    <message>
+        <source>Kerf Bend</source>
+        <translation>Yarıklı Bükme</translation>
+    </message>
+    <message>
+        <source>Kerf Cuts</source>
+        <translation>Kerf Kesimler</translation>
+    </message>
+    <message>
+        <source>Layout Grid</source>
+        <translation>Düzen Gridi</translation>
+    </message>
+    <message>
+        <source>Leave Tutorial</source>
+        <translation>Öğreticiden Çık</translation>
+    </message>
+    <message>
+        <source>Left View</source>
+        <translation>Sol Görünüm</translation>
+    </message>
+    <message>
+        <source>Let It Hang</source>
+        <translation>Asılı Kalsın</translation>
+    </message>
+    <message>
+        <source>Library Sources</source>
+        <translation>Kaynaklar</translation>
+    </message>
+    <message>
+        <source>Lock Rotation</source>
+        <translation>Dönüşü Kilitle</translation>
+    </message>
+    <message>
+        <source>Loft</source>
+        <translation>Loft</translation>
+    </message>
+    <message>
+        <source>Lofted Flange</source>
+        <translation>Lofted Flanges</translation>
+    </message>
+    <message>
+        <source>Look At</source>
+        <translation>Bak.</translation>
+    </message>
+    <message>
+        <source>Match Surface</source>
+        <translation>Yüzeyle Eşleştir</translation>
+    </message>
+    <message>
+        <source>Material Library</source>
+        <translation>Madde Küt.</translation>
+    </message>
+    <message>
+        <source>Material Note</source>
+        <translation>Madde Notları</translation>
+    </message>
+    <message>
+        <source>Mesh Section</source>
+        <translation>Ağı Bölümü</translation>
+    </message>
+    <message>
+        <source>Midpoint Line</source>
+        <translation>Orta Nokta</translation>
+    </message>
+    <message>
+        <source>Midsurface</source>
+        <translation>Orta yüzey</translation>
+    </message>
+    <message>
+        <source>Mirror</source>
+        <translation>Ayna</translation>
+    </message>
+    <message>
+        <source>Motion Link</source>
+        <translation>Hareket Bağl.</translation>
+    </message>
+    <message>
+        <source>Motion Study</source>
+        <translation>Hareket</translation>
+    </message>
+    <message>
+        <source>Mount Setup</source>
+        <translation>Yükleme</translation>
+    </message>
+    <message>
+        <source>Move Face</source>
+        <translation>Yüzü Taşı</translation>
+    </message>
+    <message>
+        <source>Move/Copy</source>
+        <translation>Taşı/Kopyala</translation>
+    </message>
+    <message>
+        <source>My Reports</source>
+        <translation>Raporlarım</translation>
+    </message>
+    <message>
+        <source>Nest Parts</source>
+        <translation>Parça Yerleştir</translation>
+    </message>
+    <message>
+        <source>New Design</source>
+        <translation>Yeni Tasarım</translation>
+    </message>
+    <message>
+        <source>New Pattern</source>
+        <translation>Yeni Model</translation>
+    </message>
+    <message>
+        <source>New Project</source>
+        <translation>Yeni Proje</translation>
+    </message>
+    <message>
+        <source>New Window</source>
+        <translation>Yeni pencere</translation>
+    </message>
+    <message>
+        <source>Next Design</source>
+        <translation>Sonraki tasarım</translation>
+    </message>
+    <message>
+        <source>Next Tab</source>
+        <translation>Sonraki sekme</translation>
+    </message>
+    <message>
+        <source>Offset Face</source>
+        <translation>Yüz Değişimi</translation>
+    </message>
+    <message>
+        <source>Offset Mesh</source>
+        <translation>Ofset Ağı</translation>
+    </message>
+    <message>
+        <source>Offset Surface</source>
+        <translation>Yüzey Değişimi</translation>
+    </message>
+    <message>
+        <source>Open Designs</source>
+        <translation>Açık tasarımlar</translation>
+    </message>
+    <message>
+        <source>Open Project</source>
+        <translation>Projeyi Aç</translation>
+    </message>
+    <message>
+        <source>Open from Git</source>
+        <translation>Git&apos;ten Aç</translation>
+    </message>
+    <message>
+        <source>Ordinate</source>
+        <translation>Düzenle</translation>
+    </message>
+    <message>
+        <source>Origins</source>
+        <translation>Kaynaklar</translation>
+    </message>
+    <message>
+        <source>Orthographic</source>
+        <translation>Orthographic</translation>
+    </message>
+    <message>
+        <source>Overall Slot</source>
+        <translation>Toplam Slot</translation>
+    </message>
+    <message>
+        <source>Panelize</source>
+        <translation>Panelize</translation>
+    </message>
+    <message>
+        <source>Parting Off</source>
+        <translation>Parça kesme</translation>
+    </message>
+    <message>
+        <source>Pattern on Path</source>
+        <translation>Yön Deseni</translation>
+    </message>
+    <message>
+        <source>Perspective</source>
+        <translation>Perspektif</translation>
+    </message>
+    <message>
+        <source>Placement</source>
+        <translation>Konumu</translation>
+    </message>
+    <message>
+        <source>Plane Cut</source>
+        <translation>Düzlem Kesme</translation>
+    </message>
+    <message>
+        <source>Plastic Feature</source>
+        <translation>Plastik Unsur</translation>
+    </message>
+    <message>
+        <source>Pocket</source>
+        <translation>Cep işleme</translation>
+    </message>
+    <message>
+        <source>Pocket Insert</source>
+        <translation>Cep Ekle</translation>
+    </message>
+    <message>
+        <source>Point Cloud</source>
+        <translation>Nokta Bulutu</translation>
+    </message>
+    <message>
+        <source>Point at Vertex</source>
+        <translation>Vertex&apos; te Nokta</translation>
+    </message>
+    <message>
+        <source>Points Profile</source>
+        <translation>Profili</translation>
+    </message>
+    <message>
+        <source>Post Process</source>
+        <translation>G kodu oluştur</translation>
+    </message>
+    <message>
+        <source>Previous Tab</source>
+        <translation>Önceki sekme</translation>
+    </message>
+    <message>
+        <source>Printable Circle</source>
+        <translation>Yazdır. Daire</translation>
+    </message>
+    <message>
+        <source>Printer Library</source>
+        <translation>Yazıcı Küt.</translation>
+    </message>
+    <message>
+        <source>Process Library</source>
+        <translation>Süreç Küt.</translation>
+    </message>
+    <message>
+        <source>Process Note</source>
+        <translation>Süreç Notları</translation>
+    </message>
+    <message>
+        <source>Project Again</source>
+        <translation>Tekrar İzdüşüm</translation>
+    </message>
+    <message>
+        <source>Project Settings</source>
+        <translation>Proje Ayarları</translation>
+    </message>
+    <message>
+        <source>Projection Link</source>
+        <translation>Projeksiyon</translation>
+    </message>
+    <message>
+        <source>Property Sets</source>
+        <translation>Özellik Setleri</translation>
+    </message>
+    <message>
+        <source>Pulley</source>
+        <translation>Kasnak</translation>
+    </message>
+    <message>
+        <source>Punch</source>
+        <translation>Punch.</translation>
+    </message>
+    <message>
+        <source>Quick New</source>
+        <translation>Hızlı Yeni</translation>
+    </message>
+    <message>
+        <source>Raster Finishing</source>
+        <translation>Paralel Finiş</translation>
+    </message>
+    <message>
+        <source>Record Macro</source>
+        <translation>Makro kaydet</translation>
+    </message>
+    <message>
+        <source>Redo</source>
+        <translation>Yinele</translation>
+    </message>
+    <message>
+        <source>Refold</source>
+        <translation>Kapat.</translation>
+    </message>
+    <message>
+        <source>Remove Region</source>
+        <translation>Bölgeyi Sil</translation>
+    </message>
+    <message>
+        <source>Repair Mesh</source>
+        <translation>Ağı Tamir Et</translation>
+    </message>
+    <message>
+        <source>Repeat</source>
+        <translation>Tekrarla</translation>
+    </message>
+    <message>
+        <source>Replace Face</source>
+        <translation>Yüz Değiştir</translation>
+    </message>
+    <message>
+        <source>Reset Home</source>
+        <translation>Ana Sayfa</translation>
+    </message>
+    <message>
+        <source>Rest Machining</source>
+        <translation>Kalan Talaş</translation>
+    </message>
+    <message>
+        <source>Reverse Normal</source>
+        <translation>Ters Normal</translation>
+    </message>
+    <message>
+        <source>Rib</source>
+        <translation>Feder</translation>
+    </message>
+    <message>
+        <source>Right View</source>
+        <translation>Sağ Görünüm</translation>
+    </message>
+    <message>
+        <source>Rights</source>
+        <translation>Haklar</translation>
+    </message>
+    <message>
+        <source>Router Edge</source>
+        <translation>Kenar Freze</translation>
+    </message>
+    <message>
+        <source>Ruled Surface</source>
+        <translation>Çerçeve Yüzü</translation>
+    </message>
+    <message>
+        <source>Run Script</source>
+        <translation>Scripti Yürüt</translation>
+    </message>
+    <message>
+        <source>Save As</source>
+        <translation>Adı ile Kaydet</translation>
+    </message>
+    <message>
+        <source>Save Macro</source>
+        <translation>Kaydet</translation>
+    </message>
+    <message>
+        <source>Save to Project</source>
+        <translation>Projeye Kaydet</translation>
+    </message>
+    <message>
+        <source>Search Timeline</source>
+        <translation>Ara</translation>
+    </message>
+    <message>
+        <source>Segment Mesh</source>
+        <translation>Bölge Ağı</translation>
+    </message>
+    <message>
+        <source>Send Feedback</source>
+        <translation>Geribildirim</translation>
+    </message>
+    <message>
+        <source>Shaft Spline</source>
+        <translation>Kamalı mil</translation>
+    </message>
+    <message>
+        <source>Sheet Cut</source>
+        <translation>Yazı Kesi</translation>
+    </message>
+    <message>
+        <source>Show Position</source>
+        <translation>Konumu Göster</translation>
+    </message>
+    <message>
+        <source>Sketch Chamfer</source>
+        <translation>Çizim pahı</translation>
+    </message>
+    <message>
+        <source>Sketch Scale</source>
+        <translation>Skeç Ölçeği</translation>
+    </message>
+    <message>
+        <source>Smooth Mesh</source>
+        <translation>Sıcaklık</translation>
+    </message>
+    <message>
+        <source>Snap to Grid</source>
+        <translation>Grid&apos; e Ekle</translation>
+    </message>
+    <message>
+        <source>Split Body</source>
+        <translation>Gövdeyi Böl</translation>
+    </message>
+    <message>
+        <source>Split Face</source>
+        <translation>Yüzü Böl</translation>
+    </message>
+    <message>
+        <source>Split at Point</source>
+        <translation>Noktada Bölün</translation>
+    </message>
+    <message>
+        <source>Standard Box</source>
+        <translation>Standart Kutu</translation>
+    </message>
+    <message>
+        <source>Stitch</source>
+        <translation>Stitch.</translation>
+    </message>
+    <message>
+        <source>Stop Recording</source>
+        <translation>Kaydı Durdur</translation>
+    </message>
+    <message>
+        <source>Surface Helix</source>
+        <translation>Yüzey Sarmal</translation>
+    </message>
+    <message>
+        <source>Surface Loft</source>
+        <translation>Yüzey Tavan</translation>
+    </message>
+    <message>
+        <source>Surface Revolve</source>
+        <translation>Yüzey Dönüşü</translation>
+    </message>
+    <message>
+        <source>Surface Sweep</source>
+        <translation>Yüzey Süpürme</translation>
+    </message>
+    <message>
+        <source>Swap Fastener</source>
+        <translation>Değişken</translation>
+    </message>
+    <message>
+        <source>Sweep</source>
+        <translation>Süpürme</translation>
+    </message>
+    <message>
+        <source>Sync</source>
+        <translation>Senkronizasyon</translation>
+    </message>
+    <message>
+        <source>T-Nut Slot</source>
+        <translation>T somun kanalı</translation>
+    </message>
+    <message>
+        <source>Table Pattern</source>
+        <translation>Tablosu</translation>
+    </message>
+    <message>
+        <source>Tangent Arc</source>
+        <translation>Tangans Arc</translation>
+    </message>
+    <message>
+        <source>Tangent Plane</source>
+        <translation>Teğet Düzlem</translation>
+    </message>
+    <message>
+        <source>Terrain Volume</source>
+        <translation>Toprağın hacmi</translation>
+    </message>
+    <message>
+        <source>Thread Library</source>
+        <translation>Diş Küt.</translation>
+    </message>
+    <message>
+        <source>Threading</source>
+        <translation>Diş açma</translation>
+    </message>
+    <message>
+        <source>Timeline</source>
+        <translation>Zaman çizgisi</translation>
+    </message>
+    <message>
+        <source>Toolbar Panel</source>
+        <translation>Araç Çubuğu</translation>
+    </message>
+    <message>
+        <source>Top View</source>
+        <translation>Üst Görünüm</translation>
+    </message>
+    <message>
+        <source>Trace Image</source>
+        <translation>Resmi Göster</translation>
+    </message>
+    <message>
+        <source>Translucent</source>
+        <translation>Yarı saydam</translation>
+    </message>
+    <message>
+        <source>Turn Facing</source>
+        <translation>Alın tornalama</translation>
+    </message>
+    <message>
+        <source>Turn Finishing</source>
+        <translation>Finiş tornalama</translation>
+    </message>
+    <message>
+        <source>Turn View Left</source>
+        <translation>Sola Çevir</translation>
+    </message>
+    <message>
+        <source>Turn View Right</source>
+        <translation>Sağa Çevir</translation>
+    </message>
+    <message>
+        <source>Turn View Up</source>
+        <translation>Yukarı Çevir</translation>
+    </message>
+    <message>
+        <source>Turntable</source>
+        <translation>Döner tabla</translation>
+    </message>
+    <message>
+        <source>Tutorials</source>
+        <translation>Öğreticiler</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Geri al</translation>
+    </message>
+    <message>
+        <source>Unisolate</source>
+        <translation>Yalıtma</translation>
+    </message>
+    <message>
+        <source>Unstitch</source>
+        <translation>Dikişi Aç</translation>
+    </message>
+    <message>
+        <source>Untrim</source>
+        <translation>Kesme</translation>
+    </message>
+    <message>
+        <source>User Guide</source>
+        <translation>Kılavuz</translation>
+    </message>
+    <message>
+        <source>Version History</source>
+        <translation>Sürüm Tarihi</translation>
+    </message>
+    <message>
+        <source>Web</source>
+        <translation>Web</translation>
+    </message>
+    <message>
+        <source>Web Viewer</source>
+        <translation>Görüntüleyici</translation>
+    </message>
+    <message>
+        <source>Wireframe</source>
+        <translation>Wireframe</translation>
+    </message>
+    <message>
+        <source>Zebra</source>
+        <translation>Zebra.</translation>
+    </message>
+    <message>
+        <source>Wrap Body</source>
+        <translation>Gövdeyi sar</translation>
+    </message>
+    <message>
+        <source>Preferences: Git</source>
+        <translation>Seçenekler: Git</translation>
+    </message>
+    <message>
+        <source>Selection Filters</source>
+        <translation>Seçim Filtreleri</translation>
+    </message>
+    <message>
+        <source>Selection Filter</source>
+        <translation>Seçim Filtresi</translation>
+    </message>
+    <message>
+        <source>Projected Curve</source>
+        <translation>Yansıtılmış eğri</translation>
+    </message>
+    <message>
+        <source>Capture Position</source>
+        <translation>Konum Yakala</translation>
+    </message>
+    <message>
+        <source>Reorient Design</source>
+        <translation>Yeniden yönl.</translation>
+    </message>
+    <message>
+        <source>Point Along Path</source>
+        <translation>Yolda Nokta</translation>
+    </message>
+    <message>
+        <source>Open Read-Only</source>
+        <translation>Salt Okunur Aç</translation>
+    </message>
+    <message>
+        <source>Recover Designs</source>
+        <translation>Kurtar</translation>
+    </message>
+    <message>
+        <source>Open in Browser</source>
+        <translation>Tarayıcında Aç</translation>
+    </message>
+    <message>
+        <source>Extract Contours</source>
+        <translation>Konturları Çıkar</translation>
+    </message>
+    <message>
+        <source>Image Reference</source>
+        <translation>Resim Referansı</translation>
+    </message>
+    <message>
+        <source>Check Geometry</source>
+        <translation>Geometri Kontr.</translation>
+    </message>
+    <message>
+        <source>Curvature Comb</source>
+        <translation>Eğrilik Saç</translation>
+    </message>
+    <message>
+        <source>Symmetry Check</source>
+        <translation>Simetri Kontrolü</translation>
+    </message>
+    <message>
+        <source>Export Nest PDF</source>
+        <translation>PDF&apos;i İhraç Et</translation>
+    </message>
+    <message>
+        <source>Corner Chamfer</source>
+        <translation>Köşe Çizgisi</translation>
+    </message>
+    <message>
+        <source>Center Point Arc</source>
+        <translation>Merkez Yay</translation>
+    </message>
+    <message>
+        <source>2-Tangent Circle</source>
+        <translation>2 Teğet Çember</translation>
+    </message>
+    <message>
+        <source>3-Tangent Circle</source>
+        <translation>3 Teğet Çember</translation>
+    </message>
+    <message>
+        <source>Cycle Rectangles</source>
+        <translation>Dikdörtgenler</translation>
+    </message>
+    <message>
+        <source>Next Sketch Tool</source>
+        <translation>Sonraki Araç</translation>
+    </message>
+    <message>
+        <source>Profile Boundary</source>
+        <translation>Profil Sınırı</translation>
+    </message>
+    <message>
+        <source>Pattern at Points</source>
+        <translation>Noktada Örnek</translation>
+    </message>
+    <message>
+        <source>Reference Edges</source>
+        <translation>Ref. Kenarlar</translation>
+    </message>
+    <message>
+        <source>Machine Library</source>
+        <translation>Makine Kütüph.</translation>
+    </message>
+    <message>
+        <source>Export Snapshot</source>
+        <translation>Görüntü İhraç</translation>
+    </message>
+    <message>
+        <source>Export Turntable</source>
+        <translation>Turntable</translation>
+    </message>
+    <message>
+        <source>Message History</source>
+        <translation>Mesaj Geçmişi</translation>
+    </message>
+    <message>
+        <source>Turn View Down</source>
+        <translation>Aşağı Çevir</translation>
+    </message>
+    <message>
+        <source>Previous Design</source>
+        <translation>Önceki tasarım</translation>
+    </message>
+    <message>
+        <source>Plane Along Path</source>
+        <translation>Yolda Düzlem</translation>
+    </message>
+    <message>
+        <source>Open Log Folder</source>
+        <translation>Günlük Dizini Aç</translation>
+    </message>
+    <message>
+        <source>Isocurve Analysis</source>
+        <translation>İzoeğri Analizi</translation>
+    </message>
+    <message>
+        <source>Minimum Radius</source>
+        <translation>Asgari Yarıçapı</translation>
+    </message>
+    <message>
+        <source>Convert to Curve</source>
+        <translation>Eğriye Döndür</translation>
+    </message>
+    <message>
+        <source>Center Rectangle</source>
+        <translation>Merkez Dikdört.</translation>
+    </message>
+    <message>
+        <source>Center Point Slot</source>
+        <translation>Merkez Slot</translation>
     </message>
 </context>
 <context>
@@ -37451,6 +41494,14 @@ Birlikte tutulduğunda, bileşenler: %2</translation>
         <translation>Gizli Kenarlarla Gölgelenmiş</translation>
     </message>
     <message>
+        <source>Shaded with Hidden Edges on Hover</source>
+        <translation>Üzerine Gelince Gizli Kenarlarla Gölgelenmiş</translation>
+    </message>
+    <message>
+        <source>Shows the bodies shaded; the body under the pointer see-through, with its hidden edges</source>
+        <translation>Gövdeleri gölgeli gösterir; işaretçinin altındaki gövde saydam görünür ve gizli kenarları gösterilir</translation>
+    </message>
+    <message>
         <source>Translucent</source>
         <translation>Yarı saydam</translation>
     </message>
@@ -37616,7 +41667,7 @@ Birlikte tutulduğunda, bileşenler: %2</translation>
     </message>
     <message>
         <source>Git</source>
-        <translation>Git.</translation>
+        <translation>Git</translation>
     </message>
     <message>
         <source>Updates</source>
@@ -40290,6 +44341,10 @@ Birlikte tutulduğunda, bileşenler: %2</translation>
         <translation>Konum %1</translation>
     </message>
     <message>
+        <source>purchased item %1</source>
+        <translation>satın alınan ürün %1</translation>
+    </message>
+    <message>
         <source>drawing %1</source>
         <translation>çizim %1</translation>
     </message>
@@ -40614,6 +44669,10 @@ Birlikte tutulduğunda, bileşenler: %2</translation>
         <translation>Fırsatı Kaydet…</translation>
     </message>
     <message>
+        <source>Save as Fixture…</source>
+        <translation>Bağlama düzeneği olarak kaydet…</translation>
+    </message>
+    <message>
         <source>Export…</source>
         <translation>İhraç Et…</translation>
     </message>
@@ -40831,10 +44890,6 @@ Birlikte tutulduğunda, bileşenler: %2</translation>
     <message>
         <source>Find Repeated Parts</source>
         <translation>Tekrarlanan Parçaları Bul</translation>
-    </message>
-    <message>
-        <source>Appearance…</source>
-        <translation>Görünüm…</translation>
     </message>
     <message>
         <source>Edit Sheet Rules</source>
@@ -41105,6 +45160,18 @@ Birlikte tutulduğunda, bileşenler: %2</translation>
         <translation>Tekrar Kaydet</translation>
     </message>
     <message>
+        <source>Add Purchased Item…</source>
+        <translation>Satın alınan ürün ekle…</translation>
+    </message>
+    <message>
+        <source>Edit Purchased Item…</source>
+        <translation>Satın alınan ürünü düzenle…</translation>
+    </message>
+    <message>
+        <source>Remove Purchased Item</source>
+        <translation>Satın alınan ürünü kaldır</translation>
+    </message>
+    <message>
         <source>Edit Flat Pattern</source>
         <translation>Yüzey Düzenle</translation>
     </message>
@@ -41215,6 +45282,14 @@ Birlikte tutulduğunda, bileşenler: %2</translation>
         <translation>Yeni işleme kurulumu</translation>
     </message>
     <message>
+        <source>Paste Setup</source>
+        <translation>Kurulumu yapıştır</translation>
+    </message>
+    <message>
+        <source>Copy a setup first</source>
+        <translation>Önce bir kurulum kopyala</translation>
+    </message>
+    <message>
         <source>Generate</source>
         <translation>Oluştur</translation>
     </message>
@@ -41231,6 +45306,10 @@ Birlikte tutulduğunda, bileşenler: %2</translation>
         <translation>G kodu oluştur…</translation>
     </message>
     <message>
+        <source>Setup Sheet…</source>
+        <translation>Kurulum föyü…</translation>
+    </message>
+    <message>
         <source>Sort by Tool</source>
         <translation>Araçla Düzenle</translation>
     </message>
@@ -41239,8 +45318,32 @@ Birlikte tutulduğunda, bileşenler: %2</translation>
         <translation>Bir dönme makinesi düzenini koruyor.</translation>
     </message>
     <message>
+        <source>Insert Fixture…</source>
+        <translation>Bağlama düzeneği ekle…</translation>
+    </message>
+    <message>
+        <source>Fixtures are for mill setups</source>
+        <translation>Bağlama düzenekleri freze kurulumları içindir</translation>
+    </message>
+    <message>
         <source>Update Tools from Crib…</source>
         <translation>Crib&apos;den Araçları Güncelle…</translation>
+    </message>
+    <message>
+        <source>New Operation</source>
+        <translation>Yeni operasyon</translation>
+    </message>
+    <message>
+        <source>Make Hole Operations…</source>
+        <translation>Delik operasyonları oluştur…</translation>
+    </message>
+    <message>
+        <source>Paste Operations</source>
+        <translation>Operasyonları yapıştır</translation>
+    </message>
+    <message>
+        <source>Copy operations first</source>
+        <translation>Önce operasyonları kopyala</translation>
     </message>
     <message>
         <source>It is the first setup</source>
@@ -41293,6 +45396,14 @@ Birlikte tutulduğunda, bileşenler: %2</translation>
     <message>
         <source>Duplicate</source>
         <translation>Düzelt</translation>
+    </message>
+    <message>
+        <source>Paste After</source>
+        <translation>Sonrasına yapıştır</translation>
+    </message>
+    <message>
+        <source>New Operation After</source>
+        <translation>Sonrasına yeni operasyon</translation>
     </message>
     <message>
         <source>The set is empty</source>
@@ -41709,8 +45820,16 @@ Geri al, düzenlemeyi ve ayırmayı birlikte geri alır.</translation>
         <translation>Görünürlüğü Ters Et</translation>
     </message>
     <message>
+        <source>Appearance</source>
+        <translation>Görünüm</translation>
+    </message>
+    <message>
         <source>More…</source>
         <translation>Daha Fazlası…</translation>
+    </message>
+    <message>
+        <source>This design</source>
+        <translation>Bu tasarım</translation>
     </message>
     <message>
         <source>Default Material…</source>
@@ -41748,6 +45867,10 @@ Geri al, düzenlemeyi ve ayırmayı birlikte geri alır.</translation>
         <source>&amp;Choose Bodies…</source>
         <translation>Vü&amp;cutları Seç…</translation>
     </message>
+    <message>
+        <source>Some rows were left as they are: dimmed by Isolate, hidden with a component above them, or following a Show When condition.</source>
+        <translation>Bazı satırlar olduğu gibi bırakıldı: Yalıt tarafından soluklaştırılmış, üstlerindeki bir bileşen tarafından gizlenmiş veya bir Şu durumda göster koşulunu izliyor.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::BrowserPanel</name>
@@ -41778,6 +45901,10 @@ Geri al, düzenlemeyi ve ayırmayı birlikte geri alır.</translation>
     <message>
         <source>Not selectable in the view</source>
         <translation>Görüntüde seçilemez</translation>
+    </message>
+    <message>
+        <source>Something in it is not selectable in the view</source>
+        <translation>İçindeki bir şey görüntüde seçilemez</translation>
     </message>
     <message>
         <source>Hidden by Isolate: click to show it too</source>
@@ -42323,6 +46450,14 @@ Geri al, düzenlemeyi ve ayırmayı birlikte geri alır.</translation>
         <source>Its tool T%1 has other values in the machine&apos;s crib: Update Tools from Crib… on its setup.</source>
         <translation>T%1 aracı, makinenin beşiğinde başka değerlere sahiptir: Kurulumda Crib&apos;den Yenileme Araçları...</translation>
     </message>
+    <message>
+        <source>T%1: not in the setup&apos;s machine&apos;s tools</source>
+        <translation>T%1: kurulumun tezgâhındaki takımlar arasında değil</translation>
+    </message>
+    <message>
+        <source>%1: the tool of %2</source>
+        <translation>%1: %2 takımı</translation>
+    </message>
     <message numerus="yes">
         <source>%1: points profile, %n point(s)</source>
         <translation>
@@ -42388,6 +46523,26 @@ Geri al, düzenlemeyi ve ayırmayı birlikte geri alır.</translation>
     <message>
         <source>nothing</source>
         <translation>Hiçbir şey</translation>
+    </message>
+    <message>
+        <source>Purchased Items</source>
+        <translation>Satın alınan ürünler</translation>
+    </message>
+    <message>
+        <source>Bought but not modeled: rows of the Bill of Materials after the components</source>
+        <translation>Satın alınmış ama modellenmemiş: bileşenlerden sonra gelen malzeme listesi satırları</translation>
+    </message>
+    <message>
+        <source>%1 × %2</source>
+        <translation>%1 × %2</translation>
+    </message>
+    <message>
+        <source>Quantity %1</source>
+        <translation>Miktar %1</translation>
+    </message>
+    <message>
+        <source>%1, part number %2</source>
+        <translation>%1, parça numarası %2</translation>
     </message>
     <message>
         <source>Print Analysis</source>
@@ -42693,6 +46848,168 @@ Geri al, düzenlemeyi ve ayırmayı birlikte geri alır.</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::CamCuttingDataPage</name>
+    <message>
+        <source>Materials for:</source>
+        <translation>Şunun için malzemeler:</translation>
+    </message>
+    <message>
+        <source>Milling</source>
+        <translation>Frezeleme</translation>
+    </message>
+    <message>
+        <source>Router</source>
+        <translation>Router</translation>
+    </message>
+    <message>
+        <source>The materials a mill offers, or a router (a machine whose rigidity is Router)</source>
+        <translation>Bir frezenin sunduğu malzemeler veya bir router (rijitliği Router olan tezgâh)</translation>
+    </message>
+    <message>
+        <source>Add Material…</source>
+        <translation>Malzeme ekle…</translation>
+    </message>
+    <message>
+        <source>Type your shop&apos;s numbers over MitCad&apos;s (gray). An empty cell uses MitCad&apos;s number. Shared by every machine; Calculate… uses them.</source>
+        <translation>Atölyenizin değerlerini MitCad&apos;in değerlerinin (gri) üzerine yazın. Boş hücre MitCad&apos;in değerini kullanır. Tüm tezgâhlar için ortaktır; Hesapla… bunları kullanır.</translation>
+    </message>
+    <message>
+        <source>Material</source>
+        <translation>Malzeme</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Kaydet</translation>
+    </message>
+    <message>
+        <source>There is no user library folder: the numbers cannot be saved.</source>
+        <translation>Kullanıcı kütüphane klasörü yok: değerler kaydedilemez.</translation>
+    </message>
+    <message>
+        <source>Saved in %1 (version %2)</source>
+        <translation>%1 içine kaydedildi (sürüm %2)</translation>
+    </message>
+    <message>
+        <source>Every material is on the list</source>
+        <translation>Tüm malzemeler listede</translation>
+    </message>
+    <message>
+        <source>Reset to MitCad&apos;s Numbers</source>
+        <translation>MitCad değerlerine sıfırla</translation>
+    </message>
+    <message>
+        <source>Remove from List</source>
+        <translation>Listeden kaldır</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::CamHolePlanDialog</name>
+    <message>
+        <source>Make Hole Operations</source>
+        <translation>Delik operasyonları oluştur</translation>
+    </message>
+    <message>
+        <source>The setup&apos;s holes in groups. Tick the ones to drill: one Spot starts every drill, then one Drill a group, each kept to its group as the model changes. Tools not in the machine are put in it.</source>
+        <translation>Kurulumun delikleri gruplar hâlinde. Delinecekleri işaretle: her matkabı bir Punta başlatır, sonra grup başına bir Delme gelir; model değiştikçe her biri kendi grubuna bağlı kalır. Tezgâhta olmayan takımlar ona eklenir.</translation>
+    </message>
+    <message>
+        <source>Holes</source>
+        <translation>Delikler</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Boyut</translation>
+    </message>
+    <message>
+        <source>Depth</source>
+        <translation>Derinlik</translation>
+    </message>
+    <message>
+        <source>Drill</source>
+        <translation>Matkap</translation>
+    </message>
+    <message>
+        <source>Note</source>
+        <translation>Not</translation>
+    </message>
+    <message>
+        <source>Spot Drill First</source>
+        <translation>Önce punta</translation>
+    </message>
+    <message>
+        <source>One Spot for all the holes, to start the drills (not a chamfer)</source>
+        <translation>Matkapları başlatmak için tüm delikler için tek punta (pah değil)</translation>
+    </message>
+    <message>
+        <source>Spot Diameter</source>
+        <translation>Punta çapı</translation>
+    </message>
+    <message>
+        <source>Auto (smallest drill)</source>
+        <translation>Otomatik (en küçük matkap)</translation>
+    </message>
+    <message>
+        <source>How wide the spot is at the top (mm); empty: the smallest drill&apos;s diameter</source>
+        <translation>Puntanın üstteki genişliği (mm). Boşsa en küçük matkabın çapı</translation>
+    </message>
+    <message>
+        <source>Spot Tool</source>
+        <translation>Punta takımı</translation>
+    </message>
+    <message>
+        <source>Make Operations</source>
+        <translation>Operasyonları oluştur</translation>
+    </message>
+    <message>
+        <source>%1 (tap drill Ø%2)</source>
+        <translation>%1 (kılavuz deliği matkabı Ø%2)</translation>
+    </message>
+    <message>
+        <source>Ø%1</source>
+        <translation>Ø%1</translation>
+    </message>
+    <message>
+        <source>through</source>
+        <translation>geçme</translation>
+    </message>
+    <message>
+        <source>drill point</source>
+        <translation>matkap ucu</translation>
+    </message>
+    <message>
+        <source>flat</source>
+        <translation>düz</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>T%1 %2</source>
+        <translation>T%1 %2</translation>
+    </message>
+    <message>
+        <source>%1 (from %2)</source>
+        <translation>%1 (%2 içinden)</translation>
+    </message>
+    <message>
+        <source>Ø%1 drill, made</source>
+        <translation>Ø%1 matkap, oluşturuldu</translation>
+    </message>
+    <message>
+        <source>Suggested: %1</source>
+        <translation>Önerilen: %1</translation>
+    </message>
+    <message>
+        <source>a spot drill, made</source>
+        <translation>punta matkabı, oluşturuldu</translation>
+    </message>
+    <message>
+        <source>Put in the machine: %1.</source>
+        <translation>Tezgâha eklendi: %1.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::CamLibrariesDialog</name>
     <message>
         <source>Libraries</source>
@@ -42743,6 +47060,14 @@ Geri al, düzenlemeyi ve ayırmayı birlikte geri alır.</translation>
         <translation>Taşıyıcılar</translation>
     </message>
     <message>
+        <source>Fixtures</source>
+        <translation>Bağlama düzenekleri</translation>
+    </message>
+    <message>
+        <source>Cutting Data</source>
+        <translation>Kesme verileri</translation>
+    </message>
+    <message>
         <source>The holder library cannot be read.</source>
         <translation>Holder kütüphanesi okunamıyor.</translation>
     </message>
@@ -42781,6 +47106,255 @@ Geri al, düzenlemeyi ve ayırmayı birlikte geri alır.</translation>
     <message>
         <source>collet chuck</source>
         <translation>Collet Chuck</translation>
+    </message>
+    <message>
+        <source>Insert for:</source>
+        <translation>Şunun için ekle:</translation>
+    </message>
+    <message>
+        <source>The setup whose stock it holds: it is put under it and joins its Fixtures</source>
+        <translation>Ham parçasını tuttuğu kurulum: altına konur ve bağlama düzenekleri arasına katılır</translation>
+    </message>
+    <message>
+        <source>No setup (at the design&apos;s origin)</source>
+        <translation>Kurulum yok (tasarımın başlangıç noktasında)</translation>
+    </message>
+    <message>
+        <source>Insert in Design</source>
+        <translation>Tasarıma ekle</translation>
+    </message>
+    <message>
+        <source>Copies the fixture into this design, as a component of its own</source>
+        <translation>Bağlama düzeneğini bu tasarıma kendi bileşeni olarak kopyalar</translation>
+    </message>
+    <message>
+        <source>To add a fixture of your own, right-click its bodies or its component in a design and choose Save as Fixture…. Its file is an ordinary design: open it to change it.</source>
+        <translation>Kendi bağlama düzeneğini eklemek için bir tasarımda gövdelerine veya bileşenine sağ tıkla ve Bağlama düzeneği olarak kaydet… seçeneğini seç. Dosyası sıradan bir tasarımdır: değiştirmek için aç.</translation>
+    </message>
+    <message>
+        <source>Open Fixtures Folder</source>
+        <translation>Bağlama düzenekleri klasörünü aç</translation>
+    </message>
+    <message>
+        <source>Your fixtures&apos; design files, in your library</source>
+        <translation>Bağlama düzeneklerinin tasarım dosyaları, kütüphanende</translation>
+    </message>
+    <message>
+        <source>Your fixture library is empty.</source>
+        <translation>Bağlama düzeneği kütüphanen boş.</translation>
+    </message>
+    <message>
+        <source>Choose a fixture to see it.</source>
+        <translation>Görmek için bir bağlama düzeneği seç.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n body(ies)</source>
+        <translation>
+            <numerusform>%n gövde</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Size: X %1, Y %2, Z %3</source>
+        <translation>Boyut: X %1, Y %2, Z %3</translation>
+    </message>
+    <message>
+        <source>Insert Fixture</source>
+        <translation>Bağlama düzeneği ekle</translation>
+    </message>
+    <message>
+        <source>%1 names no bodies, so it now machines the fixture too. Edit it and pick its Bodies.</source>
+        <translation>%1 hiçbir gövde adlandırmıyor, bu yüzden artık bağlama düzeneğini de işliyor. Düzenle ve Gövdelerini seç.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::CamMachineTablePage</name>
+    <message>
+        <source>None</source>
+        <translation>Yok</translation>
+    </message>
+    <message>
+        <source>T-Slot Table</source>
+        <translation>T kanallı tabla</translation>
+    </message>
+    <message>
+        <source>Grid Plate</source>
+        <translation>Izgara plakası</translation>
+    </message>
+    <message>
+        <source>Flat Bed</source>
+        <translation>Düz tabla</translation>
+    </message>
+    <message>
+        <source>From a Part File</source>
+        <translation>Parça dosyasından</translation>
+    </message>
+    <message>
+        <source>What Simulate draws under the stock; toolpaths are not checked against it</source>
+        <translation>Simüle et&apos;in ham parçanın altına çizdiği şey. Takım yolları buna karşı kontrol edilmez</translation>
+    </message>
+    <message>
+        <source>Table</source>
+        <translation>Tabla</translation>
+    </message>
+    <message>
+        <source>Choose File…</source>
+        <translation>Dosya seç…</translation>
+    </message>
+    <message>
+        <source>A MitCad design or a STEP, IGES, STL or OBJ file; its shape is kept with the machine</source>
+        <translation>Bir MitCad tasarımı veya STEP, IGES, STL ya da OBJ dosyası; şekli tezgâhla birlikte saklanır</translation>
+    </message>
+    <message>
+        <source>Part</source>
+        <translation>Parça</translation>
+    </message>
+    <message>
+        <source>Z</source>
+        <translation>Z</translation>
+    </message>
+    <message>
+        <source>Y</source>
+        <translation>Y</translation>
+    </message>
+    <message>
+        <source>X</source>
+        <translation>X</translation>
+    </message>
+    <message>
+        <source>The axis that points up from the table in the file</source>
+        <translation>Dosyada tablanın üstünden yukarı bakan eksen</translation>
+    </message>
+    <message>
+        <source>Up in the File</source>
+        <translation>Dosyada yukarı</translation>
+    </message>
+    <message>
+        <source>Length X</source>
+        <translation>Uzunluk X</translation>
+    </message>
+    <message>
+        <source>Width Y</source>
+        <translation>Genişlik Y</translation>
+    </message>
+    <message>
+        <source>Thickness</source>
+        <translation>Kalınlık</translation>
+    </message>
+    <message>
+        <source>T-slots along X, in the middle of the table</source>
+        <translation>X boyunca, tablanın ortasında T kanalları</translation>
+    </message>
+    <message>
+        <source>Slots</source>
+        <translation>Kanallar</translation>
+    </message>
+    <message>
+        <source>Slot Spacing</source>
+        <translation>Kanal aralığı</translation>
+    </message>
+    <message>
+        <source>From the middle of one slot to the next</source>
+        <translation>Bir kanalın ortasından sonrakine</translation>
+    </message>
+    <message>
+        <source>Slot Width</source>
+        <translation>Kanal genişliği</translation>
+    </message>
+    <message>
+        <source>The slot&apos;s opening at the top of the table</source>
+        <translation>Kanalın tablanın üstündeki açıklığı</translation>
+    </message>
+    <message>
+        <source>Hole Spacing</source>
+        <translation>Delik aralığı</translation>
+    </message>
+    <message>
+        <source>From one hole to the next, along X and Y</source>
+        <translation>Bir delikten sonrakine, X ve Y boyunca</translation>
+    </message>
+    <message>
+        <source>First Hole X</source>
+        <translation>İlk delik X</translation>
+    </message>
+    <message>
+        <source>The first hole (A1) from the plate&apos;s front left corner</source>
+        <translation>Plakanın ön sol köşesinden ilk delik (A1)</translation>
+    </message>
+    <message>
+        <source>First Hole Y</source>
+        <translation>İlk delik Y</translation>
+    </message>
+    <message>
+        <source>Hole Diameter</source>
+        <translation>Delik çapı</translation>
+    </message>
+    <message>
+        <source>Counterbored holes</source>
+        <translation>Havşalı delikler</translation>
+    </message>
+    <message>
+        <source>Each hole has a wider seat at the top, as for a dowel</source>
+        <translation>Her deliğin üstünde, bir pim için olduğu gibi daha geniş bir oturma yüzeyi var</translation>
+    </message>
+    <message>
+        <source>Counterbore Diameter</source>
+        <translation>Havşa çapı</translation>
+    </message>
+    <message>
+        <source>Counterbore Depth</source>
+        <translation>Havşa derinliği</translation>
+    </message>
+    <message>
+        <source>Position on the machine is known</source>
+        <translation>Tezgâhtaki konum biliniyor</translation>
+    </message>
+    <message>
+        <source>Off: Simulate draws the table centered under the stock</source>
+        <translation>Kapalı: Simüle et tablayı ham parçanın altında ortalanmış çizer</translation>
+    </message>
+    <message>
+        <source>Machine coordinates of the top&apos;s front left corner, read with no tool</source>
+        <translation>Üst yüzün ön sol köşesinin takımsız okunan tezgâh koordinatları</translation>
+    </message>
+    <message>
+        <source>Corner X</source>
+        <translation>Köşe X</translation>
+    </message>
+    <message>
+        <source>Corner Y</source>
+        <translation>Köşe Y</translation>
+    </message>
+    <message>
+        <source>Corner Z</source>
+        <translation>Köşe Z</translation>
+    </message>
+    <message>
+        <source>Table from a Part File</source>
+        <translation>Parça dosyasından tabla</translation>
+    </message>
+    <message>
+        <source>Parts (*.mitcad *.step *.stp *.iges *.igs *.brep *.stl *.obj)</source>
+        <translation>Parçalar (*.mitcad *.step *.stp *.iges *.igs *.brep *.stl *.obj)</translation>
+    </message>
+    <message>
+        <source>No file chosen</source>
+        <translation>Dosya seçilmedi</translation>
+    </message>
+    <message>
+        <source>%1: top %2 × %3 mm, %4 mm thick</source>
+        <translation>%1: üst %2 × %3 mm, %4 mm kalınlığında</translation>
+    </message>
+    <message>
+        <source>%1: a length.</source>
+        <translation>%1: bir uzunluk olmalı.</translation>
+    </message>
+    <message>
+        <source>%1: a length above zero.</source>
+        <translation>%1: sıfırdan büyük bir uzunluk olmalı.</translation>
+    </message>
+    <message>
+        <source>Choose the table&apos;s part file.</source>
+        <translation>Tablanın parça dosyasını seç.</translation>
     </message>
 </context>
 <context>
@@ -43516,6 +48090,18 @@ Geri al, düzenlemeyi ve ayırmayı birlikte geri alır.</translation>
         <translation>Araç Değiştirici</translation>
     </message>
     <message>
+        <source>Machine Z (G53) the spindle rises to before each tool change and at the end; empty: zero</source>
+        <translation>Her takım değişiminden önce ve sonunda iş milinin yükseldiği tezgâh Z&apos;si (G53); boşsa sıfır</translation>
+    </message>
+    <message>
+        <source>0 (machine zero)</source>
+        <translation>0 (tezgâh sıfırı)</translation>
+    </message>
+    <message>
+        <source>Tool Change Height (machine Z)</source>
+        <translation>Takım değiştirme yüksekliği (tezgâh Z)</translation>
+    </message>
+    <message>
         <source>The turret&apos;s stations: a lathe tool&apos;s number is its station</source>
         <translation>Turret&apos;in istasyonları: bir direğin alet numarası onun istasyonudur</translation>
     </message>
@@ -43860,6 +48446,10 @@ Geri al, düzenlemeyi ve ayırmayı birlikte geri alır.</translation>
         <translation>Dışarıda Kalma Bölgeleri</translation>
     </message>
     <message>
+        <source>Table</source>
+        <translation>Tabla</translation>
+    </message>
+    <message>
         <source>Sub-Spindle</source>
         <translation>Karşı iş mili</translation>
     </message>
@@ -43922,6 +48512,10 @@ Geri al, düzenlemeyi ve ayırmayı birlikte geri alır.</translation>
     <message>
         <source>The Spindle Power must be a number of kW above zero, or empty.</source>
         <translation>İş mili gücü kW cinsinden sıfırdan büyük bir sayı olmalı veya boş bırakılmalı.</translation>
+    </message>
+    <message>
+        <source>The Tool Change Height must be a machine Z at or under zero (as -2 mm), or empty.</source>
+        <translation>Takım değiştirme yüksekliği, sıfırda veya altında bir tezgâh Z&apos;si (örneğin -2 mm) ya da boş olmalı.</translation>
     </message>
     <message>
         <source>Could not change the machine</source>
@@ -44757,6 +49351,30 @@ Geri al, düzenlemeyi ve ayırmayı birlikte geri alır.</translation>
         <translation>Programın hareket ettiği noktada bir haç: alet ucu, bir direksiyon aletinin kontrol noktası</translation>
     </message>
     <message>
+        <source>Show Table</source>
+        <translation>Tablayı göster</translation>
+    </message>
+    <message>
+        <source>The machine&apos;s table under the stock, when Edit Machine has one</source>
+        <translation>Makine Düzenle&apos;de tabla varsa, ham parçanın altındaki tezgâh tablası</translation>
+    </message>
+    <message>
+        <source>Show Fixtures</source>
+        <translation>Bağlama düzeneklerini göster</translation>
+    </message>
+    <message>
+        <source>The setup&apos;s fixtures: the vise, clamps or plate that hold the stock</source>
+        <translation>Kurulumun bağlama düzenekleri: ham parçayı tutan mengene, kelepçeler veya plaka</translation>
+    </message>
+    <message>
+        <source>See-Through Fixtures</source>
+        <translation>Saydam bağlama düzenekleri</translation>
+    </message>
+    <message>
+        <source>See the stock behind the jaws and clamps</source>
+        <translation>Ham parçayı çeneler ve kelepçelerin arkasından gör</translation>
+    </message>
+    <message>
         <source>Stock Detail</source>
         <translation>Stok Detayları</translation>
     </message>
@@ -44919,6 +49537,10 @@ Geri al, düzenlemeyi ve ayırmayı birlikte geri alır.</translation>
     <message>
         <source>✓ No problems: no cut into the part, no rapid into the stock, the holder and spindle clear of it, within the machine&apos;s limits.</source>
         <translation>✓ Hiç sorun yok: parçaya kesinti yok, stokta hızlı bir hareket yok, makinenin sınırları dahilinde tutma ve döngü temiz.</translation>
+    </message>
+    <message>
+        <source>The whole tool is clear of the fixtures.</source>
+        <translation>Takımın tamamı bağlama düzeneklerinden uzakta.</translation>
     </message>
     <message>
         <source>Not shown yet for lathe setups</source>
@@ -52222,6 +56844,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Özgür Model</translation>
     </message>
     <message>
+        <source>Edit Pattern</source>
+        <translation>Deseni Düzenle</translation>
+    </message>
+    <message>
         <source>Edit Decal</source>
         <translation>Etiketi Düzenle</translation>
     </message>
@@ -52876,8 +57502,8 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Bak.</translation>
     </message>
     <message>
-        <source>Appearance…</source>
-        <translation>Görünüm…</translation>
+        <source>Appearance</source>
+        <translation>Görünüm</translation>
     </message>
     <message>
         <source>Material</source>
@@ -53020,6 +57646,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Fırsatı Kaydet…</translation>
     </message>
     <message>
+        <source>Save as Fixture…</source>
+        <translation>Bağlama düzeneği olarak kaydet…</translation>
+    </message>
+    <message>
         <source>Export…</source>
         <translation>İhraç Et…</translation>
     </message>
@@ -53072,6 +57702,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Resim</translation>
     </message>
     <message>
+        <source>The image file&apos;s path: PNG, JPEG, BMP, WebP or HEIF</source>
+        <translation>Görüntü dosyasının yolu: PNG, JPEG, BMP, WebP veya HEIF</translation>
+    </message>
+    <message>
         <source>Choose Image…</source>
         <translation>Resim Seç…</translation>
     </message>
@@ -53082,6 +57716,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Face</source>
         <translation>Yüz</translation>
+    </message>
+    <message>
+        <source>A planar, cylindrical or conical face; the decal is centered where you click it</source>
+        <translation>Düzlemsel, silindirik veya konik bir yüz; çıkartma tıkladığınız yerde ortalanır</translation>
     </message>
     <message>
         <source>X</source>
@@ -53140,6 +57778,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Açı</translation>
     </message>
     <message>
+        <source>Turns the decal on the face about its center</source>
+        <translation>Yüzdeki çıkartmayı merkezi etrafında döndürür</translation>
+    </message>
+    <message>
         <source>Flip</source>
         <translation>Flip</translation>
     </message>
@@ -53150,6 +57792,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Opacity %</source>
         <translation>% Opaklık</translation>
+    </message>
+    <message>
+        <source>How solid the decal is: 100 solid, 0 invisible</source>
+        <translation>Çıkartmanın ne kadar opak olduğu: 100 dolu, 0 görünmez</translation>
     </message>
     <message>
         <source>Opacity: a percentage from 0 to 100.</source>
@@ -53244,6 +57890,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Bir resmi bir düzlem ya da yüzey üzerinde modellemek için yerleştirir</translation>
     </message>
     <message>
+        <source>The image file to place; Choose Image… picks one</source>
+        <translation>Yerleştirilecek görüntü dosyası; Resim Seç… birini seçer</translation>
+    </message>
+    <message>
         <source>Insert Image Reference</source>
         <translation>Resim Referansını Ekle</translation>
     </message>
@@ -53252,8 +57902,28 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Düzlem</translation>
     </message>
     <message>
+        <source>The plane or planar face the image lies on, centered on it at first</source>
+        <translation>Görüntünün üzerinde durduğu düzlem veya düzlemsel yüz, başlangıçta üzerinde ortalanır</translation>
+    </message>
+    <message>
+        <source>Where the image&apos;s center is along the plane&apos;s x axis</source>
+        <translation>Görüntünün merkezinin düzlemin x ekseni boyunca nerede olduğu</translation>
+    </message>
+    <message>
+        <source>Where the image&apos;s center is along the plane&apos;s y axis</source>
+        <translation>Görüntünün merkezinin düzlemin y ekseni boyunca nerede olduğu</translation>
+    </message>
+    <message>
+        <source>Turns the image about its center, counter-clockwise seen from the plane&apos;s normal</source>
+        <translation>Görüntüyü merkezi etrafında döndürür, düzlemin normalinden bakıldığında saat yönünün tersi</translation>
+    </message>
+    <message>
         <source>The image&apos;s width; calibrate it by two points afterwards</source>
         <translation>Resim genişliği; daha sonra iki nokta ile ölçeklendirin</translation>
+    </message>
+    <message>
+        <source>How solid the image is drawn; 0: invisible, 100: fully opaque</source>
+        <translation>Görüntünün ne kadar opak çizildiği; 0: görünmez, 100: tamamen opak</translation>
     </message>
     <message>
         <source>Through Bodies</source>
@@ -53476,8 +58146,16 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Seçim 1</translation>
     </message>
     <message>
+        <source>A face, edge, vertex or construction item; alone, a round face gives its diameter</source>
+        <translation>Bir yüz, kenar, köşe noktası veya yapı öğesi; tek başına yuvarlak bir yüz çapını verir</translation>
+    </message>
+    <message>
         <source>Selection 2</source>
         <translation>Seçim 2</translation>
+    </message>
+    <message>
+        <source>The second pick: the distance, offset or angle between the two; empty: the first alone</source>
+        <translation>İkinci seçim: ikisi arasındaki uzaklık, ofset veya açı; boş: yalnızca birincisi</translation>
     </message>
     <message>
         <source>Note</source>
@@ -53492,8 +58170,16 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Seç</translation>
     </message>
     <message>
+        <source>The face, edge or vertex the note&apos;s arrow points at, or a body where clicked</source>
+        <translation>Notun okunun işaret ettiği yüz, kenar veya köşe noktası, ya da tıklanan yerde bir gövde</translation>
+    </message>
+    <message>
         <source>Text</source>
         <translation>Metin</translation>
+    </message>
+    <message>
+        <source>What the note says, at the end of its leader</source>
+        <translation>Notun söylediği, kılavuz çizgisinin ucunda</translation>
     </message>
     <message>
         <source>Pick where the note points: a face, edge or vertex, or a body where clicked.</source>
@@ -53510,6 +58196,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Adds a datum label on the face, edge, axis or plane picked</source>
         <translation>Seçilmiş yüzeyin, kenarın, eksenin veya düzlemin üzerine bir veri etiketi ekler</translation>
+    </message>
+    <message>
+        <source>The face, edge, axis or plane the datum label marks</source>
+        <translation>Datum etiketinin işaretlediği yüz, kenar, eksen veya düzlem</translation>
     </message>
     <message>
         <source>Letter</source>
@@ -53530,6 +58220,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Adds a geometric tolerance with an arrow to the face or edge picked</source>
         <translation>Seçilmiş yüzeye ya da kenarına bir ok ile geometrik tolerans ekler</translation>
+    </message>
+    <message>
+        <source>The face or edge the frame&apos;s arrow points at</source>
+        <translation>Çerçevenin okunun işaret ettiği yüz veya kenar</translation>
     </message>
     <message>
         <source>No tolerance chosen</source>
@@ -53569,6 +58263,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Delik.</translation>
     </message>
     <message>
+        <source>The hole&apos;s round face or edge; the callout is written from the hole</source>
+        <translation>Deliğin yuvarlak yüzü veya kenarı; açıklama delikten yazılır</translation>
+    </message>
+    <message>
         <source>Pick the hole: its round face or edge.</source>
         <translation>Deliği seçin: yuvarlak yüzeyi veya kenarı.</translation>
     </message>
@@ -53585,6 +58283,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Gövde</translation>
     </message>
     <message>
+        <source>The body whose material the note shows: the body, or a face, edge or vertex of it</source>
+        <translation>Malzemesini notun gösterdiği gövde: gövde veya bir yüzü, kenarı ya da köşe noktası</translation>
+    </message>
+    <message>
         <source>Pick the body: a face, edge or vertex of it, or the body where clicked.</source>
         <translation>Gövdeyi seçin: bir yüzey, kenar veya köşe ya da tıklandığı yerdeki gövde.</translation>
     </message>
@@ -53595,6 +58297,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Adds a note of the body&apos;s printer, process and own print settings</source>
         <translation>Başlıktaki yazıcı, süreç ve kendi yazdırma ayarları hakkında bir not ekler</translation>
+    </message>
+    <message>
+        <source>The body whose printer and print settings the note shows</source>
+        <translation>Yazıcısını ve baskı ayarlarını notun gösterdiği gövde</translation>
     </message>
     <message>
         <source>Add Dimension</source>
@@ -53853,6 +58559,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Dosya</translation>
     </message>
     <message>
+        <source>The point cloud file&apos;s path: PLY, XYZ, PTS, CSV or TXT</source>
+        <translation>Nokta bulutu dosyasının yolu: PLY, XYZ, PTS, CSV veya TXT</translation>
+    </message>
+    <message>
         <source>Choose File…</source>
         <translation>Dosyayı Seç…</translation>
     </message>
@@ -53905,20 +58615,40 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Bir nokta bulutunu tasarım üzerine hareket ettirir: Z etrafında bir dönme, sonra X, Y ve Z boyunca</translation>
     </message>
     <message>
+        <source>The point cloud that moves, of those inserted in the design</source>
+        <translation>Taşınan nokta bulutu, tasarıma eklenenler arasından</translation>
+    </message>
+    <message>
         <source>Turn About Z</source>
         <translation>Z etrafında döndür</translation>
+    </message>
+    <message>
+        <source>Turns the cloud about the Z axis through its component&apos;s origin, before the move</source>
+        <translation>Bulutu bileşeninin orijininden geçen Z ekseni etrafında, taşımadan önce döndürür</translation>
     </message>
     <message>
         <source>X Distance</source>
         <translation>X Uzaklığı</translation>
     </message>
     <message>
+        <source>How far the cloud moves along X, after the turn</source>
+        <translation>Bulutun dönüşten sonra X boyunca ne kadar hareket ettiği</translation>
+    </message>
+    <message>
         <source>Y Distance</source>
         <translation>Y Uzaklığı</translation>
     </message>
     <message>
+        <source>How far the cloud moves along Y, after the turn</source>
+        <translation>Bulutun dönüşten sonra Y boyunca ne kadar hareket ettiği</translation>
+    </message>
+    <message>
         <source>Z Distance</source>
         <translation>Z Uzaklığı</translation>
+    </message>
+    <message>
+        <source>How far the cloud moves along Z, after the turn</source>
+        <translation>Bulutun dönüşten sonra Z boyunca ne kadar hareket ettiği</translation>
     </message>
     <message>
         <source>Insert a point cloud first (Insert › Point Cloud).</source>
@@ -54856,6 +59586,34 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Cesedi seç.</translation>
     </message>
     <message>
+        <source>Size X</source>
+        <translation>X boyutu</translation>
+    </message>
+    <message>
+        <source>Size Y</source>
+        <translation>Y boyutu</translation>
+    </message>
+    <message>
+        <source>Size Z</source>
+        <translation>Z boyutu</translation>
+    </message>
+    <message>
+        <source>Top Offset</source>
+        <translation>Üst ofseti</translation>
+    </message>
+    <message>
+        <source>X Offset</source>
+        <translation>X ofseti</translation>
+    </message>
+    <message>
+        <source>Y Offset</source>
+        <translation>Y ofseti</translation>
+    </message>
+    <message>
+        <source>Give the stock&apos;s %1.</source>
+        <translation>Ham parça için şunu ver: %1.</translation>
+    </message>
+    <message>
         <source>Side Margin</source>
         <translation>Yan pay</translation>
     </message>
@@ -55214,6 +59972,50 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>, power %1 kW</source>
         <translation>, güç %1 kW</translation>
+    </message>
+    <message>
+        <source> (shop numbers)</source>
+        <translation> (atölye değerleri)</translation>
+    </message>
+    <message>
+        <source>The Retract Height is below the Top.</source>
+        <translation>Geri çekilme yüksekliği Üst&apos;ün altında.</translation>
+    </message>
+    <message>
+        <source>Use Retract %1</source>
+        <translation>Geri çekilme %1 kullan</translation>
+    </message>
+    <message>
+        <source>The Clearance Height is below the Retract Height.</source>
+        <translation>Boşluk yüksekliği geri çekilme yüksekliğinin altında.</translation>
+    </message>
+    <message>
+        <source>Use Clearance %1</source>
+        <translation>Boşluk %1 kullan</translation>
+    </message>
+    <message>
+        <source>The Feed Height is above the Retract Height.</source>
+        <translation>İlerleme yüksekliği geri çekilme yüksekliğinin üstünde.</translation>
+    </message>
+    <message>
+        <source>Clear Feed Height (follows Retract)</source>
+        <translation>İlerleme yüksekliğini temizle (geri çekilmeyi izler)</translation>
+    </message>
+    <message>
+        <source>The Feed Height is below the Top.</source>
+        <translation>İlerleme yüksekliği Üst&apos;ün altında.</translation>
+    </message>
+    <message>
+        <source>Use Feed Height %1</source>
+        <translation>İlerleme yüksekliği %1 kullan</translation>
+    </message>
+    <message>
+        <source>The chamfer must be wider than the tool&apos;s tip (%1 mm).</source>
+        <translation>Pah, takımın ucundan (%1 mm) geniş olmalı.</translation>
+    </message>
+    <message>
+        <source>The chamfer is wider than the tool&apos;s cone (%1 mm): pick a bigger tool.</source>
+        <translation>Pah, takımın konisinden (%1 mm) geniş: daha büyük bir takım seç.</translation>
     </message>
     <message>
         <source>%1 to %2 by region</source>
@@ -55771,6 +60573,34 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <source>Write Anyway…</source>
         <translation>Yine de Yaz…</translation>
     </message>
+    <message numerus="yes">
+        <source>Did not write the program of %1: Simulate finds %n problem(s) in it. Fix them, or write it anyway with the problems listed at its start.</source>
+        <translation>
+            <numerusform>%1 programı yazılmadı: Simüle et içinde %n sorun buluyor. Bunları düzelt veya sorunlar başında listelenmiş olarak yine de yaz.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Show in Simulate</source>
+        <translation>Simüle et&apos;te göster</translation>
+    </message>
+    <message>
+        <source>Simulate the program at its first problem</source>
+        <translation>Programı ilk sorununda simüle et</translation>
+    </message>
+    <message>
+        <source>Write the program with its problems listed at its start</source>
+        <translation>Programı sorunlar başında listelenmiş olarak yaz</translation>
+    </message>
+    <message>
+        <source>Write Anyway</source>
+        <translation>Yine de yaz</translation>
+    </message>
+    <message numerus="yes">
+        <source>Write the program of %1 with %n problem(s)? Check each in Simulate before it runs.</source>
+        <translation>
+            <numerusform>%1 programı %n sorunla yazılsın mı? Çalışmadan önce her birini Simüle et&apos;te kontrol et.</numerusform>
+        </translation>
+    </message>
     <message>
         <source>Could not copy the post of %1:
 %2</source>
@@ -55796,6 +60626,26 @@ Adı:</translation>
     <message>
         <source>Holder %1 saved in your CAM library.</source>
         <translation>CAM kütüphanenizde saklanan %1 numaralı kitap.</translation>
+    </message>
+    <message>
+        <source>Save as Fixture</source>
+        <translation>Bağlama düzeneği olarak kaydet</translation>
+    </message>
+    <message>
+        <source>Saved in your fixture library as a design of its own: insert it into a job from a setup&apos;s Insert Fixture…, or from Libraries › Fixtures.
+
+Name:</source>
+        <translation>Bağlama düzeneği kütüphanende kendi tasarımı olarak kaydedildi: bir işe, bir kurulumun Bağlama düzeneği ekle… seçeneğinden veya Kütüphaneler › Bağlama düzenekleri&apos;nden ekle.
+
+Ad:</translation>
+    </message>
+    <message>
+        <source>Your library has a fixture named %1. Replace it?</source>
+        <translation>Kütüphanende %1 adlı bir bağlama düzeneği var. Değiştirilsin mi?</translation>
+    </message>
+    <message>
+        <source>Fixture %1 saved in your fixture library.</source>
+        <translation>%1 bağlama düzeneği kütüphanene kaydedildi.</translation>
     </message>
     <message>
         <source>Generate</source>
@@ -55842,8 +60692,122 @@ Adı:</translation>
         <translation>Araç Kütüphanesi…</translation>
     </message>
     <message>
-        <source>The Libraries window: tool libraries and cribs, machines and holders</source>
-        <translation>Kütüphaneler penceresi: alet kütüphaneleri ve beşikler, makineler ve tutıcılar</translation>
+        <source>Around the bodies: their box and margins. Fixed size: a box sized below. A body: a design body</source>
+        <translation>Cisimlerin çevresi: kutuları ve kenar boşlukları. Sabit boyut: aşağıda boyutlandırılan bir kutu. Bir cisim: tasarımın bir cismi</translation>
+    </message>
+    <message>
+        <source>Which way the spindle turns while the operation cuts</source>
+        <translation>Operasyon keserken iş milinin dönüş yönü</translation>
+    </message>
+    <message>
+        <source>What the machine sprays on the cut: nothing, flood coolant, mist or air</source>
+        <translation>Makinenin kesime püskürttüğü: hiçbir şey, bol soğutma sıvısı, sis veya hava</translation>
+    </message>
+    <message>
+        <source>How steeply the tool goes down along the ramp</source>
+        <translation>Takımın rampa boyunca ne kadar dik indiği</translation>
+    </message>
+    <message>
+        <source>How steeply the tool goes down along the helix</source>
+        <translation>Takımın helis boyunca ne kadar dik indiği</translation>
+    </message>
+    <message>
+        <source>The radius of the lead&apos;s arc into the wall</source>
+        <translation>Duvara giriş yayının yarıçapı</translation>
+    </message>
+    <message>
+        <source>Arc: an arc out of the wall. Perpendicular: a line square to it. Straight: a line along it</source>
+        <translation>Yay: duvardan çıkan bir yay. Dik: ona dik bir çizgi. Doğru: boyunca bir çizgi</translation>
+    </message>
+    <message>
+        <source>The radius of the lead out&apos;s arc away from the wall</source>
+        <translation>Duvardan uzaklaşan çıkış yayının yarıçapı</translation>
+    </message>
+    <message>
+        <source>The lead out&apos;s straight line: after the arc, or all of a Perpendicular or Straight lead</source>
+        <translation>Çıkışın düz çizgisi: yaydan sonra veya bir Dik ya da Doğru çıkışın tamamı</translation>
+    </message>
+    <message>
+        <source>How many tabs each outline gets, evenly spaced along it</source>
+        <translation>Her dış hattın kaç tırnak aldığı, boyunca eşit aralıklı</translation>
+    </message>
+    <message>
+        <source>How long each tab is along the outline</source>
+        <translation>Her tırnağın dış hat boyunca uzunluğu</translation>
+    </message>
+    <message>
+        <source>How high the tabs stand above the bottom of the cut</source>
+        <translation>Tırnakların kesimin tabanından ne kadar yüksek durduğu</translation>
+    </message>
+    <message>
+        <source>Paste CAM Operations</source>
+        <translation>CAM operasyonlarını yapıştır</translation>
+    </message>
+    <message>
+        <source>Paste: give the setup a machine first; the operations&apos; tools go into it.</source>
+        <translation>Yapıştır: önce kuruluma bir tezgâh ver, operasyonların takımları ona eklenir.</translation>
+    </message>
+    <message>
+        <source>Pick the geometry of the pasted operations.</source>
+        <translation>Yapıştırılan operasyonların geometrisini seç.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Pasted %n operation(s) from another design. </source>
+        <translation>
+            <numerusform>Başka bir tasarımdan %n operasyon yapıştırıldı. </numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 (copy)</source>
+        <translation>%1 (kopya)</translation>
+    </message>
+    <message>
+        <source>%1 (copy %2)</source>
+        <translation>%1 (kopya %2)</translation>
+    </message>
+    <message>
+        <source>Its patterns and manual code are not copied.</source>
+        <translation>Örnekleri ve elle yazılan kodu kopyalanmaz.</translation>
+    </message>
+    <message>
+        <source>Machine %1 added with its tools.</source>
+        <translation>%1 tezgâhı takımlarıyla eklendi.</translation>
+    </message>
+    <message>
+        <source>Paste CAM Setup</source>
+        <translation>CAM kurulumunu yapıştır</translation>
+    </message>
+    <message>
+        <source>Pasted setup %1. </source>
+        <translation>%1 kurulumu yapıştırıldı. </translation>
+    </message>
+    <message>
+        <source>Choose its bodies and work zero, then pick the operations&apos; geometry.</source>
+        <translation>Gövdelerini ve iş parçası sıfırını seç, sonra operasyonların geometrisini seç.</translation>
+    </message>
+    <message>
+        <source>Pasted setup %1 from another design. </source>
+        <translation>%1 kurulumu başka bir tasarımdan yapıştırıldı. </translation>
+    </message>
+    <message>
+        <source>The setup has no machine to add the tool to.</source>
+        <translation>Kurulumun takımın ekleneceği bir tezgâhı yok.</translation>
+    </message>
+    <message>
+        <source>Could not add the tool: %1</source>
+        <translation>Takım eklenemedi: %1</translation>
+    </message>
+    <message>
+        <source>Added the crib&apos;s %1 as T%2.</source>
+        <translation>Takım dolabındaki %1, T%2 olarak eklendi.</translation>
+    </message>
+    <message>
+        <source>%1 mm drill</source>
+        <translation>%1 mm matkap</translation>
+    </message>
+    <message>
+        <source>Made T%1, a %2 mm drill with %3 mm of flute and a 118° point: check its lengths and holder in the Libraries window.</source>
+        <translation>T%1 oluşturuldu: %2 mm matkap, %3 mm kanal ve 118° uç; boylarını ve tutucusunu Kütüphaneler penceresinde kontrol et.</translation>
     </message>
     <message>
         <source>New Setup</source>
@@ -55924,10 +60888,6 @@ Adı:</translation>
     <message>
         <source>Work zero</source>
         <translation>İş parçası sıfırı</translation>
-    </message>
-    <message>
-        <source>Where the program&apos;s coordinates are zero in the design</source>
-        <translation>Programın koordinatlarının tasarımda sıfır olduğu yerde</translation>
     </message>
     <message>
         <source>Where Z is zero along the spindle axis; X is zero on the axis</source>
@@ -56278,10 +61238,6 @@ Adı:</translation>
         <translation>Seçim Modu</translation>
     </message>
     <message>
-        <source>Selected Holes: the picks; Same Diameter: as wide as a picked hole; Diameter Range: Min to Max</source>
-        <translation>Seçilmiş Delikler: seçilenler; Aynı çap: seçilmiş bir delik kadar geniş; çap aralığı: Min&apos; den Max&apos; e</translation>
-    </message>
-    <message>
         <source>The smallest hole taken (its narrowest step); empty: no smallest</source>
         <translation>Alınan en küçük delik (en dar adım); boş: en küçük değil</translation>
     </message>
@@ -56312,6 +61268,30 @@ Adı:</translation>
     <message>
         <source>Also holes cut open at an edge (not a whole circle)</source>
         <translation>Ayrıca delikler bir kenar açmak için kesilir (tüm bir çember değil)</translation>
+    </message>
+    <message>
+        <source>Suggest Tool from Holes</source>
+        <translation>Delikten takım öner</translation>
+    </message>
+    <message>
+        <source>Which drill the holes call for, from the setup, the machine&apos;s crib and your libraries</source>
+        <translation>Deliklerin gerektirdiği matkap: kurulumdan, tezgâhın takım dolabından ve kütüphanelerinden</translation>
+    </message>
+    <message>
+        <source>Smaller by up to</source>
+        <translation>Küçük en fazla</translation>
+    </message>
+    <message>
+        <source>A drill this much smaller than the holes still fits</source>
+        <translation>Deliklerden bu kadar küçük bir matkap yine de uyar</translation>
+    </message>
+    <message>
+        <source>Larger by up to</source>
+        <translation>Büyük en fazla</translation>
+    </message>
+    <message>
+        <source>Without a drill that fits, one this much larger is suggested and flagged (never for tapped holes)</source>
+        <translation>Uyan matkap yoksa bu kadar büyüğü önerilir ve işaretlenir (dişli delikler için asla)</translation>
     </message>
     <message>
         <source>Stock Contours</source>
@@ -56364,6 +61344,14 @@ Adı:</translation>
     <message>
         <source>A tool of the setup&apos;s machine that this operation cuts with</source>
         <translation>Bu işlemin kestiği makinenin bir alet kurulumu</translation>
+    </message>
+    <message>
+        <source>Accept Oversize</source>
+        <translation>Fazla boyutu kabul et</translation>
+    </message>
+    <message>
+        <source>The drill larger than the holes is meant (clearance holes): Post Process no longer warns of it</source>
+        <translation>Deliklerden büyük matkap isteniyor (geçme delikleri): Son işlem artık bunu uyarmaz</translation>
     </message>
     <message>
         <source>Rest From</source>
@@ -56530,12 +61518,52 @@ Adı:</translation>
         <translation>dakikada bir uzunluk: 1200 mm ya da 40 inç; boş: aletin</translation>
     </message>
     <message>
+        <source>A length per minute the drill goes in at; empty: the tool&apos;s</source>
+        <translation>Matkabın girdiği dakikadaki uzunluk; boşsa takımınki</translation>
+    </message>
+    <message>
         <source>A length per minute for going down; empty: the tool&apos;s</source>
         <translation>Aşağı gitmek için dakika başına bir uzunluk; boş: araç</translation>
     </message>
     <message>
+        <source>Feed per Rev</source>
+        <translation>Devir başına ilerleme</translation>
+    </message>
+    <message>
+        <source>How far the drill goes in one turn: typed, it sets the Plunge Feed per Minute from the spindle speed</source>
+        <translation>Matkabın bir turda ne kadar girdiği: yazılırsa, Dakikalık dalma ilerlemesini iş mili devrinden belirler</translation>
+    </message>
+    <message>
+        <source>Chamfer Diameter</source>
+        <translation>Pah çapı</translation>
+    </message>
+    <message>
+        <source>How wide the chamfer is at the top: sets the Bottom from the tool&apos;s angle and tip</source>
+        <translation>Pahın üstteki genişliği: Alt&apos;ı takımın açısından ve ucundan belirler</translation>
+    </message>
+    <message>
+        <source>From Bottom</source>
+        <translation>Alttan</translation>
+    </message>
+    <message>
         <source>The distance between rows or loops; empty: a share of the diameter</source>
         <translation>Satır veya döngüler arasındaki mesafe; boş: çapın bir kısmı</translation>
+    </message>
+    <message>
+        <source>Rows</source>
+        <translation>Satırlar</translation>
+    </message>
+    <message>
+        <source>Which way the rows run; along the long side: fewer turns</source>
+        <translation>Satırların gittiği yön. Uzun kenar boyunca: daha az dönüş</translation>
+    </message>
+    <message>
+        <source>One Way</source>
+        <translation>Tek yönlü</translation>
+    </message>
+    <message>
+        <source>Every row cut the same way: the tool goes back above the retract height</source>
+        <translation>Her satır aynı yönde kesilir: takım geri çekilme yüksekliğinin üstüne döner</translation>
     </message>
     <message>
         <source>from Maximum Engagement</source>
@@ -56810,6 +61838,14 @@ Adı:</translation>
         <translation>Otomatik: noktalı delik noktaları; diğerleri derinliğe göre: tek seferde 1 x çap, 4 x çip kırma, daha derin tam geri çekilme</translation>
     </message>
     <message>
+        <source>Hole Order</source>
+        <translation>Delik sırası</translation>
+    </message>
+    <message>
+        <source>Nearest hole next; rows along X, each the other way; or the order picked</source>
+        <translation>Sıradaki en yakın delik; X boyunca satırlar, her biri ters yönde; veya seçilme sırası</translation>
+    </message>
+    <message>
         <source>Seconds at the bottom of each hole (G82); needed for Counterboring</source>
         <translation>Her deliğin altındaki saniyeler (G82); Counterboring için gerekli</translation>
     </message>
@@ -56842,12 +61878,150 @@ Adı:</translation>
         <translation>Kontrolörün G-code&apos;in bir tanesinin olduğu delik döngüsünü yazıyor</translation>
     </message>
     <message>
+        <source>Tick, then click a point, a level edge or a flat face in the view for this height</source>
+        <translation>İşaretle, sonra bu yükseklik için görünümde bir noktaya, düz bir kenara veya düz bir yüze tıkla</translation>
+    </message>
+    <message>
+        <source>Height from Model</source>
+        <translation>Modelden yükseklik</translation>
+    </message>
+    <message>
+        <source>A point, a level edge or a flat face: the ticked height takes its Z</source>
+        <translation>Bir nokta, düz bir kenar veya düz bir yüz: işaretli yükseklik onun Z&apos;sini alır</translation>
+    </message>
+    <message>
+        <source>Tip: tick Pick beside a height, then click a point, a level edge or a flat face in the model. Its Z from the work zero goes in the field.</source>
+        <translation>İpucu: bir yüksekliğin yanındaki Seç&apos;i işaretle, sonra modelde bir noktaya, düz bir kenara veya düz bir yüze tıkla. İş parçası sıfırından Z&apos;si alana girer.</translation>
+    </message>
+    <message>
+        <source>Copy Settings From</source>
+        <translation>Ayarları şuradan kopyala</translation>
+    </message>
+    <message>
+        <source>Takes another operation&apos;s feeds and speeds, heights, spindle direction and coolant</source>
+        <translation>Başka bir operasyonun ilerleme ve devirlerini, yüksekliklerini, iş mili yönünü ve soğutucusunu alır</translation>
+    </message>
+    <message>
+        <source>Copies the chosen operation&apos;s settings into this one</source>
+        <translation>Seçilen operasyonun ayarlarını bunun içine kopyalar</translation>
+    </message>
+    <message>
+        <source>Generate in Background</source>
+        <translation>Arka planda oluştur</translation>
+    </message>
+    <message>
+        <source>Finish leaves the toolpath to compute later (Generate) instead of at once</source>
+        <translation>Bitir, takım yolunun hemen değil sonra (Oluştur) hesaplanmasını sağlar</translation>
+    </message>
+    <message>
+        <source>Notes</source>
+        <translation>Notlar</translation>
+    </message>
+    <message>
+        <source>Your notes: written in the program as comments after the operation&apos;s name</source>
+        <translation>Notların: programda operasyonun adından sonra yorum olarak yazılır</translation>
+    </message>
+    <message>
+        <source>%1/rev (%2/min)</source>
+        <translation>%1/dev (%2/min)</translation>
+    </message>
+    <message>
+        <source>plunge %1/min</source>
+        <translation>dalma %1/min</translation>
+    </message>
+    <message>
+        <source>%1/min</source>
+        <translation>%1/min</translation>
+    </message>
+    <message>
+        <source> (from the tool)</source>
+        <translation> (takımdan)</translation>
+    </message>
+    <message>
+        <source>%1 tabs %2 %3 × %4</source>
+        <translation>%1 tab %2 %3 × %4</translation>
+    </message>
+    <message>
+        <source>%1 lead</source>
+        <translation>%1 giriş</translation>
+    </message>
+    <message>
+        <source>Feed</source>
+        <translation>İlerleme</translation>
+    </message>
+    <message>
+        <source>lift %1</source>
+        <translation>kaldır %1</translation>
+    </message>
+    <message>
+        <source>Background on</source>
+        <translation>Arka plan açık</translation>
+    </message>
+    <message>
+        <source>Notes: %1</source>
+        <translation>Notlar: %1</translation>
+    </message>
+    <message>
         <source>Add a setup first: New Setup.</source>
         <translation>Önce Yeni işleme kurulumu komutuyla bir kurulum ekle.</translation>
     </message>
     <message>
         <source>Edit CAM Operation</source>
         <translation>CAM operasyonunu düzenle</translation>
+    </message>
+    <message>
+        <source>Make Hole Operations: no holes ticked, nothing made.</source>
+        <translation>Delik operasyonları oluştur: işaretli delik yok, hiçbir şey oluşturulmadı.</translation>
+    </message>
+    <message>
+        <source>Make Hole Operations</source>
+        <translation>Delik operasyonları oluştur</translation>
+    </message>
+    <message>
+        <source>Make Hole Operations: %1</source>
+        <translation>Delik operasyonları oluştur: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>Made %n hole operation(s), in tool order.</source>
+        <translation>
+            <numerusform>Takım sırasıyla %n delik operasyonu oluşturuldu.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n tool(s) put in the machine</source>
+        <translation>
+            <numerusform>%n takım tezgâha eklendi</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>, %n made to the holes (speeds from the calculator when the setup has a material): check them before posting.</source>
+        <translation>
+            <numerusform>, %n tanesi deliklere göre oluşturuldu (kurulumda malzeme varsa devirler hesaplayıcıdan): son işlemden önce kontrol et.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No setup sheet: %1</source>
+        <translation>Kurulum föyü yok: %1</translation>
+    </message>
+    <message>
+        <source> - setup sheet</source>
+        <translation> - kurulum föyü</translation>
+    </message>
+    <message>
+        <source>Save Setup Sheet</source>
+        <translation>Kurulum föyünü kaydet</translation>
+    </message>
+    <message>
+        <source>Web page (*.html)</source>
+        <translation>Web sayfası (*.html)</translation>
+    </message>
+    <message>
+        <source>Setup Sheet</source>
+        <translation>Kurulum föyü</translation>
+    </message>
+    <message>
+        <source>Wrote the setup sheet to %1; it opens in your browser to print.</source>
+        <translation>Kurulum föyü %1 konumuna yazıldı; yazdırmak için tarayıcında açılır.</translation>
     </message>
     <message>
         <source>Could not generate every toolpath.</source>
@@ -56964,6 +62138,74 @@ Adı:</translation>
         <translation>%1 rpm</translation>
     </message>
     <message>
+        <source>The Libraries window: tools and cribs, machines, holders and fixtures</source>
+        <translation>Kütüphaneler penceresi: takımlar ve takım dolapları, tezgâhlar, tutucular ve bağlama düzenekleri</translation>
+    </message>
+    <message>
+        <source>Fixtures</source>
+        <translation>Bağlama düzenekleri</translation>
+    </message>
+    <message>
+        <source>Bodies that hold the stock: a vise, clamps, a plate; never cut, checked for crashes</source>
+        <translation>Ham parçayı tutan gövdeler: mengene, kelepçeler, plaka; asla kesilmez, çarpışma için kontrol edilir</translation>
+    </message>
+    <message>
+        <source>The stock&apos;s size along the work X</source>
+        <translation>Ham parçanın iş X&apos;i boyunca boyutu</translation>
+    </message>
+    <message>
+        <source>The stock&apos;s size along the work Y</source>
+        <translation>Ham parçanın iş Y&apos;si boyunca boyutu</translation>
+    </message>
+    <message>
+        <source>The stock&apos;s thickness along the work Z</source>
+        <translation>Ham parçanın iş Z&apos;si boyunca kalınlığı</translation>
+    </message>
+    <message>
+        <source>How far the bodies&apos; top is under the stock&apos;s top</source>
+        <translation>Gövdelerin üstünün ham parçanın üstünden ne kadar aşağıda olduğu</translation>
+    </message>
+    <message>
+        <source>How far the stock&apos;s center is from the bodies&apos; center along X</source>
+        <translation>Ham parçanın merkezinin gövdelerin merkezine X boyunca uzaklığı</translation>
+    </message>
+    <message>
+        <source>How far the stock&apos;s center is from the bodies&apos; center along Y</source>
+        <translation>Ham parçanın merkezinin gövdelerin merkezine Y boyunca uzaklığı</translation>
+    </message>
+    <message>
+        <source>Where the program&apos;s zero is: click a dot on the stock&apos;s or the model&apos;s box, or pick a point</source>
+        <translation>Programın sıfırının yeri: ham parçanın veya modelin kutusundaki bir noktaya tıkla ya da bir nokta seç</translation>
+    </message>
+    <message>
+        <source>Show Points</source>
+        <translation>Noktaları göster</translation>
+    </message>
+    <message>
+        <source>The dots shown: the stock&apos;s box (with its margins), the model&apos;s own box, or both</source>
+        <translation>Gösterilen noktalar: ham parçanın kutusu (payları ile), modelin kendi kutusu veya ikisi</translation>
+    </message>
+    <message>
+        <source>Box Point</source>
+        <translation>Kutu noktası</translation>
+    </message>
+    <message>
+        <source>Model box: %1</source>
+        <translation>Model kutusu: %1</translation>
+    </message>
+    <message>
+        <source>Stock box: %1</source>
+        <translation>Ham parça kutusu: %1</translation>
+    </message>
+    <message>
+        <source>Which holes: the picks, or like a picked hole by diameter, a diameter range or thread</source>
+        <translation>Hangi delikler: seçilenler veya seçilen bir delik gibi, çapa, çap aralığına ya da dişe göre</translation>
+    </message>
+    <message>
+        <source>Use Bottom %1 mm</source>
+        <translation>Alt %1 mm kullan</translation>
+    </message>
+    <message>
         <source>Rapid</source>
         <translation>Hızlı</translation>
     </message>
@@ -57004,6 +62246,18 @@ Adı:</translation>
         <translation>Birimler</translation>
     </message>
     <message>
+        <source>All</source>
+        <translation>Tümü</translation>
+    </message>
+    <message>
+        <source>Only these copies of the patterns, as Skipped Copies counts them (like 3, or 3, 4); empty: all</source>
+        <translation>Örneklerin yalnızca bu kopyaları, Atlanan kopyaların saydığı gibi (3 veya 3, 4 gibi); boşsa tümü</translation>
+    </message>
+    <message>
+        <source>Pattern Copies</source>
+        <translation>Örnek kopyaları</translation>
+    </message>
+    <message>
         <source>%1 (not available)</source>
         <translation>%1 (ulaşılamaz)</translation>
     </message>
@@ -57028,6 +62282,18 @@ Adı:</translation>
     <message>
         <source>%1 of %2</source>
         <translation>Sayfa %1 / %2</translation>
+    </message>
+    <message>
+        <source>Post Process: Pattern Copies: %1</source>
+        <translation>Son işlem: Örnek kopyaları: %1</translation>
+    </message>
+    <message>
+        <source>Checking the program of %1</source>
+        <translation>%1 programı kontrol ediliyor</translation>
+    </message>
+    <message>
+        <source>Post Process was canceled.</source>
+        <translation>Son işlem iptal edildi.</translation>
     </message>
     <message>
         <source>Could not write the program of %1:
@@ -57058,6 +62324,16 @@ Adı:</translation>
 %2</source>
         <translation>%1:
 %2 yazılamadı</translation>
+    </message>
+    <message>
+        <source>Wrote the program of %1 to %2. Check: %3</source>
+        <translation>%1 programı %2 konumuna yazıldı. Kontrol: %3</translation>
+    </message>
+    <message numerus="yes">
+        <source>Wrote the program of %1 to %2 with %n problem(s) listed at its start. Check each in Simulate before it runs.</source>
+        <translation>
+            <numerusform>%1 programı %2 konumuna, başında listelenen %n sorunla yazıldı. Çalışmadan önce her birini Simüle et&apos;te kontrol et.</numerusform>
+        </translation>
     </message>
     <message>
         <source>Wrote the program of %1 to %2. Its manual G-code is neither simulated nor read back.</source>
@@ -57210,6 +62486,30 @@ Adı:</translation>
     <message>
         <source>Direction 2</source>
         <translation>Yön 2</translation>
+    </message>
+    <message>
+        <source>The second direction: along the setup&apos;s work X or Y</source>
+        <translation>İkinci yön: kurulumun iş X&apos;i veya Y&apos;si boyunca</translation>
+    </message>
+    <message>
+        <source>How many rows along the second direction, the first row counted</source>
+        <translation>İkinci yön boyunca kaç satır, ilki dahil</translation>
+    </message>
+    <message>
+        <source>From one row to the next; empty: the stock&apos;s size along it plus 10 mm</source>
+        <translation>Bir satırdan sonrakine; boş: ham parçanın boyunca boyutu artı 10 mm</translation>
+    </message>
+    <message>
+        <source>The copies are closer than the stock is wide: their stock overlaps.</source>
+        <translation>Kopyalar ham parçanın genişliğinden daha yakın: ham parçaları çakışıyor.</translation>
+    </message>
+    <message>
+        <source>Use Automatic Spacing 2</source>
+        <translation>Otomatik aralık 2 kullan</translation>
+    </message>
+    <message>
+        <source>Use Automatic Spacing</source>
+        <translation>Otomatik aralık kullan</translation>
     </message>
     <message>
         <source>Operation Order</source>
@@ -57430,6 +62730,10 @@ Adı:</translation>
     <message>
         <source>Empty: the tool&apos;s</source>
         <translation>Boş:</translation>
+    </message>
+    <message>
+        <source>Flood: coolant on the cut while it cuts. Off: none</source>
+        <translation>Bol soğutma sıvısı: kesim sırasında kesime soğutma sıvısı verilir. Kapalı: yok</translation>
     </message>
     <message>
         <source>They cut into the part.</source>
@@ -59296,6 +64600,30 @@ Projesyonları tamir etmek için dosyasını seçin mi?</translation>
         <translation>%1 projeye kopyalanır ve bağlantılıdır; kopyadaki değişiklikler Update Link ile gelir.</translation>
     </message>
     <message>
+        <source>Reading the designs</source>
+        <translation>Tasarımlar okunuyor</translation>
+    </message>
+    <message>
+        <source>Inserting %1 (%2 of %3)</source>
+        <translation>%1 ekleniyor (%2 / %3)</translation>
+    </message>
+    <message numerus="yes">
+        <source>Insert %n components</source>
+        <translation>
+            <numerusform>%n Bileşen Ekle</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n designs are copied into the project and linked; changes to the copies come in with Update Link.</source>
+        <translation>
+            <numerusform>%n tasarım projeye kopyalandı ve bağlandı; kopyalardaki değişiklikler Bağlantıyı Güncelle ile gelir.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Insert Component stopped: the designs after the canceled one were not inserted.</source>
+        <translation>Bileşen Ekle durduruldu: iptal edilen tasarımdan sonraki tasarımlar eklenmedi.</translation>
+    </message>
+    <message>
         <source>An import is running.</source>
         <translation>Bir ithalat çalışıyor.</translation>
     </message>
@@ -59900,6 +65228,10 @@ Kaydedilmiş tasarımı ekler.</translation>
         <translation>Plaka</translation>
     </message>
     <message>
+        <source>The plate drawn beside the design: the bodies picked go on it</source>
+        <translation>Tasarımın yanında çizilen plaka: seçilen gövdeler üzerine gider</translation>
+    </message>
+    <message>
         <source>Add Plate</source>
         <translation>Plaka Ekle</translation>
     </message>
@@ -59924,8 +65256,16 @@ Kaydedilmiş tasarımı ekler.</translation>
         <translation>%1 (tasarımda değil)</translation>
     </message>
     <message>
+        <source>A body or component on the plate: the Count below is its own</source>
+        <translation>Plakadaki bir gövde veya bileşen: aşağıdaki Sayma kendisine aittir</translation>
+    </message>
+    <message>
         <source>Count</source>
         <translation>Sayma</translation>
+    </message>
+    <message>
+        <source>How many of the item the plate prints</source>
+        <translation>Plakanın öğeden kaç tane bastığı</translation>
     </message>
     <message>
         <source>Take Off Plate</source>
@@ -60126,8 +65466,20 @@ Kaydedilmiş tasarımı ekler.</translation>
         <translation>Yazdır projesi: burada seçilmeyen şeyler parçalayıcının varsayılanlarından gelir.</translation>
     </message>
     <message>
+        <source>The bodies sent: a click on a body adds or removes it</source>
+        <translation>Gönderilen gövdeler: bir gövdeye tıklamak onu ekler veya kaldırır</translation>
+    </message>
+    <message>
         <source>Send the Design&apos;s Plates</source>
         <translation>Tasarım plakasını gönder.</translation>
+    </message>
+    <message>
+        <source>Sends the bodies on the design&apos;s print plates instead of the bodies picked</source>
+        <translation>Seçilen gövdeler yerine tasarımın baskı plakalarındaki gövdeleri gönderir</translation>
+    </message>
+    <message>
+        <source>The face of the piece that lies on the bed: one of those highlighted in green</source>
+        <translation>Parçanın yatak üzerinde duran yüzü: yeşil renkle vurgulananlardan biri</translation>
     </message>
     <message>
         <source>Send as assembled</source>
@@ -60138,12 +65490,24 @@ Kaydedilmiş tasarımı ekler.</translation>
         <translation>Plakanın Merkezi</translation>
     </message>
     <message>
+        <source>Puts the middle of the piece over the middle of the plate</source>
+        <translation>Parçanın ortasını plakanın ortasına getirir</translation>
+    </message>
+    <message>
         <source>Drop to Bed</source>
         <translation>Yatağa düş.</translation>
     </message>
     <message>
+        <source>Puts the piece&apos;s lowest point on the bed</source>
+        <translation>Parçanın en alçak noktasını yatağa koyar</translation>
+    </message>
+    <message>
         <source>Format</source>
         <translation>Formatla</translation>
+    </message>
+    <message>
+        <source>3MF: one file with the parts, colors and print settings. STL: a file per body</source>
+        <translation>3MF: parçalar, renkler ve baskı ayarlarıyla tek dosya. STL: gövde başına bir dosya</translation>
     </message>
     <message>
         <source>Import from Slicer…</source>
@@ -60188,12 +65552,28 @@ Kaydedilmiş tasarımı ekler.</translation>
         <translation>İyileştirme</translation>
     </message>
     <message>
+        <source>How finely curved faces are divided into triangles; Custom: by the values below</source>
+        <translation>Eğri yüzlerin üçgenlere ne kadar ince bölündüğü; Özel: aşağıdaki değerlere göre</translation>
+    </message>
+    <message>
         <source>Deviation</source>
         <translation>Ayrılma</translation>
     </message>
     <message>
+        <source>How far the triangles may lie from the surface</source>
+        <translation>Üçgenlerin yüzeyden ne kadar uzakta olabileceği</translation>
+    </message>
+    <message>
+        <source>The largest angle between neighboring triangles</source>
+        <translation>Komşu üçgenler arasındaki en büyük açı</translation>
+    </message>
+    <message>
         <source>Open in</source>
         <translation>Aç</translation>
+    </message>
+    <message>
+        <source>The slicer or other program that opens the files, or Folder only</source>
+        <translation>Dosyaları açan dilimleyici veya başka program ya da Sadece Dizin</translation>
     </message>
     <message>
         <source>Slicer Program</source>
@@ -60202,6 +65582,10 @@ Kaydedilmiş tasarımı ekler.</translation>
     <message>
         <source>Use the Open Slicer Window</source>
         <translation>Açık Bölme Penceresini Kullan</translation>
+    </message>
+    <message>
+        <source>Sends to the slicer window MitCad opened for this design, not a new one</source>
+        <translation>MitCad&apos;in bu tasarım için açtığı dilimleyici penceresine gönderir, yenisine değil</translation>
     </message>
     <message>
         <source>%1 (a surface body)</source>
@@ -61064,6 +66448,22 @@ Kaydedilmiş tasarımı ekler.</translation>
         <translation>Yazdır</translation>
     </message>
     <message>
+        <source>Print</source>
+        <translation>Yazdır</translation>
+    </message>
+    <message>
+        <source>Change Paper… goes back to the print dialog to choose paper of the sheet&apos;s size, in either orientation. Fit to Paper prints the sheets scaled to fit.</source>
+        <translation>Kağıdı Değiştir…, sayfanın boyutunda ve her iki yönde kağıt seçmek için yazdırma iletişim kutusuna geri döner. Kağıda Sığdır, sayfaları sığacak şekilde ölçekleyerek yazdırır.</translation>
+    </message>
+    <message>
+        <source>&amp;Change Paper…</source>
+        <translation>Kağıdı &amp;Değiştir…</translation>
+    </message>
+    <message>
+        <source>&amp;Fit to Paper</source>
+        <translation>Kağıda &amp;Sığdır</translation>
+    </message>
+    <message>
         <source>Projects</source>
         <translation>Projeler</translation>
     </message>
@@ -61588,6 +66988,22 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>Starts the previous tool of the family of the tool that runs</source>
         <translation>Çalışan aracın ailesindeki önceki aracı başlatır</translation>
+    </message>
+    <message>
+        <source>Sketch</source>
+        <translation>Çizim</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>Yardım</translation>
+    </message>
+    <message>
+        <source>Opens the User Guide in the web browser</source>
+        <translation>Kullanım Kılavuzu&apos;nu web tarayıcısında açar</translation>
+    </message>
+    <message>
+        <source>Opens the User Guide at %1 in the web browser</source>
+        <translation>Kullanım Kılavuzu&apos;nu %1 konumunda web tarayıcısında açar</translation>
     </message>
 </context>
 <context>
@@ -62523,6 +67939,10 @@ Bu oturum mesajları için tıklayınız.</translation>
         <translation>Eklentinin mevcut adımda anahtar için serbest hareketi</translation>
     </message>
     <message>
+        <source>&amp;Joint</source>
+        <translation>&amp;Bağlantı</translation>
+    </message>
+    <message>
         <source>where the joint is</source>
         <translation>Birlikte nerede?</translation>
     </message>
@@ -62553,6 +67973,14 @@ Bu oturum mesajları için tıklayınız.</translation>
     <message>
         <source>There is no motion study %1.</source>
         <translation>%1 hareket çalışması yok.</translation>
+    </message>
+    <message>
+        <source>%1 %2 in %3</source>
+        <translation>%3 içindeki %1 %2</translation>
+    </message>
+    <message>
+        <source>%1 in %2</source>
+        <translation>%2 içindeki %1</translation>
     </message>
     <message>
         <source>the design is busy</source>
@@ -62920,6 +68348,14 @@ Bu oturum mesajları için tıklayınız.</translation>
         <translation>Yörünge merkezi:</translation>
     </message>
     <message>
+        <source>Roll near the edge</source>
+        <translation>Kenar yakınında döndür</translation>
+    </message>
+    <message>
+        <source>An orbit begun in the view&apos;s outer fifth rolls it about its center; needs Constrained orbit off</source>
+        <translation>Görünümün dış beşte birinde başlatılan bir yörünge, görünümü kendi merkezi etrafında döndürür; Kısıtlı yörüngenin kapalı olmasını gerektirir</translation>
+    </message>
+    <message>
         <source>°/s</source>
         <translation>°/s</translation>
     </message>
@@ -63088,6 +68524,10 @@ Bu oturum mesajları için tıklayınız.</translation>
         <translation>3B fare sürücüsü çalışıyor: MitCad için ayarlarında Tilt&apos;i kapatın ya da görüntüyü büyütmemesi için hiçbir şey göndermemeye ayarlayın.</translation>
     </message>
     <message>
+        <source>The 3D mouse driver may send only the axis moved most: in its settings for MitCad, turn off Dominant, so the view can move along several axes at once.</source>
+        <translation>3D fare sürücüsü yalnızca en çok hareket ettirilen ekseni gönderiyor olabilir: MitCad için ayarlarında Dominant seçeneğini kapat; böylece görünüm aynı anda birden çok eksen boyunca hareket edebilir.</translation>
+    </message>
+    <message>
         <source>Use a 3D mouse</source>
         <translation>3D fare kullan</translation>
     </message>
@@ -63174,6 +68614,14 @@ Bu oturum mesajları için tıklayınız.</translation>
     <message>
         <source>Lock rotation</source>
         <translation>Dönüşü kilitle</translation>
+    </message>
+    <message>
+        <source>Lock rotation in sketches</source>
+        <translation>Çizimlerde dönüşü kilitle</translation>
+    </message>
+    <message>
+        <source>Each new sketch starts with the rotation locked; Lock Rotation frees it for that sketch</source>
+        <translation>Her yeni çizim dönüş kilitli başlar; Dönüşü Kilitle onu o çizim için serbest bırakır</translation>
     </message>
     <message>
         <source>Lock translation</source>
@@ -63292,6 +68740,10 @@ Bu oturum mesajları için tıklayınız.</translation>
     <message>
         <source>Roll the view 90 degrees counter-clockwise</source>
         <translation>Görünümü saat yönüne karşı 90 derece döndür</translation>
+    </message>
+    <message>
+        <source>Closing another design left this 3D view unable to draw; MitCad drew it again.</source>
+        <translation>Başka bir tasarımı kapatmak bu 3B görünümün çizim yapamamasına yol açtı; MitCad onu yeniden çizdi.</translation>
     </message>
     <message>
         <source>The graphics driver restarted; MitCad redrew its window.</source>
@@ -63541,6 +68993,14 @@ Bu oturum mesajları için tıklayınız.</translation>
     <message>
         <source>Suppli&amp;er:</source>
         <translation>&amp;Satıcı:</translation>
+    </message>
+    <message>
+        <source>The options of this component cannot be read, so none are offered.</source>
+        <translation>Bu bileşenin seçenekleri okunamıyor, bu yüzden hiçbiri sunulmuyor.</translation>
+    </message>
+    <message>
+        <source>The options of this component cannot be read, so none are offered: %1</source>
+        <translation>Bu bileşenin seçenekleri okunamıyor, bu yüzden hiçbiri sunulmuyor: %1</translation>
     </message>
     <message>
         <source>All</source>
@@ -64699,12 +70159,48 @@ Bu oturum mesajları için tıklayınız.</translation>
         <translation>Topl&amp;antı</translation>
     </message>
     <message>
+        <source>Not available: the project&apos;s design policy does not allow it</source>
+        <translation>Kullanılamaz: projenin tasarım politikası buna izin vermiyor</translation>
+    </message>
+    <message>
         <source>Not available: it does not fit the present contents</source>
         <translation>Ulaşılamaz: mevcut içeriğe uygun değil</translation>
     </message>
     <message>
         <source>Hybrid (the defaults): everything allowed. Component: sketches and features, no components, with outgoing references and first-sketch attachment disabled. Assembly: components, with construction geometry and patterns of components to lay them out; assembly-level modeling available on request.</source>
         <translation>Hibrit (varsayılanlar): her şeye izin verilir. Bileşen: çizimler ve unsurlar, bileşen yok, çıkan referanslarla ve ilk çizim bağlantısı engellenmiştir. Montaj: bileşenler, yapı geometrisi ve onları yerleştirmek için bileşenlerin örnekleriyle; montaj seviyesi modelleme istekte mevcuttur.</translation>
+    </message>
+    <message>
+        <source>Applies one of your own presets or one the project&apos;s design policy stores</source>
+        <translation>Kendi önayarlarından birini veya projenin tasarım politikasının sakladığı birini uygular</translation>
+    </message>
+    <message>
+        <source>O&amp;wn preset:</source>
+        <translation>Ke&amp;ndi önayarın:</translation>
+    </message>
+    <message>
+        <source>Sa&amp;ve as Preset…</source>
+        <translation>Önayar Olarak Kay&amp;det…</translation>
+    </message>
+    <message>
+        <source>Keeps these settings under a name of your own, to use in other components and designs</source>
+        <translation>Bu ayarları kendi vereceğin bir adla saklar; diğer bileşenlerde ve tasarımlarda kullanılır</translation>
+    </message>
+    <message>
+        <source>Rena&amp;me…</source>
+        <translation>Adını Değiş&amp;tir…</translation>
+    </message>
+    <message>
+        <source>Renames the chosen preset of your own</source>
+        <translation>Seçilen kendi önayarının adını değiştirir</translation>
+    </message>
+    <message>
+        <source>&amp;Delete</source>
+        <translation>&amp;Sil</translation>
+    </message>
+    <message>
+        <source>Deletes the chosen preset of your own; designs keep their settings</source>
+        <translation>Seçilen kendi önayarını siler; tasarımlar ayarlarını korur</translation>
     </message>
     <message>
         <source>Contents</source>
@@ -64793,6 +70289,54 @@ Bu oturum mesajları için tıklayınız.</translation>
     <message>
         <source>A policy governs new work only: changing it removes, moves or detaches nothing. Objects that break a blocked setting are counted next to it and stay editable.</source>
         <translation>Bir politika yalnızca yeni çalışmaları yönetir: değiştirmek hiçbir şeyi kaldırmaz, taşımaz veya ayırmaz. Bloklanmış bir ayarlamayı kıran nesneler onun yanında sayılır ve düzenleyici olarak kalır.</translation>
+    </message>
+    <message>
+        <source>Choose a preset</source>
+        <translation>Bir önayar seç</translation>
+    </message>
+    <message>
+        <source>Save as Preset</source>
+        <translation>Önayar Olarak Kaydet</translation>
+    </message>
+    <message>
+        <source>The preset&apos;s name:</source>
+        <translation>Önayarın adı:</translation>
+    </message>
+    <message>
+        <source>A preset of your own is named %1. Replace its settings with these?</source>
+        <translation>%1 adlı bir önayarın zaten var. Ayarları bunlarla değiştirilsin mi?</translation>
+    </message>
+    <message>
+        <source>The preset was not saved: %1</source>
+        <translation>Önayar kaydedilemedi: %1</translation>
+    </message>
+    <message>
+        <source>Rename Preset</source>
+        <translation>Önayarın Adını Değiştir</translation>
+    </message>
+    <message>
+        <source>The preset&apos;s new name:</source>
+        <translation>Önayarın yeni adı:</translation>
+    </message>
+    <message>
+        <source>The preset was not renamed: %1</source>
+        <translation>Önayarın adı değiştirilemedi: %1</translation>
+    </message>
+    <message>
+        <source>Delete Preset</source>
+        <translation>Önayarı Sil</translation>
+    </message>
+    <message>
+        <source>Delete the preset %1? Components and designs that use its settings keep them.</source>
+        <translation>%1 önayarı silinsin mi? Ayarlarını kullanan bileşenler ve tasarımlar bunları korur.</translation>
+    </message>
+    <message>
+        <source>The preset was not deleted: %1</source>
+        <translation>Önayar silinemedi: %1</translation>
+    </message>
+    <message>
+        <source>The project&apos;s design policy does not allow these settings</source>
+        <translation>Projenin tasarım politikası bu ayarlara izin vermiyor</translation>
     </message>
     <message>
         <source>Lists the objects that break this setting</source>
@@ -66684,7 +72228,7 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <name>mitcad::RemotePreferencesBox</name>
     <message>
         <source>Git</source>
-        <translation>Git.</translation>
+        <translation>Git</translation>
     </message>
     <message>
         <source>Found automatically</source>
@@ -73657,6 +79201,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Profil dolgusu rengi</translation>
     </message>
     <message>
+        <source>Look at the sketch plane when a sketch opens</source>
+        <translation>Bir kroki açılırken kroki düzlemine bak</translation>
+    </message>
+    <message>
+        <source>Off, a new or edited sketch opens in the view you had; Look At still turns</source>
+        <translation>Kapalıyken yeni veya düzenlenen kroki, sahip olduğunuz görünümde açılır; Bak yine de döndürür</translation>
+    </message>
+    <message>
         <source>100 % is Fit&apos;s view; less shows more around the sketch, more zooms in</source>
         <translation>100 % Fit&apos;in görüşüdür; daha az çizim etrafında daha fazla gösterir, daha fazla yakınlaştırır</translation>
     </message>
@@ -77048,6 +82600,14 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Bir parça numarası olmadan listelenen her parçaya projenin parça numaralandırmasındaki bir sonraki sayıyı verir</translation>
     </message>
     <message>
+        <source>Add Pu&amp;rchased Item…</source>
+        <translation>Satın alınan ürün &amp;ekle…</translation>
+    </message>
+    <message>
+        <source>Adds something bought but not modeled, such as grease or paint, as a row</source>
+        <translation>Gres veya boya gibi satın alınmış ama modellenmemiş bir şeyi satır olarak ekler</translation>
+    </message>
+    <message>
         <source>The cut sheet the Flat Patterns go onto: a new one or one of the design&apos;s</source>
         <translation>Yatay desenlerin üzerine çıkacak olan kesim kağıdı: yeni bir tane mi yoksa tasarımdakilerden biri mi?</translation>
     </message>
@@ -77168,6 +82728,38 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>
             <numerusform>%n parça numarası verildi.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>A purchased item of the design %1: open that design to change it</source>
+        <translation>%1 tasarımının satın alınan ürünü: değiştirmek için o tasarımı açın</translation>
+    </message>
+    <message>
+        <source>A purchased item of %1, from the design it was inserted from: change it there</source>
+        <translation>%1 tasarımının satın alınan ürünü, eklendiği tasarımdan: orada değiştirin</translation>
+    </message>
+    <message>
+        <source>A purchased item of an inserted design: change it in that design</source>
+        <translation>Eklenen bir tasarımın satın alınan ürünü: o tasarımda değiştirin</translation>
+    </message>
+    <message>
+        <source>An item cut to a length: rename it with Edit Purchased Item… in its menu</source>
+        <translation>Uzunluğa kesilmiş bir ürün: menüsündeki Satın alınan ürünü düzenle… ile yeniden adlandırın</translation>
+    </message>
+    <message>
+        <source>Quantity as written: %1</source>
+        <translation>Yazıldığı gibi miktar: %1</translation>
+    </message>
+    <message>
+        <source>Edit Purchased Item…</source>
+        <translation>Satın alınan ürünü düzenle…</translation>
+    </message>
+    <message>
+        <source>Remove Purchased Item</source>
+        <translation>Satın alınan ürünü kaldır</translation>
+    </message>
+    <message>
+        <source>Add Purchased Item…</source>
+        <translation>Satın alınan ürün ekle…</translation>
     </message>
     <message>
         <source>Weld</source>
@@ -77311,6 +82903,105 @@ Signing out also signs out the other Codex programs on this computer that use th
     </message>
 </context>
 <context>
+    <name>mitcad::build::PurchasedItemDialog</name>
+    <message>
+        <source>Edit Purchased Item</source>
+        <translation>Satın alınan ürünü düzenle</translation>
+    </message>
+    <message>
+        <source>Add Purchased Item</source>
+        <translation>Satın alınan ürün ekle</translation>
+    </message>
+    <message>
+        <source>Something bought that the design does not model, such as grease, paint or a fluid: a row of the Bill of Materials after the components.</source>
+        <translation>Tasarımın modellemediği, satın alınmış bir şey, örneğin gres, boya veya bir sıvı: bileşenlerden sonra gelen bir malzeme listesi satırı.</translation>
+    </message>
+    <message>
+        <source>&amp;Designation:</source>
+        <translation>&amp;Tanım:</translation>
+    </message>
+    <message>
+        <source>What the row of the Bill of Materials names; a mass or volume goes here too</source>
+        <translation>Malzeme listesi satırının adlandırdığı şey; buraya bir kütle veya hacim de yazılabilir</translation>
+    </message>
+    <message>
+        <source>Grease EP2, 400 g cartridge</source>
+        <translation>Gres EP2, 400 g kartuş</translation>
+    </message>
+    <message>
+        <source>&amp;Quantity:</source>
+        <translation>&amp;Miktar:</translation>
+    </message>
+    <message>
+        <source>How many, a count without a unit: a number or an expression of parameters</source>
+        <translation>Kaç tane, birimsiz bir sayı: bir sayı veya parametrelerden oluşan bir ifade</translation>
+    </message>
+    <message>
+        <source>1, or an expression such as Cells * 4</source>
+        <translation>1 veya Cells * 4 gibi bir ifade</translation>
+    </message>
+    <message>
+        <source>&amp;Length:</source>
+        <translation>&amp;Uzunluk:</translation>
+    </message>
+    <message>
+        <source>Optional: the length each is cut to, as a length or an expression</source>
+        <translation>İsteğe bağlı: her birinin kesildiği uzunluk, bir uzunluk veya ifade olarak</translation>
+    </message>
+    <message>
+        <source>Optional</source>
+        <translation>İsteğe bağlı</translation>
+    </message>
+    <message>
+        <source>&amp;Supplier:</source>
+        <translation>&amp;Tedarikçi:</translation>
+    </message>
+    <message>
+        <source>Where it is bought</source>
+        <translation>Nereden satın alındığı</translation>
+    </message>
+    <message>
+        <source>Part &amp;Number:</source>
+        <translation>Parça &amp;numarası:</translation>
+    </message>
+    <message>
+        <source>The number it is ordered by</source>
+        <translation>Siparişin verildiği numara</translation>
+    </message>
+    <message>
+        <source>Product &amp;Page:</source>
+        <translation>Ürün &amp;sayfası:</translation>
+    </message>
+    <message>
+        <source>A web page of the product, opened from the Bill of Materials</source>
+        <translation>Ürünün bir web sayfası, malzeme listesinden açılır</translation>
+    </message>
+    <message>
+        <source>https://</source>
+        <translation>https://</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Ekle</translation>
+    </message>
+    <message>
+        <source>it was canceled</source>
+        <translation>iptal edildi</translation>
+    </message>
+    <message>
+        <source>Could not change the purchased item: %1</source>
+        <translation>Satın alınan ürün değiştirilemedi: %1</translation>
+    </message>
+    <message>
+        <source>Could not add the purchased item: %1</source>
+        <translation>Satın alınan ürün eklenemedi: %1</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::cam</name>
     <message>
         <source> and </source>
@@ -77399,6 +83090,22 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Sorted by tool: %1, was %2.</source>
         <translation>Aletlere göre sıralanmış: %1, %2&apos;di.</translation>
+    </message>
+    <message>
+        <source>%1 s</source>
+        <translation>%1 s</translation>
+    </message>
+    <message>
+        <source>%1 min %2 s</source>
+        <translation>%1 min %2 s</translation>
+    </message>
+    <message>
+        <source>About %1 less per run (moves only, tool change time not counted).</source>
+        <translation>Çalıştırma başına yaklaşık %1 daha az (yalnızca hareketler, takım değiştirme süresi sayılmaz).</translation>
+    </message>
+    <message>
+        <source>The moves take about %1 more (tool change time not counted).</source>
+        <translation>Hareketler yaklaşık %1 daha uzun sürer (takım değiştirme süresi sayılmaz).</translation>
     </message>
     <message>
         <source>The operations are in tool order already: %1.</source>
@@ -78410,6 +84117,14 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>%1 içindeki daire ile %2 içindeki dairenin kesişimi</translation>
     </message>
     <message>
+        <source>End of Line in View</source>
+        <translation>Görünümdeki çizginin ucu</translation>
+    </message>
+    <message>
+        <source>Finding what can be picked on the views…</source>
+        <translation>Görünümlerde seçilebilecek öğeler aranıyor…</translation>
+    </message>
+    <message>
         <source>ASME</source>
         <translation>ASME</translation>
     </message>
@@ -78468,10 +84183,6 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>%1 is not a size.</source>
         <translation>%1 büyüklük değil.</translation>
-    </message>
-    <message>
-        <source>A scale is a ratio of two positive numbers, such as 2:3 or 1:1.5, not %1.</source>
-        <translation>Bir ölçek, 2:3 veya 1:1.5 gibi iki pozitif sayının oranı, %1 değildir.</translation>
     </message>
     <message>
         <source>Auto</source>
@@ -79130,6 +84841,34 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Tolerans</translation>
     </message>
     <message>
+        <source>This dimension&apos;s own length display or unit, over the drawing&apos;s</source>
+        <translation>Bu ölçünün teknik resmin yerine geçen kendi uzunluk gösterimi veya birimi</translation>
+    </message>
+    <message>
+        <source>Drawing&apos;s</source>
+        <translation>Teknik resmin</translation>
+    </message>
+    <message>
+        <source>The smallest fraction of an inch this dimension is rounded to</source>
+        <translation>Bu ölçünün yuvarlandığı en küçük inç kesri</translation>
+    </message>
+    <message>
+        <source>Display alternate units</source>
+        <translation>Alternatif birimleri göster</translation>
+    </message>
+    <message>
+        <source>Writes the length again in another unit after its own, 12 mm / .47 in</source>
+        <translation>Uzunluğu kendi biriminden sonra başka bir birimle yeniden yazar, 12 mm / .47 in</translation>
+    </message>
+    <message>
+        <source>The unit or fractional display of the alternate value</source>
+        <translation>Alternatif değerin birimi veya kesirli gösterimi</translation>
+    </message>
+    <message>
+        <source>Alternate Units</source>
+        <translation>Alternatif birimler</translation>
+    </message>
+    <message>
         <source>Text Before</source>
         <translation>Önceki Metin</translation>
     </message>
@@ -79682,6 +85421,26 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Metin Yüksekliği (%1)</translation>
     </message>
     <message>
+        <source>How lengths read on inch and foot sheets; metric sheets show decimals</source>
+        <translation>İnç ve fit sayfalarında uzunlukların nasıl okunduğu; metrik sayfalar ondalık gösterir</translation>
+    </message>
+    <message>
+        <source>Length Display</source>
+        <translation>Uzunluk gösterimi</translation>
+    </message>
+    <message>
+        <source>The smallest fraction of an inch fractional lengths are rounded to</source>
+        <translation>Kesirli uzunlukların yuvarlandığı en küçük inç kesri</translation>
+    </message>
+    <message>
+        <source>Fraction Precision</source>
+        <translation>Kesir hassasiyeti</translation>
+    </message>
+    <message>
+        <source>A scale is a ratio such as 2:3 or 1:1.5, or inches to feet such as 3/4&quot; = 1&apos;, not %1.</source>
+        <translation>Ölçek, 2:3 veya 1:1.5 gibi bir oran ya da 3/4&quot; = 1&apos; gibi inç/fit oranıdır; %1 değil.</translation>
+    </message>
+    <message>
         <source>How much further every end of the center marks and centerlines added by hand reaches, %1</source>
         <translation>Elle eklenen merkez işaretlerinin ve eksen çizgilerinin her ucunun ne kadar daha uzağa uzandığı, %1</translation>
     </message>
@@ -79884,6 +85643,46 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>%1 PNG, JPEG veya SVG görüntüsü değildir.</translation>
     </message>
     <message>
+        <source>Revision Table Columns</source>
+        <translation>Revizyon Tablosu Sütunları</translation>
+    </message>
+    <message>
+        <source>&amp;Letter column</source>
+        <translation>&amp;Harf sütunu</translation>
+    </message>
+    <message>
+        <source>&amp;Description column</source>
+        <translation>&amp;Açıklama sütunu</translation>
+    </message>
+    <message>
+        <source>Da&amp;te column</source>
+        <translation>&amp;Tarih sütunu</translation>
+    </message>
+    <message>
+        <source>&amp;Author column</source>
+        <translation>&amp;Yazar sütunu</translation>
+    </message>
+    <message>
+        <source>No heading</source>
+        <translation>Başlık yok</translation>
+    </message>
+    <message>
+        <source>The column&apos;s heading in the table&apos;s header row</source>
+        <translation>Sütunun tablonun başlık satırındaki başlığı</translation>
+    </message>
+    <message>
+        <source>Rest</source>
+        <translation>Kalan</translation>
+    </message>
+    <message>
+        <source>The column&apos;s width; Rest fills the title block&apos;s width</source>
+        <translation>Sütunun genişliği; Kalan, başlık bloğunun genişliğini doldurur</translation>
+    </message>
+    <message>
+        <source>The column&apos;s width</source>
+        <translation>Sütunun genişliği</translation>
+    </message>
+    <message>
         <source>Title Block</source>
         <translation>Başlık Bloku</translation>
     </message>
@@ -79946,6 +85745,30 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Draws the title block, its fields and the revision table</source>
         <translation>Başlık bloğunu, alanlarını ve revize tablosunu çizer</translation>
+    </message>
+    <message>
+        <source>Revision table</source>
+        <translation>Revizyon tablosu</translation>
+    </message>
+    <message>
+        <source>Draws a table of the drawing&apos;s revisions above the title block</source>
+        <translation>Başlık bloğunun üstüne çizimin revizyonlarının bir tablosunu çizer</translation>
+    </message>
+    <message>
+        <source>Revision Rows</source>
+        <translation>Revizyon Satırları</translation>
+    </message>
+    <message>
+        <source>How many of the latest revisions the revision table shows</source>
+        <translation>Revizyon tablosunun son revizyonlardan kaç tanesini gösterdiği</translation>
+    </message>
+    <message>
+        <source>Columns…</source>
+        <translation>Sütunlar…</translation>
+    </message>
+    <message>
+        <source>Sets the headings and widths of the revision table&apos;s columns</source>
+        <translation>Revizyon tablosunun sütunlarının başlıklarını ve genişliklerini ayarlar</translation>
     </message>
     <message>
         <source>From the block&apos;s lower left corner</source>
@@ -80114,6 +85937,10 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Add Revision</source>
         <translation>Revizyon Ekle</translation>
+    </message>
+    <message>
+        <source>This sheet&apos;s template draws no revision table: add one in Edit Title Block.</source>
+        <translation>Bu sayfanın şablonu revizyon tablosu çizmez: Başlık Bloğunu Düzenle içinde bir tane ekleyin.</translation>
     </message>
     <message>
         <source>Export Cut Sheet</source>

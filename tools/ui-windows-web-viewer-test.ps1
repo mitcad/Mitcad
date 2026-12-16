@@ -48,7 +48,7 @@ $plate = Join-Path $project 'plate.mitcad'
 $bracket = Join-Path $project 'parts\bracket.mitcad'
 
 function Invoke-Cli([string[]]$Arguments) {
-  $output = & $cli @Arguments 2>&1
+  $output = Ui-Run $cli @Arguments
   if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli $($Arguments -join ' '): $($output -join ' / ')" }
 }
 

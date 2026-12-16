@@ -23,7 +23,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::features::{OccurrencePath, is_false};
-use crate::ids::FeatureUid;
+use crate::ids::{FeatureUid, OccurrenceUid};
 use crate::joints::Motion;
 
 /// The most steps a study may have.
@@ -47,9 +47,21 @@ pub struct MotionStudy {
 #[serde(deny_unknown_fields)]
 pub struct StudyKey {
     pub joint: FeatureUid,
+    /// A flexible occurrence the joint is keyed in, for it alone
+    /// (mitcad#4955): a joint of the occurrence's component (a linked
+    /// design's slider, say) or of a flexible occurrence nested in it,
+    /// driven as `drive_joint` with `occurrence` drives it (the
+    /// occurrence's own values). None: the joint itself, in its own
+    /// component.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub occurrence: Option<OccurrenceUid>,
     pub motion: Motion,
     pub points: Vec<(f64, f64)>,
 }
+
+/// Values of joints keyed for flexible occurrences alone (mitcad#4955):
+/// per occurrence, per joint and motion (mm, radians).
+pub type FlexibleValues = BTreeMap<OccurrenceUid, BTreeMap<FeatureUid, BTreeMap<Motion, f64>>>;
 
 impl StudyKey {
     /// The value at a step: linear between the points around it, the
@@ -112,10 +124,9 @@ impl MotionStudy {
             return Err(format!("{}: the steps must be 1 to {MAX_STEPS}", self.name));
         }
         for (i, key) in self.keys.iter().enumerate() {
-            if self.keys[..i]
-                .iter()
-                .any(|k| k.joint == key.joint && k.motion == key.motion)
-            {
+            if self.keys[..i].iter().any(|k| {
+                k.joint == key.joint && k.motion == key.motion && k.occurrence == key.occurrence
+            }) {
                 return Err(format!(
                     "{}: {} {} is keyed more than once",
                     self.name, key.joint, key.motion
@@ -147,10 +158,12 @@ impl MotionStudy {
         Ok(())
     }
 
-    /// The keyed joints' values at a step, by joint and motion.
+    /// The keyed joints' values at a step, by joint and motion: the keys
+    /// of joints in their own components (not those keyed for a flexible
+    /// occurrence, [`MotionStudy::flexible_values_at`]).
     pub fn values_at(&self, step: f64) -> BTreeMap<FeatureUid, BTreeMap<Motion, f64>> {
         let mut out: BTreeMap<FeatureUid, BTreeMap<Motion, f64>> = BTreeMap::new();
-        for key in &self.keys {
+        for key in self.keys.iter().filter(|k| k.occurrence.is_none()) {
             if let Some(v) = key.value_at(step) {
                 out.entry(key.joint).or_default().insert(key.motion, v);
             }
@@ -158,11 +171,33 @@ impl MotionStudy {
         out
     }
 
-    /// The key of a joint's motion, when it has one.
-    pub fn key_mut(&mut self, joint: FeatureUid, motion: Motion) -> Option<&mut StudyKey> {
+    /// The values at a step of the joints keyed for flexible occurrences
+    /// (mitcad#4955), by occurrence, joint and motion.
+    pub fn flexible_values_at(&self, step: f64) -> FlexibleValues {
+        let mut out = FlexibleValues::new();
+        for key in &self.keys {
+            if let (Some(occurrence), Some(v)) = (key.occurrence, key.value_at(step)) {
+                out.entry(occurrence)
+                    .or_default()
+                    .entry(key.joint)
+                    .or_default()
+                    .insert(key.motion, v);
+            }
+        }
+        out
+    }
+
+    /// The key of a joint's motion (for a flexible occurrence alone when
+    /// `occurrence` is given), when it has one.
+    pub fn key_mut(
+        &mut self,
+        joint: FeatureUid,
+        motion: Motion,
+        occurrence: Option<OccurrenceUid>,
+    ) -> Option<&mut StudyKey> {
         self.keys
             .iter_mut()
-            .find(|k| k.joint == joint && k.motion == motion)
+            .find(|k| k.joint == joint && k.motion == motion && k.occurrence == occurrence)
     }
 }
 

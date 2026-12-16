@@ -64,7 +64,7 @@ ui_expect_log "Body F3.b0 at" "and the third"
 echo "--- A body's row: the Appearance tool for it"
 ui_mark
 ui_step "right-click Body1's row"        ui_click_logged "Browser Root/Bodies/Body1" 3
-ui_step "choose Appearance..."           ui_menu_choose "Appearance..."
+ui_step "Appearance > More..."           ui_menu_choose "Appearance" "More..."
 ui_expect_new "Appearance tool for F1.b0" "the Appearance tool for the body"
 ui_expect_new "Appearance Bodies: 1 body [body F1.b0]" "Body1 in its Bodies"
 if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qF "Appearances dialog opened"; then
@@ -87,7 +87,7 @@ ui_step "Ctrl+click the top face of Body2" ctrl_click "$cx" $((cy - 20))
 ui_expect_new "Selected: 3 faces" "three faces selected"
 ui_mark
 ui_step "right-click Body2's selected face"    xdotool mousemove "$cx" $((cy - 20)) click 3
-ui_step "choose Appearance..."           ui_menu_choose "Appearance..."
+ui_step "Appearance > More..."           ui_menu_choose "Appearance" "More..."
 ui_expect_new "Appearance tool for " "the Appearance tool for the faces"
 ui_expect_new "Appearance Faces: 3 faces" "the three faces in its Faces"
 ui_step "the picker: Red Copy"           ui_picker_choose "Panel Appearance input value" "Appearance picker" "Red Copy"

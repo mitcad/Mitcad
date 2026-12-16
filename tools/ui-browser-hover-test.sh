@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/MainWindowBrowserHover.cpp app/browser/BrowserPanel.cpp app/browser/BrowserController.cpp
+# check-all sources: app/MainWindowBrowserHover.cpp app/browser/BrowserPanel.cpp app/browser/BrowserController.cpp app/MainWindowNoticeHover.cpp app/framework/NoticePlaces.cpp
 # check-all sources: app/MainWindowOrigin.cpp app/OcctViewer.cpp tools/cli
 # The browser's hover on a large assembly (mitcad#1022): a row under the
 # pointer highlights its bodies in the view without meshing or computing
@@ -19,7 +19,14 @@
 #     presentation" or "Display meshes of" line);
 #   - off the rows the highlight goes; the selection stays as it was;
 #   - hidden origins and construction geometry preview on hover with no
-#     visibility or selection change, also during Offset Plane (mitcad#4506).
+#     visibility or selection change, also during Offset Plane (mitcad#4506);
+#   - a sketch's row draws the sketch (mitcad#4947): the root's Shown (light
+#     bulb on) and Hidden (off), each its rectangle's 4 curves, read once,
+#     drawn as one hover place; Cell's Sketch1 in Row:2's Cell:2 where that
+#     occurrence places it; off the rows nothing is drawn; down the root's
+#     50 sketch rows twice, the second time every sketch from the cache
+#     ("cached", no model query) in under 50 ms, the selection and the
+#     light bulbs unchanged.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-browser-hover-test.sh
@@ -57,6 +64,15 @@ ROWS=50
     echo "  {\"cmd\": \"copy_occurrence\", \"occurrence\": \"Assembly:1/Row:1\", \"transform\": {\"translation\": [0, $((16 * i)), 0]}},"
   done
   echo '  {"cmd": "activate_component", "component": "C0"},'
+  # The root's sketches (mitcad#4947), each a rectangle: Shown (F7) with
+  # its light bulb on, Hidden (F8) and Sweep1 .. Sweep48 (F9 .. F56) off.
+  for f in $(seq 7 56); do
+    case $f in 7) name=Shown ;; 8) name=Hidden ;; *) name=Sweep$((f - 8)) ;; esac
+    echo '  {"cmd": "sketch.create", "plane": "xy"},'
+    echo "  {\"cmd\": \"sketch.add_rectangle\", \"sketch\": \"F$f\", \"corner\": [-30, $((2 * (f - 7)))], \"width\": 8, \"height\": 6},"
+    echo "  {\"cmd\": \"rename_feature\", \"uid\": \"F$f\", \"name\": \"$name\"},"
+    [ "$f" -eq 7 ] || echo "  {\"cmd\": \"set_feature_visible\", \"uid\": \"F$f\", \"visible\": false},"
+  done
   echo '  {"cmd": "add_feature", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": 8}}},'
   echo '  {"cmd": "set_view_show", "construction": false}'
   echo ']'
@@ -179,6 +195,124 @@ ui_pick_origin_row XY
 ui_expect_new "Offset Plane Plane: 1 plane [plane xy]" "the hidden origin row still picks the plane"
 expect_datum_cleared
 ui_key Escape
+
+echo "--- Sketch rows (mitcad#4947)"
+ui_wait_idle
+ui_sync
+# expect_sketch_hover "row" read|cached|"": the row's sketch hover logged
+# since the mark (up to 5 s), its rectangle's 4 curves read from the model
+# or from the cache ("": either).
+expect_sketch_hover() {
+  local i
+  for i in $(seq 1 250); do
+    tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -F "Browser hover sketch: $1 (4 curves, " |
+      grep -qE ", (${2:-read|cached}), " && return 0
+    sleep 0.02
+  done
+  ui_fail "no sketch hover of $1 (${2:-read or cached}) since the mark"
+}
+# hover_sketch "row" read|cached: the pointer onto the row (scrolled into
+# sight first), then its hover.
+hover_sketch() {
+  local at
+  at=$(ui_logged_at "Browser $1") || ui_fail "no position for $1"
+  ui_mark
+  xdotool mousemove $at
+  expect_sketch_hover "$1" "$2"
+}
+# open_row "parent" "child": the parent's arrow clicked when its child is
+# not listed yet, then the child scrolled into sight.
+open_row() {
+  ui_browser_reveal "Browser $2"
+  ui_place_valid "Browser $2" && return 0
+  ui_browser_reveal "Browser $1"
+  ui_step "open $1" ui_click_logged "Browser arrow $1"
+  ui_sync
+  ui_browser_reveal "Browser $2"
+  ui_place_valid "Browser $2" || ui_fail "$2 is not listed under $1"
+}
+# reveal_row "row": the row scrolled into sight by as many wheel notches as
+# it takes, up first, then down. ui_browser_reveal turns back after about
+# 32 rows each way, and the root's 50 sketch rows lie below Assembly:1's
+# rows: from Row:2's opened Cell:2, or from Sweep48, Shown is farther.
+reveal_row() {
+  local direction round
+  ui_browser_reveal "Browser $1"
+  for direction in up down; do
+    for round in $(seq 1 40); do
+      ui_place_valid "Browser $1" && return 0
+      ui_browser_wheel "$direction"
+    done
+  done
+  ui_place_valid "Browser $1" || ui_fail "$1 not scrolled into sight"
+}
+selected_before=$(grep "^Browser selected: " "$UI_LOG" | tail -1)
+open_row "Root/Sketches" "Root/Sketches/Shown"
+
+xdotool mousemove $(ui_view_at 60 45)
+ui_sync
+hover_sketch "Root/Sketches/Shown" read
+ui_expect_new "Notice hover highlighted: browser: sketch F7 (1 drawn)" "the shown sketch is drawn in the view"
+hover_sketch "Root/Sketches/Hidden" read
+ui_expect_new "Notice hover highlighted: browser: sketch F8 (1 drawn)" "the hidden sketch is drawn too"
+ui_mark
+ui_step "point at the view"              xdotool mousemove $(ui_view_at 60 45)
+ui_expect_new "Browser hover sketch: none" "the sketch goes with the pointer"
+ui_expect_new "Notice hover highlighted: none" "nothing is drawn after it"
+
+# Cell's Sketch1 in Row:2's Cell:2: where that occurrence places it (Row:2
+# 16 mm along Y, Cell:2 20 mm along X; the rectangle 16 x 12 at Cell's
+# origin).
+open_row "Root/Assembly:1" "Root/Assembly:1/Row:2"
+open_row "Root/Assembly:1/Row:2" "Root/Assembly:1/Row:2/Cell:2"
+open_row "Root/Assembly:1/Row:2/Cell:2" "Root/Assembly:1/Row:2/Cell:2/Sketches"
+open_row "Root/Assembly:1/Row:2/Cell:2/Sketches" "Root/Assembly:1/Row:2/Cell:2/Sketches/Sketch1"
+xdotool mousemove $(ui_view_at 60 45)
+ui_sync
+hover_sketch "Root/Assembly:1/Row:2/Cell:2/Sketches/Sketch1" read
+ui_expect_new "Notice hover bounds: x 20.0 to 36.0, y 16.0 to 28.0, " "drawn where Row:2's Cell:2 places it"
+xdotool mousemove $(ui_view_at 60 45)
+ui_expect_new "Browser hover sketch: none" "the occurrence's sketch goes with the pointer"
+
+# Down the root's 50 sketch rows twice: the second time every sketch comes
+# from the cache (no model query) and each hover takes under 50 ms.
+sweep=(Shown Hidden)
+for k in $(seq 1 48); do sweep+=("Sweep$k"); done
+for name in "${sweep[@]}"; do
+  reveal_row "Root/Sketches/$name"
+  at=$(ui_logged_at "Browser Root/Sketches/$name") || ui_fail "no position for $name"
+  ui_mark
+  xdotool mousemove $at
+  # Each read once (Shown and Hidden were above, Sweep1 .. Sweep48 now).
+  expect_sketch_hover "Root/Sketches/$name" ""
+done
+echo "ok   the first sweep read the ${#sweep[@]} sketches"
+xdotool mousemove $(ui_view_at 60 45)
+ui_sync
+ui_mark
+sweep_mark=$UI_MARK
+for name in "${sweep[@]}"; do
+  reveal_row "Root/Sketches/$name"
+  at=$(ui_logged_at "Browser Root/Sketches/$name") || ui_fail "no position for $name"
+  xdotool mousemove $at
+  UI_MARK=$sweep_mark
+  expect_sketch_hover "Root/Sketches/$name" cached
+done
+xdotool mousemove $(ui_view_at 60 45)
+ui_sync
+sketch_hovers=$(tail -n +$((sweep_mark + 1)) "$UI_LOG" | grep "^Browser hover sketch: Root/Sketches/")
+grep -F ", read, " <<< "$sketch_hovers" && ui_fail "a repeated sketch hover queried the model"
+# Each line: "Browser hover sketch: <row> (4 curves, <n> points, cached, <ms> ms)".
+slow=$(sed -n 's/.*, \([0-9.]*\) ms)$/\1/p' <<< "$sketch_hovers" | awk -v limit="$LIMIT_MS" '$1 + 0 >= limit')
+[ -z "$slow" ] || ui_fail "sketch hovers of $LIMIT_MS ms or more: $slow"
+stats=$(sed -n 's/.*, \([0-9.]*\) ms)$/\1/p' <<< "$sketch_hovers" |
+  awk '{ n++; sum += $1; if ($1 + 0 > max) max = $1 + 0 } END { printf "%d hovers, mean %.2f ms, longest %.2f ms", n, sum / n, max }')
+echo "ok   every repeated sketch hover from the cache, under $LIMIT_MS ms ($stats)"
+tail -n +$((sweep_mark + 1)) "$UI_LOG" | grep -qE "^(Selected: |View body highlights: |Visibility )" &&
+  ui_fail "the sketch hovers changed the selection or the visibility"
+[ "$(grep "^Browser selected: " "$UI_LOG" | tail -1)" = "$selected_before" ] ||
+  ui_fail "the selection changed with the sketch hovers"
+echo "ok   the selection and the light bulbs unchanged"
 
 ui_crashed && ui_fail "the application crashed"
 

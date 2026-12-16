@@ -254,7 +254,8 @@ CommandDef buildEndCapCommand(DocumentHost& host, const CommandContext& context)
       choiceInput(kDirection, QObject::tr("Direction"), kDirections, kOutward)
           .withTooltip(QObject::tr("Outward: the plate past the end; Inward: the component cut back, the plate "
                                    "in its place")),
-      valueInput(kThickness, QObject::tr("Thickness"), ValueKind::Length, QStringLiteral("5 mm")),
+      valueInput(kThickness, QObject::tr("Thickness"), ValueKind::Length, QStringLiteral("5 mm"))
+          .withTooltip(QObject::tr("The plate's thickness along the profile's axis")),
       valueInput(kInset, QObject::tr("Inset"), ValueKind::Length, QStringLiteral("0 mm"))
           .withTooltip(QObject::tr("The plate set in from the outside of the section; 0: flush")),
       valueInput(kChamfer, QObject::tr("Chamfer"), ValueKind::Length, QStringLiteral("0 mm"))

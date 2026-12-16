@@ -303,8 +303,8 @@ occ::handle<Geom2d_Curve> fitted(const std::function<gp_Pnt2d(double)>& exact, d
 // BRepTools_Modifier.
 class Bend : public BRepTools_Modification {
 public:
-  Bend(const Mapper& mapper, const LaidFaces& laid, double tolerance)
-      : m_mapper(mapper), m_laid(laid), m_tolerance(tolerance) {}
+  Bend(const Mapper& mapper, const LaidFaces& laid, double tolerance, const LaidCurves& laid_curves = {})
+      : m_mapper(mapper), m_laid(laid), m_laid_curves(laid_curves), m_tolerance(tolerance) {}
 
   // Every face's and edge's image; false where one cannot be made.
   bool prepare(const TopoDS_Shape& shape) {
@@ -342,6 +342,17 @@ public:
       }
       if (!location.IsIdentity()) {
         curve = occ::down_cast<Geom_Curve>(curve->Transformed(location.Transformation()));
+      }
+      // An exact image with the same parameters where the caller knows one
+      // (mitcad#5024: Wrap Body's lines along its axis).
+      if (m_laid_curves) {
+        if (const occ::handle<Geom_Curve> exact = m_laid_curves(curve); !exact.IsNull()) {
+          CurveImage mapped;
+          mapped.curve = exact;
+          mapped.stretch = m_mapper.jacobian(curve->Value(first)).stretch();
+          m_curves.Bind(edge, mapped);
+          continue;
+        }
       }
       const occ::handle<MappedCurve> image =
           new MappedCurve(curve, &m_mapper, first, last, 1.0e-4 * (last - first));
@@ -562,6 +573,7 @@ private:
   std::string m_failure;
   const Mapper& m_mapper;
   LaidFaces m_laid;
+  LaidCurves m_laid_curves;
   double m_tolerance;
   bool m_inside_out = false;
   NCollection_DataMap<TopoDS_Shape, FaceImage, TopTools_ShapeMapHasher> m_faces;
@@ -634,7 +646,8 @@ public:
 
 } // namespace
 
-ShapePtr mapped_solid(const Shape& shape, const SpaceMap& map, const LaidFaces& laid, double tolerance) {
+ShapePtr mapped_solid(const Shape& shape, const SpaceMap& map, const LaidFaces& laid, double tolerance,
+                      const LaidCurves& curves) {
   if (shape.occt().IsNull()) {
     trace("no shape to bend");
     return nullptr;
@@ -649,7 +662,7 @@ ShapePtr mapped_solid(const Shape& shape, const SpaceMap& map, const LaidFaces& 
     }
     const double size = std::max(1.0, std::sqrt(box.SquareExtent()));
     const Mapper mapper(map, 1.0e-5 * size);
-    const occ::handle<Bend> bend = new Bend(mapper, laid, tolerance);
+    const occ::handle<Bend> bend = new Bend(mapper, laid, tolerance, curves);
     if (!bend->prepare(shape.occt())) {
       trace("not prepared: " + bend->failure());
       return nullptr;

@@ -199,18 +199,26 @@ void test_faces_of_two_features_stay_apart() {
 
 // Pieces of one face that is not a rounding's (a modelled thread's faces,
 // each on a piece of its screw surface of its own) stay apart: the merge
-// after a cut into a threaded rod joined them (mitcad#5037).
+// after a cut into a threaded rod joined them (mitcad#5037). Also a thread
+// cut into a rounding's face, whose names hold the rounding's name inside
+// the thread's own (mitcad#5036).
 void test_pieces_of_a_thread_face_stay_apart() {
-  const ShapePtr body = bar("T:thread(R:side(c1))#0", "T:thread(R:side(c1))#1");
-  CHECK(body->face_count() == 8);
-  const ShapePtr joined = detail::join_same_surfaces(body);
-  CHECK(joined != nullptr);
-  if (joined == nullptr) {
-    return;
+  const char* const pairs[][2] = {
+      {"T:thread(R:side(c1))#0", "T:thread(R:side(c1))#1"},
+      {"T:thread(F9:fillet(E{F1:top|F1:side}))#0", "T:thread(F9:fillet(E{F1:top|F1:side}))#1"},
+  };
+  for (const auto& names : pairs) {
+    const ShapePtr body = bar(names[0], names[1]);
+    CHECK(body->face_count() == 8);
+    const ShapePtr joined = detail::join_same_surfaces(body);
+    CHECK(joined != nullptr);
+    if (joined == nullptr) {
+      continue;
+    }
+    std::printf("join spline rounding pieces: a thread's pieces (%s): %d faces\n", names[0], joined->face_count());
+    CHECK(joined->face_count() == 6);
+    CHECK(round_faces(*joined, kQuarterRoundArea) == 2);
   }
-  std::printf("join spline rounding pieces: a thread's pieces: %d faces\n", joined->face_count());
-  CHECK(joined->face_count() == 6);
-  CHECK(round_faces(*joined, kQuarterRoundArea) == 2);
 }
 
 } // namespace

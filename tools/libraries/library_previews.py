@@ -800,6 +800,50 @@ def preview_key(design, up=None, threads=None):
     return f"studio{STUDIO['version']}:{digest.hexdigest()}"
 
 
+def _in_occurrences(report):
+    """The placed bodies of `mitcad-cli info --json` (`instances`) that lie
+    in an occurrence of a component (a path from the root), not in the
+    root itself."""
+    return [i for i in report.get("instances") or [] if i.get("path")]
+
+
+def placed_bodies(report):
+    """The bodies of a design as the picture shows them (mitcad#5111): the
+    root's own bodies, and each body of a component where its occurrence
+    places it (a rod driven out by a joint, a part placed by its frame),
+    not where its component's coordinates put it."""
+    inside = _in_occurrences(report)
+    placed = {i.get("body") for i in inside}
+    return [b for b in report.get("bodies") or [] if b.get("uid") not in placed] + inside
+
+
+def turn_commands(report, move):
+    """The features that turn the staged design by `move` (a matrix of
+    studio_view, or None): a move of the root's own bodies, and a move of
+    the occurrences placed in the root, each with all it holds and with
+    the grounded ones (mitcad#5111). A move works on the bodies of its own
+    component only, so a design of components cannot be turned by moving
+    their bodies."""
+    if move is None:
+        return []
+    inside = _in_occurrences(report)
+    placed = {i.get("body") for i in inside}
+    own = [b["uid"] for b in report.get("bodies") or [] if b.get("uid") and b["uid"] not in placed]
+    occurrences = []
+    for instance in inside:
+        if instance["path"][0] not in occurrences:
+            occurrences.append(instance["path"][0])
+    transform = {"type": "free", "matrix": move}
+    commands = []
+    if own:
+        commands.append({"cmd": "add_feature", "name": "Preview turn", "def": {
+            "type": "move", "bodies": own, "transform": transform}})
+    if occurrences:
+        commands.append({"cmd": "add_feature", "name": "Preview turn of the components", "def": {
+            "type": "move_occurrence", "occurrences": occurrences, "transform": transform}})
+    return commands
+
+
 def render_preview(cli, design, scratch, worker=None, up=None, old=None, force=False, threads=None):
     """The design's picture in the studio: (PNG bytes, "rendered",
     "rendered without its thread (why)" or "kept"). `old` is the
@@ -816,10 +860,9 @@ def render_preview(cli, design, scratch, worker=None, up=None, old=None, force=F
     if not force and old is not None and png_text(old) == key:
         return old, "kept"
     report = design_report(cli, design)
-    bodies = report.get("bodies") or []
-    if not bodies:
+    if not report.get("bodies"):
         raise PreviewError("the design has no bodies")
-    move, view, lights = studio_view(bodies, up)
+    move, view, lights = studio_view(placed_bodies(report), up)
     timeline = report.get("timeline") or {}
     features = timeline.get("features") if isinstance(timeline, dict) else timeline
     uids = {f.get("name"): f.get("uid") for f in features or []
@@ -830,10 +873,7 @@ def render_preview(cli, design, scratch, worker=None, up=None, old=None, force=F
             commands.append({"cmd": "edit_feature", "uid": uids[name], "def": definition})
         else:
             missing.append(f"{name}: no such thread in the design")
-    if move is not None:
-        commands.append({"cmd": "add_feature", "name": "Preview turn", "def": {
-            "type": "move", "bodies": [b["uid"] for b in bodies if b.get("uid")],
-            "transform": {"type": "free", "matrix": move}}})
+    commands += turn_commands(report, move)
     commands.append({"cmd": "set_render_settings",
                      "environment": STUDIO["environment"],
                      "background": {"mode": "color", "color": [c / 255.0 for c in BACKGROUND]},

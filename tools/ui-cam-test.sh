@@ -61,9 +61,18 @@ for name in "Facing 1" "Contour 1" "Pocket 1" "Drill 1"; do
 done
 echo "ok   the toolpaths drawn: $drawn moves of four operations"
 
-# The program for grbl: its first lines and every operation.
-FILE=$WORK/setup1.nc
-[ -s "$FILE" ] || ui_fail "no program written"
+# The program for grbl, written anyway (the post gate, H8): the two
+# problems listed after the notice; without those lines, its first lines
+# and every operation.
+WRITTEN=$WORK/setup1.nc
+[ -s "$WRITTEN" ] || ui_fail "no program written"
+[ "$(sed -n 5p "$WRITTEN")" = "(WARNING: written although these safety checks failed.)" ] ||
+  ui_fail "the program written anyway does not list its problems: $(head -9 "$WRITTEN")"
+grep -q '^(- Pocket 1: the tool cuts into the part' "$WRITTEN" || ui_fail "the pocket's problem is not listed"
+grep -q '^(- Drill 1: the tool cuts into the part' "$WRITTEN" || ui_fail "the drill's problem is not listed"
+FILE=$WORK/setup1-checked.nc
+awk 'NR >= 5 && !done { if ($0 ~ /^\((WARNING: written|Find each in Simulate|- |  )/) next; done = 1 } { print }' \
+  "$WRITTEN" > "$FILE"
 [ "$(sed -n 1p "$FILE")" = "(WARNING: MitCad CAM is highly experimental.)" ] ||
   ui_fail "the program does not start with the notice that CAM is experimental: $(head -4 "$FILE")"
 sed -n 2,4p "$FILE" | grep -qvE '^\(.*\)$' && ui_fail "the notice is not four comments: $(head -4 "$FILE")"

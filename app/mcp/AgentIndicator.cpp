@@ -19,6 +19,7 @@
 #include <QtLogging>
 
 #include "../framework/ChromeStyle.hpp"
+#include "../framework/CompactCaret.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
@@ -33,9 +34,9 @@ namespace {
 constexpr int kArrowWidth = 28;
 constexpr qreal kDot = 8.0;
 // The compact button's parts (AgentIndicator::setCompact): the icon's room,
-// as wide as the top bar's other icon buttons, and the caret's after it.
+// as wide as the top bar's other icon buttons, and the caret's after it
+// (kCompactCaretRoom).
 int compactIconRoom() { return uiIconSize(18) + 10; }
-constexpr int kCompactCaret = 12;
 
 // "14:02" today, else "2026-10-05 14:02".
 QString shortTime(const QDateTime& time) {
@@ -174,7 +175,7 @@ void AgentIndicator::setCompact(bool compact) {
 
 QSize AgentIndicator::sizeHint() const {
   if (m_compact) {
-    return QSize(compactIconRoom() + kCompactCaret, std::max(minimumHeight(), compactIconRoom()));
+    return QSize(compactIconRoom() + kCompactCaretRoom, std::max(minimumHeight(), compactIconRoom()));
   }
   if (chromeStyle() != ChromeStyle::Floating) {
     return QToolButton::sizeHint();
@@ -252,15 +253,8 @@ void AgentIndicator::paintEvent(QPaintEvent* event) {
       painter.setPen(QPen(divider, 1));
       painter.drawLine(QPointF(compactIconRoom() + 0.5, 7), QPointF(compactIconRoom() + 0.5, height() - 7));
     }
-    ink.setAlpha(190);
-    painter.setPen(QPen(ink, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    painter.setBrush(Qt::NoBrush);
-    const QPointF center(compactIconRoom() + kCompactCaret / 2.0 - 1, height() / 2.0);
-    QPainterPath caret;
-    caret.moveTo(center + QPointF(-3, -1.5));
-    caret.lineTo(center + QPointF(0, 1.5));
-    caret.lineTo(center + QPointF(3, -1.5));
-    painter.drawPath(caret);
+    // The top bar's shared caret (mitcad#5008).
+    paintCompactCaret(painter, pal, QPointF(compactIconRoom() + kCompactCaretRoom / 2.0 - 1, height() / 2.0));
     return;
   }
   if (chromeStyle() != ChromeStyle::Floating) {
@@ -290,12 +284,7 @@ void AgentIndicator::paintEvent(QPaintEvent* event) {
   }
   painter.setPen(QPen(ink, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
   painter.setBrush(Qt::NoBrush);
-  const QPointF center(width() - 15, height() / 2.0);
-  QPainterPath arrow;
-  arrow.moveTo(center + QPointF(-3, -1.5));
-  arrow.lineTo(center + QPointF(0, 1.5));
-  arrow.lineTo(center + QPointF(3, -1.5));
-  painter.drawPath(arrow);
+  painter.drawPath(compactCaretPath(QPointF(width() - 15, height() / 2.0)));
 }
 
 bool AgentIndicator::arrowHit(const QPoint& point) const {

@@ -1,0 +1,120 @@
+# SPDX-License-Identifier: MIT
+# Closing a design's tab leaves the other designs' 3D views drawn
+# (mitcad#5171). Six designs as tabs in one window (first … sixth.mitcad
+# in MITCAD_TEST_WORK, boxes of their own, first opened by the runner),
+# Floating. Every view shares its OpenGL objects with the others; a view
+# that goes tells the others, which are drawn in full and read their
+# OpenGL state at their next frame ("first frame after 3D view N let go of
+# its OpenGL context"). Each close below leaves the shown view's picture as
+# it was:
+#   1. A tab that is not the current one closed with its ×.
+#   2. One closed with a middle click.
+#   3. One closed with its tab menu's Close.
+#   4. The current one closed with File › Close: the design shown next,
+#      hidden until then, draws its picture (its check at its first frame).
+#   5. The current one closed with its × while
+#      MITCAD_TEST_GL_OTHER_VIEW_GONE counts the remaining view's state as
+#      broken: the view lets go of OCCT's resources, attaches again as
+#      after a graphics driver reset, the status line says it in words and
+#      the picture is the same.
+# Nothing is rebuilt in 1–4 (a state that draws), and no graphics failure
+# is told. Run by tools/ui-document-tab-close-view-test.sh.
+wait-idle 60
+window-resize 1280 800
+wait-log '^OpenGL renderer: ' 30
+capture-document-window first
+open-file '${MITCAD_TEST_WORK}/second.mitcad'
+wait-idle
+capture-document-window second
+open-file '${MITCAD_TEST_WORK}/third.mitcad'
+wait-idle
+capture-document-window third
+open-file '${MITCAD_TEST_WORK}/fourth.mitcad'
+wait-idle
+capture-document-window fourth
+open-file '${MITCAD_TEST_WORK}/fifth.mitcad'
+wait-idle
+capture-document-window fifth
+open-file '${MITCAD_TEST_WORK}/sixth.mitcad'
+wait-idle
+capture-document-window sixth
+expect-document-windows 6
+expect-document-frame-tabs 6
+expect-document-frame-order first second third fourth fifth sixth
+
+# The pictures of the views that stay, each shown and resting.
+focus-document-window fourth
+wait-idle
+capture-view-image '${MITCAD_TEST_WORK}/fourth.png'
+focus-document-window fifth
+wait-idle
+capture-view-image '${MITCAD_TEST_WORK}/fifth.png'
+focus-document-window sixth
+wait-idle
+capture-view-image '${MITCAD_TEST_WORK}/sixth.png'
+
+# 1. A tab that is not the current one, with its ×.
+mark
+document-tab-close 0
+wait-log '^Document tab closed: first$' 10
+expect-document-window-gone first
+wait-log '^3D view [0-9]+: closed after [0-9]+ frames, its OpenGL resources let go in its own context$' 30
+wait-log '^3D view [0-9]+: first frame after 3D view [0-9]+ let go of its OpenGL context: drawn in the view.s context, framebuffer [0-9]+ complete' 30
+expect-document-frame-order second third fourth fifth sixth
+expect-document-window-active sixth
+expect-view-image '${MITCAD_TEST_WORK}/sixth.png' same
+
+# 2. Another one with a middle click.
+mark
+document-tab-click 0 middle
+wait-log '^Document tab closed: second$' 10
+expect-document-window-gone second
+wait-log '^3D view [0-9]+: closed after [0-9]+ frames, its OpenGL resources let go in its own context$' 30
+wait-log '^3D view [0-9]+: first frame after 3D view [0-9]+ let go of its OpenGL context: drawn in the view.s context, framebuffer [0-9]+ complete' 30
+expect-document-frame-order third fourth fifth sixth
+expect-document-window-active sixth
+expect-view-image '${MITCAD_TEST_WORK}/sixth.png' same
+
+# 3. Another one with its tab menu's Close.
+mark
+document-tab-context 0
+popup 'Close'
+expect-document-window-gone third
+wait-log '^3D view [0-9]+: closed after [0-9]+ frames, its OpenGL resources let go in its own context$' 30
+wait-log '^3D view [0-9]+: first frame after 3D view [0-9]+ let go of its OpenGL context: drawn in the view.s context, framebuffer [0-9]+ complete' 30
+expect-document-frame-order fourth fifth sixth
+expect-document-window-active sixth
+expect-view-image '${MITCAD_TEST_WORK}/sixth.png' same
+
+# 4. The current one with File › Close; fifth shown, checked at its first
+# frame after the close.
+mark
+key ctrl+w
+expect-document-window-gone sixth
+wait-log '^3D view [0-9]+: closed after [0-9]+ frames, its OpenGL resources let go in its own context$' 30
+expect-document-frame-order fourth fifth
+focus-document-window fifth
+wait-idle
+wait-log '^3D view [0-9]+: first frame after 3D view [0-9]+ let go of its OpenGL context: drawn in the view.s context, framebuffer [0-9]+ complete' 30
+expect-view-image '${MITCAD_TEST_WORK}/fifth.png' same
+expect-never '^3D view: graphics reset detected|^3D view: no graphics: '
+
+# 5. The current one with its ×, the remaining view's state counted as
+# broken: rebuilt, told, the same picture.
+mark
+set-env MITCAD_TEST_GL_OTHER_VIEW_GONE 1
+document-tab-close 1
+wait-log '^Document tab closed: fifth$' 10
+expect-document-window-gone fifth
+wait-log '^3D view [0-9]+: closed after [0-9]+ frames, its OpenGL resources let go in its own context$' 30
+expect-document-frame-order fourth
+focus-document-window fourth
+expect-view-image '${MITCAD_TEST_WORK}/fourth.png' same
+wait-log '^3D view: graphics reset detected [(]3D view [0-9]+ let go of its OpenGL context, and this view.s state was left broken: simulated by MITCAD_TEST_GL_OTHER_VIEW_GONE[)]; rebuilding the view$' 30
+wait-log '^Graphics reset detected: 3D view [0-9]+ let go of its OpenGL context, .*; view rebuilt$' 30
+wait-log '^Status info: Closing another design left this 3D view unable to draw; MitCad drew it again[.]$' 30
+unset-env MITCAD_TEST_GL_OTHER_VIEW_GONE
+wait-idle
+expect-view-image '${MITCAD_TEST_WORK}/fourth.png' same
+expect-never 'TestDriver: FAIL|^OCCT view event failed|^3D view: no graphics: |^Status error: The 3D view lost'
+quit

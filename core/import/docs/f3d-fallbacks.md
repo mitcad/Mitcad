@@ -39,7 +39,16 @@ the other topics.
   most a minute (`CompareOptions::seconds`: the deviations are sampled
   first, and the booleans, which on coincident or nearly coincident
   shapes can take minutes or not return, stop at the limit and are then
-  missing). When every sample lies within 0.01 mm of the other body the
+  missing). Bodies whose measures agree within 1e-4 (volumes within
+  1e-6) are measured by a few points for two seconds at most and ten
+  seconds in all, not counted among the 25 bodies (mitcad#4936,
+  mitcad#4837), and never by booleans (an infinite
+  `CompareOptions::booleans_above`, also where not every point was
+  sampled; mitcad#4917). The seconds are on the import's clock
+  (mitcad#874); the kernel keeps them on the wall clock, so it gets them
+  at the clock's pace (`monitor::pace`), up to four times them, and a
+  loaded run samples as much as an idle one (mitcad#4917). When every
+  sample lies within 0.01 mm of the other body the
   booleans are left out (`CompareOptions::booleans_above`, mitcad#69), and
   boolean differences larger than the deviations allow (four times the
   volume they span over both surfaces: the booleans took nearly coincident
@@ -214,7 +223,22 @@ ended it in time. A chamfer after the fillet built another way (past
 the narrow faces) and so did not fail, and a later chamfer's evaluation
 alone ran for over a minute. The item's time runs on the import's paced
 clock, which a loaded check slows to a third of the wall clock, so the
-test's wall-clock limit came first. The
+test's wall-clock limit came first. Where no definition of the item was
+translated because its edges found by their names did not build (the
+replay lacks an edge an item suppressed before it would make,
+`missing_in_replay`), the components of those edges' bodies stand for
+what it reads (mitcad#4929): the decoder looks for them in the history of
+the item's component, or of the one an input names. The same box's
+suppressed lid fillet, whose edges a suppressed join before it would
+make, was retried with the box's features from its fillet on built
+again, and one chamfer of the box went through over a hundred tries in
+one evaluation until the check's limit. Each feature that built is now
+given ten times the time its evaluation took then, at least 5 s
+(`RecomputeMonitor::limit_evaluations`); one that runs longer is cut
+short inside its evaluation, the retry gives up, and the note ends `with
+the items suppressed in the file before it built again, a feature that
+builds without them took far longer than it did then, so it was not
+tried there`. The
 decoder looks for a suppressed item's inputs in the state after the last
 item before it that the file keeps a result for, which lacks what the
 items suppressed before it would make: an edge input a face of which is
@@ -994,3 +1018,83 @@ solid with the faces' names, the body cleaned not changed; the same bands
 in a valid solid kept; bands 0.03 mm wide kept) and `core.import` (`sliver_faces_4822_tests.rs`: a fallback's stored
 state with a narrow face, the join after it runs on it without the face
 and says so; a state without one comes in as it is).
+
+### Rank 153: a cut and a rounding on the cleaned states (mitcad#5050)
+
+The case the cleaning was made for is a backup design (content id
+`920a1cef`; `6418ebb1` is another version that imports the same).
+Revolve2 (item 34) keeps the stored bodies (the section above it). Its
+stored state 13 has five faces along the ring's cavity whose outlines
+cross themselves; the shape check finds self-intersecting wires and a
+shell it cannot orient (mitcad#4570). Their areas and average widths
+(area over half the perimeter) are:
+
+| face | area | edges | average width | edge tolerances |
+|---|---:|---|---:|---|
+| a | 0.0172 mm² | four of 4.35 mm (two arms) | 0.0020 mm | 0.002 to 0.003 mm |
+| b | 0.0228 mm² | four of 4.35 mm (two arms) | 0.0026 mm | two crossing sides 0.088 and 0.091 mm |
+| c | 0.0230 mm² | four of 4.15 mm (two arms) | 0.0028 mm | 0.003 to 0.005 mm |
+| d | 0.0077 mm² | 4.15, 3.62, 0.53 and two of 0.345 mm | 0.0017 mm | 0.0001 to 0.003 mm |
+| e | 0.1499 mm² | 8.39, 8.47, 4.62 and 4.60 mm | 0.0115 mm (0.018 over its sides) | one side 0.458 mm |
+
+Face e is no band narrower than the tolerance: its area is over the
+tolerance times half its perimeter (0.1499 against 0.130 mm²). It stays,
+as the owner decided (no exception, no raised tolerance).
+
+**Imported on the cleaned states (bundle-dev-961)**: 45 of 50 items
+parametric, 4 fallback (items 34, 36, 37 and 42), 1 skipped. Both items
+stay unsolved:
+
+- **Extrude7 (item 36)** runs on state 13 cleaned of 2 faces, so three of
+  the five stay: face e and two of a to d. The width of a band
+  (`band_of`, `geometry/src/sliver_faces.cpp`) is the largest distance from
+  17 points along each edge's 3D curve to the nearest other edge's curve,
+  not the average. A band whose sides lie within the tolerance on average
+  can therefore be wider at its widest point, or where an edge's 3D curve
+  lies off the face by its tolerance (face b's two crossing sides have
+  0.088 and 0.091 mm). The log does not say which two stayed or how wide
+  they measured; the trace says it (`MITCAD_IMPORT_TRACE`: each face
+  taken out and each kept up to 0.04 mm wide, with its width and length).
+  The disk's cut (radius 23.64) through the cavity changes the faces beside
+  the bands that stayed. Its result has a face whose outline crosses itself
+  (`BRepCheck_SelfIntersectingWire`), on a face the cut made or changed.
+  That is not a fault of the target's own, which a boolean takes
+  (`inherited_faults_only`, mitcad#4512), so the result is refused. The
+  item's other definitions (single regions) run out of the item's time.
+  Whether face e alone would stop the cut, with a to d gone, is not known:
+  in this import two of them stay with it.
+- **Fillet4 (item 42)**: Fillet1 falls back (mitcad#5042) and brings
+  state 15 cleaned of 1 face. Extrude8 and Fillet3 replay on it, so
+  Fillet4 runs on bodies that match the file's state 17. Its retry on that
+  state replaces nothing, so it runs the same way again. Its first
+  definition (the eight edges, two loops) takes the item's whole time
+  (60 s in the bundle check). In the OCCT lab on state 17 (mitcad#4570),
+  the loop of five runs along the spline face's two 0.53 mm edges at the
+  slivers' corners (face d's short edge and its twin). There the walk ends
+  in a twisted surface or gives a body tens to thousands of mm³ off, and
+  all eight edges together take 23 s and leave an open shell. Those edges
+  are not narrow faces, and the cleaning does not take them out.
+
+What would make them parametric: for Extrude7, the bands of state 13
+narrower than 0.01 mm along their whole length all taken out, and the cut
+then run on the state with face e alone. That first needs the widths the
+trace prints, to see whether a band stays rightly (wider than the
+tolerance at some point) or the width is measured wrongly (an edge's 3D
+curve off its face). For Fillet4, a rounding whose walk gets past the
+0.53 mm corner edges of the spline face of revolution.
+
+The narrow test on the stored design, `cli.f3d_cleaned_stored_states`
+(`tools/cli/f3d-cleaned-stored-states-test.py`), holds the items as they
+are, so that a change to either shows:
+
+- the import reaches its end (50 items);
+- Revolve2 keeps the stored bodies, with the note that no profile in the
+  file rebuilds its stored result;
+- Extrude7 falls back on state 13 cleaned of 2 faces (`cleaned_faces` and
+  the note), with the note that a face of the cut's result has an outline
+  that crosses itself;
+- Fillet4 falls back, its note printed (how far its definition gets in
+  the item's time depends on the build);
+- the other items are as they are: parametric, with Fillet2 (item 40)
+  skipped. Fillet1 (item 37) belongs to mitcad#5042: its outcome is
+  printed, not checked.

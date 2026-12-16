@@ -49,6 +49,24 @@
 //! the loops selects the same regions ([`readings`]); pieces lying on
 //! each other count once.
 //!
+//! A closed curve whose every piece a loop lists (pieces 1 to n of the n
+//! the file counts) is that whole curve, however the sketch's curves cut it
+//! now (mitcad#4920: a circle with 90 notches, its 103 pieces in the file
+//! against 180 cuts). A piece that lies on another piece of its loop (a
+//! projected arc on that circle, a short line drawn over a side) has no
+//! ends of its own that the loop must close (`curves::uncovered`). A
+//! line closing the gap of a curve the sketch no longer has that runs
+//! along curves the sketch has now (the curve drawn again under a new id)
+//! closes the loop with the sketch's own curves: the selection stays
+//! exact.
+//!
+//! A loop that names a circle in pieces where nothing cuts it any more,
+//! beside curves that meet the circle nowhere now (mitcad#5059: a circle
+//! tangent to a pointed tip's lines, whose loop names the tip's rounding,
+//! which a later change of the model moved off the circle), is the
+//! circle alone: the curves apart from it are left out, and the selection
+//! is inferred ([`curves::closed_apart`]).
+//!
 //! Where a profile has curves the rule cannot use (a kind it does not follow,
 //! or cuts the file contradicts) or selects nothing, its loops select the regions whose outer
 //! loops share most of their curves (at least half of the two together),
@@ -62,7 +80,9 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use mitcad_dump::Geometry;
 use serde_json::Value;
 
-use curves::{Curve, bridges, closes, inside, joins, pieces, pieces_near_ends};
+use curves::{
+    Curve, along_curves, bridges, closes, inside, joins, pieces, pieces_near_ends, uncovered,
+};
 
 /// One record of a loop: the curve's sketch-local id (where the sketch
 /// has it) and its ids in the file, and which piece.
@@ -390,7 +410,33 @@ fn by_geometry(
         // file's count: the loop's pieces then are no chain end to end, and
         // their loose ends are no gap (see the lines closing gaps below).
         let mut uncut = false;
+        // Curves the loop lists every piece of (see `whole_curves`), each
+        // taken once as the whole curve.
+        let whole = whole_curves(&l.pieces);
+        let mut whole_taken: HashSet<&str> = HashSet::new();
+        // Whether a record names a closed curve (a circle) that the file
+        // counts in pieces and that nothing cuts now: neither the loop's
+        // curves nor any other set (mitcad#5059, see below).
+        let mut stale_whole = false;
         for (r, c) in &known {
+            if let Some(id) = r.id.as_deref()
+                && whole.contains(id)
+                && c.is_closed()
+            {
+                if whole_taken.insert(id) {
+                    if crate::tracing() {
+                        eprintln!(
+                            "import: profile loop lists every piece of curve {id} ({}): the whole \
+                             curve",
+                            r.pieces
+                        );
+                    }
+                    let (a, b) = (c.point(0.0), c.point(1.0));
+                    walk.push(if r.reversed { (b, a) } else { (a, b) });
+                    listed.push((c.clone(), 0.0, 1.0));
+                }
+                continue;
+            }
             let others: Vec<&Curve> = known
                 .iter()
                 .filter(|(o, _)| o.id != r.id)
@@ -487,6 +533,7 @@ fn by_geometry(
                     return None;
                 }
                 uncut |= matched == "no cuts";
+                stale_whole |= matched == "no cuts" && c.is_closed() && all.len() == 1;
             }
             let (t0, t1) = match all.get(r.piece.wrapping_sub(1)) {
                 Some(&range) => range,
@@ -522,8 +569,10 @@ fn by_geometry(
         // left out where the loop's other pieces close up without it, as a
         // record of a curve the sketch no longer has is below; else the
         // whole curve stands in for it and the selection is not exact.
+        // (The loop's pieces less those lying on another of them, which
+        // have no ends of their own to close: `uncovered`.)
         if !beyond.is_empty() {
-            if from < listed.len() && closes(&listed[from..]) {
+            if from < listed.len() && closes_once(&listed[from..]) {
                 if crate::tracing() {
                     eprintln!(
                         "import:   the loop closes without the {} pieces its curves no longer have",
@@ -535,6 +584,37 @@ fn by_geometry(
                 listed.extend(beyond);
             }
         }
+        // A loop of a circle the file counts in pieces and of curves that
+        // cut it when the profile was made but meet it nowhere now
+        // (mitcad#5059: a circle drawn tangent to two projected edges of a
+        // pointed tip, whose loop names the circle's far piece and the
+        // tip's rounding; a later change of the model moved the rounding
+        // 0.04 mm off the circle). The circle, standing in whole (or as its
+        // one piece), and the open arc beside it do not close, and the
+        // even-odd rule's ray from the sliver between them crossed the arc
+        // once: the sliver was taken with the circle on one side of the
+        // design and not on the other. The original application's own
+        // records of the item give the circle's inside alone; the curves
+        // apart from it are left out, and the selection is inferred.
+        let mut moved_off = false;
+        if stale_whole
+            && !ghosts
+            && from < listed.len()
+            && !closes(&listed[from..])
+            && let Some(closed) = curves::closed_apart(&listed[from..])
+        {
+            if crate::tracing() {
+                eprintln!(
+                    "import:   the loop's {} closed curves alone: its other {} pieces meet them nowhere now",
+                    closed.len(),
+                    listed.len() - from - closed.len()
+                );
+            }
+            listed.truncate(from);
+            listed.extend(closed);
+            complete = false;
+            moved_off = true;
+        }
         // A record of a curve the sketch no longer has is left out where
         // the loop's other pieces close up without it: the loop's inside
         // is what they enclose, and the file's own reading of the profile
@@ -542,7 +622,7 @@ fn by_geometry(
         // profiles list the closed loop's curves only). Where they do not
         // close, they may close with another such loop (`joins` below).
         let mut joined_later = false;
-        if ghosts && !closes(&listed[from..]) {
+        if ghosts && !closes_once(&listed[from..]) {
             if walk.len() == listed.len() - from {
                 open.push(walk);
                 open_at.push((from, listed.len()));
@@ -572,8 +652,8 @@ fn by_geometry(
         let mut bridged = false;
         if !joined_later
             && (ghosts || !uncut)
-            && !closes(&listed[from..])
-            && let Some(lines) = bridges(&listed[from..])
+            && !closes_once(&listed[from..])
+            && let Some(lines) = bridges(&uncovered(&listed[from..]))
         {
             if crate::tracing() {
                 eprintln!(
@@ -588,9 +668,11 @@ fn by_geometry(
         // A loop closed with lines where its deleted curves were is
         // inferred: the profile is older than the sketch's last edit, and
         // the pieces its curves no longer have (cut by the deleted curves)
-        // are that edit's too. Any other loop not complete is unknown.
+        // are that edit's too. So is a loop reduced to its closed curves
+        // where its other curves moved off them (mitcad#5059). Any other
+        // loop not complete is unknown.
         if !complete {
-            if ghosts && bridged {
+            if (ghosts && bridged) || moved_off {
                 inferred = true;
             } else {
                 unknown = true;
@@ -627,24 +709,48 @@ fn by_geometry(
             // widened; left open, a ray from a disc inside one of its
             // holes left past the top line's end, and the disc was taken
             // for material).
+            // Where every such line runs along curves the sketch has now
+            // (mitcad#4920: the deleted curve made again under a new id),
+            // the loop is closed by the sketch's own curves, and the
+            // selection stays exact.
             None => {
-                complete = false;
                 let mut lines = Vec::new();
+                let mut closed = true;
                 for &(a, b) in &open_at {
-                    match bridges(&listed[a..b]) {
+                    match bridges(&uncovered(&listed[a..b])) {
                         Some(more) => lines.extend(more),
-                        None => unknown = true,
+                        None => closed = false,
                     }
                 }
+                let by_sketch = closed && !lines.is_empty() && {
+                    let sketch = sketch_cutters.get_or_insert_with(|| {
+                        curves
+                            .iter()
+                            .filter(|(id, _)| !construction.contains(*id))
+                            .filter_map(|(id, g)| Some((id.clone(), Curve::of(g)?)))
+                            .collect()
+                    });
+                    let sketch: Vec<&Curve> = sketch.iter().map(|(_, c)| c).collect();
+                    lines.iter().all(|l| along_curves(l, &sketch))
+                };
                 if crate::tracing() {
                     eprintln!(
                         "import: {} profile loops that lost curves do not close as one: {} \
-                         gaps closed with lines",
+                         gaps closed with lines{}",
                         open.len(),
-                        lines.len()
+                        lines.len(),
+                        if by_sketch {
+                            ", each along curves of the sketch"
+                        } else {
+                            ""
+                        }
                     );
                 }
-                inferred = true;
+                if !by_sketch {
+                    complete = false;
+                    inferred = true;
+                    unknown |= !closed;
+                }
                 listed.extend(lines);
             }
         }
@@ -665,6 +771,46 @@ fn by_geometry(
         complete,
         inferred && !unknown,
     ))
+}
+
+/// Whether the pieces close up into loops ([`closes`]), also with the
+/// pieces that lie on another of them left out ([`uncovered`], mitcad#4920:
+/// a line drawn over part of another, both listed by the loop).
+fn closes_once(pieces: &[(Curve, f64, f64)]) -> bool {
+    closes(pieces) || closes(&uncovered(pieces))
+}
+
+/// The curves a loop lists every piece of (mitcad#4920): records of one
+/// curve that name each of its pieces 1 to n once, n the count the file
+/// gives them all (more than one). Together they are the whole curve,
+/// however the curves the sketch has now cut it (a circle with 90 notches
+/// on it, whose profile lists the 103 pieces the file cut it into where
+/// the sketch's curves cut it into 180, and numbered by those the pieces
+/// left gaps). Its callers take a closed curve (a circle, an ellipse, a
+/// closed spline) whole, which closes on its own; an open curve's pieces
+/// still take part one by one, so that a loop whose records of it
+/// disagree with the cuts is read by every reading of them (mitcad#4545).
+fn whole_curves(records: &[Piece]) -> HashSet<&str> {
+    let mut by_curve: HashMap<&str, Vec<&Piece>> = HashMap::new();
+    for r in records {
+        if let Some(id) = r.id.as_deref() {
+            by_curve.entry(id).or_default().push(r);
+        }
+    }
+    by_curve
+        .into_iter()
+        .filter(|(_, rs)| {
+            let n = rs[0].pieces;
+            let numbers: BTreeSet<usize> = rs.iter().map(|r| r.piece).collect();
+            n > 1
+                && rs.len() == n
+                && rs.iter().all(|r| r.pieces == n)
+                && numbers.len() == n
+                && numbers.first() == Some(&1)
+                && numbers.last() == Some(&n)
+        })
+        .map(|(id, _)| id)
+        .collect()
 }
 
 /// The most readings [`readings`] tries for one profile.
@@ -728,7 +874,20 @@ fn readings(
             }
         }
         let mut records = Vec::new();
+        // (A curve the loop lists every piece of is the whole curve, as in
+        // [`by_geometry`].)
+        let whole = whole_curves(&l.pieces);
+        let mut whole_taken: HashSet<&str> = HashSet::new();
         for (r, c) in &known {
+            if let Some(id) = r.id.as_deref()
+                && whole.contains(id)
+                && c.is_closed()
+            {
+                if whole_taken.insert(id) {
+                    records.push(vec![Some((c.clone(), 0.0, 1.0))]);
+                }
+                continue;
+            }
             let others: Vec<&Curve> = known
                 .iter()
                 .filter(|(o, _)| o.id != r.id)
@@ -788,7 +947,7 @@ fn readings(
                 k += 1;
             }
             let listed = once(listed);
-            closed &= closes(&listed);
+            closed &= closes_once(&listed);
             all.extend(listed);
         }
         if closed {
@@ -1293,9 +1452,12 @@ mod tests {
         }
         // A record naming a curve the sketch no longer has is left out
         // where the loop's other curves close up without it (the square):
-        // exact. Where they do not (the square's three sides), or where a
-        // record names a piece the curve does not have, the selection is
-        // inexact.
+        // exact. Where they do not (the square's three sides), the gap is
+        // closed with a line: along the side the sketch has there (the
+        // deleted curve made again under a new id, mitcad#4920) the
+        // selection stays exact, along no curve of the sketch it is
+        // inexact. Where a record names a piece the curve does not have,
+        // the selection is inexact.
         let stale = json!([{"loops": [
             {"outer": true, "curves": [rec("c0", 1), rec("c1", 1), rec("c2", 1), rec("c3", 1),
                                        rec("c9", 1)]},
@@ -1306,7 +1468,10 @@ mod tests {
         let open = json!([{"loops": [
             {"outer": true, "curves": [rec("c0", 1), rec("c1", 1), rec("c2", 1), rec("c9", 1)]},
             {"outer": false, "curves": [rec("c4", 1)]}], "children": []}]);
-        assert!(!mapped(&open, &curves, &regions).unwrap().1);
+        assert!(mapped(&open, &curves, &regions).unwrap().1);
+        let mut moved = curves.clone();
+        moved.insert("c3".to_owned(), line([-1.0, 4.0], [-1.0, 0.0]));
+        assert!(!mapped(&open, &moved, &regions).unwrap().1);
         let beyond = json!([{"loops": [
             {"outer": true, "curves": [rec("c4", 1), rec("c5", 7)]}], "children": []}]);
         assert!(!mapped(&beyond, &curves, &regions).unwrap().1);
@@ -1314,7 +1479,7 @@ mod tests {
         // regions, the circle's too, are inside the profile, exactly. A
         // hole of a curve the sketch has and one it does not is the
         // circle, which closes alone; an outer loop that lost a curve of
-        // its square does not close.
+        // its square does not close by its records.
         let no_curve = json!({"primary": 9, "secondary": 0, "piece": 1, "pieces": 1});
         let outer = json!({"outer": true,
             "curves": [rec("c0", 1), rec("c1", 1), rec("c2", 1), rec("c3", 1)]});
@@ -1331,7 +1496,13 @@ mod tests {
         let lost = json!([{"loops": [
             {"outer": true, "curves": [rec("c0", 1), rec("c1", 1), rec("c2", 1), no_curve]}],
             "children": []}]);
-        assert!(mapped(&lost, &curves, &regions).is_none_or(|(_, exact)| !exact));
+        // Its gap lies along the side the sketch has there (mitcad#4920):
+        // exact; with that side moved off the gap, inexact.
+        assert_eq!(
+            mapped(&lost, &curves, &regions).map(|(_, exact)| exact),
+            Some(true)
+        );
+        assert!(mapped(&lost, &moved, &regions).is_none_or(|(_, exact)| !exact));
     }
 
     #[test]
@@ -1562,6 +1733,121 @@ mod tests {
         assert!(!mapped(&none, &curves, &regions).unwrap().1);
     }
 
+    /// mitcad#5059: a sketch on a plate's face (sketch cm, the reported
+    /// design's numbers) has a pointed tip of two projected lines whose
+    /// point a rounding of 0.586 mm made an arc, a circle tangent to both
+    /// lines and two lines of a notch crossing the circle. The extrusion's
+    /// loop names the circle's piece 2 of 2 and the tip's arc whole: when
+    /// the profile was made they met at two points, and a later change of
+    /// the model left the arc 0.04 mm off the circle. The original
+    /// application builds the circle's inside (its two regions beside the
+    /// notch). The circle standing in whole beside the open arc took the
+    /// sliver between them too: the ray from the sliver crossed the arc
+    /// once. The arc, meeting the circle nowhere, is left out now; the
+    /// selection is the circle's inside, inferred.
+    #[test]
+    fn a_loop_whose_curves_moved_off_its_circle_selects_the_circle() {
+        let arc = |c: [f64; 2], r: f64, reference: [f64; 2], end: f64| Geometry {
+            geometry_type: Some("Arc3D".into()),
+            center: Some([c[0], c[1], 0.0]),
+            radius: Some(r),
+            normal: Some([0.0, 0.0, 1.0]),
+            reference_vector: Some([reference[0], reference[1], 0.0]),
+            start_angle: Some(0.0),
+            end_angle: Some(end),
+            ..Geometry::default()
+        };
+        let half = std::f64::consts::FRAC_1_SQRT_2;
+        let curves = HashMap::from([
+            // The tip's lower and upper lines and its rounding.
+            (
+                "c3".to_owned(),
+                line(
+                    [-0.408_578_661_643_298_5, -0.385_421_392_000_100_2],
+                    [-0.038_593_762_783_520_11, -0.015_436_493_140_323_08],
+                ),
+            ),
+            (
+                "c4".to_owned(),
+                arc(
+                    [-0.080_030_220_161_051_71, 0.025_999_964_237_208_68],
+                    0.0586,
+                    [half, -half],
+                    std::f64::consts::FRAC_PI_2,
+                ),
+            ),
+            (
+                "c5".to_owned(),
+                line(
+                    [-0.038_593_762_783_519_97, 0.067_436_421_614_740_31],
+                    [-0.408_578_661_643_297_2, 0.437_421_320_474_518_9],
+                ),
+            ),
+            // The circle tangent to both lines.
+            (
+                "c7".to_owned(),
+                circle(
+                    [-0.118_687_424_905_332_18, 0.025_999_964_237_208_73],
+                    0.085_934_771_616_397_51,
+                ),
+            ),
+            // The notch's lines, crossing the circle.
+            (
+                "c13".to_owned(),
+                line(
+                    [-0.356_814_852_622_793_4, 0.244_236_155_216_705_1],
+                    [-0.138_578_661_643_297_8, 0.025_999_964_237_208_9],
+                ),
+            ),
+            (
+                "c14".to_owned(),
+                line(
+                    [-0.138_578_661_643_297_8, 0.025_999_964_237_208_9],
+                    [-0.356_814_852_622_794, -0.192_236_226_742_286_8],
+                ),
+            ),
+        ]);
+        let region = |x: f64, y: f64| RegionView {
+            inside: Some([x, y]),
+            outer: None,
+        };
+        // Sketch mm: the circle beside the notch, the circle inside the
+        // notch, the sliver between the circle and the tip (its centroid,
+        // 0.0085 mm off the circle), the notch beyond the circle.
+        let regions = vec![
+            region(-1.1, 0.26),
+            region(-1.6, 0.26),
+            region(-0.318_985_4, 0.260_001_6),
+            region(-2.5, 0.26),
+        ];
+        let loops = json!([{"loops": [{"outer": true, "curves": [
+            rec_n("c7", 2, 2), rec_n("c4", 1, 1)]}], "children": []}]);
+        // The sketch's curves cut the circle into four pieces, the file
+        // counts two: no cuts give the file's count.
+        let c7 = Curve::of(&curves["c7"]).unwrap();
+        let others: Vec<Curve> = ["c3", "c4", "c5", "c13", "c14"]
+            .iter()
+            .map(|id| Curve::of(&curves[*id]).unwrap())
+            .collect();
+        assert_eq!(pieces(&c7, &others.iter().collect::<Vec<_>>()).len(), 4);
+        assert_eq!(mapped(&loops, &curves, &regions), Some((vec![0, 1], false)));
+        assert_eq!(mapped_inferred(&loops, &curves, &regions), Some(true));
+        // An arc that still crosses the circle (a smaller rounding, its
+        // ends inside the circle) keeps its place in the loop: the circle
+        // is not taken alone.
+        let mut crossing = curves.clone();
+        crossing.insert(
+            "c4".to_owned(),
+            arc(
+                [-0.080_030_220_161_051_71, 0.025_999_964_237_208_68],
+                0.05,
+                [half, -half],
+                std::f64::consts::FRAC_PI_2,
+            ),
+        );
+        assert_ne!(mapped_inferred(&loops, &crossing, &regions), Some(true));
+    }
+
     /// mitcad#4035: a line that ends on the square's bottom 0.1 µm from
     /// the bottom's start cuts the bottom there in the file, which counts
     /// two pieces of it (a projected edge ending a hair from a corner, as
@@ -1595,5 +1881,116 @@ mod tests {
         let c6 = Curve::of(&curves["c6"]).unwrap();
         assert_eq!(pieces(&c0, &[&c6]).len(), 1);
         assert_eq!(pieces_near_ends(&c0, &[&c6]).len(), 2);
+    }
+
+    fn arc(c: [f64; 2], r: f64, a0: f64, a1: f64) -> Geometry {
+        Geometry {
+            geometry_type: Some("Arc3D".into()),
+            center: Some([c[0], c[1], 0.0]),
+            radius: Some(r),
+            normal: Some([0.0, 0.0, 1.0]),
+            reference_vector: Some([1.0, 0.0, 0.0]),
+            start_angle: Some(a0),
+            end_angle: Some(a1),
+            ..Geometry::default()
+        }
+    }
+
+    /// mitcad#4920: a ring between two circles (radius 4 and 2 cm) whose
+    /// inner circle has three notches cut into the disc inside it, and arcs
+    /// on the inner circle between the notches (projected edges). The
+    /// ring's hole loop lists every piece of the inner circle (1 to 3 of 3)
+    /// and the three arcs; the sketch's notches cut the circle into 6
+    /// pieces. Numbered by those, the records named pieces 1 to 3 of 6, the
+    /// notch whose mouth faces the even-odd ray had no piece across it, and
+    /// that notch and the disc inside were taken for material (an
+    /// extrusion's profile of this kind gave 17 notches too many). All
+    /// pieces listed are the whole circle, the arcs lie on it, and only the
+    /// ring is selected, exactly.
+    #[test]
+    fn a_closed_curve_whose_every_piece_the_loop_lists_is_whole() {
+        let deg = |a: f64| a.to_radians();
+        let on = |r: f64, a: f64| [r * deg(a).cos(), r * deg(a).sin()];
+        let mut curves = HashMap::from([
+            ("c0".to_owned(), circle([0.0, 0.0], 4.0)),
+            ("c1".to_owned(), circle([0.0, 0.0], 2.0)),
+            ("a0".to_owned(), arc([0.0, 0.0], 2.0, deg(20.0), deg(31.4))),
+            ("a1".to_owned(), arc([0.0, 0.0], 2.0, deg(61.4), deg(185.0))),
+            (
+                "a2".to_owned(),
+                arc([0.0, 0.0], 2.0, deg(215.0), deg(370.0)),
+            ),
+        ]);
+        // Each notch: two lines from the circle to a point inside it.
+        for (k, (at, half)) in [(15.0, 5.0), (46.4, 15.0), (200.0, 15.0)]
+            .into_iter()
+            .enumerate()
+        {
+            let tip = on(1.5, at);
+            curves.insert(format!("n{k}a"), line(on(2.0, at - half), tip));
+            curves.insert(format!("n{k}b"), line(tip, on(2.0, at + half)));
+        }
+        let region = |p: [f64; 2]| RegionView {
+            inside: Some([p[0] * 10.0, p[1] * 10.0]),
+            outer: None,
+        };
+        // The ring, the three notches, the disc inside the circle.
+        let regions = vec![
+            region([0.0, 3.0]),
+            region(on(1.8, 15.0)),
+            region(on(1.75, 46.4)),
+            region(on(1.75, 200.0)),
+            region([0.2, -0.3]),
+        ];
+        let loops = json!([{"loops": [
+            {"outer": true, "curves": [rec("c0", 1)]},
+            {"outer": false, "curves": [rec_n("c1", 2, 3), rec("a0", 1), rec_n("c1", 1, 3),
+                                        rec("a1", 1), rec_n("c1", 3, 3), rec("a2", 1)]}],
+            "children": []}]);
+        assert_eq!(mapped(&loops, &curves, &regions), Some((vec![0], true)));
+        // The sketch's notches cut the circle into 6 pieces.
+        let c1 = Curve::of(&curves["c1"]).unwrap();
+        let notches: Vec<Curve> = (0..3)
+            .flat_map(|k| [format!("n{k}a"), format!("n{k}b")])
+            .map(|id| Curve::of(&curves[&id]).unwrap())
+            .collect();
+        assert_eq!(pieces(&c1, &notches.iter().collect::<Vec<_>>()).len(), 6);
+    }
+
+    /// mitcad#4920: a plate's profile whose bottom line was deleted and
+    /// drawn again under a new id after it was made, and whose left side has
+    /// two short lines drawn over its ends (all three listed by the loop).
+    /// The short lines' ends met the side's twice, so that the loop's one
+    /// gap had a single loose end and was not closed (the item's inputs
+    /// unknown). The short lines lie on the side and have no ends of their
+    /// own to close; the gap is closed with a line, and as that line runs
+    /// along the bottom line the sketch has now, the selection is exact.
+    /// Where no curve of the sketch runs along the gap it is inferred.
+    #[test]
+    fn a_gap_closed_along_the_sketchs_curves_selects_exactly() {
+        let mut curves = HashMap::from([
+            ("c8".to_owned(), line([0.0, 0.0], [0.0, 4.0])),
+            ("c3".to_owned(), line([0.0, 0.0], [0.0, 1.0])),
+            ("c7".to_owned(), line([0.0, 3.0], [0.0, 4.0])),
+            ("c5".to_owned(), line([8.0, 4.0], [8.0, 0.0])),
+            ("c4".to_owned(), line([8.0, 0.0], [3.0, 0.0])),
+            ("c6".to_owned(), line([0.0, 4.0], [8.0, 4.0])),
+            ("c10".to_owned(), line([3.0, 0.0], [0.0, 0.0])),
+        ]);
+        let region = |x: f64, y: f64| RegionView {
+            inside: Some([x * 10.0, y * 10.0]),
+            outer: None,
+        };
+        // The plate, left of it, below it.
+        let regions = vec![region(4.0, 2.0), region(-1.0, 2.0), region(4.0, -1.0)];
+        let gone = json!({"primary": 9, "secondary": 0, "piece": 1, "pieces": 1});
+        let loops = json!([{"loops": [{"outer": true, "curves": [
+            rec_n("c8", 1, 3), rec("c3", 1), rec("c5", 1), rec("c4", 1), rec_n("c8", 2, 3),
+            gone, rec("c6", 1), rec_n("c8", 3, 3), rec("c7", 1)]}], "children": []}]);
+        assert_eq!(mapped(&loops, &curves, &regions), Some((vec![0], true)));
+        // Without the bottom line drawn again: closed where it was, inferred.
+        curves.remove("c10");
+        assert_eq!(mapped(&loops, &curves, &regions), Some((vec![0], false)));
+        assert_eq!(mapped_inferred(&loops, &curves, &regions), Some(true));
     }
 }

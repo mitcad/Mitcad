@@ -86,7 +86,7 @@ $block = Join-Path $work 'block.mitcad'
 $turned = Join-Path $work 'turned.mitcad'
 foreach ($run in @(@($cubeJson, (Join-Path $work 'cube.mitcad')), @($importedJson, $imported), @($blockJson, $block),
                    @($turnedJson, $turned))) {
-  $output = & $cli run $run[0] --save $run[1] 2>&1
+  $output = Ui-Run $cli run $run[0] --save $run[1]
   if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli $($run[0]): $($output -join ' / ')" }
 }
 

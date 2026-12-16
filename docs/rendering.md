@@ -25,7 +25,7 @@ installation whose worker is missing (or `MITCAD_RENDER_WORKER` naming no
 file) simply has no rendered view (the log says `No render worker
 (mitcad-render) next to the application`).
 
-Any other entry of View > Visual Style (the seven ordinary styles, from
+Any other entry of View > Visual Style (the eight ordinary styles, from
 View › Visual Style or the navigation bar, in either layout) ends the
 rendered view with that one choice (mitcad#3777), also the style that was
 chosen under it: the worker stops, its frame leaves the view (a frame

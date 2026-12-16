@@ -182,12 +182,17 @@ pub struct ProjectionCache {
     /// (mitcad#4888, `drawing_pick`'s hidden and tangent lines of
     /// mitcad#3499), by those bodies' shape versions and placements and the
     /// view's spec: apart from the views' projections, which they would
-    /// push out.
-    near_lines: Entries<ViewProjection>,
+    /// push out. With the grid they are found on by where they lie
+    /// (mitcad#5041), of the api's own type.
+    near_lines: Entries<PickData>,
     /// Why a projection failed (mitcad#4888), by the key it would have been
     /// kept by: a projection that fails is not asked of the kernel again
     /// until what it shows changes. A cancelled one is not kept.
     failed: Entries<String>,
+    /// A view's picks as far as a cancel let their build go (mitcad#5041:
+    /// the job preparing them gives way to a click), by the view's picks'
+    /// key: the next build goes on from there. Of the api's own type.
+    partial_picks: Entries<PickData>,
 }
 
 /// How many linked drawing views [`ProjectionCache`] keeps.
@@ -198,6 +203,8 @@ const CACHED_PICKS: usize = 16;
 const CACHED_NEAR_LINES: usize = 256;
 /// How many failed projections it remembers (mitcad#4888).
 const CACHED_FAILED: usize = 256;
+/// How many views' picks stopped by a cancel it keeps (mitcad#5041).
+const CACHED_PARTIAL_PICKS: usize = 4;
 
 /// A view's picks as the api works them out (mitcad#4888), kept by
 /// [`ProjectionCache`] without this crate knowing their type.
@@ -407,12 +414,22 @@ impl ProjectionCache {
         self.picks.lock().map_or(0, |e| e.len())
     }
 
-    /// The hidden and tangent lines of bodies near a pick (mitcad#4888).
-    pub fn near_lines(&self, key: u128) -> Option<std::sync::Arc<ViewProjection>> {
+    /// A view's picks as far as a cancel let their build go (mitcad#5041).
+    pub fn partial_picks(&self, key: u128) -> Option<std::sync::Arc<PickData>> {
+        cached(&self.partial_picks, key)
+    }
+
+    pub fn keep_partial_picks(&self, key: u128, value: std::sync::Arc<PickData>) {
+        keep(&self.partial_picks, key, value, CACHED_PARTIAL_PICKS);
+    }
+
+    /// The hidden and tangent lines of bodies near a pick (mitcad#4888),
+    /// as the api keeps them (mitcad#5041: with their grid).
+    pub fn near_lines(&self, key: u128) -> Option<std::sync::Arc<PickData>> {
         cached(&self.near_lines, key)
     }
 
-    pub fn keep_near_lines(&self, key: u128, value: std::sync::Arc<ViewProjection>) {
+    pub fn keep_near_lines(&self, key: u128, value: std::sync::Arc<PickData>) {
         keep(&self.near_lines, key, value, CACHED_NEAR_LINES);
     }
 

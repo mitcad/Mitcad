@@ -385,7 +385,10 @@ void require_valid_where_changed(const TopoDS_Shape& result, const ShapeMap& kep
 // check where changed passed it as a face kept as it was). add_kept gives
 // the faces a check where changed may skip: those whose edges' curves on
 // them are still the same (the same curves, by identity, in the same
-// order). A face whose curves changed is checked as a changed one.
+// order). A face whose curves changed is checked as a changed one. (Port
+// patch 5052, mitcad#5052, makes the merge put back the curves of a group
+// it gives up; the record still catches what other in-place writes leave:
+// shape healing, edges given curves on rebuilt faces, sewing.)
 class FaceCurves {
 public:
   explicit FaceCurves(const TopoDS_Shape& shape);

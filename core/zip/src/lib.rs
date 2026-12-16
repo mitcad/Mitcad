@@ -17,9 +17,15 @@
 //! frames must fit the remaining output. The [`Writer`] writes stored and
 //! deflated entries (test files, and files Mitcad writes), stored ones
 //! also aligned (USDZ packages: each file's data at a multiple of 64
-//! bytes, padded in the local header's extra field).
+//! bytes, padded in the local header's extra field), and deflated entries
+//! whose data comes in pieces ([`Writer::deflate_entry`], mitcad#5116: a
+//! large 3MF model part compressed as it is written, never held whole).
 
 use std::fmt;
+
+use miniz_oxide::deflate::core::{
+    CompressorOxide, TDEFLFlush, TDEFLStatus, compress_to_output, create_comp_flags_from_zip_params,
+};
 
 /// Compression method of a zip entry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,6 +83,9 @@ pub enum ZipError {
         name: String,
     },
     NotFound(String),
+    /// Writing: the archive's memory could not grow for the named entry
+    /// (mitcad#5116, [`Writer::deflate_entry`]).
+    OutOfMemory(String),
 }
 
 impl fmt::Display for ZipError {
@@ -88,6 +97,7 @@ impl fmt::Display for ZipError {
             ZipError::Decompress(what) => write!(f, "decompression failed: {what}"),
             ZipError::Crc { name } => write!(f, "CRC-32 mismatch in {name}"),
             ZipError::NotFound(name) => write!(f, "no entry named {name}"),
+            ZipError::OutOfMemory(name) => write!(f, "not enough memory to write {name}"),
         }
     }
 }
@@ -144,9 +154,10 @@ pub struct Archive {
 
 /// Upper bound for one decompressed entry read with [`Archive::read`]: an
 /// entry is held whole in memory, so a few-MB archive must not be able to
-/// declare gigabytes (mitcad#923). Entries of the files Mitcad reads stay
-/// far below it (design streams and body blobs of `.f3d` files: tens of
-/// MB).
+/// declare gigabytes (mitcad#923). Most entries of the files Mitcad reads
+/// stay far below it; the callers opt in to [`LARGE_ENTRY_LIMIT`] for
+/// those that may not (the body blobs, `.f3z` documents and design streams
+/// of `.f3d` files, mitcad#5136).
 pub const DEFAULT_ENTRY_LIMIT: u64 = 256 << 20;
 
 /// The largest limit a caller may opt in to with
@@ -552,8 +563,12 @@ const CP437_HIGH: [char; 128] = [
 
 /// CRC-32 (IEEE 802.3, as used by zip).
 pub fn crc32(data: &[u8]) -> u32 {
+    !crc32_update(CRC_START, data)
+}
+
+fn crc32_table() -> &'static [u32; 256] {
     static TABLE: std::sync::OnceLock<[u32; 256]> = std::sync::OnceLock::new();
-    let table = TABLE.get_or_init(|| {
+    TABLE.get_or_init(|| {
         let mut t = [0u32; 256];
         for (i, slot) in t.iter_mut().enumerate() {
             let mut c = i as u32;
@@ -567,12 +582,20 @@ pub fn crc32(data: &[u8]) -> u32 {
             *slot = c;
         }
         t
-    });
-    let mut crc = 0xffff_ffffu32;
+    })
+}
+
+/// The running state of a CRC-32 before any data: [`crc32_update`] takes it
+/// on piece by piece, and the CRC is the state inverted at the end.
+const CRC_START: u32 = 0xffff_ffff;
+
+/// A CRC-32's running state `crc` taken on over `data`.
+fn crc32_update(mut crc: u32, data: &[u8]) -> u32 {
+    let table = crc32_table();
     for &b in data {
         crc = table[((crc ^ u32::from(b)) & 0xff) as usize] ^ (crc >> 8);
     }
-    !crc
+    crc
 }
 
 /// Writes a zip archive in memory: stored or deflated entries, without
@@ -665,44 +688,58 @@ impl Writer {
             padding += alignment;
         }
         let padding = u16::try_from(padding).map_err(|_| too_large())?;
-        let header = |buf: &mut Vec<u8>, central: bool| {
-            buf.extend_from_slice(&(if central { CENTRAL_SIG } else { LOCAL_SIG }).to_le_bytes());
-            if central {
-                // Host 3 identifies Unix permission bits in external attributes.
-                let made_by = if unix_mode.is_some() {
-                    0x0314u16
-                } else {
-                    20u16
-                };
-                buf.extend_from_slice(&made_by.to_le_bytes());
-            }
-            buf.extend_from_slice(&20u16.to_le_bytes()); // version needed
-            buf.extend_from_slice(&flags.to_le_bytes());
-            buf.extend_from_slice(&method.code().to_le_bytes());
-            buf.extend_from_slice(&0u16.to_le_bytes()); // time
-            buf.extend_from_slice(&0x21u16.to_le_bytes()); // date: 1980-01-01
-            buf.extend_from_slice(&crc.to_le_bytes());
-            buf.extend_from_slice(&packed_size.to_le_bytes());
-            buf.extend_from_slice(&size.to_le_bytes());
-            buf.extend_from_slice(&name_len.to_le_bytes());
-            let extra = if central { 0 } else { padding };
-            buf.extend_from_slice(&extra.to_le_bytes()); // extra field length
-            if central {
-                buf.extend_from_slice(&[0u8; 6]); // comment length, disk, internal attributes
-                buf.extend_from_slice(&(unix_mode.unwrap_or(0) << 16).to_le_bytes());
-                buf.extend_from_slice(&offset.to_le_bytes());
-            }
-            buf.extend_from_slice(name.as_bytes());
-            if extra > 0 {
-                buf.extend_from_slice(&0x1986u16.to_le_bytes());
-                buf.extend_from_slice(&(extra - 4).to_le_bytes());
-                buf.resize(buf.len() + usize::from(extra) - 4, 0);
-            }
+        let header = Header {
+            name,
+            name_len,
+            flags,
+            method,
+            crc,
+            packed_size,
+            size,
+            padding,
+            unix_mode,
+            offset,
         };
-        header(&mut self.out, false);
+        header.push(&mut self.out, false);
         self.out.extend_from_slice(&packed);
-        header(&mut self.central, true);
+        header.push(&mut self.central, true);
         Ok(())
+    }
+
+    /// Starts a deflated entry whose data comes in pieces (mitcad#5116):
+    /// [`DeflateEntry::write`] compresses each piece straight into the
+    /// archive, so that a large entry (a 3MF file's model part of
+    /// thousands of bodies) is never held whole, nor its compressed copy
+    /// twice; [`DeflateEntry::finish`] ends it. Until then the archive has
+    /// no other entry added. The entry, like the archive, stays below
+    /// 4 GiB (no ZIP64), and when the archive's memory cannot grow the
+    /// entry stops with [`ZipError::OutOfMemory`] instead of the process
+    /// aborting; after an error the writer is not to be used further.
+    pub fn deflate_entry(&mut self, name: &str) -> Result<DeflateEntry<'_>, ZipError> {
+        let too_large = || ZipError::Unsupported(format!("{name}: too large without ZIP64"));
+        u32::try_from(self.out.len()).map_err(|_| too_large())?;
+        u16::try_from(name.len()).map_err(|_| too_large())?;
+        if self.count == u16::MAX {
+            return Err(ZipError::Unsupported("more than 65535 entries".to_owned()));
+        }
+        let header_at = self.out.len();
+        // The local header without the CRC and the sizes, which `finish`
+        // writes over it.
+        let header = Header::local_of(name, 0, 0, 0, header_at);
+        header.push(&mut self.out, false);
+        let data_at = self.out.len();
+        let flags = create_comp_flags_from_zip_params(6, 0, 0);
+        Ok(DeflateEntry {
+            name: name.to_owned(),
+            out: &mut self.out,
+            central: &mut self.central,
+            count: &mut self.count,
+            header_at,
+            data_at,
+            compressor: Box::new(CompressorOxide::new(flags)),
+            crc: CRC_START,
+            size: 0,
+        })
     }
 
     /// The archive: the entries, the central directory and its end record.
@@ -724,6 +761,166 @@ impl Writer {
         out.extend_from_slice(&offset.to_le_bytes());
         out.extend_from_slice(&0u16.to_le_bytes()); // comment length
         Ok(out)
+    }
+}
+
+/// A zip header's fields: an entry's local header (before its data) or its
+/// record in the central directory.
+struct Header<'a> {
+    name: &'a str,
+    name_len: u16,
+    flags: u16,
+    method: Method,
+    crc: u32,
+    packed_size: u32,
+    size: u32,
+    /// The local header's extra field of padding (alignment), 0 for none.
+    padding: u16,
+    unix_mode: Option<u32>,
+    /// Where the local header starts in the archive.
+    offset: u32,
+}
+
+impl<'a> Header<'a> {
+    /// The header of a deflated entry without padding or Unix mode (a
+    /// streamed [`DeflateEntry`]), whose name and offset are known to fit.
+    fn local_of(name: &'a str, crc: u32, packed_size: u32, size: u32, offset: usize) -> Self {
+        Header {
+            name,
+            name_len: name.len() as u16,
+            // Bit 11: the name is UTF-8.
+            flags: if name.is_ascii() { 0 } else { 1 << 11 },
+            method: Method::Deflate,
+            crc,
+            packed_size,
+            size,
+            padding: 0,
+            unix_mode: None,
+            offset: offset as u32,
+        }
+    }
+
+    fn push(&self, buf: &mut Vec<u8>, central: bool) {
+        buf.extend_from_slice(&(if central { CENTRAL_SIG } else { LOCAL_SIG }).to_le_bytes());
+        if central {
+            // Host 3 identifies Unix permission bits in external attributes.
+            let made_by = if self.unix_mode.is_some() {
+                0x0314u16
+            } else {
+                20u16
+            };
+            buf.extend_from_slice(&made_by.to_le_bytes());
+        }
+        buf.extend_from_slice(&20u16.to_le_bytes()); // version needed
+        buf.extend_from_slice(&self.flags.to_le_bytes());
+        buf.extend_from_slice(&self.method.code().to_le_bytes());
+        buf.extend_from_slice(&0u16.to_le_bytes()); // time
+        buf.extend_from_slice(&0x21u16.to_le_bytes()); // date: 1980-01-01
+        buf.extend_from_slice(&self.crc.to_le_bytes());
+        buf.extend_from_slice(&self.packed_size.to_le_bytes());
+        buf.extend_from_slice(&self.size.to_le_bytes());
+        buf.extend_from_slice(&self.name_len.to_le_bytes());
+        let extra = if central { 0 } else { self.padding };
+        buf.extend_from_slice(&extra.to_le_bytes()); // extra field length
+        if central {
+            buf.extend_from_slice(&[0u8; 6]); // comment length, disk, internal attributes
+            buf.extend_from_slice(&(self.unix_mode.unwrap_or(0) << 16).to_le_bytes());
+            buf.extend_from_slice(&self.offset.to_le_bytes());
+        }
+        buf.extend_from_slice(self.name.as_bytes());
+        if extra > 0 {
+            buf.extend_from_slice(&0x1986u16.to_le_bytes());
+            buf.extend_from_slice(&(extra - 4).to_le_bytes());
+            buf.resize(buf.len() + usize::from(extra) - 4, 0);
+        }
+    }
+}
+
+/// A deflated entry of a [`Writer`] being written in pieces
+/// ([`Writer::deflate_entry`], mitcad#5116).
+pub struct DeflateEntry<'a> {
+    name: String,
+    out: &'a mut Vec<u8>,
+    central: &'a mut Vec<u8>,
+    count: &'a mut u16,
+    /// Where the entry's local header and its data start in `out`.
+    header_at: usize,
+    data_at: usize,
+    compressor: Box<CompressorOxide>,
+    /// The running CRC-32 of the data so far ([`crc32_update`]).
+    crc: u32,
+    size: u64,
+}
+
+impl DeflateEntry<'_> {
+    /// Compresses the next piece of the entry's data into the archive.
+    pub fn write(&mut self, data: &[u8]) -> Result<(), ZipError> {
+        self.crc = crc32_update(self.crc, data);
+        self.size += data.len() as u64;
+        if self.size > u64::from(u32::MAX) {
+            return Err(ZipError::Unsupported(format!(
+                "{}: too large without ZIP64",
+                self.name
+            )));
+        }
+        self.deflate(data, TDEFLFlush::None)
+    }
+
+    /// Ends the entry: the rest of the compressed data, the CRC and the
+    /// sizes in its local header, and its record in the central directory.
+    pub fn finish(mut self) -> Result<(), ZipError> {
+        self.deflate(&[], TDEFLFlush::Finish)?;
+        let too_large = || ZipError::Unsupported(format!("{}: too large without ZIP64", self.name));
+        let packed_size = u32::try_from(self.out.len() - self.data_at).map_err(|_| too_large())?;
+        let size = u32::try_from(self.size).map_err(|_| too_large())?;
+        u32::try_from(self.out.len()).map_err(|_| too_large())?;
+        let crc = !self.crc;
+        let header = Header::local_of(&self.name, crc, packed_size, size, self.header_at);
+        let mut local = Vec::with_capacity(self.data_at - self.header_at);
+        header.push(&mut local, false);
+        self.out[self.header_at..self.data_at].copy_from_slice(&local);
+        if self.central.try_reserve(46 + self.name.len()).is_err() {
+            return Err(ZipError::OutOfMemory(self.name.clone()));
+        }
+        header.push(self.central, true);
+        *self.count += 1;
+        Ok(())
+    }
+
+    /// Runs the compressor over `data`, its output appended to the archive
+    /// as far as memory allows.
+    fn deflate(&mut self, mut data: &[u8], flush: TDEFLFlush) -> Result<(), ZipError> {
+        loop {
+            let out = &mut *self.out;
+            let mut no_memory = false;
+            let (status, used) = compress_to_output(&mut self.compressor, data, flush, |piece| {
+                if out.try_reserve(piece.len()).is_err() {
+                    no_memory = true;
+                    return false;
+                }
+                out.extend_from_slice(piece);
+                true
+            });
+            if no_memory {
+                return Err(ZipError::OutOfMemory(self.name.clone()));
+            }
+            let rest = data.get(used..).unwrap_or_default();
+            match status {
+                TDEFLStatus::Done => return Ok(()),
+                TDEFLStatus::Okay if rest.is_empty() && flush == TDEFLFlush::None => {
+                    return Ok(());
+                }
+                // More to take, and some taken: on with the rest.
+                TDEFLStatus::Okay if rest.len() < data.len() => data = rest,
+                // Nothing taken, or an error of the compressor's.
+                _ => {
+                    return Err(ZipError::Unsupported(format!(
+                        "{}: compression failed",
+                        self.name
+                    )));
+                }
+            }
+        }
     }
 }
 
@@ -771,6 +968,50 @@ mod tests {
         assert_eq!(entry.unix_mode(), Some(0o100755));
         assert!(!entry.is_special());
         assert_eq!(archive.find("manifest.json").unwrap().unix_mode(), None);
+    }
+
+    /// mitcad#5116: an entry written in pieces reads back as their whole,
+    /// beside entries added at once, with its CRC and sizes in both
+    /// headers; an empty one and one with a UTF-8 name too.
+    #[test]
+    fn entries_deflated_in_pieces_read_back_whole() {
+        let mut whole = Vec::new();
+        let mut writer = Writer::new();
+        writer.add("first.txt", b"before", Method::Deflate).unwrap();
+        let mut entry = writer.deflate_entry("3D/3dmodel.model").unwrap();
+        for i in 0..20_000 {
+            let line = format!(
+                "     <vertex x=\"{i}\" y=\"{}\" z=\"0.5\"/>\n",
+                i * 7 % 1000
+            );
+            entry.write(line.as_bytes()).unwrap();
+            whole.extend_from_slice(line.as_bytes());
+        }
+        entry.finish().unwrap();
+        writer.deflate_entry("empty").unwrap().finish().unwrap();
+        let mut named = writer.deflate_entry("Ø-π.txt").unwrap();
+        named.write(b"a").unwrap();
+        named.write(b"").unwrap();
+        named.write(b"bc").unwrap();
+        named.finish().unwrap();
+        writer.add("last.txt", b"after", Method::Stored).unwrap();
+        let archive = Archive::new(writer.finish().unwrap()).unwrap();
+        assert_eq!(archive.read_by_name("first.txt").unwrap(), b"before");
+        assert_eq!(archive.read_by_name("3D/3dmodel.model").unwrap(), whole);
+        assert_eq!(archive.read_by_name("empty").unwrap(), b"");
+        assert_eq!(archive.read_by_name("Ø-π.txt").unwrap(), b"abc");
+        assert_eq!(archive.read_by_name("last.txt").unwrap(), b"after");
+        let entry = archive.find("3D/3dmodel.model").unwrap();
+        assert_eq!(entry.crc32, crc32(&whole));
+        assert_eq!(entry.method, Method::Deflate);
+        assert!(entry.compressed_size < entry.size / 4);
+        // The local header says what the central directory says.
+        let at = archive.data_offset(entry).unwrap() - 30 - entry.name.len();
+        let bytes = archive.raw(entry).unwrap().len() as u32;
+        let local = &archive.data[at..];
+        assert_eq!(u32_at(local, 14), Some(entry.crc32));
+        assert_eq!(u32_at(local, 18), Some(bytes));
+        assert_eq!(u32_at(local, 22), Some(whole.len() as u32));
     }
 
     #[test]

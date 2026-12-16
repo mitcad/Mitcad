@@ -13,7 +13,11 @@
 //   right-hand and the left-hand diagonal knurls' (min(a, b)^2 + max(a,
 //   b)^2 = a^2 + b^2 under every point of the face); valid, no slivers.
 // - The crossed knurl of pitch 1.0 on the whole 20 x 30 mm rod (its time
-//   printed, against a modelled M20 thread of the same length).
+//   printed, against a modelled M20 thread of the same length): the
+//   knurled body built at once (mitcad#4950), the rod's ends with the
+//   knurl's rims, keeping their names.
+// - A rod on a wider collar: the knurl over its whole side ends on the
+//   collar's top (mitcad#4950); valid, the band's volume.
 // - A band not the face's full length (10 mm, 5 mm from the high end): the
 //   grooves end in walls named knurl_end_low and knurl_end_high, the
 //   volume the band's alone.
@@ -34,6 +38,7 @@
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
+#include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepGProp.hxx>
 #include <BRepAdaptor_Curve.hxx>
@@ -273,6 +278,44 @@ void test_crossed_whole_rod() {
   std::printf("crossed knurl of pitch 1.0 on a 20 x 30 mm rod: %.2f s, %d faces\n", seconds,
               knurled.body->face_count());
   check_result(*knurled.body, "crossed raised, whole rod");
+  // The knurled body built at once (mitcad#4950): the knurled faces and the
+  // rod's two ends, which take the knurl's rims and keep their names; the
+  // band alone has its core besides.
+  CHECK(knurled.body->face_count() + 1 == knurled.band->face_count());
+  CHECK(has_name_starting(*knurled.body, "R:cap0"));
+  CHECK(has_name_starting(*knurled.body, "R:cap1"));
+}
+
+// A rod 20 across standing on a collar 30 across and 5 high (mitcad#4950):
+// the knurl over the rod's whole side ends on the collar's top, which keeps
+// the knurl's rim as a hole; one valid solid, the volume the band's alone.
+void test_collar() {
+  const gp_Dir up(0, 0, 1);
+  const TopoDS_Shape fused = BRepAlgoAPI_Fuse(BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, -5), up), 15.0, 5.0).Shape(),
+                                              BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), up), 10.0, 30.0).Shape())
+                                 .Shape();
+  std::vector<g::Shape::NamedFace> names;
+  int planes = 0;
+  for (TopExp_Explorer f(fused, TopAbs_FACE); f.More(); f.Next()) {
+    const BRepAdaptor_Surface surface(TopoDS::Face(f.Current()));
+    std::string name;
+    if (surface.GetType() == GeomAbs_Cylinder) {
+      name = surface.Cylinder().Radius() < 12.0 ? "R:side(c1)" : "R:collar";
+    } else {
+      name = "R:cap" + std::to_string(planes++);
+    }
+    names.push_back({f.Current(), {name}});
+  }
+  const g::ShapePtr body = std::make_shared<g::Shape>(fused, names);
+  const double before = volume(body->occt());
+  const g::KnurlSpec spec = spec_of(g::KnurlForm::Straight, 20.0, 1.0);
+  const g::Knurled knurled = g::knurl(*body, spec);
+  check_result(*knurled.body, "rod on a collar");
+  const Size size{spec.faces.front().teeth, spec.faces.front().depth};
+  CHECK_NEAR_TOL(volume(knurled.body->occt()),
+                 before - 30.0 * (kKnurlTestPi * 100.0 - profile_area(10.0, size, 0.0)), 1e-6);
+  CHECK(has_name_starting(*knurled.body, g::face_name("K", "knurl", "R:side(c1)") + "#"));
+  CHECK(has_name_starting(*knurled.body, "R:collar"));
 }
 
 void test_partial_band() {
@@ -359,6 +402,7 @@ MITCAD_BUNDLED_TEST(knurl) {
   test::guarded("crossed", test::test_crossed);
   test::guarded("crossed whole rod", test::test_crossed_whole_rod);
   test::guarded("partial band", test::test_partial_band);
+  test::guarded("collar", test::test_collar);
   test::guarded("small and large", test::test_small_and_large);
   test::guarded("refusals", test::test_refusals);
   if (test::failures == 0) {

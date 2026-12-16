@@ -2,8 +2,10 @@ Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
 SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
 Fillets: two stripes of one constant radius R at a vertex whose pieces at
-the vertex are one ball resting on their common face, closed by a patch up
-to the edge their own faces share (mitcad#4585).
+the vertex are one ball resting on their common face, closed by the one
+stripe's ball rolling on past it up to the edge their own faces share, cut
+by the other stripe run on (mitcad#4932), else by a patch up to that edge
+(mitcad#4585).
 
 A bar's side with a round notch, its top outline chamfered (a plane P along
 the side, a cone C about the notch's axis, meeting at a mitre), the
@@ -38,12 +40,29 @@ threw LProp_NotDefined: no result.
   the patch (G1), the faces trimmed along their curves, the mitre cut at M.
   Where any step does not hold the stripes stay as they were and the
   corner goes on as before.
+- The corner as the rolling ball makes it (mitcad#4932), tried first:
+  K's ball rolls on past O on K's face and on the face T's ball touches
+  at the vertex E it shares with K's end (T's other face, W), its
+  centres where the offsets of the two faces by R meet (GeomAPI_IntSS,
+  the line through O, away from K's piece), up to where its contact with
+  K's face crosses the mitre: M. Its surface is a GeomFill_Pipe of R
+  between the two contacts. T's contact with its own face runs on past
+  its section through O (the stripe's interference and end point moved
+  on) to Qt, where it leaves the rolling; T's end runs from E to Qt
+  across T's surface where T leaves the rolling, and the patch's edge on
+  T's face from M to Qt where the rolling's sections cross that face
+  (both by bisection). The patch is that rolling, bounded by K's end
+  (tangent), its contact with K's face (tangent), T's face and T's end
+  (creases). Where a step does not hold (no such line, T's contact or
+  surface not defined past its end, a bracket not found, a curve off its
+  surface beyond the tolerance) the filling patch above.
 
 On the reported design's body before the item (OCCT alone) the corners of
-the notches' two chains are built, each patch within 0.057 mm of the
-stored body's faces about the corner and those faces within 0.056 mm of
-the result's; the volume about a corner 5.98466 against the stored
-5.99543 mm3.
+the notches' two chains are built. With the filling patch each lay within
+0.057 mm of the stored body's faces about the corner; with the rolling
+every face about the nine corners built without the bar's end lies within
+0.0003 mm of the stored body's faces and they of it, each patch 1.1280 mm2
+as the stored ones.
 
 The patch's test and its before/after proof:
 third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4585.
@@ -72,7 +91,7 @@ index 5a5f1121..3319990c 100644
  
    Standard_EXPORT void ExtentOneCorner(const TopoDS_Vertex&              V,
 diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder_C2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder_C2.cxx
-index ce2ede35..5a294f33 100644
+index ce2ede35..d591c80b 100644
 --- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder_C2.cxx
 +++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder_C2.cxx
 @@ -52,6 +52,8 @@
@@ -84,7 +103,7 @@ index ce2ede35..5a294f33 100644
  #include <GeomConvert.hxx>
  #include <Geom_RectangularTrimmedSurface.hxx>
  #include <gp.hxx>
-@@ -83,6 +85,12 @@
+@@ -83,6 +85,18 @@
  #include <TopoDS_Vertex.hxx>
  #include <TopOpeBRepDS_DataStructure.hxx>
  #include <TopOpeBRepDS_HDataStructure.hxx>
@@ -94,10 +113,16 @@ index ce2ede35..5a294f33 100644
 +#include <TopOpeBRepDS_SolidSurfaceInterference.hxx>
 +#include <TopOpeBRepDS_SurfaceCurveInterference.hxx>
 +#include <TopOpeBRepDS_Transition.hxx>
++#include <Geom2dAPI_ProjectPointOnCurve.hxx>
++#include <GeomAPI_IntSS.hxx>
++#include <GeomAPI_Interpolate.hxx>
++#include <GeomFill_Pipe.hxx>
++#include <Geom_OffsetSurface.hxx>
++#include <Geom_TrimmedCurve.hxx>
  
  #ifdef OCCT_DEBUG
    #include <Geom_TrimmedCurve.hxx>
-@@ -182,6 +190,13 @@ void ChFi3d_FilBuilder::PerformTwoCorner(const int Index)
+@@ -182,6 +196,13 @@ void ChFi3d_FilBuilder::PerformTwoCorner(const int Index)
      done = true;
      return;
    }
@@ -111,7 +136,7 @@ index ce2ede35..5a294f33 100644
    const TopoDS_Vertex&                                   Vtx  = myVDataMap.FindKey(Index);
    TopOpeBRepDS_DataStructure&                            DStr = myDS->ChangeDS();
    NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator It;
-@@ -1867,3 +1882,594 @@ bool ChFi3d_FilBuilder::PerformTwoRolledCorner(const int Index)
+@@ -1867,3 +1888,1276 @@ bool ChFi3d_FilBuilder::PerformTwoRolledCorner(const int Index)
    ChFi3d_SetPointTolerance(DStr, bpi, St[0]->IndexPoint(isFirst[0], IPiv[0]));
    return true;
  }
@@ -234,6 +259,353 @@ index ce2ede35..5a294f33 100644
 +    }
 +  }
 +  UV.SetCoord(u, v);
++  return true;
++}
++
++// (mitcad#4932) The parameters of points along a curve: their chord lengths
++// from the first.
++occ::handle<NCollection_HArray1<double>> ChFi3d_ChordParams(const NCollection_Array1<gp_Pnt>& Pts)
++{
++  occ::handle<NCollection_HArray1<double>> aPrm = new NCollection_HArray1<double>(1, Pts.Length());
++  double                                   s    = 0.;
++  aPrm->SetValue(1, 0.);
++  for (int i = 2; i <= Pts.Length(); i++)
++  {
++    s += std::max(Pts(Pts.Lower() + i - 1).Distance(Pts(Pts.Lower() + i - 2)), Precision::Confusion());
++    aPrm->SetValue(i, s);
++  }
++  return aPrm;
++}
++
++// A curve through the points at the parameters, or null.
++occ::handle<Geom_Curve> ChFi3d_Through(const NCollection_Array1<gp_Pnt>&               Pts,
++                                       const occ::handle<NCollection_HArray1<double>>& Prm)
++{
++  occ::handle<NCollection_HArray1<gp_Pnt>> aPts = new NCollection_HArray1<gp_Pnt>(1, Pts.Length());
++  for (int i = 1; i <= Pts.Length(); i++)
++  {
++    aPts->SetValue(i, Pts(Pts.Lower() + i - 1));
++  }
++  GeomAPI_Interpolate anInterp(aPts, Prm, false, Precision::Confusion());
++  anInterp.Perform();
++  if (!anInterp.IsDone())
++  {
++    return nullptr;
++  }
++  return occ::handle<Geom_Curve>(anInterp.Curve());
++}
++
++// A curve in a surface's parameters through the points at the parameters, or null.
++occ::handle<Geom2d_Curve> ChFi3d_Through(const NCollection_Array1<gp_Pnt2d>&             UVs,
++                                         const occ::handle<NCollection_HArray1<double>>& Prm)
++{
++  occ::handle<NCollection_HArray1<gp_Pnt2d>> aUVs = new NCollection_HArray1<gp_Pnt2d>(1, UVs.Length());
++  for (int i = 1; i <= UVs.Length(); i++)
++  {
++    aUVs->SetValue(i, UVs(UVs.Lower() + i - 1));
++  }
++  Geom2dAPI_Interpolate anInterp(aUVs, Prm, false, Precision::PConfusion());
++  anInterp.Perform();
++  if (!anInterp.IsDone())
++  {
++    return nullptr;
++  }
++  return occ::handle<Geom2d_Curve>(anInterp.Curve());
++}
++
++// The largest distance between a curve and the points of a surface along
++// its curve in the surface's parameters, at twentieths of [P0, P1].
++double ChFi3d_Apart(const occ::handle<Geom_Curve>&   C3,
++                    const occ::handle<Geom2d_Curve>& Pc,
++                    const occ::handle<Geom_Surface>& S,
++                    const double                     P0,
++                    const double                     P1)
++{
++  double aDev = 0.;
++  for (int i = 0; i <= 20; i++)
++  {
++    const double   t  = P0 + (P1 - P0) * i / 20.;
++    const gp_Pnt2d uv = Pc->Value(t);
++    aDev              = std::max(aDev, C3->Value(t).Distance(S->Value(uv.X(), uv.Y())));
++  }
++  return aDev;
++}
++
++// Surface S offset by R towards point O, R from it, or null where O is not R
++// from S.
++occ::handle<Geom_Surface> ChFi3d_OffsetThrough(const occ::handle<Geom_Surface>& S,
++                                               const gp_Pnt&                    O,
++                                               const double                     R,
++                                               const double                     Tol)
++{
++  GeomAPI_ProjectPointOnSurf aProj(O, S);
++  if (!aProj.IsDone() || aProj.NbPoints() == 0 || std::abs(aProj.LowerDistance() - R) > Tol)
++  {
++    return nullptr;
++  }
++  double u = 0., v = 0.;
++  aProj.LowerDistanceParameters(u, v);
++  gp_Pnt F;
++  gp_Vec du, dv;
++  S->D1(u, v, F, du, dv);
++  const gp_Vec N = du.Crossed(dv);
++  if (N.Magnitude() <= gp::Resolution())
++  {
++    return nullptr;
++  }
++  occ::handle<Geom_OffsetSurface> anOff = new Geom_OffsetSurface(S, gp_Vec(F, O).Dot(N) > 0. ? R : -R, true);
++  const occ::handle<Geom_Surface> aSame = anOff->Surface();
++  return aSame.IsNull() ? occ::handle<Geom_Surface>(anOff) : aSame;
++}
++
++// The foot of P on S, or false.
++bool ChFi3d_FootOn(const occ::handle<Geom_Surface>& S, const gp_Pnt& P, gp_Pnt& F)
++{
++  GeomAPI_ProjectPointOnSurf aProj(P, S);
++  if (!aProj.IsDone() || aProj.NbPoints() == 0)
++  {
++    return false;
++  }
++  F = aProj.NearestPoint();
++  return true;
++}
++
++// The ball of radius R that stays put at O, touching surfaces S1 and S2,
++// rolling on from O on both (mitcad#4932): its centres, the curve where
++// the offsets of S1 and S2 by R meet, from O away from point Away (on the
++// piece the rolling goes on from) up to where its contact with S1 crosses
++// edge E1 of S1's face F1, and a little past it; the centres and the
++// contacts as curves of one parameter, the chord length of the centres
++// from O. End: that parameter where the contact crosses E1.
++struct ChFi3d_RollingOn
++{
++  occ::handle<Geom_Curve> Path, OnS1, OnS2;
++  double                  Last = 0., End = 0.;
++};
++
++bool ChFi3d_RollOn(const occ::handle<Geom_Surface>& S1,
++                   const occ::handle<Geom_Surface>& S2,
++                   const gp_Pnt&                    O,
++                   const double                     R,
++                   const gp_Pnt&                    Away,
++                   const TopoDS_Face&               F1,
++                   const TopoDS_Edge&               E1,
++                   const double                     Tol,
++                   ChFi3d_RollingOn&                Out)
++{
++  const occ::handle<Geom_Surface> aOff1 = ChFi3d_OffsetThrough(S1, O, R, Tol);
++  const occ::handle<Geom_Surface> aOff2 = ChFi3d_OffsetThrough(S2, O, R, Tol);
++  if (aOff1.IsNull() || aOff2.IsNull())
++  {
++    return false;
++  }
++  GeomAPI_IntSS anInter(aOff1, aOff2, Precision::Confusion());
++  if (!anInter.IsDone())
++  {
++    return false;
++  }
++  occ::handle<Geom_Curve> C;
++  double                  t0 = 0., aBest = Tol;
++  for (int i = 1; i <= anInter.NbLines(); i++)
++  {
++    const occ::handle<Geom_Curve> L = anInter.Line(i);
++    GeomAPI_ProjectPointOnCurve   aProj(O, L);
++    if (aProj.NbPoints() > 0 && aProj.LowerDistance() <= aBest)
++    {
++      aBest = aProj.LowerDistance();
++      C     = L;
++      t0    = aProj.LowerDistanceParameter();
++    }
++  }
++  if (C.IsNull())
++  {
++    return false;
++  }
++  gp_Pnt aP0;
++  gp_Vec aD0;
++  C->D1(t0, aP0, aD0);
++  if (aD0.Magnitude() <= gp::Resolution())
++  {
++    return false;
++  }
++  const double aSense = aD0.Dot(gp_Vec(O, Away)) > 0. ? -1. : 1.;
++  const double aStep  = R / 16. / aD0.Magnitude();
++  const bool   aPer   = C->IsPeriodic();
++  const auto   inRange = [&](const double t) {
++    return aPer || (t >= C->FirstParameter() - Precision::PConfusion() && t <= C->LastParameter() + Precision::PConfusion());
++  };
++  // The side of E1 the contact with S1 lies on, in F1's parameters.
++  double                          ef = 0., el = 0.;
++  const occ::handle<Geom2d_Curve> aPcE = BRep_Tool::CurveOnSurface(E1, F1, ef, el);
++  if (aPcE.IsNull())
++  {
++    return false;
++  }
++  gp_Pnt2d   aNear;
++  bool       aHasNear = false;
++  const auto sideOf   = [&](const double t, double& theSide) {
++    gp_Pnt aF;
++    if (!ChFi3d_FootOn(S1, C->Value(t), aF))
++    {
++      return false;
++    }
++    gp_Pnt2d uv;
++    if (!ChFi3d_ParamsOnFace(F1, aF, Tol, aHasNear ? &aNear : nullptr, uv))
++    {
++      return false;
++    }
++    aNear    = uv;
++    aHasNear = true;
++    Geom2dAPI_ProjectPointOnCurve aProj(uv, aPcE, ef, el);
++    if (aProj.NbPoints() == 0)
++    {
++      return false;
++    }
++    const double w = aProj.LowerDistanceParameter();
++    gp_Pnt2d     q;
++    gp_Vec2d     tq;
++    aPcE->D1(w, q, tq);
++    theSide = tq.Crossed(gp_Vec2d(q, uv));
++    return w > ef + Precision::PConfusion() && w < el - Precision::PConfusion();
++  };
++  double aSide0 = 0.;
++  if (!sideOf(t0, aSide0) && aSide0 == 0.)
++  {
++    return false;
++  }
++  double tA = t0, tB = t0;
++  bool   aCrossed = false;
++  for (int k = 1; k <= 160 && !aCrossed; k++)
++  {
++    const double t = t0 + aSense * aStep * k;
++    if (!inRange(t))
++    {
++      return false;
++    }
++    double aSide = 0.;
++    const bool anInside = sideOf(t, aSide);
++    if (aSide * aSide0 < 0.)
++    {
++      if (!anInside)
++      {
++        return false;
++      }
++      aCrossed = true;
++      tA       = t - aSense * aStep;
++      tB       = t;
++    }
++  }
++  if (!aCrossed)
++  {
++    return false;
++  }
++  for (int i = 0; i < 60; i++)
++  {
++    const double t     = 0.5 * (tA + tB);
++    double       aSide = 0.;
++    sideOf(t, aSide);
++    if (aSide * aSide0 > 0.)
++    {
++      tA = t;
++    }
++    else
++    {
++      tB = t;
++    }
++  }
++  const double tM   = 0.5 * (tA + tB);
++  const double tEnd = tM + aSense * 2. * aStep;
++  if (!inRange(tEnd))
++  {
++    return false;
++  }
++  // The centres and the contacts at fortieths of the way, M's among them.
++  const int                 aNb = 40;
++  NCollection_Array1<gp_Pnt> aC(1, aNb + 2), aQ1(1, aNb + 2), aQ2(1, aNb + 2);
++  NCollection_Array1<double> aT(1, aNb + 2);
++  int                        n = 0;
++  for (int i = 0; i <= aNb; i++)
++  {
++    const double t = t0 + (tEnd - t0) * i / aNb;
++    if (n > 0 && (t - tM) * (aT(n) - tM) < 0.)
++    {
++      aT(++n) = tM;
++    }
++    aT(++n) = t;
++  }
++  for (int i = 1; i <= n; i++)
++  {
++    aC(i) = C->Value(aT(i));
++    if (!ChFi3d_FootOn(S1, aC(i), aQ1(i)) || !ChFi3d_FootOn(S2, aC(i), aQ2(i))
++        || std::abs(aC(i).Distance(aQ1(i)) - R) > Tol || std::abs(aC(i).Distance(aQ2(i)) - R) > Tol)
++    {
++      return false;
++    }
++  }
++  const NCollection_Array1<gp_Pnt> aCs(aC(1), 1, n), aQ1s(aQ1(1), 1, n), aQ2s(aQ2(1), 1, n);
++  const occ::handle<NCollection_HArray1<double>> aPrm = ChFi3d_ChordParams(aCs);
++  Out.Path = ChFi3d_Through(aCs, aPrm);
++  Out.OnS1 = ChFi3d_Through(aQ1s, aPrm);
++  Out.OnS2 = ChFi3d_Through(aQ2s, aPrm);
++  if (Out.Path.IsNull() || Out.OnS1.IsNull() || Out.OnS2.IsNull())
++  {
++    return false;
++  }
++  Out.Last = aPrm->Value(n);
++  Out.End  = 0.;
++  for (int i = 1; i <= n; i++)
++  {
++    if (aT(i) == tM)
++    {
++      Out.End = aPrm->Value(i);
++    }
++  }
++  // (The curves between the points: within the tolerance of the centres'
++  // curve and of the contacts.)
++  for (int i = 1; i < n; i++)
++  {
++    const double s = 0.5 * (aPrm->Value(i) + aPrm->Value(i + 1));
++    const gp_Pnt c = Out.Path->Value(s);
++    if (std::abs(c.Distance(Out.OnS1->Value(s)) - R) > 0.01 * Tol || std::abs(c.Distance(Out.OnS2->Value(s)) - R) > 0.01 * Tol)
++    {
++      return false;
++    }
++  }
++  return Out.End > 0.;
++}
++
++// The distance from P to a curve between its parameters, at its ends too.
++double ChFi3d_DistanceTo(const gp_Pnt& P, const occ::handle<Geom_Curve>& C, const double F, const double L)
++{
++  double                      d = std::min(P.Distance(C->Value(F)), P.Distance(C->Value(L)));
++  GeomAPI_ProjectPointOnCurve aProj(P, C, F, L);
++  for (int i = 1; i <= aProj.NbPoints(); i++)
++  {
++    d = std::min(d, aProj.Distance(i));
++  }
++  return d;
++}
++
++// The signed distance from P to surface S (positive on the side its normal
++// points to), or false.
++bool ChFi3d_SignedDistance(const occ::handle<Geom_Surface>& S, const gp_Pnt& P, double& D)
++{
++  GeomAPI_ProjectPointOnSurf aProj(P, S);
++  if (!aProj.IsDone() || aProj.NbPoints() == 0)
++  {
++    return false;
++  }
++  double u = 0., v = 0.;
++  aProj.LowerDistanceParameters(u, v);
++  gp_Pnt F;
++  gp_Vec du, dv;
++  S->D1(u, v, F, du, dv);
++  const gp_Vec N = du.Crossed(dv);
++  if (N.Magnitude() <= gp::Resolution())
++  {
++    return false;
++  }
++  D = gp_Vec(F, P).Dot(N.Normalized());
 +  return true;
 +}
 +
@@ -364,11 +736,303 @@ index ce2ede35..5a294f33 100644
 +  {
 +    return false;
 +  }
-+  // M: the point of that edge where the patch meets it, the one nearest to
-+  // the ball's two contacts (the middle between them), away from the
-+  // vertex.
++
++  // The corner as the rolling ball makes it (mitcad#4932): K's ball rolls
++  // on past O on K's face and on the face T's ball touches at E (T's other
++  // face, W), until its contact with K's face reaches the edge Em, at M;
++  // T's blend runs on past its section through O until it meets that
++  // rolling, from E to Qt on its contact with T's face; the rolling, cut by
++  // T's blend (E to Qt) and by T's face (Qt to M), closes the corner. Where
++  // any step does not hold, the patch below as before.
++  const int                    aNbOn = 32;
++  bool                         aRolled = false;
++  ChFi3d_RollingOn             aRoll;
++  gp_Pnt                       aQt;
++  double                       pQt = 0.;
++  NCollection_Array1<gp_Pnt>   aTEnd(1, aNbOn + 1), aOnC(1, aNbOn + 1);
++  NCollection_Array1<gp_Pnt2d> aTEndUV(1, aNbOn + 1);
++  occ::handle<Geom_Surface>    aRolledPatch;
++  // (Its curves: T's end from T's side 1 to side 2, on K's face from Qp to
++  // M, on T's face from M to Qt; their p-curves on T's surface and the
++  // faces, the ends of their parameters (from 0), their tolerances.)
++  occ::handle<Geom_Curve>   aRolledC3[3];
++  occ::handle<Geom2d_Curve> aRolledPc[3];
++  double                    aRolledEnd[3] = {0., 0., 0.}, aRolledTol[3] = {0., 0., 0.};
++  try
++  {
++    OCC_CATCH_SIGNALS
++    const int                        iW  = dT->Index(sTe);
++    const occ::handle<Geom_Surface>  SPf = BRep_Tool::Surface(FP);
++    const occ::handle<Geom_Surface>  SCf = BRep_Tool::Surface(FC);
++    const occ::handle<Geom_Surface>  STs = DStr.Surface(dT->Surf()).Surface();
++    const occ::handle<Geom_Surface>  SKs = DStr.Surface(dK->Surf()).Surface();
++    const ChFiDS_FaceInterference&   TEi = dT->Interference(sTe);
++    const ChFiDS_FaceInterference&   TQi = dT->Interference(sTc);
++    const occ::handle<Geom_Surface>  SWf =
++      iW > 0 && iW != iY && iW != iC ? BRep_Tool::Surface(TopoDS::Face(DStr.Shape(iW))) : occ::handle<Geom_Surface>();
++    // A point of K's piece on the ball, which the rolling leaves behind.
++    gp_Pnt aKmid;
++    {
++      const ChFiDS_FaceInterference& I1 = dK->Interference(1);
++      const ChFiDS_FaceInterference& I2 = dK->Interference(2);
++      const gp_Pnt2d a = I1.PCurveOnSurf()->Value(0.5 * (I1.FirstParameter() + I1.LastParameter()));
++      const gp_Pnt2d b = I2.PCurveOnSurf()->Value(0.5 * (I2.FirstParameter() + I2.LastParameter()));
++      aKmid            = SKs->Value(0.5 * (a.X() + b.X()), 0.5 * (a.Y() + b.Y()));
++    }
++    const occ::handle<Geom_Curve>   C3Q  = TQi.LineIndex() > 0 ? DStr.Curve(TQi.LineIndex()).Curve() : occ::handle<Geom_Curve>();
++    const occ::handle<Geom2d_Curve> PcQs = TQi.PCurveOnSurf();
++    const occ::handle<Geom2d_Curve> PcQf = TQi.PCurveOnFace();
++    const occ::handle<Geom2d_Curve> PcEs = TEi.PCurveOnSurf();
++    bool anOk = !SPf.IsNull() && !SCf.IsNull() && !STs.IsNull() && !SWf.IsNull() && !C3Q.IsNull() && !PcQs.IsNull()
++                && !PcQf.IsNull() && !PcEs.IsNull()
++                && ChFi3d_RollOn(SPf, SWf, O[0], R, aKmid, FP, Em, aTol, aRoll);
++    // Qt: T's contact with its face, run on past Qc (inside the rolling
++    // there), where it leaves the rolling.
++    const double pEnd = TQi.Parameter(fT);
++    const double aSgn = fT ? -1. : 1.;
++    const auto   offRolling = [&](const gp_Pnt& X) {
++      return ChFi3d_DistanceTo(X, aRoll.Path, 0., aRoll.Last) - R;
++    };
++    const auto inDomain = [](const double p, const double f, const double l, const bool per) {
++      return per || (p >= f - Precision::PConfusion() && p <= l + Precision::PConfusion());
++    };
++    if (anOk)
++    {
++      gp_Pnt q;
++      gp_Vec dq;
++      C3Q->D1(pEnd, q, dq);
++      const double aSpan = dq.Magnitude() > gp::Resolution() ? 2. * R / dq.Magnitude() : 0.;
++      const double pFar  = pEnd + aSgn * aSpan;
++      anOk = aSpan > 0. && offRolling(q) < -aTol
++             && inDomain(pFar, C3Q->FirstParameter(), C3Q->LastParameter(), C3Q->IsPeriodic())
++             && inDomain(pFar, PcQs->FirstParameter(), PcQs->LastParameter(), PcQs->IsPeriodic())
++             && inDomain(pFar, PcQf->FirstParameter(), PcQf->LastParameter(), PcQf->IsPeriodic());
++      double pA = pEnd, pB = pEnd;
++      bool   aFound = false;
++      for (int k = 1; k <= aNbOn && anOk && !aFound; k++)
++      {
++        pB = pEnd + aSgn * aSpan * k / aNbOn;
++        if (offRolling(C3Q->Value(pB)) >= 0.)
++        {
++          aFound = true;
++        }
++        else
++        {
++          pA = pB;
++        }
++      }
++      anOk = anOk && aFound;
++      for (int i = 0; i < 60 && anOk; i++)
++      {
++        const double p = 0.5 * (pA + pB);
++        (offRolling(C3Q->Value(p)) < 0. ? pA : pB) = p;
++      }
++      pQt = 0.5 * (pA + pB);
++      aQt = C3Q->Value(pQt);
++    }
++    // T's end: from E to Qt, across T's surface, where it leaves the rolling.
++    if (anOk)
++    {
++      const gp_Pnt2d uvE0 = PcEs->Value(TEi.Parameter(fT));
++      const gp_Pnt2d uvQ0 = PcQs->Value(pEnd);
++      const gp_Pnt2d uvQ1 = PcQs->Value(pQt);
++      gp_Pnt2d       aPnt;
++      gp_Vec2d       aW, aQ;
++      PcEs->D1(TEi.Parameter(fT), aPnt, aW);
++      PcQs->D1(pEnd, aPnt, aQ);
++      aW *= aSgn;
++      aQ *= aSgn;
++      const double aMuMax = 3. * std::abs(pQt - pEnd);
++      aTEndUV(1)          = uvE0;
++      aTEnd(1)            = STs->Value(uvE0.X(), uvE0.Y());
++      aTEndUV(aNbOn + 1)  = uvQ1;
++      aTEnd(aNbOn + 1)    = STs->Value(uvQ1.X(), uvQ1.Y());
++      anOk                = aTEnd(1).Distance(cE.Point()) <= aTol && aTEnd(aNbOn + 1).Distance(aQt) <= aTol;
++      for (int k = 1; k < aNbOn && anOk; k++)
++      {
++        const double   l = double(k) / aNbOn;
++        const gp_Pnt2d b((1. - l) * uvE0.X() + l * uvQ0.X(), (1. - l) * uvE0.Y() + l * uvQ0.Y());
++        const gp_Vec2d a = aW * (1. - l) + aQ * l;
++        const auto     at = [&](const double mu) {
++          return gp_Pnt2d(b.X() + mu * a.X(), b.Y() + mu * a.Y());
++        };
++        const auto off = [&](const double mu) {
++          const gp_Pnt2d uv = at(mu);
++          return offRolling(STs->Value(uv.X(), uv.Y()));
++        };
++        double mA = 0., mB = aMuMax;
++        anOk      = off(0.) < 0. && off(mB) > 0.;
++        for (int i = 0; i < 60 && anOk; i++)
++        {
++          const double mu = 0.5 * (mA + mB);
++          (off(mu) < 0. ? mA : mB) = mu;
++        }
++        aTEndUV(k + 1) = at(0.5 * (mA + mB));
++        aTEnd(k + 1)   = STs->Value(aTEndUV(k + 1).X(), aTEndUV(k + 1).Y());
++      }
++    }
++    // On T's face, from M to Qt: where the rolling crosses it.
++    if (anOk)
++    {
++      GeomAPI_ProjectPointOnCurve aProj(aQt, aRoll.Path, 0., aRoll.End);
++      anOk = aProj.NbPoints() > 0 && std::abs(aProj.LowerDistance() - R) <= aTol;
++      const double sQ = anOk ? aProj.LowerDistanceParameter() : 0.;
++      aOnC(1)         = aRoll.OnS1->Value(aRoll.End);
++      aOnC(aNbOn + 1) = aQt;
++      for (int k = 1; k < aNbOn && anOk; k++)
++      {
++        const double s  = aRoll.End + (sQ - aRoll.End) * k / aNbOn;
++        const gp_Pnt c  = aRoll.Path->Value(s);
++        gp_Vec       u(c, aRoll.OnS1->Value(s)), w(c, aRoll.OnS2->Value(s));
++        const double aw = u.Angle(w);
++        u.Normalize();
++        w -= u * w.Dot(u);
++        anOk = w.Magnitude() > gp::Resolution();
++        if (!anOk)
++        {
++          break;
++        }
++        w.Normalize();
++        const auto at = [&](const double al) {
++          return c.Translated(u * (R * std::cos(al)) + w * (R * std::sin(al)));
++        };
++        // (The first crossing from the contact with K's face: the arc goes
++        // on through T's face, and may come back to its side.)
++        double gA = 0.;
++        anOk      = ChFi3d_SignedDistance(SCf, at(0.), gA) && gA != 0.;
++        double aA = 0., aB = 0.;
++        bool   aCross = false;
++        for (int j = 1; j <= 64 && anOk && !aCross; j++)
++        {
++          double g = 0.;
++          aB       = aw * j / 64.;
++          anOk     = ChFi3d_SignedDistance(SCf, at(aB), g);
++          aCross   = g * gA < 0.;
++          if (!aCross)
++          {
++            aA = aB;
++          }
++        }
++        anOk = anOk && aCross;
++        for (int i = 0; i < 60 && anOk; i++)
++        {
++          const double al = 0.5 * (aA + aB);
++          double       g  = 0.;
++          anOk            = ChFi3d_SignedDistance(SCf, at(al), g);
++          (g * gA > 0. ? aA : aB) = al;
++        }
++        aOnC(k + 1) = at(0.5 * (aA + aB));
++      }
++    }
++    // The rolling's surface: arcs of R about the centres from one contact
++    // to the other; every corner of the patch on it.
++    if (anOk)
++    {
++      GeomFill_Pipe aPipe(aRoll.Path, aRoll.OnS1, aRoll.OnS2, R);
++      aPipe.Perform(tolapp3d, false, GeomAbs_C2, 11, 30);
++      aRolledPatch = aPipe.Surface();
++      anOk         = !aRolledPatch.IsNull() && aPipe.ErrorOnSurf() <= tolapp3d;
++      const gp_Pnt aOn[5] = {cE.Point(), cQp.Point(), aOnC(1), aQt, aTEnd(aNbOn / 2 + 1)};
++      for (int c = 0; c < 5 && anOk; c++)
++      {
++        GeomAPI_ProjectPointOnSurf aProj(aOn[c], aRolledPatch);
++        anOk = aProj.IsDone() && aProj.NbPoints() > 0 && aProj.LowerDistance() <= 10. * tolapp3d;
++      }
++    }
++    // The curves: through the points found, in their chord lengths; on a
++    // face, its points' parameters, each near the one before, interpolated
++    // in the same parameters.
++    const auto onTheFace = [&](const TopoDS_Face&                              F,
++                               const NCollection_Array1<gp_Pnt>&               Pts,
++                               const occ::handle<NCollection_HArray1<double>>& Prm,
++                               const gp_Pnt2d&                                 Near,
++                               occ::handle<Geom2d_Curve>&                      Pc) {
++      NCollection_Array1<gp_Pnt2d> aUVs(1, Pts.Length());
++      gp_Pnt2d                     aNear = Near;
++      for (int i = 1; i <= Pts.Length(); i++)
++      {
++        if (!ChFi3d_ParamsOnFace(F, Pts(i), aTol, &aNear, aUVs(i)))
++        {
++          return false;
++        }
++        aNear = aUVs(i);
++      }
++      Pc = ChFi3d_Through(aUVs, Prm);
++      return !Pc.IsNull();
++    };
++    if (anOk)
++    {
++      // T's end, from its side 1 to its side 2.
++      NCollection_Array1<gp_Pnt>   aT3(1, aNbOn + 1);
++      NCollection_Array1<gp_Pnt2d> aT2(1, aNbOn + 1);
++      for (int i = 1; i <= aNbOn + 1; i++)
++      {
++        const int j = sTe == 1 ? i : aNbOn + 2 - i;
++        aT3(i)      = aTEnd(j);
++        aT2(i)      = aTEndUV(j);
++      }
++      const occ::handle<NCollection_HArray1<double>> aPrmT = ChFi3d_ChordParams(aT3);
++      aRolledC3[0]                                    = ChFi3d_Through(aT3, aPrmT);
++      aRolledPc[0]                                    = ChFi3d_Through(aT2, aPrmT);
++      aRolledEnd[0]                                   = aPrmT->Value(aNbOn + 1);
++      // On K's face, Qp to M: the rolling's contact.
++      NCollection_Array1<gp_Pnt>               aP3(1, aNbOn + 1);
++      occ::handle<NCollection_HArray1<double>> aPrmP = new NCollection_HArray1<double>(1, aNbOn + 1);
++      for (int i = 1; i <= aNbOn + 1; i++)
++      {
++        aPrmP->SetValue(i, aRoll.End * (i - 1) / aNbOn);
++        aP3(i) = aRoll.OnS1->Value(aPrmP->Value(i));
++      }
++      aRolledC3[1]  = new Geom_TrimmedCurve(aRoll.OnS1, 0., aRoll.End);
++      aRolledEnd[1] = aRoll.End;
++      // On T's face, M to Qt.
++      const occ::handle<NCollection_HArray1<double>> aPrmC = ChFi3d_ChordParams(aOnC);
++      aRolledC3[2]                                    = ChFi3d_Through(aOnC, aPrmC);
++      aRolledEnd[2]                                   = aPrmC->Value(aNbOn + 1);
++      const occ::handle<Geom2d_Curve> aPcPf = dK->Interference(sKp).PCurveOnFace();
++      gp_Pnt2d                        uvMr;
++      const gp_Pnt2d                  uvQr = PcQf->Value(pQt);
++      anOk = !aRolledC3[0].IsNull() && !aRolledPc[0].IsNull() && !aRolledC3[2].IsNull() && !aPcPf.IsNull()
++             && onTheFace(FP, aP3, aPrmP, aPcPf->Value(dK->Interference(sKp).Parameter(fK)), aRolledPc[1])
++             && ChFi3d_ParamsOnFace(FC, aOnC(1), aTol, &uvQr, uvMr) && onTheFace(FC, aOnC, aPrmC, uvMr, aRolledPc[2]);
++      if (anOk)
++      {
++        aRolledTol[0] = ChFi3d_Apart(aRolledC3[0], aRolledPc[0], STs, 0., aRolledEnd[0]);
++        aRolledTol[1] = ChFi3d_Apart(aRolledC3[1], aRolledPc[1], SPf, 0., aRolledEnd[1]);
++        aRolledTol[2] = ChFi3d_Apart(aRolledC3[2], aRolledPc[2], SCf, 0., aRolledEnd[2]);
++        anOk          = std::max(std::max(aRolledTol[0], aRolledTol[1]), aRolledTol[2]) <= aTol;
++      }
++    }
++    aRolled = anOk;
++  }
++  catch (Standard_Failure const& anException)
++  {
++    if (!ChFi3d_IsComputationFailure(anException))
++    {
++      throw;
++    }
++    aRolled = false;
++  }
++
++  // M: the point of that edge where the patch meets it: where the rolling's
++  // contact reaches it; else the one nearest to the ball's two contacts
++  // (the middle between them), away from the vertex.
 +  double                        uM = 0.;
 +  gp_Pnt                        M;
++  if (aRolled)
++  {
++    double                        aF = 0., aL = 0.;
++    const occ::handle<Geom_Curve> aMitre = BRep_Tool::Curve(Em, aF, aL);
++    M                                    = aRoll.OnS1->Value(aRoll.End);
++    GeomAPI_ProjectPointOnCurve aProj(M, aMitre, aF, aL);
++    aRolled = aProj.NbPoints() > 0 && aProj.LowerDistance() <= aTol;
++    if (aRolled)
++    {
++      uM = aProj.LowerDistanceParameter();
++      M  = aProj.NearestPoint();
++    }
++  }
++  if (!aRolled)
 +  {
 +    double                        aF = 0., aL = 0.;
 +    const occ::handle<Geom_Curve> aMitre = BRep_Tool::Curve(Em, aF, aL);
@@ -401,36 +1065,41 @@ index ce2ede35..5a294f33 100644
 +  const gp_Pnt2d uvKE = KE.PCurveOnSurf()->Value(KE.Parameter(fK));
 +  const gp_Pnt2d uvKQ = KQ.PCurveOnSurf()->Value(KQ.Parameter(fK));
 +  const gp_Pnt2d uvTE = TE.PCurveOnSurf()->Value(TE.Parameter(fT));
-+  const gp_Pnt2d uvTQ = TQ.PCurveOnSurf()->Value(TQ.Parameter(fT));
++  // (T's end on its face: Qt where the rolling closes the corner, else Qc.)
++  const double   pTc  = aRolled ? pQt : TQ.Parameter(fT);
++  const gp_Pnt2d uvTQ = TQ.PCurveOnSurf()->Value(pTc);
 +  gp_Pnt2d       uvPQ, uvPM, uvCQ, uvCM;
 +  if (KQ.PCurveOnFace().IsNull() || TQ.PCurveOnFace().IsNull())
 +  {
 +    return false;
 +  }
 +  uvPQ = KQ.PCurveOnFace()->Value(KQ.Parameter(fK));
-+  uvCQ = TQ.PCurveOnFace()->Value(TQ.Parameter(fT));
++  uvCQ = TQ.PCurveOnFace()->Value(pTc);
 +  if (!ChFi3d_ParamsOnFace(FP, M, aTol, &uvPQ, uvPM) || !ChFi3d_ParamsOnFace(FC, M, aTol, &uvCQ, uvCM))
 +  {
 +    return false;
 +  }
 +
-+  // The patch: tangent to K's piece along its end (E to Qp), to K's face
-+  // from Qp to M, to T's face from M to Qc and to T's piece along its end
-+  // (Qc to E).
-+  occ::handle<Geom_Surface> aPatch;
++  // The patch: the rolling (mitcad#4932); else tangent to K's piece along
++  // its end (E to Qp), to K's face from Qp to M, to T's face from M to Qc
++  // and to T's piece along its end (Qc to E).
++  occ::handle<Geom_Surface> aPatch = aRolledPatch;
 +  occ::handle<Geom2d_Curve> aPcP, aPcC;
 +  try
 +  {
 +    OCC_CATCH_SIGNALS
-+    occ::handle<BRepAdaptor_Surface> HP = new BRepAdaptor_Surface(FP);
-+    occ::handle<BRepAdaptor_Surface> HC = new BRepAdaptor_Surface(FC);
-+    occ::handle<GeomFill_Boundary>   B1 = ChFi3d_mkbound(SK, uvKE, uvKQ, tolapp3d, 2.e-4);
-+    occ::handle<GeomFill_Boundary>   B2 = ChFi3d_mkbound(HP, aPcP, uvPQ, uvPM, tolapp3d, 2.e-4);
-+    occ::handle<GeomFill_Boundary>   B3 = ChFi3d_mkbound(HC, aPcC, uvCQ, uvCM, tolapp3d, 2.e-4);
-+    occ::handle<GeomFill_Boundary>   B4 = ChFi3d_mkbound(ST, uvTE, uvTQ, tolapp3d, 2.e-4);
-+    GeomFill_ConstrainedFilling      aFill(8, 20);
-+    aFill.Init(B1, B2, B3, B4, false);
-+    aPatch = aFill.Surface();
++    if (!aRolled)
++    {
++      occ::handle<BRepAdaptor_Surface> HP = new BRepAdaptor_Surface(FP);
++      occ::handle<BRepAdaptor_Surface> HC = new BRepAdaptor_Surface(FC);
++      occ::handle<GeomFill_Boundary>   B1 = ChFi3d_mkbound(SK, uvKE, uvKQ, tolapp3d, 2.e-4);
++      occ::handle<GeomFill_Boundary>   B2 = ChFi3d_mkbound(HP, aPcP, uvPQ, uvPM, tolapp3d, 2.e-4);
++      occ::handle<GeomFill_Boundary>   B3 = ChFi3d_mkbound(HC, aPcC, uvCQ, uvCM, tolapp3d, 2.e-4);
++      occ::handle<GeomFill_Boundary>   B4 = ChFi3d_mkbound(ST, uvTE, uvTQ, tolapp3d, 2.e-4);
++      GeomFill_ConstrainedFilling      aFill(8, 20);
++      aFill.Init(B1, B2, B3, B4, false);
++      aPatch = aFill.Surface();
++    }
 +  }
 +  catch (Standard_Failure const& anException)
 +  {
@@ -448,7 +1117,7 @@ index ce2ede35..5a294f33 100644
 +  // The patch's corners.
 +  gp_Pnt2d uvE, uvQp, uvM, uvQc;
 +  {
-+    const gp_Pnt Pc[4] = {cE.Point(), cQp.Point(), M, cQc.Point()};
++    const gp_Pnt Pc[4] = {cE.Point(), cQp.Point(), M, aRolled ? aQt : cQc.Point()};
 +    gp_Pnt2d*    Uc[4] = {&uvE, &uvQp, &uvM, &uvQc};
 +    for (int c = 0; c < 4; c++)
 +    {
@@ -525,14 +1194,33 @@ index ce2ede35..5a294f33 100644
 +    // K's end.
 +    ChFi3d_ComputeArete(kE1 ? cE : cQp, kE1 ? uvKE : uvKQ, kE1 ? cQp : cE, kE1 ? uvKQ : uvKE, SK, C3K, PcK, dK0, dK1,
 +                        tolapp3d, tol2d, tK, 0);
-+    // T's end.
-+    ChFi3d_ComputeArete(tE1 ? cE : cQc, tE1 ? uvTE : uvTQ, tE1 ? cQc : cE, tE1 ? uvTQ : uvTE, ST, C3T, PcT, dT0, dT1,
-+                        tolapp3d, tol2d, tT, 0);
-+    // On K's face, Qp to M.
-+    ChFi3d_ComputeArete(cQp, uvPQ, cM, uvPM, BRep_Tool::Surface(FP), C3P, PcFP, dP0, dP1, tolapp3d, tol2d, tP, 0);
-+    // On T's face, M to Qc.
-+    ChFi3d_ComputeArete(cM, uvCM, cQc, uvCQ, BRep_Tool::Surface(FC), C3C, PcFC, dC0, dC1, tolapp3d, tol2d, tC, 0);
-+    aCurves = !C3K.IsNull() && !C3T.IsNull() && !C3P.IsNull() && !C3C.IsNull() && onThePatch(C3K, dK0, dK1, PcKp, tK)
++    if (aRolled)
++    {
++      // (The rolling's, found with it.)
++      C3T = aRolledC3[0];
++      C3P = aRolledC3[1];
++      C3C = aRolledC3[2];
++      PcT  = aRolledPc[0];
++      PcFP = aRolledPc[1];
++      PcFC = aRolledPc[2];
++      dT1  = aRolledEnd[0];
++      dP1  = aRolledEnd[1];
++      dC1  = aRolledEnd[2];
++      tT   = std::max(tT, aRolledTol[0]);
++      tP   = std::max(tP, aRolledTol[1]);
++      tC   = std::max(tC, aRolledTol[2]);
++    }
++    else
++    {
++      // T's end.
++      ChFi3d_ComputeArete(tE1 ? cE : cQc, tE1 ? uvTE : uvTQ, tE1 ? cQc : cE, tE1 ? uvTQ : uvTE, ST, C3T, PcT, dT0, dT1,
++                          tolapp3d, tol2d, tT, 0);
++      // On K's face, Qp to M.
++      ChFi3d_ComputeArete(cQp, uvPQ, cM, uvPM, BRep_Tool::Surface(FP), C3P, PcFP, dP0, dP1, tolapp3d, tol2d, tP, 0);
++      // On T's face, M to Qc.
++      ChFi3d_ComputeArete(cM, uvCM, cQc, uvCQ, BRep_Tool::Surface(FC), C3C, PcFC, dC0, dC1, tolapp3d, tol2d, tC, 0);
++    }
++    aCurves =!C3K.IsNull() && !C3T.IsNull() && !C3P.IsNull() && !C3C.IsNull() && onThePatch(C3K, dK0, dK1, PcKp, tK)
 +              && onThePatch(C3T, dT0, dT1, PcTp, tT) && onThePatch(C3P, dP0, dP1, PcPp, tP)
 +              && onThePatch(C3C, dC0, dC1, PcCp, tC);
 +  }
@@ -595,7 +1283,18 @@ index ce2ede35..5a294f33 100644
 +  }
 +  const int iE  = ChFi3d_IndexPointInDS(cE, DStr);
 +  const int iQp = ChFi3d_IndexPointInDS(cQp, DStr);
-+  const int iQc = ChFi3d_IndexPointInDS(cQc, DStr);
++  // (Where the rolling closes the corner, mitcad#4932: T runs on to Qt on
++  // its face, its contact there and its end point moved on.)
++  if (aRolled)
++  {
++    dT->ChangeInterference(sTc).SetParameter(pQt, fT);
++    ChFiDS_CommonPoint& aVt = dT->ChangeVertex(fT, sTc);
++    aVt.Reset();
++    aVt.SetPoint(aQt);
++    aVt.SetTolerance(std::max(tT, tC));
++  }
++  const int iQc = aRolled ? DStr.AddPoint(TopOpeBRepDS_Point(aQt, std::max(tT, tC)))
++                          : ChFi3d_IndexPointInDS(cQc, DStr);
 +  const int iM  = DStr.AddPoint(TopOpeBRepDS_Point(M, std::max(tP, tC)));
 +
 +  // The patch.
@@ -629,7 +1328,8 @@ index ce2ede35..5a294f33 100644
 +                         const occ::handle<Geom2d_Curve>&    PcPatch,
 +                         const gp_Pnt2d&                     a,
 +                         const gp_Pnt2d&                     b,
-+                         const int                           SurfS) {
++                         const int                           SurfS,
++                         const bool                          theTangent) {
 +    const int Ic = DStr.AddCurve(TopOpeBRepDS_Curve(C3, t));
 +    const int i1 = sE == 1 ? iE : iOther, i2 = sE == 1 ? iOther : iE;
 +    DStr.ChangeCurveInterferences(Ic).Append(ChFi3d_FilPointInDS(TopAbs_FORWARD, Ic, i1, p0));
@@ -641,13 +1341,16 @@ index ce2ede35..5a294f33 100644
 +    S->ChangePCurve(isFirst) = PcS;
 +    S->SetOrientation(TopAbs_FORWARD, isFirst);
 +    DStr.ChangeSurfaceInterferences(Isurf).Append(ChFi3d_FilCurveInDS(Ic, Isurf, PcPatch, onPatch(a, b)));
-+    aReg.SetCurve(Ic);
-+    aReg.SetS1(Isurf, false);
-+    aReg.SetS2(SurfS, false);
-+    myRegul.Append(aReg);
++    if (theTangent)
++    {
++      aReg.SetCurve(Ic);
++      aReg.SetS1(Isurf, false);
++      aReg.SetS2(SurfS, false);
++      myRegul.Append(aReg);
++    }
 +  };
-+  endOf(St[kK], fK, sKy, iQp, C3K, tK, dK0, dK1, PcK, PcKp, kE1 ? uvE : uvQp, kE1 ? uvQp : uvE, dK->Surf());
-+  endOf(St[kT], fT, sTe, iQc, C3T, tT, dT0, dT1, PcT, PcTp, tE1 ? uvE : uvQc, tE1 ? uvQc : uvE, dT->Surf());
++  endOf(St[kK], fK, sKy, iQp, C3K, tK, dK0, dK1, PcK, PcKp, kE1 ? uvE : uvQp, kE1 ? uvQp : uvE, dK->Surf(), true);
++  endOf(St[kT], fT, sTe, iQc, C3T, tT, dT0, dT1, PcT, PcTp, tE1 ? uvE : uvQc, tE1 ? uvQc : uvE, dT->Surf(), !aRolled);
 +
 +  // The curves on the faces: they go on from the stripes' contacts.
 +  const auto onFace = [&](const occ::handle<Geom_Curve>&   C3,
@@ -661,16 +1364,20 @@ index ce2ede35..5a294f33 100644
 +                          const TopAbs_Orientation         orF,
 +                          const occ::handle<Geom2d_Curve>& PcPatch,
 +                          const gp_Pnt2d&                  a,
-+                          const gp_Pnt2d&                  b) {
++                          const gp_Pnt2d&                  b,
++                          const bool                       theTangent) {
 +    const int Ic = DStr.AddCurve(TopOpeBRepDS_Curve(C3, t));
 +    DStr.ChangeCurveInterferences(Ic).Append(ChFi3d_FilPointInDS(TopAbs_FORWARD, Ic, i1, p0));
 +    DStr.ChangeCurveInterferences(Ic).Append(ChFi3d_FilPointInDS(TopAbs_REVERSED, Ic, i2, p1));
 +    DStr.ChangeShapeInterferences(iF).Append(ChFi3d_FilCurveInDS(Ic, iF, PcF, orF));
 +    DStr.ChangeSurfaceInterferences(Isurf).Append(ChFi3d_FilCurveInDS(Ic, Isurf, PcPatch, onPatch(a, b)));
-+    aReg.SetCurve(Ic);
-+    aReg.SetS1(Isurf, false);
-+    aReg.SetS2(iF);
-+    myRegul.Append(aReg);
++    if (theTangent)
++    {
++      aReg.SetCurve(Ic);
++      aReg.SetS1(Isurf, false);
++      aReg.SetS2(iF);
++      myRegul.Append(aReg);
++    }
 +  };
 +  // (From Qp to M: on from K's contact where K ends at its last section, back
 +  // from it where at its first; from M to Qc: on to T's contact where T ends
@@ -694,8 +1401,8 @@ index ce2ede35..5a294f33 100644
 +    }
 +  }
 +  const TopAbs_Orientation trC = TQ.Transition();
-+  onFace(C3P, tP, iQp, iM, dP0, dP1, iP, PcFP, fK ? TopAbs::Reverse(trP) : trP, PcPp, uvQp, uvM);
-+  onFace(C3C, tC, iM, iQc, dC0, dC1, iC, PcFC, fT ? trC : TopAbs::Reverse(trC), PcCp, uvM, uvQc);
++  onFace(C3P, tP, iQp, iM, dP0, dP1, iP, PcFP, fK ? TopAbs::Reverse(trP) : trP, PcPp, uvQp, uvM, true);
++  onFace(C3C, tC, iM, iQc, dC0, dC1, iC, PcFC, fT ? trC : TopAbs::Reverse(trC), PcCp, uvM, uvQc, !aRolled);
 +
 +  // The edge between the faces: from M on.
 +  {

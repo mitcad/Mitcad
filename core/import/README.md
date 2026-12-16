@@ -147,7 +147,12 @@ beside its modules, run with `cargo test -p mitcad-import-replay`
 (`core.import-replay`). Those of the `.f3d` import are
 in `src/tests/`: `src/tests.rs` only declares the modules, `support.rs`
 holds the test kernel and the builders several of them share, and every
-other module holds the tests of one topic. The corpus tests of the other
+other module holds the tests of one topic. A test that compares two whole
+reports compares them through `support.rs`'s `unmeasured_report`
+(`unmeasured` for a part of one): without the times the import measured
+(`seconds`, `evaluated_seconds` and any later `…_seconds`), which differ
+by a hundredth of a second between two imports now and then (mitcad#5060).
+The corpus tests of the other
 formats are described with them: [FreeCAD](../import-fcstd/docs/freecad.md#tests),
 [.ipt](docs/ipt.md#corpus-test), [.iam](docs/iam.md#iam-corpus-test).
 

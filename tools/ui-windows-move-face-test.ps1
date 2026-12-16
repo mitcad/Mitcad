@@ -50,7 +50,7 @@ Set-Content -Encoding ascii $json (@'
 ]
 '@).Replace('RECT', $r)
 $design = Join-Path $work 'block.mitcad'
-$output = & $cli run $json --save $design 2>&1
+$output = Ui-Run $cli run $json --save $design
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: $($output -join ' / ')" }
 
 # The volume after a change: the last "Body Body1 (F2.b0): volume <from> -> <v> mm3".

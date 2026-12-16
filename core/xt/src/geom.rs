@@ -1223,6 +1223,18 @@ pub(crate) enum SurfaceData {
 }
 
 impl SurfaceData {
+    /// The point and first and second derivatives at (u, v) of a B-surface
+    /// within its ranges ([`NurbsSurface::derivatives`]) and of a plane,
+    /// cylinder, cone, sphere or torus in closed form; None for other kinds
+    /// ([`Eval::surface_derivatives`] on the data looked up once: a foot's
+    /// search takes them at each of its steps, mitcad#4693).
+    pub(crate) fn derivatives(&self, u: f64, v: f64) -> Option<SurfaceDerivatives> {
+        match self {
+            SurfaceData::BSurface(n) => n.derivatives(u, v),
+            data => data.analytic_derivatives(u, v),
+        }
+    }
+
     /// The point of a plane, cylinder, cone, sphere or torus at (u, v), in
     /// the arithmetic of [`Eval::surface_point`]; None for other kinds.
     fn analytic_point(&self, u: f64, v: f64) -> Option<[f64; 3]> {
@@ -1654,10 +1666,7 @@ impl<'a> Eval<'a> {
         u: f64,
         v: f64,
     ) -> Option<SurfaceDerivatives> {
-        match &*self.surface_data(surface)? {
-            SurfaceData::BSurface(n) => n.derivatives(u, v),
-            data => data.analytic_derivatives(u, v),
-        }
+        self.surface_data(surface)?.derivatives(u, v)
     }
 
     /// The natural unit normal (du x dv) of a surface node: a B-surface's

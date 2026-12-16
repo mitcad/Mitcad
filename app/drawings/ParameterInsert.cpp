@@ -132,6 +132,21 @@ QList<PropertyEntry> titleBlockPropertyEntries(const QStringList& own) {
   return out;
 }
 
+QList<PropertyEntry> notePropertyEntries() {
+  // The component's values worked out (the model's COMPUTED_KEYS of a
+  // component) and its standing rows, as the user guide's "Parameters in
+  // texts" lists them.
+  return {
+      {QStringLiteral("Mass"), QObject::tr("The mass, with the components below it")},
+      {QStringLiteral("Volume"), QObject::tr("The volume, with the components below it")},
+      {QStringLiteral("Area"), QObject::tr("The surface area, with the components below it")},
+      {QStringLiteral("Thickness"), QObject::tr("A sheet metal component's thickness")},
+      {QStringLiteral("Length"), QObject::tr("A library or BUILD part's length")},
+      {QStringLiteral("Kind"), QObject::tr("What kind of component it is")},
+      {QStringLiteral("Part number"), QObject::tr("The property Part number")},
+      {QStringLiteral("Description"), QObject::tr("The property Description")}};
+}
+
 std::optional<QString> askProperty(QWidget* parent, const QList<PropertyEntry>& properties) {
   QDialog dialog(parent);
   dialog.setWindowTitle(QObject::tr("Insert Property"));
@@ -328,16 +343,41 @@ void addInsertParameter(QLineEdit* edit, ParameterList parameters, std::function
       });
 }
 
-void addInsertParameter(QPlainTextEdit* edit, ParameterList parameters) {
+void addInsertParameter(QPlainTextEdit* edit, ParameterList parameters, PropertyList properties) {
   edit->setContextMenuPolicy(Qt::CustomContextMenu);
   QObject::connect(
-      edit, &QWidget::customContextMenuRequested, edit, [edit, parameters = std::move(parameters)](const QPoint& at) {
+      edit, &QWidget::customContextMenuRequested, edit,
+      [edit, parameters = std::move(parameters), properties = std::move(properties)](const QPoint& at) {
         const std::unique_ptr<QMenu> menu(edit->createStandardContextMenu());
-        QAction* insert = addInsertAction(menu.get(), edit->isEnabled() && !edit->isReadOnly());
+        const bool editable = edit->isEnabled() && !edit->isReadOnly();
+        QAction* insert = addInsertAction(menu.get(), editable);
+        // Insert Property… beside it (a note's, mitcad#5049).
+        QAction* property = nullptr;
+        if (properties) {
+          property = menu->addAction(QObject::tr("Insert Pr&operty…"));
+          property->setObjectName(QStringLiteral("insertProperty"));
+          property->setEnabled(editable);
+        }
         qDebug().noquote() << QStringLiteral("Insert Parameter menu: %1").arg(fieldName(edit));
         const QPointer<QPlainTextEdit> alive(edit);
         // A scroll area's menu position is its viewport's.
         QAction* chosen = execMenu(menu.get(), edit->viewport()->mapToGlobal(at));
+        if (alive && chosen != nullptr && chosen == property) {
+          QTimer::singleShot(0, edit, [edit, properties] {
+            const QPointer<QPlainTextEdit> field(edit);
+            const std::optional<QString> name = askProperty(edit->window(), properties());
+            if (!field || !name) {
+              return;
+            }
+            const QString reference = QLatin1Char('{') + *name + QLatin1Char('}');
+            edit->setFocus(Qt::OtherFocusReason);
+            QTextCursor cursor = edit->textCursor();
+            cursor.insertText(reference);
+            edit->setTextCursor(cursor);
+            qDebug().noquote() << QStringLiteral("Property inserted in %1: %2").arg(fieldName(edit), reference);
+          });
+          return;
+        }
         if (!alive || chosen == nullptr || chosen != insert) {
           return;
         }

@@ -156,3 +156,16 @@ mod shared_sheets_4828_tests;
 // Own decimals of number and quantity properties and the design's
 // Thousands separator (mitcad#4791).
 mod property_formats_4791_tests;
+
+// Drawing notes and texts fill in the properties a title block field
+// takes, of the component they are about (mitcad#5049).
+mod note_properties_5049_tests;
+
+// A revision table added to a template without one in Edit Title Block,
+// its columns' headings and widths, and Import Template… keeping a
+// drawing's own (mitcad#5159).
+mod revision_table_5159_tests;
+
+// Fractional inches, alternate units and architectural scales on drawings
+// (mitcad#5022).
+mod fractional_inches_5022_tests;

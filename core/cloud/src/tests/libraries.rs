@@ -238,7 +238,7 @@ fn blob_reads(fake: &FakeService) -> usize {
 #[test]
 fn a_version_fetched_before_comes_from_the_cache() {
     let fake = FakeService::start(seeded_libraries());
-    let cache = scratch("library-fetch-cache").join("libraries");
+    let cache = scratch("library-fetch-cache").within("libraries");
     let fetch = |version: Option<&str>| {
         let mut command = json!({"cmd": "community_library_fetch", "service": fake.address,
                                  "library": "example-bolts", "cache": cache.to_string_lossy()});
@@ -383,7 +383,7 @@ fn a_preview_is_sent_again_only_when_it_changed() {
 #[test]
 fn a_newer_version_is_got_beside_the_kept_one() {
     let fake = FakeService::start(seeded_library_versions());
-    let cache = scratch("library-versions-cache").join("libraries");
+    let cache = scratch("library-versions-cache").within("libraries");
     let fetch = |version: Option<&str>| {
         let mut command = json!({"cmd": "community_library_fetch", "service": fake.address,
                                  "library": "example-bolts", "cache": cache.to_string_lossy()});

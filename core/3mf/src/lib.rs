@@ -27,8 +27,13 @@
 //! the model and of each part's mesh object, and more files of the
 //! package ([`Model::files`]); [`read_package`] reads them back without
 //! the geometry.
+//!
+//! A slicer's per-triangle painting (mitcad#4406, [`paint`]): support
+//! enforcers and blockers, filaments, as attributes of the triangles
+//! ([`Mesh::triangle_paint`]).
 
 mod package;
+pub mod paint;
 mod read;
 mod write;
 
@@ -76,6 +81,21 @@ pub struct Mesh {
     /// triangle. [`write`] writes them as the triangles' base materials
     /// (their `pid` and `p1`), [`read`] reads them back.
     pub triangle_colors: Vec<Option<[f64; 3]>>,
+    /// A slicer's paintings of the triangles (mitcad#4406, [`paint`]):
+    /// each an attribute of the `<triangle>` with its value per triangle
+    /// (empty: not painted, no attribute). Empty when there is none.
+    /// [`write`] writes each, [`read`] reads back those [`paint`] names.
+    pub triangle_paint: Vec<TrianglePaint>,
+}
+
+/// A slicer's painting of a mesh's triangles (mitcad#4406): the
+/// attribute's name (`paint_supports`, `slic3rpe:custom_supports`; a
+/// prefix needs its namespace in [`Model::namespaces`]) and one value per
+/// triangle, empty where the triangle is not painted.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TrianglePaint {
+    pub attribute: String,
+    pub values: Vec<String>,
 }
 
 impl Mesh {
@@ -103,6 +123,8 @@ impl Mesh {
                 .map(|&[a, b, c]| if mirrored { [a, c, b] } else { [a, b, c] })
                 .collect(),
             triangle_colors: self.triangle_colors.clone(),
+            // Each triangle whole in one state: turned round, the same.
+            triangle_paint: self.triangle_paint.clone(),
         }
     }
 

@@ -137,6 +137,14 @@ void hoverTextTests() {
                                      {QStringLiteral("name"), QStringLiteral("F7")}}};
   CHECK(noticeHoverText(QStringLiteral("3D sketch snap"), datum, 1) ==
         QStringLiteral("3D sketch snap: datum F7 (1 drawn)"));
+  // A sketch's Browser row (mitcad#4947): its notices' places and the whole
+  // sketch, where the row's occurrence places it.
+  const QJsonArray sketchRow = parsed(R"json({"places": [{"kind": "region", "sketch": "F3", "name": "r{c1}"},
+      {"kind": "sketch", "sketch": "F3"}, {"kind": "sketch", "sketch": "F5", "occurrence": "O1/O4"}]})json")
+                                   .value(QStringLiteral("places"))
+                                   .toArray();
+  CHECK(noticeHoverText(QStringLiteral("browser"), sketchRow, 3) ==
+        QStringLiteral("browser: region r{c1} of F3, sketch F3, sketch F5 at O1/O4 (3 drawn)"));
 }
 
 // The feature a message under the pointer gives (mitcad#1609): given

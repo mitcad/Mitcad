@@ -297,7 +297,7 @@ New-Item -ItemType Directory -Force $projects | Out-Null
 # The Projects panel lists the test's own projects, not the user's.
 $env:MITCAD_PROJECTS_DIR = $projects
 $project = Join-Path $projects 'Shop'
-$output = & $cli project create $project --author 'Windows Tester <windows@example.invalid>' --design base.mitcad 2>&1
+$output = Ui-Run $cli project create $project --author 'Windows Tester <windows@example.invalid>' --design base.mitcad
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli project create: $($output -join ' / ')" }
 Ui-StartApp 'sketch-origin-project' @('--open', (Join-Path $project 'base.mitcad'))
 Ui-ExpectLog 'base.mitcad' 'a design of the project opened'

@@ -24,6 +24,15 @@
 //!   apart from the other features' copies, goes in one operation where
 //!   that gives the same body and face names (mitcad#855,
 //!   [`Copying::together`]).
+//! - Optimized patterns of cuts and joins (mitcad#5012) move each separate
+//!   piece of a feature's tool (one slot of a two-slot extrusion) on its
+//!   own and leave out a piece's copy that does not fit: one that leaves a
+//!   face of the tool in the body where the original piece left none (a
+//!   slot's floor on a wall below the plate the original slot goes
+//!   through), or whose faces are bounded by another kind of body face
+//!   than the original piece's (a copy over the plate's edge, bounded by
+//!   the plate's side). The step is then applied again without those
+//!   copies ([`Copying::leave_out_misfits`]).
 //! - Patterns and mirrors of features among the features (patterns of
 //!   patterns, mitcad#4): their originals are repeated at every place the
 //!   pattern put them (its elements, the original's too), so a pattern of
@@ -54,7 +63,8 @@
 //! first: element = k1 + n1 · k2. The ids in .f3d designs (experiment K43)
 //! may differ; the import matches elements by transform.
 
-use std::collections::BTreeSet;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -73,12 +83,12 @@ use mitcad_vec3::{add, cross, dot, scale as scaled, sub};
 
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::{
-    BooleanOp, BooleanOutput, BooleanPiece, BoundingBox, Kernel, KernelError, ToolContact,
+    BooleanOp, BooleanOutput, BooleanPiece, BoundingBox, FaceInfo, Kernel, KernelError, ToolContact,
 };
 use crate::parameters::ParamId;
 use crate::recompute::Read;
-use crate::topo::{EdgeName, FaceName};
-use crate::transform::{Cell, Instance, Transform};
+use crate::topo::{EdgeName, FaceName, RoleKey};
+use crate::transform::{Cell, Instance, Transform, is_copy_role};
 
 /// What a pattern or a mirror repeats (`patternEntityType` in .f3d designs).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -111,7 +121,10 @@ pub enum ComputeOption {
     Identical,
     /// As Identical, but the fillets and chamfers among the features are
     /// copied as the faces the features made (`face_copy.rs`) instead
-    /// of being worked out again on each copy.
+    /// of being worked out again on each copy; a pattern's copy of a
+    /// piece of a cut's or join's tool that would leave a face of the tool
+    /// the original piece did not leave, or be bounded by another kind of
+    /// body face than the original piece, is left out (mitcad#5012).
     Optimized,
 }
 
@@ -3550,6 +3563,8 @@ fn repeat_inner_elements<K: Kernel>(
                 copied: &copied,
                 dressups: &dressups,
                 per_place: per_place.as_deref(),
+                left_out: RefCell::new(BTreeSet::new()),
+                fits: RefCell::new(BTreeMap::new()),
             };
             // A requested point is an explicit placement, never an optional
             // lattice element: report which target could not replay the group.
@@ -3723,6 +3738,45 @@ struct Copying<'a> {
     /// Each place's own elements (a scaled pattern of patterns,
     /// [`Scaling::per_place`]); None: every place at the pattern's.
     per_place: Option<&'a [Vec<Element>]>,
+    /// The copies of pieces of tools an optimized pattern leaves out
+    /// because they do not fit (mitcad#5012, [`Copying::leave_out_misfits`]),
+    /// by [`PieceCopy`].
+    left_out: RefCell<BTreeSet<PieceCopy>>,
+    /// Each feature's original pieces as [`original_fits`] judges them.
+    fits: RefCell<BTreeMap<FeatureUid, PieceFits>>,
+}
+
+/// A copy of a piece of a feature's tool (mitcad#5012): the feature, the
+/// place's copy number ([`Placed::index`]), the element's number and the
+/// piece's position among the tool's solids.
+type PieceCopy = (FeatureUid, u32, u32, usize);
+
+/// For each piece of a feature's tool (its solids, in their order), how the
+/// original piece fits the bodies the feature changed; None for a piece
+/// that cannot be judged (none of its faces found there).
+type PieceFits = Vec<Option<PieceFit>>;
+
+/// How an original piece of a feature's tool fits the bodies the feature
+/// changed (mitcad#5012, [`original_fits`]).
+#[derive(Debug, Clone)]
+struct PieceFit {
+    /// For each face of the piece (in the kernel's face order), whether
+    /// the feature left that face in the bodies.
+    left: Vec<bool>,
+    /// The kinds ([`face_kind`]) of the body faces the piece's faces are
+    /// bounded by there (a slot through a plate: the plate's top and
+    /// bottom faces); None where the kernel names no edges.
+    bounds: Option<BTreeSet<String>>,
+}
+
+/// The faces of the bodies after a pattern's step (mitcad#5012,
+/// [`Copying::leave_out_misfits`]).
+struct StepFaces {
+    /// Their names, whole ([`whole_name`]).
+    names: BTreeSet<String>,
+    /// For each face name, whole, the kinds of the body faces beside it
+    /// ([`add_neighbours`]); None where the kernel names no edges.
+    neighbours: Option<BTreeMap<String, BTreeSet<String>>>,
 }
 
 impl Copying<'_> {
@@ -3745,25 +3799,264 @@ impl Copying<'_> {
         // Runs of places in one operation, until one is not kept
         // (Copying::together).
         let mut runs = runs_enabled();
+        // An optimized pattern's copies of pieces that do not fit
+        // (mitcad#5012): the bodies before each step, to apply it again
+        // without them.
+        let fitting = self.leaves_out_misfits(ctx);
         while i < self.places.len() {
-            let run = self.cut_run(ctx, set, i)?;
-            if run > 1 {
-                self.cut_together(ctx, set, &self.places[i..i + run], elements)?;
-                i += run;
+            let saved = fitting.then(|| {
+                (
+                    set.clone(),
+                    ctx.next_body,
+                    ctx.pieces.clone(),
+                    ctx.warnings.len(),
+                )
+            });
+            let n = self.step(ctx, set, i, elements, &mut runs)?;
+            if let Some((bodies, next_body, pieces, warnings)) = saved
+                && self.leave_out_misfits(ctx, set, &bodies, i..i + n, elements)?
+            {
+                (*set, ctx.next_body, ctx.pieces) = (bodies, next_body, pieces);
+                ctx.warnings.truncate(warnings);
                 continue;
             }
-            if runs && let Together::Applied(n) = self.together(ctx, set, i, elements, &mut runs)? {
-                i += n;
-                continue;
-            }
-            let place = &self.places[i];
-            let own = self.elements_of(i, elements);
-            if !self.place(ctx, set, place, own)? && !own.is_empty() {
-                return Err(self.unreached(ctx, place));
-            }
-            i += 1;
+            i += n;
         }
         Ok(())
+    }
+
+    /// The places from `i` on that [`Copying::by_places`] applies in one
+    /// step: a run of cuts, a run of [`Copying::together`], or the place
+    /// alone. How many they are.
+    fn step<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        set: &mut BodySet<K::Shape>,
+        i: usize,
+        elements: &[Element],
+        runs: &mut bool,
+    ) -> Result<usize, String> {
+        let run = self.cut_run(ctx, set, i)?;
+        if run > 1 {
+            self.cut_together(ctx, set, &self.places[i..i + run], elements)?;
+            return Ok(run);
+        }
+        if *runs && let Together::Applied(n) = self.together(ctx, set, i, elements, runs)? {
+            return Ok(n);
+        }
+        let place = &self.places[i];
+        let own = self.elements_of(i, elements);
+        if !self.place(ctx, set, place, own)? && !own.is_empty() {
+            return Err(self.unreached(ctx, place));
+        }
+        Ok(1)
+    }
+
+    /// Whether the pattern leaves out the copies of pieces of its features'
+    /// tools that do not fit (mitcad#5012): an optimized Rectangular,
+    /// Circular or Path Pattern does; mirrors, scale patterns and Pattern
+    /// at Points keep every copy.
+    fn leaves_out_misfits<K: Kernel>(&self, ctx: &EvalContext<'_, K>) -> bool {
+        self.compute == ComputeOption::Optimized && leaves_out_coincident(ctx)
+    }
+
+    /// Whether the copies of the feature at `place`, which `operation`s,
+    /// are copies of the pieces of its tool that [`Copying::leave_out_misfits`]
+    /// judges: an optimized pattern's cut or join that is no fillet or
+    /// chamfer.
+    fn judges_pieces<K: Kernel>(
+        &self,
+        ctx: &EvalContext<'_, K>,
+        place: &Placed,
+        operation: Operation,
+    ) -> bool {
+        matches!(operation, Operation::Cut | Operation::Join)
+            && !self.dressups.contains(&place.feature)
+            && self.leaves_out_misfits(ctx)
+    }
+
+    /// The copies of the feature at `place` at the elements, its tool
+    /// `stored`, for the options that move the tool: [`moved_list`]; where
+    /// [`Copying::judges_pieces`], each piece of the tool moved on its own,
+    /// element after element, less the copies left out
+    /// ([`Copying::leave_out_misfits`]). Empty where every copy is left
+    /// out.
+    fn moved_pieces<K: Kernel>(
+        &self,
+        ctx: &EvalContext<'_, K>,
+        stored: &K::Shape,
+        place: &Placed,
+        elements: &[Element],
+        operation: Operation,
+    ) -> Result<Vec<K::Shape>, String> {
+        if !self.judges_pieces(ctx, place, operation) {
+            return moved_list(ctx, stored, &place.steps, elements);
+        }
+        let pieces = tool_pieces(ctx, stored);
+        let left_out = self.left_out.borrow();
+        let mut copies = Vec::with_capacity(elements.len() * pieces.len());
+        for element in elements {
+            for (k, piece) in pieces.iter().enumerate() {
+                if left_out.contains(&(place.feature, place.index, element.index, k)) {
+                    continue;
+                }
+                copies.push(placed_copy(
+                    ctx,
+                    piece,
+                    &place.steps,
+                    &element.transform,
+                    element.instance(ctx.uid),
+                    false,
+                )?);
+            }
+        }
+        Ok(copies)
+    }
+
+    /// After the places `range` were applied to `set` (from `before`):
+    /// leaves out the copies of pieces of their features' tools that do not
+    /// fit (mitcad#5012). A copy does not fit where it leaves in the bodies
+    /// a face of the piece that the original piece did not leave in the
+    /// bodies its feature changed ([`original_fits`]): a slot whose
+    /// original goes through a plate and leaves no floor, its copy over a
+    /// wall below the plate leaving a floor on the wall. Nor does a copy
+    /// fit where its faces are bounded by a kind of body face
+    /// ([`face_kind`]) that bounds none of the original piece's faces: a
+    /// slot through a plate is bounded by the plate's top and bottom, its
+    /// copy over the plate's edge or a wall also by the plate's side or
+    /// the wall. The faces of the pattern's copies and of the features it
+    /// copies are no body faces here. The decision is each piece's: the
+    /// other slot's copy at the same element stays. A face the original
+    /// left that the copy does not leave (a copy that a neighbouring copy
+    /// overlaps) does not count, nor do the faces of a join's copy that
+    /// made a body of its own. True when it left out copies it had not
+    /// left out before: the caller applies the step again from `before`.
+    fn leave_out_misfits<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        set: &BodySet<K::Shape>,
+        before: &BodySet<K::Shape>,
+        range: std::ops::Range<usize>,
+        elements: &[Element],
+    ) -> Result<bool, String> {
+        // The faces of the bodies the pattern set: with and without those
+        // this step made (a join's copy apart from the bodies).
+        let mut steps: [Option<StepFaces>; 2] = [None, None];
+        let excluded = self.pattern_features(ctx);
+        let mut found = Vec::new();
+        for i in range {
+            let place = &self.places[i];
+            let entry = ctx.feature_entry(place.feature)?;
+            if changes_sheet(&entry.def) || makes_surfaces(&entry.def) {
+                continue;
+            }
+            let Some(tool_use) = replay_tool(ctx, place.feature, Some(before))? else {
+                continue;
+            };
+            if !self.judges_pieces(ctx, place, tool_use.operation) {
+                continue;
+            }
+            let Ok(stored) = ctx.feature_tool(place.feature) else {
+                continue;
+            };
+            let pieces = tool_pieces(ctx, &stored);
+            let fits = self.original_fits(ctx, place.feature, &pieces, &excluded);
+            if fits.iter().all(Option::is_none) {
+                continue;
+            }
+            let made = usize::from(tool_use.operation == Operation::Cut);
+            let result = steps[made].get_or_insert_with(|| {
+                let mut names = BTreeSet::new();
+                let mut neighbours = Some(BTreeMap::new());
+                for uid in set.changed() {
+                    if made == 1 || before.get(uid).is_some() {
+                        add_face_names(ctx, set.get(uid), &mut names);
+                        if let Some(map) = &mut neighbours
+                            && !add_neighbours(ctx, set.get(uid), &excluded, map)
+                        {
+                            neighbours = None;
+                        }
+                    }
+                }
+                StepFaces { names, neighbours }
+            });
+            let left_out = self.left_out.borrow();
+            for element in self.elements_of(i, elements) {
+                for (k, (piece, fit)) in pieces.iter().zip(&fits).enumerate() {
+                    let key = (place.feature, place.index, element.index, k);
+                    let Some(fit) = fit else {
+                        continue;
+                    };
+                    if left_out.contains(&key) {
+                        continue;
+                    }
+                    let copy = placed_copy(
+                        ctx,
+                        piece,
+                        &place.steps,
+                        &element.transform,
+                        element.instance(ctx.uid),
+                        false,
+                    )?;
+                    let Ok(faces) = ctx.kernel.faces(&copy) else {
+                        continue;
+                    };
+                    if faces.len() != fit.left.len() {
+                        continue;
+                    }
+                    let extra = faces.iter().zip(&fit.left).any(|(face, left)| {
+                        !left
+                            && face
+                                .names
+                                .iter()
+                                .any(|n| result.names.contains(&whole_name(n)))
+                    });
+                    let bounded_otherwise = match (&fit.bounds, &result.neighbours) {
+                        (Some(original), Some(neighbours)) => {
+                            !bounds_of(neighbours, &faces).is_subset(original)
+                        }
+                        _ => false,
+                    };
+                    if extra || bounded_otherwise {
+                        found.push(key);
+                    }
+                }
+            }
+        }
+        if found.is_empty() {
+            return Ok(false);
+        }
+        trace_run(ctx, || {
+            format!("{} copies of pieces left out: they do not fit", found.len())
+        });
+        self.left_out.borrow_mut().extend(found);
+        Ok(true)
+    }
+
+    /// [`original_fits`] of `feature`, worked out once.
+    fn original_fits<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        feature: FeatureUid,
+        pieces: &[K::Shape],
+        excluded: &BTreeSet<FeatureUid>,
+    ) -> PieceFits {
+        if let Some(fits) = self.fits.borrow().get(&feature) {
+            return fits.clone();
+        }
+        let fits = original_fits(ctx, feature, pieces, excluded);
+        self.fits.borrow_mut().insert(feature, fits.clone());
+        fits
+    }
+
+    /// The pattern and the features it copies: their faces bound no copy
+    /// as a body's would ([`Copying::leave_out_misfits`]).
+    fn pattern_features<K: Kernel>(&self, ctx: &EvalContext<'_, K>) -> BTreeSet<FeatureUid> {
+        self.places
+            .iter()
+            .map(|place| place.feature)
+            .chain([ctx.uid])
+            .collect()
     }
 
     /// A run of places from `from` on whose copies all join, or all cut,
@@ -4010,8 +4303,11 @@ impl Copying<'_> {
         let all = if self.compute == ComputeOption::Adjust {
             adjust_copies(ctx, set, &entry, place, Some(&stored), own)?
         } else {
-            moved_list(ctx, &stored, &place.steps, own)?
+            self.moved_pieces(ctx, &stored, place, own, operation)?
         };
+        if all.is_empty() {
+            return Err("all its copies left out as not fitting".to_owned());
+        }
         let mut boxes = Vec::with_capacity(all.len());
         for copy in &all {
             match ctx.kernel.enclosing_box(copy) {
@@ -4190,25 +4486,31 @@ impl Copying<'_> {
         let participants = self
             .cut_participants(ctx, set, &places[0])?
             .unwrap_or_default();
-        // Each place's copies that reach the bodies.
+        // Each place's copies that reach the bodies. A place all of whose
+        // copies an optimized pattern leaves out as not fitting
+        // (mitcad#5012) has none to cut.
         let mut lists = Vec::with_capacity(places.len());
+        let mut kept: Vec<&Placed> = Vec::with_capacity(places.len());
         for place in places {
             let stored = ctx.feature_tool(place.feature)?;
             if is_scoped_cut(ctx, place.feature) {
                 let all = moved_list(ctx, &stored, &place.steps, elements)?;
                 refuse_foreign_copies(ctx, place.feature, &all)?;
             }
-            let copies = reached_copies(
-                ctx,
-                &stored,
-                &place.steps,
-                elements,
-                Some((&*set, participants.as_slice())),
-            )?;
+            let moved = self.moved_pieces(ctx, &stored, place, elements, Operation::Cut)?;
+            if moved.is_empty() {
+                continue;
+            }
+            let copies = reaching(ctx, set, &participants, moved);
             if copies.is_empty() {
                 return Err(self.unreached(ctx, place));
             }
             lists.push(copies);
+            kept.push(place);
+        }
+        let places = kept;
+        if places.is_empty() {
+            return Ok(());
         }
         let each: Vec<&[K::Shape]> = lists.iter().map(Vec::as_slice).collect();
         if crosses_free_form(ctx, set, &participants, &each) {
@@ -4244,12 +4546,12 @@ impl Copying<'_> {
                     if KernelError::is_out_of_memory(&message) {
                         return Err(message);
                     }
-                    return self.cut_one_by_one(ctx, set, places, &participants, &tools);
+                    return self.cut_one_by_one(ctx, set, &places, &participants, &tools);
                 }
             }
         };
         if !apply_tool(ctx, set, Operation::Cut, &participants, &tool)? {
-            return Err(self.unreached(ctx, &places[0]));
+            return Err(self.unreached(ctx, places[0]));
         }
         Ok(())
     }
@@ -4262,7 +4564,7 @@ impl Copying<'_> {
         &self,
         ctx: &mut EvalContext<'_, K>,
         set: &mut BodySet<K::Shape>,
-        places: &[Placed],
+        places: &[&Placed],
         participants: &[BodyUid],
         tools: &[K::Shape],
     ) -> Result<(), String> {
@@ -4432,8 +4734,17 @@ impl Copying<'_> {
             // A join's copies that touch nothing become bodies here, so only
             // a cut's are left out.
             let cut = tool_use.operation == Operation::Cut;
-            let reach = cut.then_some((&*set, participants.as_slice()));
-            let copies = reached_copies(ctx, stored, &place.steps, elements, reach)?;
+            let copies = self.moved_pieces(ctx, stored, place, elements, tool_use.operation)?;
+            // Every copy left out as not fitting (mitcad#5012): the place
+            // leaves the bodies as they are, as the copies are meant to.
+            if copies.is_empty() {
+                return Ok(true);
+            }
+            let copies = if cut {
+                reaching(ctx, set, &participants, copies)
+            } else {
+                copies
+            };
             any_copy = !copies.is_empty();
             clock.step("copies");
             // Free-form copies that may cross free-form faces are cut one
@@ -4468,6 +4779,147 @@ impl Copying<'_> {
         record_copies_source(ctx, place.feature, tool_use.operation, first_new);
         clock.step("sources");
         Ok(reached)
+    }
+}
+
+/// The separate pieces of a feature's tool (mitcad#5012): its solids where
+/// it has several (the two slots of an extrusion of two profiles), else the
+/// tool itself.
+fn tool_pieces<K: Kernel>(ctx: &EvalContext<'_, K>, tool: &K::Shape) -> Vec<K::Shape> {
+    match ctx.kernel.solids(tool) {
+        Ok(solids) if solids.len() > 1 => solids,
+        _ => vec![tool.clone()],
+    }
+}
+
+/// How the original pieces of `feature`'s tool fit the bodies it changed
+/// (mitcad#5012, [`PieceFits`]): which faces of each piece the feature left
+/// in the bodies as it left them. The pieces of a tool lie apart, so the
+/// faces a piece left, and the body faces they are bounded by, are those
+/// of the piece alone in the body before the feature. `excluded`: the
+/// features whose faces are no body faces ([`add_neighbours`]). Nothing can
+/// be judged where the feature's bodies are not known.
+fn original_fits<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    feature: FeatureUid,
+    pieces: &[K::Shape],
+    excluded: &BTreeSet<FeatureUid>,
+) -> PieceFits {
+    let Ok(changes) = ctx.feature_body_changes(feature) else {
+        return vec![None; pieces.len()];
+    };
+    let mut names = BTreeSet::new();
+    let mut neighbours = Some(BTreeMap::new());
+    for (_, shape) in &changes {
+        add_face_names(ctx, shape.as_ref(), &mut names);
+        if let Some(map) = &mut neighbours
+            && !add_neighbours(ctx, shape.as_ref(), excluded, map)
+        {
+            neighbours = None;
+        }
+    }
+    pieces
+        .iter()
+        .map(|piece| {
+            let faces = ctx.kernel.faces(piece).ok()?;
+            let left: Vec<bool> = faces
+                .iter()
+                .map(|face| face.names.iter().any(|n| names.contains(&whole_name(n))))
+                .collect();
+            let bounds = neighbours.as_ref().map(|map| bounds_of(map, &faces));
+            left.contains(&true).then_some(PieceFit { left, bounds })
+        })
+        .collect()
+}
+
+/// Adds to `neighbours`, for each face of `shape` (none for None), the
+/// kinds ([`face_kind`]) of the faces beside it across its named edges that
+/// are body faces: faces of no feature of `excluded` (the pattern and the
+/// features it copies: a copy beside another copy or the original is
+/// bounded by no body face there). The faces are keyed by their whole
+/// names ([`whole_name`]). False where the kernel lists no edges.
+fn add_neighbours<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    shape: Option<&K::Shape>,
+    excluded: &BTreeSet<FeatureUid>,
+    neighbours: &mut BTreeMap<String, BTreeSet<String>>,
+) -> bool {
+    let Some(shape) = shape else {
+        return true;
+    };
+    let Ok(edges) = ctx.kernel.edges(shape) else {
+        return false;
+    };
+    for info in edges {
+        let Some(edge) = info.name.and_then(|name| name.parse::<EdgeName>().ok()) else {
+            continue;
+        };
+        let [a, b] = edge.faces();
+        for (face, beside) in [(a, b), (b, a)] {
+            if beside.features().is_disjoint(excluded) {
+                neighbours
+                    .entry(whole_name(&face.to_string()))
+                    .or_default()
+                    .insert(face_kind(beside));
+            }
+        }
+    }
+    true
+}
+
+/// The kinds of the body faces the faces `faces` (of a piece of a tool or
+/// of its copy) are bounded by, from [`add_neighbours`]'s `neighbours`.
+fn bounds_of(
+    neighbours: &BTreeMap<String, BTreeSet<String>>,
+    faces: &[FaceInfo],
+) -> BTreeSet<String> {
+    faces
+        .iter()
+        .flat_map(|face| &face.names)
+        .filter_map(|name| neighbours.get(&whole_name(name)))
+        .flatten()
+        .cloned()
+        .collect()
+}
+
+/// The kind of a body face for [`Copying::leave_out_misfits`]: the feature
+/// that made it and its role (`F2:end`, `F7:side`), a copy's face as the
+/// face it copies. A plate's top made of several faces of one extrusion is
+/// one kind; its side, or a wall another feature made, is another.
+fn face_kind(face: &FaceName) -> String {
+    let mut face = face;
+    loop {
+        match &face.key {
+            Some(RoleKey::Face(original)) if is_copy_role(&face.role) => face = original,
+            _ => return format!("{}:{}", face.feature, face.role),
+        }
+    }
+}
+
+/// Adds the names of the faces of `shape` (none for None) to `names`, each
+/// whole ([`whole_name`]).
+fn add_face_names<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    shape: Option<&K::Shape>,
+    names: &mut BTreeSet<String>,
+) {
+    let Some(faces) = shape.and_then(|s| ctx.kernel.faces(s).ok()) else {
+        return;
+    };
+    for face in faces {
+        names.extend(face.names.iter().map(|n| whole_name(n)));
+    }
+}
+
+/// A face name without the piece numbers a split gave it (`#k`): a piece
+/// of a face counts as the face.
+fn whole_name(name: &str) -> String {
+    match name.parse::<FaceName>() {
+        Ok(mut face) => {
+            face.split.clear();
+            face.to_string()
+        }
+        Err(_) => name.to_owned(),
     }
 }
 

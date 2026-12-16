@@ -62,7 +62,7 @@ Set-Content -Encoding ascii $shaftJson @'
 ]
 '@
 $shaft = Join-Path $work 'shaft.mitcad'
-$output = & $cli run $shaftJson --save $shaft 2>&1
+$output = Ui-Run $cli run $shaftJson --save $shaft
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: $($output -join ' / ')" }
 # Part 5's motor shaft in an occurrence and the root's pulley.
 $motorJson = Join-Path $work 'motor.json'
@@ -78,7 +78,7 @@ Set-Content -Encoding ascii $motorJson @'
 ]
 '@
 $motor = Join-Path $work 'motor.mitcad'
-$output = & $cli run $motorJson --save $motor 2>&1
+$output = Ui-Run $cli run $motorJson --save $motor
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: $($output -join ' / ')" }
 
 Ui-StartApp 'pulley'

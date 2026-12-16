@@ -15,11 +15,34 @@
 // presentations meshed meanwhile (none):
 //   Browser hover highlight: Root/Component1:1 (12 bodies), 0.42 ms, 0 faces meshed
 //   Browser hover highlight: none (0 bodies), 0.05 ms, 0 faces meshed
+//
+// A sketch's row (mitcad#4947), in the Sketches folder, under a feature
+// using it or in an occurrence, draws every curve and point of that sketch,
+// 2D or 3D, shown or hidden, in the hover colour and seen through the
+// bodies, where the row's occurrence places it (else where the view shows
+// the sketch), with the places its notices name (mitcad#1327): the notice
+// hover's source "browser" with a place of kind "sketch". No profile is
+// filled. A failed sketch, one rolled back past the marker and the one
+// sketch mode edits are not drawn. Each sketch's shape is read once per
+// document state; while a job computes the model the hover waits for it.
+// Logged for the UI tests, with whether the sketch was read from the model
+// or the cache:
+//   Browser hover sketch: Root/Sketches/Sketch3 (14 curves, 6 points, read, 0.42 ms)
+//   Browser hover sketch: Root/Sketches/Sketch3 (14 curves, 6 points, cached, 0.08 ms)
+//   Browser hover sketch: Root/Sketches/Sketch4 (not drawn)
+//   Browser hover sketch: Root/Sketches/Sketch4 (drawn when the job ends)
+//   Browser hover sketch: none
 #include "MainWindow.hpp"
 
 #include <cstddef>
+#include <exception>
+
+#include <BRep_Builder.hxx>
+#include <TopoDS_Compound.hxx>
 
 #include <QElapsedTimer>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QtLogging>
 
 #include "framework/ModelShapes.hpp"
@@ -72,6 +95,137 @@ void MainWindow::refreshBrowserDatumHover() {
     m_loggedBrowserDatum = logged;
     qDebug().noquote() << QStringLiteral("Browser hover datum: %1").arg(logged);
   }
+}
+
+void MainWindow::previewBrowserSketch(const BrowserNode& node) {
+  const BrowserNode row = node.type == BrowserNode::Type::Sketch && !node.uid.isEmpty() ? node : BrowserNode();
+  m_browserSketchHover = row;
+  const auto log = [this](const QString& line) {
+    if (line == QStringLiteral("none") && m_loggedBrowserSketch == line) {
+      return;
+    }
+    m_loggedBrowserSketch = line;
+    qDebug().noquote() << QStringLiteral("Browser hover sketch: %1").arg(line);
+  };
+  const QString source = QStringLiteral("browser");
+  if (row.uid.isEmpty()) {
+    hoverNoticePlaces(source, QJsonArray(), {});
+    log(QStringLiteral("none"));
+    return;
+  }
+  const QString path = row.path.isEmpty() ? row.name : row.path;
+  if (modelBusy()) {
+    // The worker's document (mitcad#1600): an earlier row's places go now,
+    // the sketch is read and drawn once the job has ended, unless the
+    // pointer left the row by then.
+    hoverNoticePlaces(source, QJsonArray(), {});
+    log(QStringLiteral("%1 (drawn when the job ends)").arg(path));
+    if (!m_browserSketchWaits) {
+      m_browserSketchWaits = true;
+      whenIdle(this, [this] {
+        m_browserSketchWaits = false;
+        const BrowserNode waited = m_browserSketchHover;
+        if (!waited.uid.isEmpty()) {
+          previewBrowserSketch(waited);
+        }
+      });
+    }
+    return;
+  }
+  QElapsedTimer clock;
+  clock.start();
+  QJsonArray places;
+  if (const DocumentSnapshot::Feature* feature = m_snapshot.feature(row.uid)) {
+    places = feature->places; // its notices' places (mitcad#1327)
+  }
+  bool read = false;
+  const BrowserSketchShape* shape = browserSketchShape(row.uid, &read);
+  int curves = 0;
+  int points = 0;
+  if (shape != nullptr) {
+    curves = shape->curves;
+    points = shape->points;
+    QJsonObject place{{QStringLiteral("kind"), QStringLiteral("sketch")}, {QStringLiteral("sketch"), row.uid}};
+    if (!row.occurrence.isEmpty()) {
+      place.insert(QStringLiteral("occurrence"), row.occurrence);
+    }
+    places.append(place);
+  }
+  hoverNoticePlaces(source, places, {});
+  const double milliseconds = static_cast<double>(clock.nsecsElapsed()) / 1.0e6;
+  if (shape == nullptr) {
+    log(QStringLiteral("%1 (not drawn)").arg(path));
+    return;
+  }
+  log(QStringLiteral("%1 (%2 curves, %3 points, %4, %5 ms)")
+          .arg(path)
+          .arg(curves)
+          .arg(points)
+          .arg(read ? QStringLiteral("read") : QStringLiteral("cached"))
+          .arg(milliseconds, 0, 'f', 2));
+}
+
+const MainWindow::BrowserSketchShape* MainWindow::browserSketchShape(const QString& uid, bool* read) const {
+  if (read != nullptr) {
+    *read = false;
+  }
+  // Sketch mode's own sketch is drawn by sketch mode, not again over it.
+  if (uid.isEmpty() || uid == editingSketchUid()) {
+    return nullptr;
+  }
+  const DocumentSnapshot::Feature* feature = m_snapshot.feature(uid);
+  if (feature == nullptr || !feature->isAnySketch() || feature->index >= m_snapshot.marker ||
+      !feature->succeeded() || feature->suppressed) {
+    return nullptr;
+  }
+  auto known = m_browserSketchShapes.constFind(uid);
+  if (known == m_browserSketchShapes.cend()) {
+    if (modelBusy()) {
+      return nullptr; // the document is the worker's now
+    }
+    // Every entity as the view draws it (either kind, mitcad#1524), read
+    // from the model, so a hidden sketch has its shape too.
+    BrowserSketchShape made;
+    TopoDS_Compound compound;
+    BRep_Builder builder;
+    builder.MakeCompound(compound);
+    try {
+      for (const SketchEntityDisplay& entity : sketchDisplay(uid)) {
+        if (entity.shape.IsNull()) {
+          continue;
+        }
+        builder.Add(compound, entity.shape);
+        if (entity.geometry == QStringLiteral("point")) {
+          ++made.points;
+        } else {
+          ++made.curves;
+        }
+      }
+    } catch (const std::exception&) {
+      // A sketch the model could not answer for: drawn as far as read.
+    }
+    made.shape = compound;
+    known = m_browserSketchShapes.insert(uid, made);
+    if (read != nullptr) {
+      *read = true;
+    }
+  }
+  return &known.value();
+}
+
+TopoDS_Shape MainWindow::browserSketchPlaced(const QString& uid, const QString& occurrence) const {
+  const BrowserSketchShape* shape = browserSketchShape(uid);
+  if (shape == nullptr || shape->shape.IsNull()) {
+    return TopoDS_Shape();
+  }
+  const QString placing = occurrence.isEmpty() ? placingOccurrence(uid) : occurrence;
+  if (placing.isEmpty()) {
+    return shape->shape;
+  }
+  if (!m_placements.contains(placing)) {
+    return TopoDS_Shape(); // the occurrence is gone
+  }
+  return shape->shape.Moved(placementOf(placing));
 }
 
 } // namespace mitcad

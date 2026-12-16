@@ -81,20 +81,11 @@ fn ahead_import(
     (report, features, elapsed, Arc::clone(&doc.kernel().stopped))
 }
 
-/// The items as the report writes them, without the time each took
-/// (`seconds`, mitcad#4796): measured, it differs between two imports
-/// that otherwise give the same report.
-fn unmeasured(items: &[crate::ItemReport]) -> Vec<Value> {
-    items
-        .iter()
-        .map(|item| {
-            let mut value = serde_json::to_value(item).unwrap();
-            if let Some(fields) = value.as_object_mut() {
-                fields.remove("seconds");
-            }
-            value
-        })
-        .collect()
+/// The items as the report writes them, without the times measured
+/// ([`super::support::unmeasured`]): they differ between two imports that
+/// otherwise give the same report.
+fn unmeasured(items: &[crate::ItemReport]) -> Value {
+    super::support::unmeasured(serde_json::to_value(items).unwrap())
 }
 
 #[test]

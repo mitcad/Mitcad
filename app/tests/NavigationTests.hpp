@@ -21,6 +21,7 @@ inline void navigationSettingsTests(void (*verify)(bool, const char*, int)) {
   NAV_CHECK(settings.orbitCenter == OrbitCenter::Model); // the orbit's center (mitcad#1791)
   NAV_CHECK(!settings.keepZoomOnFaces); // cube and face turns fit by default (mitcad#2684, mitcad#3096)
   NAV_CHECK(!settings.middleClickAccepts); // Middle click accepts is off by default (mitcad#4136)
+  NAV_CHECK(!settings.orbitEdgeRoll);      // Roll near the edge is off by default (mitcad#5006)
   // View › Turntable: 30 degrees a second, a turn in 12 s (mitcad#3249).
   NAV_CHECK(settings.turntableSpeed == 30.0 && kTurntableDefaultSpeed == 30.0);
   NAV_CHECK(sanitizeTurntableSpeed(0.0) == 1.0 && sanitizeTurntableSpeed(1000.0) == 360.0 &&
@@ -389,6 +390,7 @@ inline void navigationSettingsTests(void (*verify)(bool, const char*, int)) {
     settings.keepZoomOnFaces = true; // mitcad#2684
     settings.turntableSpeed = 90.0; // mitcad#3249
     settings.middleClickAccepts = true; // mitcad#4136
+    settings.orbitEdgeRoll = true;      // mitcad#5006
     saveNavigationDetails(store, settings);
     store.sync();
     NAV_CHECK(store.status() == QSettings::NoError);
@@ -416,6 +418,8 @@ inline void navigationSettingsTests(void (*verify)(bool, const char*, int)) {
     NAV_CHECK(loaded.turntableSpeed == 90.0 && store.value(QStringLiteral("view/turntableSpeed")).toDouble() == 90.0);
     // Middle click accepts is kept across starts (mitcad#4136).
     NAV_CHECK(loaded.middleClickAccepts && store.value(QStringLiteral("view/middleClickAccepts")).toBool());
+    // Roll near the edge is kept across starts (mitcad#5006).
+    NAV_CHECK(loaded.orbitEdgeRoll && store.value(QStringLiteral("view/orbitEdgeRoll")).toBool());
     store.setValue(QStringLiteral("view/turntableSpeed"), QStringLiteral("invalid"));
     loadNavigationDetails(store, loaded);
     NAV_CHECK(loaded.turntableSpeed == 30.0); // no number: the default

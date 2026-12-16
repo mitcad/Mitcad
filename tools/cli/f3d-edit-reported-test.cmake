@@ -24,8 +24,11 @@ cmake_minimum_required(VERSION 3.24)
 # after it. The import runs with its trace (import.trace in WORK): where an
 # item does not come in as expected, the failure names the replay's reason
 # (its definitions' times, whether they gave way at their share or were cut
-# short, or a definition's own error, mitcad#4880). Skipped when the folder
-# or the archive is not there.
+# short, or a definition's own error, mitcad#4880). The import and the edits
+# run with the timing traces of slow-steps.cmake (mitcad#4965): each run
+# prints how long both took, the import's items of 1 s or more on its clock
+# and the slow definitions, features and fillet tries (the edits' in
+# steps.log in WORK). Skipped when the folder or the archive is not there.
 #
 # cmake -DCLI=<mitcad-cli> -DSCRIPTS=<tools/cli/tests> -DWORK=<folder> -P f3d-edit-reported-test.cmake
 
@@ -80,11 +83,21 @@ endif()
 # so that a failure of an item names the replay's reason (mitcad#4880):
 # whether its definitions gave way at their share or were cut short, how long
 # each took and when the item fell back (the item's time), or a definition's
-# own error.
+# own error. With the timing traces of slow-steps.cmake too (mitcad#4965):
+# every run, the bundle checks' included, prints how long the import and the
+# edits took, the items of 1 s or more on the import's clock (Fillet1's
+# against its 60 s), their slow definitions and the fillets' and chamfers'
+# slow tries (which step of Fillet1's definition takes its time), without a
+# run of its own to measure them.
+include("${CMAKE_CURRENT_LIST_DIR}/slow-steps.cmake")
 set(trace_file "${WORK}/import.trace")
-execute_process(COMMAND "${CMAKE_COMMAND}" -E env MITCAD_IMPORT_TRACE=1
-                        "${CLI}" import-f3d "${design}" --save "${WORK}/imported.mitcad"
+mitcad_slow_steps_env(traced IMPORT)
+string(TIMESTAMP began "%s" UTC)
+execute_process(COMMAND ${traced} "${CLI}" import-f3d "${design}" --save "${WORK}/imported.mitcad"
+                        --report "${WORK}/report.json"
                 RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_FILE "${trace_file}")
+string(TIMESTAMP ended "%s" UTC)
+math(EXPR import_wall "${ended} - ${began}")
 if(NOT status EQUAL 0)
   # (The end of its standard error: the trace before it is long.)
   file(SIZE "${trace_file}" size)
@@ -95,6 +108,15 @@ if(NOT status EQUAL 0)
   file(READ "${trace_file}" err OFFSET ${offset})
   message(FATAL_ERROR "mitcad-cli import-f3d failed (${status}):\n${out}${err}")
 endif()
+# Where the import's time went (mitcad#4965): its items of 1 s or more on
+# the import's clock, which leaves the machine's load out (an item has 60 s
+# of it), and their slow definitions and tries.
+message(STATUS "f3d edit reported: imported in ${import_wall} s of the wall clock")
+if(EXISTS "${WORK}/report.json")
+  file(READ "${WORK}/report.json" report)
+  mitcad_slow_items("f3d edit reported: import" "${report}")
+endif()
+mitcad_slow_steps("f3d edit reported: import" "${trace_file}")
 # The replay's reason for an item (`name`) from the trace: its lines that say
 # a definition gave way or was cut short, how long it took, or that the item
 # fell back, each cut to 240 characters, the last 16.
@@ -141,10 +163,20 @@ if(NOT row MATCHES " parametric +-> F36 [^\n]*\\(verified\\)")
 endif()
 message(STATUS "ok   ${row}")
 
-execute_process(COMMAND "${CLI}" run "${SCRIPTS}/f3d_edit_reported.json" --open "${WORK}/imported.mitcad"
+# (Each feature's and dressup try's time of the edits in steps.log, the slow
+# ones printed: slow-steps.cmake, mitcad#4965.)
+mitcad_slow_steps_env(traced)
+string(TIMESTAMP began "%s" UTC)
+execute_process(COMMAND ${traced} "${CLI}" run "${SCRIPTS}/f3d_edit_reported.json" --open "${WORK}/imported.mitcad"
                 RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
+string(TIMESTAMP ended "%s" UTC)
+math(EXPR run_wall "${ended} - ${began}")
+file(WRITE "${WORK}/steps.log" "${err}")
 if(NOT status EQUAL 0)
-  message(FATAL_ERROR "f3d_edit_reported failed (${status}):\n${out}${err}")
+  mitcad_log_tail(tail "${err}")
+  message(FATAL_ERROR "f3d_edit_reported failed (${status}):\n${out}${tail}\n(whole log: ${WORK}/steps.log)")
 endif()
+message(STATUS "f3d edit reported: the edits opened, recomputed and checked in ${run_wall} s of the wall clock")
+mitcad_slow_steps("f3d edit reported: edits" "${WORK}/steps.log")
 message(STATUS "ok   the edits of the tower's height and two other dimensions recompute every feature after them, Fillet1 and Chamfer3 too (also after the support's height edit), and the final tower height follows")
 message(STATUS "ok   the fillet's rounding of 3 along the fin's foot and of 0.5 along its top's edges build")

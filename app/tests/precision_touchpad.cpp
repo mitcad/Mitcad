@@ -6,7 +6,8 @@
 // a contact lifting mid-scroll, a fourth finger, a finger replaced, the
 // jitter threshold), the descriptor's scale to millimeters, the slide's
 // steps handed to a widget as pan gestures, the Three-finger scroll row's
-// offer on each platform, and the row bound to Orbit.
+// offer on each platform, and the row bound to Orbit; where a recognized
+// two-finger scroll goes in each scheme (mitcad#4327).
 #include "UnitTests.hpp"
 
 #include <cmath>
@@ -351,6 +352,89 @@ void twoFingerScrollTests() {
 #endif
 }
 
+// Where a scroll goes (mitcad#4327, view/Navigation.hpp,
+// navigationScrollRoute): a Windows precision touchpad's two-finger scroll
+// (wheel messages with no phase and no pixel deltas, recognized by two
+// fingers on the pad) follows the table in the schemes whose scroll does,
+// with any keys; a mouse wheel zooms in every scheme; the default mapping
+// pans only a recognized scroll without keys, as before.
+void scrollRouteTests() {
+  using mitcad::NavigationAction;
+  using mitcad::NavigationInput;
+  using mitcad::NavigationScheme;
+  using mitcad::ScrollRoute;
+  using mitcad::TouchpadScrollEvidence;
+  const TouchpadScrollEvidence twoFingers{false, false, true};
+  const TouchpadScrollEvidence wheel{};
+  const TouchpadScrollEvidence phase{true, false, false};
+  // The reported case: a Custom table whose Shift + Two-finger scroll row
+  // is set to Orbit, and Shift + a two-finger scroll on the touchpad.
+  mitcad::NavigationSettings custom;
+  custom.scheme = NavigationScheme::Custom;
+  custom.customBindings = mitcad::navigationBindings(NavigationScheme::MiddlePan);
+  for (auto& row : custom.customBindings) {
+    if (row.input == NavigationInput::TrackpadScroll && row.modifiers == Qt::KeyboardModifiers(Qt::ShiftModifier)) {
+      row.action = NavigationAction::Orbit;
+    }
+  }
+  CHECK(mitcad::navigationScrollNeedsEvidence(NavigationScheme::Custom, false, true));
+  CHECK(mitcad::navigationScrollRoute(NavigationScheme::Custom, false, true, twoFingers) == ScrollRoute::Table);
+  CHECK(mitcad::navigationAction(custom, NavigationInput::TrackpadScroll, Qt::ShiftModifier) ==
+        NavigationAction::Orbit);
+  // The Trackpad schemes and Move without a click: a recognized scroll
+  // without keys pans, the orbit key's orbits, the zoom key's zooms.
+  for (const NavigationScheme scheme :
+       {NavigationScheme::Trackpad, NavigationScheme::TrackpadShift, NavigationScheme::PointerMove}) {
+    CHECK(mitcad::navigationScrollNeedsEvidence(scheme, false, false));
+    CHECK(!mitcad::navigationScrollNeedsEvidence(scheme, true, false)); // plainly a trackpad's
+    CHECK(mitcad::navigationScrollRoute(scheme, false, false, twoFingers) == ScrollRoute::Table);
+    CHECK(mitcad::navigationScrollRoute(scheme, false, true, twoFingers) == ScrollRoute::Table);
+    CHECK(mitcad::navigationScrollRoute(scheme, true, false, wheel) == ScrollRoute::Table); // a phase or pixels
+    mitcad::NavigationSettings settings;
+    settings.scheme = scheme;
+    const auto orbitKey = scheme == NavigationScheme::TrackpadShift ? Qt::ShiftModifier : Qt::AltModifier;
+    const auto zoomKey = scheme == NavigationScheme::TrackpadShift ? Qt::AltModifier : Qt::ShiftModifier;
+    CHECK(mitcad::navigationAction(settings, NavigationInput::TrackpadScroll, Qt::NoModifier) ==
+          NavigationAction::Pan);
+    CHECK(mitcad::navigationAction(settings, NavigationInput::TrackpadScroll, orbitKey) == NavigationAction::Orbit);
+    CHECK(mitcad::navigationAction(settings, NavigationInput::TrackpadScroll, zoomKey) == NavigationAction::Zoom);
+  }
+  // A mouse wheel (no evidence, no phase, no pixel deltas) zooms in every
+  // scheme, with keys or without.
+  for (const NavigationScheme scheme :
+       {NavigationScheme::MiddlePan, NavigationScheme::AltButtons, NavigationScheme::MiddlePanF4,
+        NavigationScheme::MiddleOrbit, NavigationScheme::RightOrbit, NavigationScheme::Trackpad,
+        NavigationScheme::TrackpadShift, NavigationScheme::Custom, NavigationScheme::PointerMove,
+        NavigationScheme::MiddleOrbitShiftPan, NavigationScheme::MiddleRightOrbit,
+        NavigationScheme::MiddleRightTapZoom, NavigationScheme::MiddlePanCtrlShiftZoom}) {
+    CHECK(mitcad::navigationScrollRoute(scheme, false, false, wheel) == ScrollRoute::WheelZoom);
+    CHECK(mitcad::navigationScrollRoute(scheme, false, true, wheel) == ScrollRoute::WheelZoom);
+  }
+  // The default mapping as before: its recognized plain scroll pans on
+  // Windows and Linux, a scroll with keys zooms and leaves the watch
+  // unasked; on macOS every scroll zooms.
+#ifdef Q_OS_MACOS
+  CHECK(!mitcad::navigationScrollNeedsEvidence(NavigationScheme::MiddlePan, false, false));
+  CHECK(mitcad::navigationScrollRoute(NavigationScheme::MiddlePan, false, false, twoFingers) ==
+        ScrollRoute::WheelZoom);
+#else
+  CHECK(mitcad::navigationScrollNeedsEvidence(NavigationScheme::MiddlePan, false, false));
+  CHECK(mitcad::navigationScrollRoute(NavigationScheme::MiddlePan, false, false, twoFingers) ==
+        ScrollRoute::DefaultPan);
+  CHECK(mitcad::navigationScrollRoute(NavigationScheme::MiddlePan, true, false, phase) == ScrollRoute::DefaultPan);
+#endif
+  CHECK(!mitcad::navigationScrollNeedsEvidence(NavigationScheme::MiddlePan, false, true));
+  CHECK(mitcad::navigationScrollRoute(NavigationScheme::MiddlePan, false, true, twoFingers) ==
+        ScrollRoute::WheelZoom);
+  // Pixel deltas alone (a smooth wheel's) do not make a default mapping's
+  // scroll a touchpad's.
+  CHECK(mitcad::navigationScrollRoute(NavigationScheme::MiddlePan, true, false, wheel) == ScrollRoute::WheelZoom);
+  // The other schemes that do not follow the table keep zooming.
+  CHECK(!mitcad::navigationScrollNeedsEvidence(NavigationScheme::MiddlePanF4, false, false));
+  CHECK(mitcad::navigationScrollRoute(NavigationScheme::MiddlePanF4, false, false, twoFingers) ==
+        ScrollRoute::WheelZoom);
+}
+
 } // namespace
 
 int precisionTouchpadTests() {
@@ -360,6 +444,7 @@ int precisionTouchpadTests() {
   deliveryTests();
   offerAndBindingTests();
   twoFingerScrollTests();
+  scrollRouteTests();
   return failures;
 }
 MITCAD_UNIT_TEST(precisionTouchpadTests);

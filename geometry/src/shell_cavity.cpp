@@ -2673,7 +2673,53 @@ ShapePtr cavity_shell_of(const std::string& feature, const Shape& body, const st
     namer.finish();
     ShapePtr result = namer.shape();
 
-    if (!(solid_volume(from.occt()) - solid_volume(hollowed) > kTolerance)) {
+    // Whether the cut took anything out of `from`. (mitcad#4982) The volume
+    // with a fixed number of points per face alone is not enough: the same
+    // body with some of its faces split by a cut can come out more than a
+    // millionth of a mm3 smaller, so a cut that hollowed nothing passed as a
+    // shell (the Rounded shell of a half torus with two bosses came back as
+    // the body itself, one shell of its volume, in some runs: the geometry
+    // kernel's maps are keyed by the shapes' addresses, so its offset can
+    // differ from run to run).
+    //  - A closed shell (no face removed): the cavity lies the wall or more
+    //    inside every face of the body it was built on, whose faces lie on
+    //    or inside the body's (thin parts taken away, cuts filled, balls),
+    //    so a cut that hollowed something encloses a void, a shell more
+    //    than `from` has. Counted, not measured: the check by the adaptive
+    //    volumes alone still let such a result through in a later run.
+    //  - An open shell (its cavity opens through the removed faces) encloses
+    //    none: where the result has no more shells than `from`, the adaptive
+    //    volumes must agree that the cut took something out, by more than a
+    //    millionth of the body, ten times what the integration asked to
+    //    1e-7 can be off by on each.
+    const auto shells = [](const TopoDS_Shape& shape) {
+      int count = 0;
+      for (TopExp_Explorer it(shape, TopAbs_SHELL); it.More(); it.Next()) {
+        ++count;
+      }
+      return count;
+    };
+    bool hollowed_any = solid_volume(from.occt()) - solid_volume(hollowed) > kTolerance;
+    const bool closed = removed.empty() && own_removed.empty();
+    if (hollowed_any && closed && shells(hollowed) <= shells(from.occt())) {
+      shell_trace("cavity: the cut encloses no void in a closed shell");
+      hollowed_any = false;
+    }
+    if (hollowed_any && !closed) {
+      if (shells(hollowed) <= shells(from.occt())) {
+        const double before = precise_volume(from.occt());
+        const double taken = before - precise_volume(hollowed);
+        hollowed_any = taken > std::max(kTolerance, 1.0e-6 * std::abs(before));
+        if (!hollowed_any) {
+          char line[160];
+          std::snprintf(line, sizeof line,
+                        "cavity: the cut encloses no void and takes %.9f mm3 of %.6f out (adaptive volumes)", taken,
+                        before);
+          shell_trace(line);
+        }
+      }
+    }
+    if (!hollowed_any) {
       // (Where the body has a point further than the wall and the margin
       // from every kept face, the void belongs there: the cavity is wrong,
       // not the wall too thick for the body, mitcad#2968; the cavity with the

@@ -63,6 +63,25 @@ pub struct Limits {
     pub pair_weight: f64,
     /// No test starts while the machine has less memory available, bytes.
     pub memory_floor: u64,
+    /// What the host runs with one thread on each of its cores, in the
+    /// units of `cores` (mitcad#4906, `whole_cores`): a node's capacity
+    /// without its cores' further threads, the machine of the run's
+    /// physical cores. While a long entry runs on the host, and for a long
+    /// entry itself, the CPU gate and the tests at once count this instead
+    /// of `cores`. 0 (or at least `cores`): the same as `cores`.
+    pub full_cores: f64,
+}
+
+impl Limits {
+    /// What the host runs with one thread on each of its cores
+    /// (`full_cores`), at most `cores`.
+    pub fn whole(&self) -> f64 {
+        if self.full_cores > 0.0 {
+            self.full_cores.min(self.cores).max(1.0)
+        } else {
+            self.cores
+        }
+    }
 }
 
 /// A test that waits to start and whose dependencies are done.
@@ -111,6 +130,9 @@ pub struct Running {
     /// their count; their RUN_SERIAL and resource locks are in `alone` and
     /// `locks`, which hold across the hosts.
     pub elsewhere: usize,
+    /// The long entries running on the host (`long_entry`, mitcad#4906:
+    /// the host then keeps its CPU gate on its whole cores, `whole_cores`).
+    pub long: usize,
 }
 
 impl Running {
@@ -123,6 +145,9 @@ impl Running {
             self.other_memory += c.prediction.memory;
         }
         self.cores += c.prediction.cores;
+        if long_entry(c) {
+            self.long += 1;
+        }
         if c.sensitive {
             self.sensitive += 1;
         }
@@ -280,6 +305,7 @@ fn admit_within(
     now: &Now,
     limits: &Limits,
 ) -> Result<(), Refusal> {
+    let (now, limits) = &whole_cores(c, running, now, limits);
     let reserved = !c.lane && !long_entry(c) && now.lane_waiting;
     // One slot is kept for the lane while lane tests wait.
     let slots = if reserved && running.lane == 0 {
@@ -320,6 +346,39 @@ fn admit_within(
         return Err(Refusal::Ui);
     }
     Ok(())
+}
+
+/// The host's machine and limits for a decision (mitcad#4906): while a long
+/// entry (`long_entry`) runs on the host, or for a long entry itself, the
+/// CPU gate and the tests at once count the host's whole cores
+/// (`Limits::whole`: one thread on each core) instead of what it runs with
+/// every thread busy, so that the host's busy threads stay within its
+/// cores and the long entry keeps a core of its own for its whole run.
+/// Counted by threads, a node of 16 cores with two threads each took tests
+/// up to 18 busy threads (0.9 of its capacity of 20), and a one-thread
+/// test whose core's other thread was busy did less work per CPU second:
+/// `geometry.fillet_web_pocket_cusps` took 105 to 124 s of CPU alone and
+/// 209 to 284 s on full nodes, `geometry.fillet_pocket_rims` 262 s at a
+/// load of 0.75 and 345 s at 0.92. The long entries start first and run
+/// beside the most other tests, so they lost the most. The measured load
+/// (a share of `cores`) is counted against the whole cores; elsewhere, and
+/// on a host whose cores have one thread each, nothing changes.
+pub fn whole_cores(c: &Candidate, running: &Running, now: &Now, limits: &Limits) -> (Now, Limits) {
+    let whole = limits.whole();
+    if (running.long == 0 && !long_entry(c)) || whole >= limits.cores {
+        return (*now, *limits);
+    }
+    let now = Now {
+        load: (now.load * limits.cores / whole).clamp(0.0, 1.0),
+        ..*now
+    };
+    let limits = Limits {
+        cores: whole,
+        full_cores: whole,
+        max_parallel: limits.max_parallel.min((whole.round() as usize).max(1)),
+        ..*limits
+    };
+    (now, limits)
 }
 
 /// CPU booking (mitcad#4803): whether the candidate's own predicted cores
@@ -720,6 +779,7 @@ mod tests {
         pair_window: 0.6,
         pair_weight: 0.5,
         memory_floor: 1536 * 1024 * 1024,
+        full_cores: 0.0,
     };
 
     fn gib(n: f64) -> u64 {
@@ -774,6 +834,70 @@ mod tests {
         };
         let t3 = test(1.0, 1.0, 3.0);
         assert_eq!(admit(&t3, &busy, &low, &LIMITS), Err(Refusal::Available));
+    }
+
+    /// How many tests like `each` start one after another beside `first`.
+    fn starts_beside(first: &Candidate, each: &Candidate, now: &Now, limits: &Limits) -> usize {
+        let mut started = vec![first.clone()];
+        while admit(each, &running(&started), now, limits).is_ok() {
+            started.push(each.clone());
+        }
+        started.len() - 1
+    }
+
+    #[test]
+    fn a_long_entry_keeps_the_gate_on_the_whole_cores() {
+        // mitcad#4906: a machine of 16 cores with two threads each, counted
+        // by its 32 threads. Beside a long entry the gate and the tests at
+        // once count its 16 cores: 0.9 of 16 is 14.4, so 13 one-core tests
+        // beside the long entry; beside a shorter test 0.9 of 32 (27 more).
+        let limits = Limits {
+            cores: 32.0,
+            full_cores: 16.0,
+            max_parallel: 32,
+            budget: 64 * 1024 * 1024 * 1024,
+            ..LIMITS
+        };
+        let now = Now::default();
+        let long = test(LONG_WALL, 1.0, 1.0);
+        let shorter = test(LONG_WALL - 1.0, 1.0, 1.0);
+        let one = test(30.0, 1.0, 0.25);
+        assert_eq!(starts_beside(&long, &one, &now, &limits), 13);
+        assert_eq!(starts_beside(&shorter, &one, &now, &limits), 27);
+        // Tests of a tenth of a core pass the gate long after: beside the
+        // long entry the tests at once are its 16 cores, not 32.
+        let tiny = test(30.0, 0.1, 0.25);
+        assert_eq!(starts_beside(&long, &tiny, &now, &limits), 15);
+        assert_eq!(starts_beside(&shorter, &tiny, &now, &limits), 31);
+        // The measured load counts against the whole cores too: 15 busy
+        // threads of 32 are 0.47 of the threads and 0.94 of the 16 cores.
+        // A one-core test starts beside them, a long entry does not.
+        let busy = Now {
+            load: 15.0 / 32.0,
+            ..Now::default()
+        };
+        let beside = running(std::slice::from_ref(&one));
+        assert_eq!(admit(&one, &beside, &busy, &limits), Ok(()));
+        assert_eq!(admit(&long, &beside, &busy, &limits), Err(Refusal::Cpu));
+        let calmer = Now {
+            load: 12.0 / 32.0,
+            ..Now::default()
+        };
+        assert_eq!(admit(&long, &beside, &calmer, &limits), Ok(()));
+        // Nothing running: a long entry starts whatever the load.
+        assert_eq!(admit(&long, &Running::default(), &busy, &limits), Ok(()));
+        // Whole cores not known (0) or as many as the cores: as before.
+        for full_cores in [0.0, 32.0, 40.0] {
+            let same = Limits {
+                full_cores,
+                ..limits
+            };
+            assert_eq!(same.whole(), 32.0);
+            assert_eq!(starts_beside(&long, &one, &now, &same), 27);
+        }
+        // The running long entries are counted.
+        let with_long = running(&[long.clone(), one.clone(), shorter.clone()]);
+        assert_eq!(with_long.long, 1);
     }
 
     #[test]

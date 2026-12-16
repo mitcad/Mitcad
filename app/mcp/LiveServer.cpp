@@ -30,6 +30,7 @@
 #include "MainWindow.hpp"
 #include "cloud/CloudConsent.hpp"
 #include "WindowManager.hpp"
+#include "framework/Ribbon.hpp"
 #include "framework/TitleBar.hpp"
 #include "tutorials/TutorialGuide.hpp"
 #include "AgentFolders.hpp"
@@ -96,6 +97,8 @@ struct LiveServer::State {
     QByteArray cameraGiven;
     QString cameraDocument;
     QPointer<MainWindow> motionWindow;
+    // The working context this session was last given (mitcad#4989).
+    QByteArray contextGiven;
     // The designs a chat agent made with document_new (mitcad#1266): it
     // may use them beside its own design.
     QList<QPointer<MainWindow>> made;
@@ -126,6 +129,8 @@ struct LiveServer::State {
   bool refusingBusy = false;
   quint64 connections = 0;
   std::vector<std::shared_ptr<Client>> clients;
+  // A refresh of the working contexts is posted (mitcad#4989, giveContexts).
+  bool contextsPosted = false;
   struct Comments {
     QByteArray key;
     QByteArray text;
@@ -162,6 +167,9 @@ struct LiveServer::State {
     }
     for (const auto& client : clients) {
       if (!client->authenticated || !connected(*client)) continue;
+      // The working context (mitcad#4989), busy or not: the window's tab and
+      // sketch, not the model's.
+      giveContext(*client, contextWindow(*client));
       MainWindow* target = !client->document.isEmpty() && manager
                                ? manager->windowForDocument(client->document) : documentWindow(*client);
       if (!target) {
@@ -275,6 +283,57 @@ struct LiveServer::State {
     }
   }
 
+  // The design whose working context a client hears of (mitcad#4989): the
+  // one it uses, as for the other resources. When that design was closed or
+  // replaced, a client of its own (not the chat's) goes on with the design
+  // its next call without a handle goes to, the active one; with none open
+  // (or the chat's design gone) there is no design.
+  MainWindow* contextWindow(const Client& client) const {
+    if (!client.document.isEmpty() && manager) {
+      if (MainWindow* bound = manager->windowForDocument(client.document)) return bound;
+      if (!client.chat.isEmpty()) return nullptr;
+    }
+    return documentWindow(client);
+  }
+
+  // The working context resource (mitcad#4989): the tab shown and the
+  // sketch edited in `target`, or no design without one. Given whenever it
+  // differs from what this session was given; the session sends a
+  // subscribed client one notification per change.
+  void giveContext(Client& client, MainWindow* target) {
+    const QJsonObject state =
+        target ? target->mcpUiContext()
+               : QJsonObject{{QStringLiteral("document"), QJsonValue()}, {QStringLiteral("workspace"), QJsonValue()},
+                             {QStringLiteral("tab"), QJsonValue()}, {QStringLiteral("sketch_editing"), false},
+                             {QStringLiteral("sketch_kind"), QJsonValue()}};
+    const QByteArray text = QJsonDocument(state).toJson(QJsonDocument::Compact);
+    if (client.contextGiven == text) return;
+    try {
+      const std::string notification(client.session->set_mcp_ui_context(rust::Str(text.constData(), size_t(text.size()))));
+      client.contextGiven = text;
+      if (!notification.empty()) write(client, QByteArray::fromStdString(notification) + '\n');
+    } catch (const std::exception& failure) {
+      qWarning().noquote() << QStringLiteral("MCP: the working context not given to a client: %1").arg(QString::fromUtf8(failure.what()));
+    }
+  }
+
+  // A window's tab or sketch changed: each authenticated client hears of the
+  // context of the design it uses, once the change has settled (the tab
+  // shown again and the sketch left are one change).
+  void giveContexts() {
+    contextsPosted = false;
+    if (!manager) return;
+    for (const auto& client : clients) {
+      if (client->authenticated && connected(*client)) giveContext(*client, contextWindow(*client));
+    }
+  }
+
+  void scheduleContexts() {
+    if (contextsPosted || authenticatedClients() == 0) return;
+    contextsPosted = true;
+    QTimer::singleShot(0, owner, [this] { giveContexts(); });
+  }
+
   // A client's stream of poses ends where it runs (mitcad#3224): it
   // disconnected, or went on in another design.
   static void endMotion(Client& client, const QString& why) {
@@ -299,6 +358,13 @@ struct LiveServer::State {
     QObject::connect(target->viewerWidget(), &OcctViewer::cameraChanged, owner, [this, watched] {
       if (watched) giveCameras(watched.data());
     }, Qt::QueuedConnection);
+    // The working context follows the toolbar's tab, its Sketch tab and a
+    // drawing's tab (mitcad#4989).
+    if (Ribbon* ribbon = target->ribbon()) {
+      QObject::connect(ribbon, &Ribbon::tabChanged, owner, [this] { scheduleContexts(); });
+      QObject::connect(ribbon, &Ribbon::sketchModeChanged, owner, [this] { scheduleContexts(); });
+      QObject::connect(ribbon, &Ribbon::drawingModeChanged, owner, [this] { scheduleContexts(); });
+    }
     if (published) target->setMcpListener(endpoint.instance, endpoint.port);
     else if (!unavailable.isEmpty()) target->setMcpUnavailable(unavailable);
   }

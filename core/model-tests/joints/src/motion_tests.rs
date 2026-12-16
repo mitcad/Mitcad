@@ -129,6 +129,7 @@ impl Rig {
 fn keys_interpolate_and_hold() {
     let key = StudyKey {
         joint: FeatureUid(1),
+        occurrence: None,
         motion: Motion::Rz,
         points: vec![(0.0, 0.0), (10.0, 1.0), (20.0, -1.0)],
     };

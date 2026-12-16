@@ -55,6 +55,11 @@ impl PostProcessor for LinuxCnc {
     /// Up to machine zero: in machine coordinates no offset counts, so it
     /// goes up whatever tool is in the spindle. A `G0 Z` of the work offset
     /// without a length offset would take a long tool's tip into the part.
+    /// `G53 G0 Z` (the machine's tool change Z) before every change and
+    /// at the end, across first after a change.
+    fn rises_in_machine_coordinates(&self) -> bool {
+        true
+    }
     fn retract_before_first_tool(&self, out: &mut Output, _safe_z: f64) {
         out.line("G53 G0 Z0");
         out.forget_position();

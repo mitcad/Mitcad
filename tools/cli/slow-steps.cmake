@@ -21,7 +21,10 @@
 #     features evaluated in 1 s or more, the fillets' and chamfers' tries of
 #     1 s or more (the whole fillet or chamfer and the tries right inside
 #     it) and the import's definitions evaluated in 1 s or more, at most 30
-#     lines of each kind, and where the whole log is.
+#     lines of each kind, and where the whole log is. A log that holds the
+#     output of `mitcad-cli run --timings` too has its script's steps of 1 s
+#     or more printed as well (its `Timing steps[i] <command>` lines,
+#     mitcad#4916).
 #
 #   mitcad_slow_items(<label> <report JSON text>)
 #     Prints the items of an import report that took 1 s or more on the
@@ -58,6 +61,7 @@ function(mitcad_slow_steps label log)
   set(features 0)
   set(tries 0)
   set(definitions 0)
+  set(steps 0)
   foreach(line IN LISTS lines)
     if(line MATCHES "^Timing evaluate (.+): ([0-9.]+) ms$")
       if(CMAKE_MATCH_2 GREATER_EQUAL 1000)
@@ -82,10 +86,19 @@ function(mitcad_slow_steps label log)
           message("${label}: slow definition: ${CMAKE_MATCH_1}")
         endif()
       endif()
+    elseif(line MATCHES "^Timing steps\\(([0-9]+)\\) (.+): ([0-9.]+) ms$")
+      # (A script step of run --timings, its brackets made parentheses
+      # above; mitcad#4916.)
+      if(CMAKE_MATCH_3 GREATER_EQUAL 1000)
+        math(EXPR steps "${steps} + 1")
+        if(steps LESS_EQUAL limit)
+          message("${label}: slow step: steps(${CMAKE_MATCH_1}) ${CMAKE_MATCH_2}: ${CMAKE_MATCH_3} ms")
+        endif()
+      endif()
     endif()
   endforeach()
   set(more "")
-  foreach(kind features tries definitions)
+  foreach(kind features tries definitions steps)
     if(${kind} GREATER limit)
       math(EXPR left "${${kind}} - ${limit}")
       string(APPEND more " ${left} more slow ${kind}")

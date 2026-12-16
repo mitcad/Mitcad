@@ -44,3 +44,5 @@ mod component_pattern_many_3721_tests;
 mod point_pattern_many_3760_tests;
 // Knurl (mitcad#4614).
 mod knurl_tests;
+// Wrap Body (mitcad#5024).
+mod wrap_body_tests;

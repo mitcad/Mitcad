@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/BuildCommands.cpp app/framework/Command.hpp app/framework/CommandSession.cpp app/framework/TestDriver.cpp core/model-build tools/cli tools/ui-scripts/build-connector-side.mitcad-ui tools/ui-scripts/build-connector-side.json
+# check-all sources: app/commands/BuildCommands.cpp app/framework/Command.hpp app/framework/CommandSession.cpp app/framework/TestDriver.cpp core/model-build tools/cli tools/ui-scripts/build-connector-side.mitcad-ui tools/ui-scripts/build-connector-side.json app/framework/KeyPosition.cpp
 # A connector's side and slot (mitcad#3654) in the build VM, as
 # tools/ui-build-connector-side-test.sh on Linux: the shared steps
 # tools/ui-scripts/build-connector-side.mitcad-ui, with a library of a
@@ -24,7 +24,7 @@ Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $work | Out-Null
 
 function Run-Cli([string]$What, [string[]]$Arguments) {
-  $output = & $Cli @Arguments 2>&1
+  $output = Ui-Run $Cli @Arguments
   if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli ${What}: $($output -join ' / ')" }
 }
 
@@ -74,6 +74,7 @@ if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
 Ui-ExpectLog ', slot 1 of 2 slot_x+_1, flip off, leans 0,1,0' 'the default: slot 1, the wall towards the middle'
 Ui-ExpectLog ', slot 1 of 2 slot_x+_1, flip on, leans 0,-1,0' 'Flip: the wall on the other edge'
 Ui-ExpectLog 'Connector: F reverses Flip' 'F over the view reverses Flip'
+Ui-ExpectLog "Connector: F reverses Flip (by the key's position)" "a Russian layout's key at F's place reverses Flip"
 Ui-ExpectLog 'Connector: Tab steps Slot' 'Tab steps Slot'
 Ui-ExpectLog ', flipped, slot 2' 'connected on slot 2, flipped'
 Ui-ExpectLog ', flipped, each slot (2)' 'one connected on each slot'

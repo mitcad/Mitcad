@@ -20,7 +20,7 @@ Ui-Init $App $Out $QtBin @{}
 $work = Join-Path $script:UiOut 'files'
 New-Item -ItemType Directory -Force $work | Out-Null
 $design = Join-Path $work 'min-radius-part.mitcad'
-$output = & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/min-radius.json') --save $design 2>&1
+$output = Ui-Run $Cli run (Join-Path $PSScriptRoot 'ui-scripts/min-radius.json') --save $design
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: the rounded block was not made: $($output -join ' / ')" }
 $env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_STEP_MS = '100'

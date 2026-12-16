@@ -307,6 +307,12 @@ void TestDriver::runPointerStep(const QString& name, const QStringList& a, int l
       fail(line, QStringLiteral("context-menu-logged with a model command requires the Qt frontend"));
       return;
     }
+    // keep-open (mitcad#5007): the menu stays open for the next steps
+    // (expect-popup-entries, popup, key Escape).
+    if (a.at(1) == QStringLiteral("keep-open") && mac::test::active()) {
+      fail(line, QStringLiteral("context-menu-logged keep-open requires the Qt frontend"));
+      return;
+    }
     QRegularExpression re;
     if (!regex(a.at(0), re)) return;
     const auto at = std::make_shared<QPoint>();
@@ -371,6 +377,9 @@ void TestDriver::runPointerStep(const QString& name, const QStringList& a, int l
         queue(open);
         if (!during.isEmpty()) {
           queue([this, during, line] { run(Step{line, {}, QStringLiteral("model-command"), {during}}); });
+        }
+        if (choice == QStringLiteral("keep-open")) {
+          return;
         }
         queue([this, choice, line] {
           run(Step{line, {}, choice == QStringLiteral("cancel") ? QStringLiteral("key") : QStringLiteral("popup"),

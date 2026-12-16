@@ -1085,6 +1085,14 @@ impl<K: Kernel> Importer<'_, '_, K> {
                         .ok_or_else(|| "no profile is bounded by an offset's outline".to_owned())
                 })
                 .collect::<Result<_, String>>()?,
+            // The whole faces the sketch's projections outline (format 76,
+            // mitcad#4893): every profile inside them.
+            ProfileSel::LinkedFaces { links } => {
+                super::curve_loops::linked_faces(made, &output.solved, &all, links)?
+                    .into_iter()
+                    .map(|i| all[i].profile.key.to_string())
+                    .collect()
+            }
         };
         let mut seen = Vec::new();
         Ok(picked

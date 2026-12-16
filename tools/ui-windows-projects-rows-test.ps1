@@ -56,7 +56,7 @@ $ellipsis = [string][char]0x2026
 $dot = ' ' + [string][char]0x00B7 + ' '
 
 function Invoke-Cli([string[]]$Arguments) {
-  $output = & $cli @Arguments 2>&1
+  $output = Ui-Run $cli @Arguments
   if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli $($Arguments -join ' '): $($output -join ' / ')" }
 }
 

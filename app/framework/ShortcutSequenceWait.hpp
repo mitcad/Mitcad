@@ -48,6 +48,14 @@ namespace mitcad {
 // - A change of the keyboard focus (a text field, another window or
 //   document, the application left) and cancel() give a started sequence
 //   up: nothing runs ("Shortcut sequence cancelled: G, R (<why>)").
+// - A key of a non-Latin layout (mitcad#5001, KeyPosition.hpp) that
+//   matches no command's key counts as the Latin key at its place, with
+//   the same modifiers: as the first key it starts such a pair or another
+//   sequence, or runs a command whose whole key it is ("Shortcut by the
+//   key's position: L"), unless the widget or a filter keeps that Latin
+//   key from the shortcuts (asked with its offer; then nothing runs); in a
+//   started sequence it continues it. Taken here, so that a platform's own
+//   mapping does not run the command again.
 class ShortcutSequenceWait : public QObject {
 public:
   // The wait after a two-key shortcut that starts a three-key one: the
@@ -95,6 +103,9 @@ private:
   // available command continues.
   bool startsWaitingPair(QKeyCombination key) const;
   bool offered(QWidget* widget, QKeyEvent* key);
+  // Whether the widget, its filters or its parents keep the Latin key
+  // `placed` at the place of `key` from the shortcuts (its offer accepted).
+  bool keptFromShortcuts(QWidget* widget, const QKeyEvent& key, QKeyCombination placed);
   // The offer accepted: its press and release are kept from the widget.
   bool take(QKeyEvent* key);
   void reset();
@@ -106,6 +117,7 @@ private:
   QTimer m_pause;
   int m_takenPress = 0;   // the key code whose press is kept (0: none)
   QSet<int> m_takenReleases; // key codes whose release is kept
+  bool m_probing = false;    // keptFromShortcuts asks the widget
 };
 
 } // namespace mitcad

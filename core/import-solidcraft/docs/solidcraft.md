@@ -514,3 +514,134 @@ mitcad#4414's order of profiles by index it is one body of SolidCraft's
 `MITCAD_MITCAD_REPORTED`, skipped without it). Tests:
 `tests::a_curve_loop_cut_by_other_curves_picks_the_pieces_inside_it` and
 `tests::a_line_angle_is_an_angle_from_the_x_axis`.
+
+## Picks on other components and whole-face profiles (mitcad#4893)
+
+A reported design (cloud report #1859, format 89) builds a component's
+first construction planes and sketches, and sketches of the root, on
+faces of another component's bodies; its extrudes on face sketches pick
+their profiles as the whole face. Both failed: the planes and sketches
+with "no face at …: no body", the extrudes with "unknown variant
+`linked_faces`". Read from SolidCraft's sources at upstream commit
+71c04c695ea5 (14.12.2026):
+
+- **Picks on other components' bodies.** SolidCraft builds a
+  component's construction geometry and sketch planes on the model as
+  that component sees it: every other component's bodies moved into its
+  frame through both placements, and in the root every placement of
+  every component (`construction_state`, `state_in_frame` in
+  `crates/doc/src/eval.rs`); a pick that names no body takes the nearest
+  face of any of those bodies (`face_at` there). The import looks for a
+  pick that names no body on the feature's own component's bodies first,
+  as before; when none of them has a face, edge or vertex within reach
+  (0.05 mm), on the bodies of the other components where each of their
+  occurrences places them, the pick taken from the feature's component's
+  coordinates into theirs (`refs.rs`). A pick that names a body, or that
+  lies on the own component's bodies, resolves as before. The feature
+  then links the body ([Geometry of other
+  components](../../model-api/src/commands-2.md#geometry-of-other-components),
+  mitcad#100): a construction plane, axis or point by its `links`, an
+  extrusion or revolution by its `object_links`, a sketch on such a face
+  by its `plane_link`, each `{"source": <the occurrence path>}` with the
+  own component seen at its first path. So it follows edits of the body
+  and moves of either occurrence. The Import Report notes on the feature
+  that a face, edge or vertex it picks is on a body of another component.
+  Other features that pick another component's body (a fillet, a shell)
+  are refused by MitCad as before: a feature changes its own component's
+  bodies only.
+- **Whole-face profiles.** The table row below; the selection is found
+  in `curve_loops.rs` (`linked_faces`).
+
+| Change (format) | SolidCraft | MitCad |
+|---|---|---|
+| `face-extrude-whole-face` (76) | a face extrude's profiles saved as `{"type": "linked_faces", "links": [<link ids>]}`: the face projections of its sketch, every profile inside the faces their outlines bound found again on each evaluation (`linked_face_indices`, `linked_face_regions` in `crates/doc/src/profile_refs.rs`) | every profile of the sketch inside those faces: a projection's curves alone make regions, those inside no other of them are the face with its holes, and a profile whose inside point lies in one of the faces is taken (a curve drawn across the face takes all its pieces). A link that is not a face projection of the sketch, or a face whose outline did not come in or makes no profile, fails the feature with the reason. Every feature that takes a profile selection reads it (extrude, revolve, sheet and surface features) |
+
+Tests (mock kernel):
+`tests::picks_on_another_components_body_link_it_and_follow_its_edits`
+(a construction plane and a sketch of a second component and of the
+root on a first component's face, placed apart, follow a change of the
+body's height), `tests::a_pick_on_the_own_components_body_stays_there`,
+`tests::a_linked_faces_selection_takes_every_profile_inside_the_face`.
+The reported design itself was not attached when this was written; its
+narrow test is a follow-up.
+
+## Named picks on other components' faces (mitcad#5088)
+
+A reported design (GitHub mitcad/Mitcad#1686, format 91, saved by a
+SolidCraft newer than this import reads) is built of four components
+that stand on each other's faces: a board, a button whose first plane
+lies on the board's post, a cover plate on a plane over the button, and
+a second plate on a root plane over the button, coincident with the
+cover plate. 0.89.0, which did not have mitcad#4893, failed 27 of its 35
+features: its first planes found no body, its whole-face profile was not
+read, and the rest followed. With mitcad#4893 those picks are found on
+the other components' bodies.
+
+One pick was still taken from the wrong body: the second plate's extrude
+runs up to the cover plate's start face (its name, `F21:start`, is the
+cover plate's extrude's) and keeps that body apart, joining its own. The
+second plate's own start face lies at the same place, and a pick that
+names no body is looked for on the own component's bodies first, so the
+import took the own face: the extrude kept its own plate apart, joined
+nothing and became a body of its own. SolidCraft looks a pick up by its
+name first, and a name holds the feature that made the face, which makes
+faces only in its own component. So a face pick whose name the import
+translates and which no body of the own component has is now looked for
+by that name on the other components' bodies, where their occurrences
+place them, before the point decides (`names.rs`, `face_named`;
+`refs.rs`, `named_face_elsewhere`): of the faces of that name the one
+nearest the pick, kept as a pick on another component's body and linked
+as mitcad#4893 links one. A pick on a face the own component's bodies
+have by its name, a pick that names a body, and a pick without a name
+(or with one the import does not translate) resolve as before. Format
+91's `anchor` beside a face pick (the body, its component and its
+occurrence path as SolidCraft saved them) is read and not used: the
+name and the point find the same face.
+
+Tests:
+`tests::a_named_pick_on_another_components_face_is_not_taken_by_an_own_face_there`
+(mock kernel: two components' coincident plates, planes of the second
+and of the root picked on either plate's top by name, and one by the
+point alone) and the reported design itself, the ctest
+`cli.solidcraft_stacked_components_reported` (the file under
+`MITCAD_MITCAD_REPORTED`, skipped without it): its four bodies valid,
+none of its 35 features failed or unmapped, the picks on other
+components' faces linked, every timeline feature computing.
+
+The design's first run on dev showed two more causes, each failing a
+chain of features:
+
+- Two dimensions are written with their decimal comma first (`,8`,
+  `,2m`); SolidCraft solved them as 0.8 mm and 200 mm (the values the
+  file keeps beside them). The expression reader took a comma only after
+  a digit, so the parameters had no value and the sketch that uses one
+  failed, then the extrude of it, the sketch on that extrude's face, its
+  cut, the chamfer and the cut on its edges and faces, and the mirrors of
+  those. A comma outside parentheses, followed by a digit and not right
+  after a number, a name or `)`, now starts a number as a point does
+  (`mitcad_solidcraft::expr`); inside a function's parentheses it still
+  separates arguments.
+- The second plate's sketch is on a construction plane of the root.
+  MitCad's sketch uses another component's plane only through a
+  `plane_link` (as a construction plane, axis or point uses another
+  component's datum through `datum_links`), so the model refused it, and
+  the second plate's first body, its extrude up to the cover plate (with
+  no body of its own to join) and the mirror of its last extrude
+  followed. A construction plane, axis or point the import takes from
+  another component (a plane reference by feature, an axis or point by
+  name) is now kept for the feature being mapped (`refs.rs`,
+  `datum_elsewhere`) and linked when the feature is added
+  (`with_datum_links`): a sketch's `plane_link`, a construction
+  feature's `datum_links`, each naming the first path to the datum's
+  component (none for the root). The Import Report notes it: "a
+  construction plane, axis or point it uses is in another component,
+  linked there so it follows that datum and its component's placement".
+  Other features that use another component's datum are left as before;
+  the model says which one they cannot use.
+
+Tests: `expr::tests::a_number_may_start_with_its_decimal_comma`,
+`tests::a_components_sketch_on_a_root_plane_links_the_plane` (a
+component placed 3 mm lower: its sketch on the root's plane at z 5 is at
+z 8 in the component, its plane 1 mm above it at z 9), and the reported
+design's ctest, which also checks the sketch's note and that the second
+plate's extrude joins its own plate.

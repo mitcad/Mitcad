@@ -66,7 +66,7 @@ ui_expect_log "Body F3.b0 at" "and the third"
 echo "--- 1. Appearance of Body1: Red Copy"
 ui_mark
 ui_step "right-click Body1's row"        ui_click_logged "Browser Root/Bodies/Body1" 3
-ui_step "choose Appearance..."           ui_menu_choose "Appearance..."
+ui_step "Appearance > More..."           ui_menu_choose "Appearance" "More..."
 ui_expect_new "Appearance Bodies: 1 body [body F1.b0]" "Body1 in its Bodies"
 ui_step "the picker: Red Copy"           ui_picker_choose "Panel Appearance input value" "Appearance picker" "Red Copy"
 ui_mark

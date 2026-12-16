@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/cam/CamProgramUnits.hpp app/cam/MainWindowCam.cpp tools/cli
+# check-all sources: app/cam/CamProgramUnits.hpp app/cam/MainWindowCam.cpp tools/cli core/model/src/cam/setup_post.rs
 # check-all sources: tools/ui-scripts/cam-program-units.mitcad-ui tools/ui-scripts/cam-default-machine.json
 # New Setup's Program Units from the design's length unit (mitcad#3314,
 # GitHub mitcad/Mitcad#894; app/COMMANDS.md "The CNC group"), the input
 # script tools/ui-scripts/cam-program-units.mitcad-ui on
 # tools/ui-scripts/cam-default-machine.json: Inches in an inch or foot
 # design, Millimeters in a millimetre or centimetre one; an edit loads the
-# setup's own units, also when they differ from the design's.
+# setup's own units, also when they differ from the design's; New Setup
+# takes the last setup's units when it chose them (mitcad#5152).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-cam-program-units-test.sh

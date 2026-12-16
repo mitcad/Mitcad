@@ -141,6 +141,19 @@ void saveFitZoom(int percent) {
   QSettings().setValue(QLatin1String(kFitZoomSetting), std::clamp(percent, kMinFitZoom, kMaxFitZoom));
 }
 
+// Look at the sketch plane when a sketch opens (mitcad#5163).
+namespace {
+
+const char* const kLookAtOnOpenSetting = "sketch/lookAtOnOpen";
+
+} // namespace
+
+bool lookAtOnOpen() { return QSettings().value(QLatin1String(kLookAtOnOpenSetting), true).toBool(); }
+
+void saveLookAtOnOpen(bool on) { QSettings().setValue(QLatin1String(kLookAtOnOpenSetting), on); }
+
+void resetLookAtOnOpen() { QSettings().remove(QLatin1String(kLookAtOnOpenSetting)); }
+
 // Circle and arc dimensions (mitcad#3213).
 namespace {
 

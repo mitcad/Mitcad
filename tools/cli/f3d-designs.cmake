@@ -100,12 +100,37 @@
 # timeout under a check's load). The test's first line names the part's
 # designs and their limit, its lines and its failure name the part; a row file that
 # cannot be read and the rows out of the test are reported by part 1 only
-# (the row is in no part).
+# (the row is in no part). A part ends itself a few seconds before its
+# TIMEOUT (the runner's --deadline, mitcad#5073), and its failure names
+# each design that failed (with its first problem), was still running
+# (with its time so far and its check time) or had not started; a design
+# that fails prints "f3d designs: FAILED <id>: <its first problem>" first,
+# the line the check summaries show.
 #
 #   cmake -DCLI=<mitcad-cli> -DWORK=<dir> [-DSLOWER=<factor>] [-DRUNNER=<mitcad_run_parallel>]
 #         [-DROWS=<folder of row files>] [-DPART=<k> -DPARTS=<n>] -P f3d-designs.cmake
 
 cmake_minimum_required(VERSION 3.24)
+
+# When this run started: a part's own deadline counts from it (mitcad#5073),
+# F3D_DESIGN_PART_MARGIN seconds before its ctest TIMEOUT, time for the
+# runner to end the designs still running (it looks every half second) and
+# for the part to name them. Kept short: each second of it is a second less
+# for the designs (the parts' deal replayed on the checks' measured times:
+# all eight parts passed in 94 % of the checks with no margin, 88 % with
+# 5 s of it, 62 % with 15 s).
+string(TIMESTAMP script_start "%s")
+set(F3D_DESIGN_PART_MARGIN 5)
+# A design's child says where it is (mitcad#5073): `<WORK>/<id>.state` holds
+# "started <epoch seconds>" while it runs and "ended" once it is through,
+# `<WORK>/<id>.problems` its problems (empty when it has none), so that its
+# part names every design that failed, ran out of the part's time or did
+# not start.
+if(DEFINED DESIGN AND DEFINED WORK)
+  file(MAKE_DIRECTORY "${WORK}")
+  file(WRITE "${WORK}/${DESIGN}.state" "started ${script_start}")
+  file(WRITE "${WORK}/${DESIGN}.problems" "")
+endif()
 
 # The designs, one row file each in f3d-designs/ (mitcad#4252; ROWS names
 # another folder, as the unit test f3d-design-rows-test.cmake does), read
@@ -167,9 +192,31 @@ if(DEFINED PART AND NOT DEFINED DESIGN)
   endif()
 endif()
 
-# Fails the test with the problems found so far, if any.
+# Fails the test with the problems found so far, if any. A design's child
+# (DESIGN) first leaves its problems for its part and prints one line that
+# names the design and its first problem (mitcad#5073): the first failing
+# line of a part's log, which the check summaries show, then names the
+# design and why, not a CMake error's place in this script.
 function(fail_on_problems)
+  if(DEFINED DESIGN AND DEFINED WORK)
+    string(REPLACE ";" "\n" listed "${problems}")
+    file(WRITE "${WORK}/${DESIGN}.problems" "${listed}")
+    file(WRITE "${WORK}/${DESIGN}.state" "ended")
+  endif()
   if(problems)
+    if(DEFINED DESIGN)
+      list(GET problems 0 first)
+      if(NOT first MATCHES "^${DESIGN}")
+        set(first "${DESIGN}: ${first}")
+      endif()
+      list(LENGTH problems count)
+      set(more "")
+      if(count GREATER 1)
+        math(EXPR others "${count} - 1")
+        set(more " (and ${others} more below)")
+      endif()
+      message("f3d designs: FAILED ${first}${more}")
+    endif()
     string(REPLACE ";" "\n  " shown "${problems}")
     message(FATAL_ERROR "f3d designs${part_name}:\n  ${shown}")
   endif()
@@ -373,6 +420,7 @@ if(DEFINED RUNNER AND NOT DEFINED DESIGN AND NOT jobs STREQUAL "1")
   set(list "${WORK}/${list_name}")
   file(WRITE "${list}" "")
   set(not_found "")
+  set(listed_ids "")
   foreach(design IN LISTS designs)
     string(REPLACE "|" ";" fields "${design}")
     list(GET fields 0 id)
@@ -387,6 +435,18 @@ if(DEFINED RUNNER AND NOT DEFINED DESIGN AND NOT jobs STREQUAL "1")
     endif()
     file(APPEND "${list}" "${id}\t${CMAKE_COMMAND}\t-DCLI=${CLI}\t-DWORK=${WORK}${slower}\t-DDESIGN=${id}\t"
                           "-DDESIGN_FILE=${path_${id}}\t-DROWS=${ROWS}\t-P\t${CMAKE_CURRENT_LIST_FILE}\n")
+    # Its state from an earlier run cleared: not started yet (mitcad#5073).
+    file(WRITE "${WORK}/${id}.state" "")
+    file(WRITE "${WORK}/${id}.problems" "")
+    list(APPEND listed_ids "${id}")
+    list(LENGTH fields field_count)
+    set(check_seconds_${id} "${F3D_DESIGN_DEFAULT_SECONDS}")
+    if(field_count GREATER 8)
+      list(GET fields 8 row_seconds)
+      if(NOT row_seconds STREQUAL "")
+        set(check_seconds_${id} "${row_seconds}")
+      endif()
+    endif()
   endforeach()
   foreach(id IN LISTS not_found)
     message("f3d designs: ${id} not found, not checked")
@@ -402,12 +462,89 @@ if(DEFINED RUNNER AND NOT DEFINED DESIGN AND NOT jobs STREQUAL "1")
   string(REGEX REPLACE "\\.txt$" "-files.tsv" files_name "${list_name}")
   file(WRITE "${WORK}/${files_name}" "${table}")
   set(ENV{MITCAD_CORPUS_FILES} "${WORK}/${files_name}")
+  # A deadline of its own, F3D_DESIGN_PART_MARGIN seconds before ctest's
+  # TIMEOUT ends it (mitcad#5073): the runner then ends the designs still
+  # running and starts no more, and this part names each of them with its
+  # time so far and its check time. Ended by ctest instead, a part showed
+  # only the designs before the first one still running (the runner prints
+  # them in the list's order) and "Timeout", which was taken for dev's own
+  # failure and skipped.
+  set(deadline_option "")
+  set(deadline 0)
+  if(DEFINED TIMEOUT AND TIMEOUT MATCHES "^[1-9][0-9]*$")
+    string(TIMESTAMP now "%s")
+    math(EXPR deadline "${TIMEOUT} - (${now} - ${script_start}) - ${F3D_DESIGN_PART_MARGIN}")
+    if(deadline GREATER 0)
+      set(deadline_option --deadline "${deadline}")
+    else()
+      set(deadline 0)
+    endif()
+  endif()
   # The runner's lines straight into the test's output (mitcad#4837): each
   # design's as it ends, so that a part that runs into its TIMEOUT has
   # named the designs that finished, their times, and a design that waited
   # for memory.
-  execute_process(COMMAND "${RUNNER}" --memory "${memory}" --file-timeout 0 "${list}" RESULT_VARIABLE status)
-  if(NOT status EQUAL 0)
+  string(TIMESTAMP run_start "%s")
+  execute_process(COMMAND "${RUNNER}" --memory "${memory}" --file-timeout 0 ${deadline_option} "${list}"
+                  RESULT_VARIABLE status)
+  string(TIMESTAMP run_end "%s")
+  math(EXPR run_seconds "${run_end} - ${run_start}")
+  # Each design that did not pass, named with why (mitcad#5073): its first
+  # problem, or that the part's deadline ended it or came before it started.
+  # Out of time: the deadline came (in whole seconds) and a design had not
+  # ended, not a run that ended just before it.
+  set(unfinished 0)
+  foreach(id IN LISTS listed_ids)
+    set(state_${id} "")
+    if(EXISTS "${WORK}/${id}.state")
+      file(READ "${WORK}/${id}.state" state_${id})
+    endif()
+    if(NOT state_${id} STREQUAL "ended")
+      math(EXPR unfinished "${unfinished} + 1")
+    endif()
+  endforeach()
+  set(out_of_time FALSE)
+  if(deadline GREATER 0 AND run_seconds GREATER_EQUAL deadline AND unfinished GREATER 0)
+    set(out_of_time TRUE)
+  endif()
+  set(named 0)
+  foreach(id IN LISTS listed_ids)
+    set(state "${state_${id}}")
+    set(found_problems "")
+    if(EXISTS "${WORK}/${id}.problems")
+      file(STRINGS "${WORK}/${id}.problems" found_problems)
+    endif()
+    if(found_problems)
+      list(GET found_problems 0 first)
+      list(LENGTH found_problems count)
+      if(NOT first MATCHES "^${id}")
+        set(first "${id}: ${first}")
+      endif()
+      if(count GREATER 1)
+        math(EXPR others "${count} - 1")
+        set(first "${first} (and ${others} more, above)")
+      endif()
+      list(APPEND problems "${first}")
+      math(EXPR named "${named} + 1")
+    elseif(state MATCHES "^started ([0-9]+)$")
+      math(EXPR ran "${run_end} - ${CMAKE_MATCH_1}")
+      if(out_of_time)
+        list(APPEND problems "${id}: still running at the part's deadline, after ${ran} s (its check time ${check_seconds_${id}} s)")
+      else()
+        list(APPEND problems "${id}: ended after ${ran} s without its result (FAILED line above)")
+      endif()
+      math(EXPR named "${named} + 1")
+    elseif(state STREQUAL "" AND out_of_time)
+      list(APPEND problems "${id}: not started before the part's deadline (its check time ${check_seconds_${id}} s)")
+      math(EXPR named "${named} + 1")
+    endif()
+  endforeach()
+  if(out_of_time)
+    string(CONCAT out_of_time_line "the part ran out of its time: stopped after ${run_seconds} s at its own deadline, "
+                  "${F3D_DESIGN_PART_MARGIN} s before its TIMEOUT of ${TIMEOUT} s (its designs' check times make "
+                  "${f3d_part_${PART}_seconds} s)")
+    list(APPEND problems "${out_of_time_line}")
+  elseif(NOT status EQUAL 0 AND named EQUAL 0)
     list(APPEND problems "a design${part_name} failed (FAILED lines above), or ${RUNNER} could not run them (exit ${status})")
   endif()
   fail_on_problems()

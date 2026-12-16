@@ -142,6 +142,22 @@ impl Processor {
         (performance + efficiency).max(1.0)
     }
 
+    /// What it runs with one thread on each core, in threads' worth
+    /// (mitcad#4906, `schedule::whole_cores`): its capacity with no core's
+    /// further thread counted. A long entry keeps a core of its own while
+    /// the busy threads stay within this.
+    pub fn whole_cores(&self, shares: Shares) -> f64 {
+        self.capacity(Shares {
+            second_thread: 0.0,
+            ..shares
+        })
+    }
+
+    /// Its cores, each counted once whatever its kind and threads.
+    pub fn cores(&self) -> usize {
+        self.performance_cores + self.efficiency_cores
+    }
+
     /// The processor as a line reads it: `6 performance cores (12
     /// threads), 8 efficiency cores`.
     pub fn line(&self) -> String {
@@ -333,6 +349,24 @@ pub fn here() -> Option<Processor> {
     parse_dump(&dump())
 }
 
+/// The machine of the run's whole cores (mitcad#4906,
+/// `schedule::Limits::full_cores`) where it counts `threads` threads, each
+/// as one (`whole_cores_of`).
+pub fn whole_cores_here(threads: usize) -> f64 {
+    whole_cores_of(here().as_ref(), threads)
+}
+
+/// The whole cores of a machine that counts each of its `threads` as one:
+/// its cores, each once; 0 (its threads count) where the processor is not
+/// known or was read with another thread count (a run limited to some of
+/// the threads).
+pub fn whole_cores_of(processor: Option<&Processor>, threads: usize) -> f64 {
+    match processor {
+        Some(p) if p.threads == threads && p.cores() > 0 => p.cores() as f64,
+        _ => 0.0,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -495,5 +529,41 @@ mod tests {
                     + p.efficiency_seconds
             );
         }
+    }
+
+    #[test]
+    fn the_whole_cores_leave_out_the_further_threads() {
+        // mitcad#4906: 16 equal cores with two threads each run 20 threads'
+        // worth with every thread busy (a second thread at a quarter) and
+        // 16 with one thread on each core.
+        let two_threads = Processor {
+            threads: 32,
+            performance_cores: 16,
+            performance_seconds: 16,
+            ..Processor::default()
+        };
+        let shares = Shares::default();
+        assert!((two_threads.capacity(shares) - 20.0).abs() < 1e-9);
+        assert!((two_threads.whole_cores(shares) - 16.0).abs() < 1e-9);
+        assert_eq!(two_threads.cores(), 16);
+        // 6 performance cores with two threads each and 8 efficiency
+        // cores: 11.5 and 6 + 8 x 0.5 = 10.
+        let hybrid = Processor {
+            threads: 20,
+            performance_cores: 6,
+            performance_seconds: 6,
+            efficiency_cores: 8,
+            efficiency_seconds: 0,
+        };
+        assert!((hybrid.capacity(shares) - 11.5).abs() < 1e-9);
+        assert!((hybrid.whole_cores(shares) - 10.0).abs() < 1e-9);
+        assert_eq!(hybrid.cores(), 14);
+        // The machine of the run counts each thread as one: its whole
+        // cores are its cores, where the processor was read with its
+        // threads; else 0 (its threads count).
+        assert_eq!(whole_cores_of(Some(&two_threads), 32), 16.0);
+        assert_eq!(whole_cores_of(Some(&hybrid), 20), 14.0);
+        assert_eq!(whole_cores_of(Some(&two_threads), 8), 0.0);
+        assert_eq!(whole_cores_of(None, 32), 0.0);
     }
 }

@@ -335,13 +335,17 @@ QString optionValue(const DrawingToolDef& tool, const QHash<QString, QString>& o
 
 // The standard scales the panels offer (ISO 5455), largest first, with
 // "auto" (Its Parent's: the parent's, twice it for a detail) first; with
-// `fit`, "fit" (Fit the Sheet, a base view's) in its place.
-QList<QPair<QString, QString>> scaleChoices(bool fit = false);
+// `fit`, "fit" (Fit the Sheet, a base view's) in its place; with
+// `imperial` (a sheet in inches or feet, mitcad#5022) the architectural
+// scales after the ratios (architecturalScaleChoices).
+QList<QPair<QString, QString>> scaleChoices(bool fit = false, bool imperial = false);
 
 // A ratio a:b of two positive numbers typed into a scale field
 // (mitcad#1169): "2:3", "1:1.5", "1 : 2,5" (a decimal point or comma, as
 // the app's number fields take them). Its value (a / b), with `normalized`
-// the ratio as the model takes it ("1:2.5"); nothing for anything else.
+// the ratio as the model takes it ("1:2.5"); an architectural scale
+// (mitcad#5022, architecturalScale) as its ratio, `normalized` as the model
+// writes it; nothing for anything else.
 std::optional<double> scaleRatio(const QString& text, QString* normalized = nullptr);
 // What a scale field's text chooses: one of its choices ((value, label)
 // pairs) by its label or value, case aside, as the choice's value; else a
@@ -396,9 +400,38 @@ QList<QPair<QString, QString>> hatchAngleChoices();
 // "drag_box" ("true", "false"); its grid (mitcad#4137): "grid" (0.1 to 100
 // mm; empty: none) and "snap_grid" ("true", "false"); its Paper Units
 // (mitcad#4580): "paper_units" (mm, cm, m, in, ft, um, mil; empty: the
-// sheet's Units); empty for a value the field cannot take. Lengths are paper
-// mm: a field in another unit converts first (PaperUnits.hpp).
+// sheet's Units); its Length Display and Fraction Precision (mitcad#5022):
+// "length_display" (decimal, fractional_inches, feet_inches) and
+// "fraction_precision" (2, 4, 8, 16, 32, 64; empty: none, 64); empty for a
+// value the field cannot take. Lengths are paper mm: a field in another
+// unit converts first (PaperUnits.hpp).
 QJsonObject drawingDefaultsEdit(const QString& drawing, const QString& field, const QString& value);
+
+// The fraction precisions a drawing and its dimensions offer (mitcad#5022):
+// the denominators of 1/2 to 1/64 inch, coarsest first.
+QList<int> fractionPrecisions();
+// Their choices as the panels offer them, ("2", "1/2") to ("64", "1/64").
+QList<QPair<QString, QString>> fractionPrecisionChoices();
+// A drawing's Length Display choices (mitcad#5022), as the model names them,
+// with their labels: Decimals, Fractional Inches, Feet and Fractional
+// Inches.
+QList<QPair<QString, QString>> lengthDisplayChoices();
+// A dimension's own Length Display choices (mitcad#5022): "" (Drawing's)
+// first when `drawings` is set, then the three displays and the units mm,
+// cm, m, in and ft. Its alternate units (`drawings` unset) leave out
+// Decimals, which has no unit of its own.
+QList<QPair<QString, QString>> dimensionDisplayChoices(bool drawings);
+
+// The architectural scales a view on an inch or foot sheet is offered after
+// ISO 5455's ratios (mitcad#5022), as (value, label) pairs: the value as
+// the model writes it ("3/4\" = 1'-0\""), the label as typed ("3/4\" = 1'").
+QList<QPair<QString, QString>> architecturalScaleChoices();
+// An architectural scale typed into a scale field (mitcad#5022): `a" = b'`,
+// `a` a whole number, decimal, fraction or mixed number ("5/8", "1 1/2",
+// "1-1/2"), `b` a positive number, an inch mark of nothing after it allowed
+// ("1'-0\""). Its value (a / 12 b), with `normalized` the scale as the model
+// writes it ("5/8\" = 1'-0\""); nothing for anything else.
+std::optional<double> architecturalScale(const QString& text, QString* normalized = nullptr);
 
 // The widths and the patterns a line or an arc drawn outside the model
 // takes, as the model names them, with their labels (mitcad#1447: two
@@ -434,6 +467,13 @@ struct LineAngleSnap {
 };
 constexpr double kLineAngleSnap = 4.0;
 std::optional<LineAngleSnap> snapLineAngle(const QPointF& from, const QPointF& to, double within = kLineAngleSnap);
+// A Line's second end, or an end of a drawn line dragged (mitcad#5003): as
+// snapLineAngle, or turned onto the direction `along` (degrees on the
+// sheet: a straight edge the pointer passed over) or square to it,
+// whichever lies nearest within `within` degrees; 0°, 45°, 90° and their
+// multiples first where they are as near. The angle 0 to 360.
+std::optional<LineAngleSnap> snapLineAngleAlong(const QPointF& from, const QPointF& to, std::optional<double> along,
+                                                double within = kLineAngleSnap);
 
 // Edit Line in a projected edge's menu (mitcad#1546): a view's own width
 // and pattern for the lines of the edge a `drawing_pick` (`"want":

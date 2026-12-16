@@ -23,7 +23,7 @@ $work = Join-Path $script:UiOut 'files'
 Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $work | Out-Null
 $part = Join-Path $work 'part.mitcad'
-$output = & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/edit-in-place-part.json') --save $part 2>&1
+$output = Ui-Run $Cli run (Join-Path $PSScriptRoot 'ui-scripts/edit-in-place-part.json') --save $part
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: the part was not made: $($output -join ' / ')" }
 # A CAM section this MitCad cannot read: two setups with one id, as
 # tools/ui-scripts/unreadable-cam-file.py adds it for Linux and macOS.
@@ -34,7 +34,7 @@ $cam = '"cam": {"version": 1, "setups": [{"id": 1, "name": "Setup 1"}, {"id": 1,
 # The holder made in the part's folder: the link is part.mitcad.
 Push-Location $work
 try {
-  $output = & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/edit-in-place-holder.json') --save (Join-Path $work 'holder.mitcad') 2>&1
+  $output = Ui-Run $Cli run (Join-Path $PSScriptRoot 'ui-scripts/edit-in-place-holder.json') --save (Join-Path $work 'holder.mitcad')
   if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: the holder was not made: $($output -join ' / ')" }
 } finally {
   Pop-Location

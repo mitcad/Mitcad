@@ -564,4 +564,23 @@ std::optional<OccurrenceFrom> occurrenceFrom(const QString& path, const QString&
 // lie in different placements of the component.
 QString measuredPicksFrom(QJsonObject& definition, const QString& component, const CommandContext& context);
 
+// Body edges in Profiles (mitcad#3535: Thin Extrude's walls; mitcad#5020:
+// the profile of Extrude, Revolve, Surface Extrude and Surface Revolve).
+// Whether a pick is a body edge.
+bool isEdgeItem(const SelectionItem& item);
+// The edges of `{"body", "edges"}` (`thin.edges`, `profile_edges`) as
+// items; none when there are none or one of them is not shown.
+std::optional<Selection> wallEdgeItems(const QJsonValue& value, const CommandContext& context);
+// Whether `item`, an edge, joins what Profiles hold: nothing, or edges of
+// its body picked at the same place.
+bool edgeJoins(const SelectionItem& item, const Selection& held);
+// The middle of the body edges among `items` and the way an extrusion of
+// them goes, as the model finds their plane; none when they are not shown
+// or span no plane.
+std::optional<std::pair<gp_Pnt, gp_Dir>> edgesBase(const Selection& items, const CommandContext& context);
+// The picks of a surface's Profiles (mitcad#5020): edges of one body,
+// alone, as `profile_edges`; an empty text when taken, else why not in
+// words. `profileEdges` is left as it is when Profiles hold no edge.
+QString surfaceProfileEdges(const Selection& picked, QJsonObject& profileEdges);
+
 } // namespace mitcad::cmd

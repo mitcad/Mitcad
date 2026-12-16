@@ -2,7 +2,8 @@
 // The Surface tab's Curves group (mitcad#3532, GitHub mitcad/Mitcad#1166):
 // in the shipped default layout it comes before Construct and holds the
 // curve workflows that go with surfaces: Curve on Face and Offset Curve at
-// home there, Isoparametric Curve, Blend Curve and Intersection Curve as
+// home there, Isoparametric Curve, Blend Curve, Intersection Curve and
+// Projected Curve (mitcad#4962) as
 // second places (repeats) whose home stays the Solid tab's Create › Curves
 // submenu, which keeps its commands in their order; the tab's other groups
 // keep their places and commands.
@@ -82,7 +83,7 @@ int surfaceCurvesGroupTests() {
   CHECK(idsOf(layout.entries(kCurves)) ==
         (QStringList{QStringLiteral("surface.curve_on_face"), QStringLiteral("solid.isoparametric_curve"),
                      QStringLiteral("solid.blend_curve"), QStringLiteral("solid.intersection_curve"),
-                     QStringLiteral("surface.offset_curve")}));
+                     QStringLiteral("solid.projected_curve"), QStringLiteral("surface.offset_curve")}));
   CHECK(idsOf(layout.entries(kCurves), true) ==
         (QStringList{QStringLiteral("surface.curve_on_face"), QStringLiteral("solid.blend_curve"),
                      QStringLiteral("solid.intersection_curve"), QStringLiteral("surface.offset_curve")}));
@@ -98,7 +99,8 @@ int surfaceCurvesGroupTests() {
       }
     }
   }
-  for (const char* id : {"solid.isoparametric_curve", "solid.blend_curve", "solid.intersection_curve"}) {
+  for (const char* id :
+       {"solid.isoparametric_curve", "solid.blend_curve", "solid.intersection_curve", "solid.projected_curve"}) {
     const QString command = QString::fromLatin1(id);
     CHECK(layout.home(command).tab == QStringLiteral("SOLID"));
     CHECK(layout.home(command).group == QStringLiteral("CREATE"));
@@ -117,8 +119,10 @@ int surfaceCurvesGroupTests() {
       }
     }
   }
+  // Projected Curve after Intersection Curve (mitcad#4962).
   CHECK(solidCurves == (QStringList{QStringLiteral("solid.helix"), QStringLiteral("solid.intersection_curve"),
-                                    QStringLiteral("solid.helix_curve"), QStringLiteral("solid.equation_curve"),
+                                    QStringLiteral("solid.projected_curve"), QStringLiteral("solid.helix_curve"),
+                                    QStringLiteral("solid.equation_curve"),
                                     QStringLiteral("solid.isoparametric_curve"), QStringLiteral("solid.blend_curve"),
                                     QStringLiteral("solid.composite_curve"),
                                     QStringLiteral("solid.curve_through_points")}));

@@ -86,10 +86,12 @@ fn a_version_17_cube_with_the_base_body_converts() {
         assert!(lo.iter().all(|&x| near(x, 0.0)), "{lo:?}");
         assert!(hi.iter().all(|&x| near(x, 10.0)), "{hi:?}");
     }
-    // The version is one no transmit of has been seen; 13 and 24 to 35
-    // have.
+    // The synthetic version-17 cube does not stand for a real transmit.
+    // The reported partition confirms only its exact 16.01.267 version.
     assert!(!crate::schema::version_checked(1_700_229));
     assert!(crate::schema::version_checked(1_300_243));
+    assert!(crate::schema::version_checked(1_601_267));
+    assert!(!crate::schema::version_checked(1_601_268));
     assert!(crate::schema::version_checked(2_501_213));
     assert!(crate::schema::version_checked(3_500_102));
     assert!(!crate::schema::version_checked(3_600_000));

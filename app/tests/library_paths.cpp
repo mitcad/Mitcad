@@ -35,6 +35,8 @@ MITCAD_BUNDLED_TEST_ARGS(library_paths) {
   QCoreApplication::setOrganizationName(mitcad::storedApplicationName());
   QCoreApplication::setApplicationName(mitcad::storedApplicationName());
   qunsetenv("MITCAD_LIBRARIES_DIR");
+  // Reads the real folders: copies nothing into the user's CAM library.
+  qputenv("MITCAD_DEFAULT_TOOL_LIBRARIES", "0");
   const QString expected = QDir::fromNativeSeparators(
       QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)) + QStringLiteral("/libraries");
   // The settings and the data folders keep their spelling Mitcad/Mitcad,

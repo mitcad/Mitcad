@@ -6,7 +6,10 @@
 
 #include <QByteArray>
 #include <QDir>
+#include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonValue>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QtGlobal>
@@ -26,6 +29,20 @@ const QString kSketchLengthDecimals = QStringLiteral("units/sketchLengthDecimals
 const QString kTrimLengthZeros = QStringLiteral("sketch/trimLengthZeros");
 const QString kAngleDecimals = QStringLiteral("sketch/angleDecimals");
 const QString kTrimAngleZeros = QStringLiteral("sketch/trimAngleZeros");
+
+// Whether `name` is one of the own design presets saved (mitcad#4973,
+// files/NewDesignPreset.hpp: designPolicy/ownPresets, a JSON list of
+// {name, policy}).
+bool isOwnDesignPreset(const QSettings& settings, const QString& name) {
+  if (name.trimmed().isEmpty()) {
+    return false;
+  }
+  const QJsonArray list =
+      QJsonDocument::fromJson(settings.value(QStringLiteral("designPolicy/ownPresets")).toString().toUtf8()).array();
+  return std::any_of(list.begin(), list.end(), [&name](const QJsonValue& value) {
+    return value.toObject().value(QStringLiteral("name")).toString().compare(name, Qt::CaseInsensitive) == 0;
+  });
+}
 
 } // namespace
 
@@ -81,8 +98,10 @@ GeneralSettings GeneralSettings::load() {
   // Another text (an edited settings file) is the question too.
   const QString newDesignPreset =
       settings.value(QStringLiteral("documents/newDesignPreset"), general.newDesignPreset).toString();
+  // An own preset's name too (mitcad#4973).
   if (newDesignPreset == QStringLiteral("ask") || newDesignPreset == QStringLiteral("hybrid") ||
-      newDesignPreset == QStringLiteral("assembly") || newDesignPreset == QStringLiteral("part")) {
+      newDesignPreset == QStringLiteral("assembly") || newDesignPreset == QStringLiteral("part") ||
+      isOwnDesignPreset(settings, newDesignPreset)) {
     general.newDesignPreset = newDesignPreset;
   }
   // Another text (an edited settings file) is the Start page.

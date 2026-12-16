@@ -1,0 +1,222 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+ShapeUpgrade_UnifySameDomain: a group of faces whose merge is given up
+keeps its edges' curves as they were (mitcad#5052, follow-up of
+mitcad#4925).
+
+A Join of a flange as wide as a revolved pillar (and of a pipe in the
+flange's bore) onto the pillar: the two cylinders of one radius cross in
+two ellipses that meet on the pillar's seam line, and the join leaves
+the pillar's side as two faces meeting at the seam's vertex there, one
+holding the seam above it, one below. The face merge after the join
+(SimplifyResult) groups the two. Merging a group writes the curves of the
+faces' edges in place, on the edges the input shares: TransformPCurves
+gives the edges of the other faces p-curves on the reference face's
+surface, and ReconstructMissedSeam swaps the two p-curves of a removed
+seam where the merged face's wire reaches it from the other side of the
+period. Here the wire runs up the swapped seam to the pillar's top, no
+edge goes on from there (isWireBuildingFailed), and the merge gives the
+group up: its faces stay as they were, but their edges kept what it
+wrote, the seam's two p-curves swapped, and the face along it no longer
+closes on its surface (its seam lies a period away from its other
+edges). The pipe's join came out invalid (its volume computed as less
+than half of it), the non-destructive operation's target too; MitCad's
+boolean caught that by the edge curves it records (detail::FaceCurves,
+mitcad#4925) and made the whole join again without the merge, losing
+every face the merge had joined. A group is also given up where it is
+left with one face (the faces with kept or multi-connected edges taken
+out of it).
+
+Each group's edges are now recorded before the merge writes on them
+(GroupEdgeCurves: each edge's curve representations, the same objects in
+the same order, their ranges and the edge's tolerance), and put back
+where the group is given up, on every way out of the group's step (an
+object on the step's scope); a group merged into new faces keeps what the
+merge wrote, as before, since the new faces use those curves. Nothing
+changes for groups that are merged. No exception handler is added: where
+the step throws, the object puts the curves back as the exception leaves
+it, and the exception goes on as before.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 5052.
+
+diff --git a/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx b/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
+index a5b1f91c..c9c1df00 100644
+--- a/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
++++ b/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
+@@ -16,6 +16,9 @@
+ #include <ShapeUpgrade_UnifySameDomain.hxx>
+ 
+ #include <BRep_Builder.hxx>
++#include <BRep_CurveRepresentation.hxx>
++#include <BRep_GCurve.hxx>
++#include <BRep_TEdge.hxx>
+ #include <Standard_ConstructionError.hxx>
+ #include <typeinfo>
+ #include <BRep_Tool.hxx>
+@@ -3660,6 +3663,127 @@ static bool isSameSets(const Container* theFShells1, const Container* theFShells
+ 
+ //=================================================================================================
+ 
++namespace
++{
++// The curves of the edges of the faces of one group as they are before
++// the group is merged (MitCad, mitcad#5052). Merging a group writes the
++// curves of the faces' edges in place, on the edges the input shape shares:
++// TransformPCurves gives them p-curves on the reference surface, and
++// ReconstructMissedSeam swaps the two p-curves of a removed seam where it
++// continues the merged face's wire from the other side of the period. Where
++// the merge then gives the group up (the wire cannot be built, or no face
++// is left to merge with the first), the faces stay as they were, but their
++// edges kept what the merge wrote: a seam whose two p-curves were swapped
++// no longer closes the face it bounds on its surface (each p-curve lies a
++// period away from the face's other edges), and the face is invalid and
++// cannot be meshed. Restore() puts back each edge's curve representations
++// (the same objects, in the same order), their ranges and the edge's
++// tolerance; Keep() leaves what the merge wrote, for a group merged into new
++// faces, which use those curves.
++class GroupEdgeCurves
++{
++public:
++  GroupEdgeCurves() = default;
++  GroupEdgeCurves(const GroupEdgeCurves&)            = delete;
++  GroupEdgeCurves& operator=(const GroupEdgeCurves&) = delete;
++
++  ~GroupEdgeCurves() { Restore(); }
++
++  // Records the edges of the faces, each once.
++  void Record(const NCollection_Sequence<TopoDS_Shape>& theFaces)
++  {
++    for (int i = 1; i <= theFaces.Length(); ++i)
++    {
++      for (TopExp_Explorer anExp(theFaces(i), TopAbs_EDGE); anExp.More(); anExp.Next())
++      {
++        const TopoDS_Shape& anEdge = anExp.Current();
++        if (myEdges.Contains(anEdge))
++        {
++          continue;
++        }
++        const occ::handle<BRep_TEdge> aTEdge = occ::down_cast<BRep_TEdge>(anEdge.TShape());
++        if (aTEdge.IsNull())
++        {
++          continue;
++        }
++        myEdges.Add(anEdge);
++        Stored aStored;
++        aStored.myTEdge     = aTEdge;
++        aStored.myTolerance = aTEdge->Tolerance();
++        for (NCollection_List<occ::handle<BRep_CurveRepresentation>>::Iterator anIt(
++               aTEdge->Curves());
++             anIt.More();
++             anIt.Next())
++        {
++          aStored.myCurves.Append(anIt.Value());
++          const occ::handle<BRep_GCurve> aGCurve = occ::down_cast<BRep_GCurve>(anIt.Value());
++          if (!aGCurve.IsNull())
++          {
++            aStored.myRanges.Append(aGCurve->First());
++            aStored.myRanges.Append(aGCurve->Last());
++          }
++        }
++        myStored.Append(aStored);
++      }
++    }
++  }
++
++  // The merge's curves stay: the group became new faces.
++  void Keep()
++  {
++    myStored.Clear();
++    myEdges.Clear();
++  }
++
++  // The recorded curves back on the edges.
++  void Restore()
++  {
++    for (NCollection_Sequence<Stored>::Iterator anIt(myStored); anIt.More(); anIt.Next())
++    {
++      const Stored&                                            aStored = anIt.Value();
++      NCollection_List<occ::handle<BRep_CurveRepresentation>>& aCurves =
++        aStored.myTEdge->ChangeCurves();
++      aCurves                                   = aStored.myCurves;
++      NCollection_Sequence<double>::Iterator aRange(aStored.myRanges);
++      for (NCollection_List<occ::handle<BRep_CurveRepresentation>>::Iterator aCurve(aCurves);
++           aCurve.More() && aRange.More();
++           aCurve.Next())
++      {
++        const occ::handle<BRep_GCurve> aGCurve = occ::down_cast<BRep_GCurve>(aCurve.Value());
++        if (aGCurve.IsNull())
++        {
++          continue;
++        }
++        const double aFirst = aRange.Value();
++        aRange.Next();
++        const double aLast = aRange.Value();
++        aRange.Next();
++        if (aGCurve->First() != aFirst || aGCurve->Last() != aLast)
++        {
++          aGCurve->SetRange(aFirst, aLast);
++        }
++      }
++      aStored.myTEdge->Tolerance(aStored.myTolerance);
++    }
++    Keep();
++  }
++
++private:
++  struct Stored
++  {
++    occ::handle<BRep_TEdge>                                 myTEdge;
++    NCollection_List<occ::handle<BRep_CurveRepresentation>> myCurves;
++    NCollection_Sequence<double>                            myRanges; // first, last of each GCurve
++    double                                                  myTolerance = 0.;
++  };
++
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myEdges;
++  NCollection_Sequence<Stored>                           myStored;
++};
++} // namespace
++
++//=================================================================================================
++
+ void ShapeUpgrade_UnifySameDomain::IntUnifyFaces(
+   const TopoDS_Shape&                                           theInpShape,
+   const NCollection_IndexedDataMap<TopoDS_Shape,
+@@ -3830,8 +3954,12 @@ void ShapeUpgrade_UnifySameDomain::IntUnifyFaces(
+       }
+     }
+ 
++    // The curves of the group's edges as they were: put back where the
++    // group is given up (MitCad, mitcad#5052, GroupEdgeCurves).
++    GroupEdgeCurves aGroupCurves;
+     if (faces.Length() > 1)
+     {
++      aGroupCurves.Record(faces);
+       if (myFacePlaneMap.IsBound(faces(1)))
+       {
+         const occ::handle<Geom_Plane>& aPlane = myFacePlaneMap(faces(1));
+@@ -4831,6 +4959,7 @@ void ShapeUpgrade_UnifySameDomain::IntUnifyFaces(
+           BB.Add(aResult, InternalWires(ii));
+         }
+         aResult.Orientation(RefFaceOrientation);
++        aGroupCurves.Keep();
+         myContext->Merge(faces, aResult);
+         // Update the map Face-NewFace
+         for (int jj = 1; jj <= faces.Length(); jj++)
+@@ -4849,6 +4978,7 @@ void ShapeUpgrade_UnifySameDomain::IntUnifyFaces(
+         {
+           BB.Add(aNewFace, InternalWires(ii));
+         }
++        aGroupCurves.Keep();
+         myContext->Merge(faces, NewFaces(1));
+         // Update the map Face-NewFace
+         for (int jj = 1; jj <= faces.Length(); jj++)
+@@ -4859,6 +4989,7 @@ void ShapeUpgrade_UnifySameDomain::IntUnifyFaces(
+       else
+       {
+         // Insert new wires and internal wires into correspondent faces
++        aGroupCurves.Keep();
+         InsertWiresIntoFaces(NewWires, NewFaces, RefFace);
+         InsertWiresIntoFaces(InternalWires, NewFaces, RefFace);
+ 

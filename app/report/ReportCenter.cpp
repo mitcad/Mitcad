@@ -1095,11 +1095,15 @@ void ReportCenter::deliver(const report::Report& sent, const QImage& screenshot,
                                .arg(overLimit ? QStringLiteral(", over the attachment limit: to be e-mailed")
                                               : QString());
       openExternalUrl(QUrl::fromLocalFile(folder));
-      notes << (overLimit ? tr("The imported file is copied to %1, open in your file manager. It is larger than "
-                               "the 25 MB an issue takes: e-mail it to %2 and write its name in the issue.")
-                          : tr("The imported file is copied to %1, open in your file manager: drag it into the "
-                               "form to attach it, or e-mail it to %2 and write its name in the issue."))
-                     .arg(QDir::toNativeSeparators(folder), QString::fromLatin1(report::kTestFileAddress));
+      const QString note =
+          (overLimit ? tr("The imported file is copied to %1, open in your file manager. It is larger than "
+                          "the 25 MB an issue takes: e-mail it to %2 and write its name in the issue.")
+                     : tr("The imported file is copied to %1, open in your file manager: drag it into the "
+                          "form to attach it, or e-mail it to %2 and write its name in the issue."))
+              .arg(QDir::toNativeSeparators(folder), QString::fromLatin1(report::kTestFileAddress));
+      // The note names the folder, not the file (mitcad#5115's test reads it).
+      qInfo().noquote() << QStringLiteral("Report imported file note: %1").arg(note);
+      notes << note;
     } else {
       qWarning().noquote() << QStringLiteral("Report imported file: not copied");
       notes << tr("Could not copy the imported file: it can no longer be read.");

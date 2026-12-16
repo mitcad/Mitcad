@@ -58,6 +58,8 @@ void registerModifyCommands(CommandRegistry& registry, const CommandContext& con
   registry.add(routerEdgeCommand(context));
   // Knurl (mitcad#4614), placed after Shell by the layout.
   registry.add(knurlCommand(context));
+  // Wrap Body (mitcad#5024), placed after Scale by the layout.
+  registry.add(wrapBodyCommand(context));
   // The look: the Material tool (mitcad#1059), Appearance, then the main
   // window's Edit Appearances; its Edit Parameters and Configurations are
   // the last section, "parameters".

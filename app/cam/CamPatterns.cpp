@@ -281,6 +281,24 @@ QString sortByToolWords(const QJsonObject& result, const QJsonObject& setup) {
   QString words;
   if (result.value(QStringLiteral("changed")).toBool()) {
     words = tr("Sorted by tool: %1, was %2.").arg(toolChanges(now), QString::number(before));
+    // The time it saves (idea A4), from the timeline before and after;
+    // tool changes count 0 s until a machine gives their time.
+    const QJsonValue was = result.value(QStringLiteral("seconds_before"));
+    const QJsonValue is = result.value(QStringLiteral("seconds_after"));
+    if (was.isDouble() && is.isDouble()) {
+      const double saved = was.toDouble() - is.toDouble();
+      const auto span = [](double seconds) {
+        const int s = static_cast<int>(std::lround(std::abs(seconds)));
+        return s < 60 ? tr("%1 s").arg(s) : tr("%1 min %2 s").arg(s / 60).arg(s % 60);
+      };
+      if (saved >= 0.5) {
+        words += QLatin1Char(' ') +
+                 tr("About %1 less per run (moves only, tool change time not counted).").arg(span(saved));
+      } else if (saved <= -0.5) {
+        words += QLatin1Char(' ') +
+                 tr("The moves take about %1 more (tool change time not counted).").arg(span(saved));
+      }
+    }
   } else if (kept.isEmpty()) {
     words = tr("The operations are in tool order already: %1.").arg(toolChanges(now));
   } else {

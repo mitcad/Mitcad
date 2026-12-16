@@ -469,6 +469,15 @@ CORPUS_CRATES+=(mitcad-import-appearances)
 # The corpora's lab queues, read by the corpus tests, and the FreeCAD designs
 # (mitcad#2739).
 CORPUS_SOURCES+=(tools/cli/lab-queue.cmake tools/cli/fcstd-designs.cmake)
+# Every input of a corpus test counts (mitcad#5134): each script that
+# registers or runs a test of CORPUS_TESTS and each file it reads belongs
+# here, and each folder of designs it reads in corpus_folders. Besides the
+# ones above: f3d.corpus_parameters' script, iam.corpus_reorient.*'s, the
+# reference models' scripts freecad.corpus reads ("# Mitcad expects" lines),
+# and the time scale the corpus runner (core/tests/parallel_runs.cpp) and
+# every corpus test's TIMEOUT are scaled by.
+CORPUS_SOURCES+=(tools/cli/f3d-parameters.cmake tools/cli/reorient-corpus.cmake tools/freecad-export/models
+  tools/test-bundle/test_time_scale.hpp cmake/TestTimeScale.cmake)
 CORPUS_PASSED=${XDG_CACHE_HOME:-$HOME/.cache}/mitcad/corpus-passed
 # The build files every UI test depends on, what the application is built
 # from (which the smoke set depends on), the smoke set, and the test
@@ -551,6 +560,9 @@ source "$PIPE/tools/check-step-order.sh"
 # scope (mitcad#3010): its self-test is the ctest repo.scope-memory.
 # shellcheck source=tools/scope-memory.sh
 source "$PIPE/tools/scope-memory.sh"
+# The f3d designs parts' header lines in the corpus step's output: its
+# self-test is the ctest repo.corpus-part-headers.
+source "$PIPE/tools/corpus-part-headers.sh"
 UI_TIMEOUT_WRITTEN=$UI_TIMEOUT
 UI_TIMEOUT=$((UI_TIMEOUT * TIME_SCALE))
 LAYOUT_TIMEOUT=$((120 * TIME_SCALE))
@@ -1188,16 +1200,69 @@ corpus_dependencies() {
     md5sum core/Cargo.toml core/Cargo.lock
 }
 
+# corpus_folders: the folders of designs the corpus tests read, each once,
+# a line each: "all <folder>" counts every file under it, "fcstd <folder>"
+# the FreeCAD documents under it. Every folder a test of CORPUS_TESTS reads
+# belongs here (mitcad#5134; path lists split at ":", the defaults the tests
+# take included):
+#   f3d.corpus_occt, _meshes, _import, _timeline: MITCAD_F3D_CORPUS (else
+#     ~/f3d-corpus);
+#   f3d.models_loft: MITCAD_F3D_MODELS (else ~/f3d-models);
+#   f3d.corpus_designs.*: MITCAD_F3D_CORPUS, MITCAD_F3D_BACKUP and the
+#     `*-reported` folders beside each of their folders (f3d_design_folders);
+#   f3d.corpus_parameters: MITCAD_F3D_CORPUS, MITCAD_F3D_BACKUP and the
+#     reference exports of MITCAD_F3D_DESIGN_REF;
+#   freecad.corpus: MITCAD_FCSTD_CORPUS (the documents, their dumps and lab
+#     queues);
+#   freecad.corpus_designs, freecad.reported: the FreeCAD documents under
+#     the parent of each MITCAD_FCSTD_CORPUS folder (their `reported`
+#     folders among them), only those: a parent may hold every other corpus;
+#   ipt.corpus: MITCAD_IPT_CORPUS;
+#   iam.corpus, iam.corpus_reorient.*: MITCAD_IAM_CORPUS, else
+#     MITCAD_IPT_CORPUS;
+#   ifc.corpus: MITCAD_IFC_CORPUS;
+#   solidcraft.corpus: MITCAD_SOLIDCRAFT_CORPUS.
+# The folders by their real paths, so that one named twice, or through a
+# link, counts once.
+corpus_folders() {
+  local dir beside f3d=() fcstd=() other=()
+  IFS=: read -ra f3d <<< "${MITCAD_F3D_CORPUS:-$HOME/f3d-corpus}:${MITCAD_F3D_BACKUP:-}"
+  IFS=: read -ra fcstd <<< "${MITCAD_FCSTD_CORPUS:-}"
+  IFS=: read -ra other <<< "${MITCAD_F3D_MODELS:-$HOME/f3d-models}:${MITCAD_F3D_DESIGN_REF:-}:${MITCAD_IPT_CORPUS:-}:${MITCAD_IAM_CORPUS:-}:${MITCAD_IFC_CORPUS:-}:${MITCAD_SOLIDCRAFT_CORPUS:-}"
+  {
+    for dir in ${f3d[@]+"${f3d[@]}"} ${fcstd[@]+"${fcstd[@]}"} ${other[@]+"${other[@]}"}; do
+      [ -n "$dir" ] && [ -d "$dir" ] && printf 'all %s\n' "$(realpath "$dir")"
+    done
+    for dir in ${f3d[@]+"${f3d[@]}"}; do
+      [ -n "$dir" ] && [ -d "$dir" ] || continue
+      for beside in "$(dirname "$dir")"/*-reported; do
+        [ -d "$beside" ] && printf 'all %s\n' "$(realpath "$beside")"
+      done
+    done
+    for dir in ${fcstd[@]+"${fcstd[@]}"}; do
+      [ -n "$dir" ] && [ -d "$dir" ] && printf 'fcstd %s\n' "$(realpath "$dir/..")"
+    done
+  } | sort -u
+  return 0
+}
+
+# corpus_files: the files of corpus_folders, with their sizes and times.
+corpus_files() {
+  local kind dir
+  while read -r kind dir; do
+    case $kind in
+      all) find "$dir" -type f -printf '%p %s %T@\n' 2> /dev/null | sort ;;
+      fcstd) find "$dir" -type f \( -name '*.FCStd' -o -name '*.fcstd' \) -printf '%p %s %T@\n' 2> /dev/null | sort ;;
+    esac
+  done < <(corpus_folders)
+  return 0
+}
+
 corpus_fingerprint() {
-  local dir dirs=()
-  IFS=: read -ra dirs <<< "${MITCAD_FCSTD_CORPUS:-}:${MITCAD_IPT_CORPUS:-}:${MITCAD_IFC_CORPUS:-}"
-  dirs+=("${MITCAD_F3D_CORPUS:-$HOME/f3d-corpus}" "${MITCAD_F3D_MODELS:-$HOME/f3d-models}")
   {
     files_digest "${CORPUS_SOURCES[@]}"
     corpus_dependencies
-    for dir in "${dirs[@]}"; do
-      [ -d "$dir" ] && find "$dir" -type f -printf '%p %s %T@\n' | sort
-    done
+    corpus_files
   } | md5sum | cut -d' ' -f1
 }
 
@@ -1605,6 +1670,10 @@ test_step() {
     fi
     if grep -q '^finished' "$out/status.txt" && [ -f "$out/results.tsv" ]; then
       testrun_lines "$out/results.tsv" "$out/logs" >> "$LOGS/$name.log"
+      # The corpus step, passed or not: each f3d designs part's header line
+      # from its own log, to standard output only (corpus.out or the check
+      # log), not to the step's log, which ctest_rows reads.
+      [ "$name" != corpus ] || corpus_part_headers "$out/results.tsv" "$out/logs" "$out/changed.txt"
       result=ok
       # A release gate's run: the geometry tests skipped and the passes kept.
       if [ ${#release[@]} -gt 0 ]; then

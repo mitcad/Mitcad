@@ -50,7 +50,7 @@ if ($DesignFile) {
   $design = (Resolve-Path $DesignFile).Path
 } else {
   Set-Content -Encoding ascii $designScript $lines
-  $output = & $Cli run $designScript --save $design 2>&1
+  $output = Ui-Run $Cli run $designScript --save $design
   if ($LASTEXITCODE -ne 0 -or -not (Test-Path $design)) { Ui-Fail "mitcad-cli: $($output -join ' / ')" }
 }
 

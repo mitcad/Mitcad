@@ -200,12 +200,135 @@ void replaceAppearanceTests() {
   CHECK(mitcad::asksToReplaceAppearance(bodyRow("translucent_blue", true), QStringList()));
 }
 
+// Appearance ▸ (mitcad#4924): the design's appearances (its own and the
+// library's it uses, in the query's order), then the recent ones not among
+// them, the newest first, at most five; the library's others are left to
+// the class submenus.
+void appearanceRowTests() {
+  const auto look = [](const char* id, bool library) {
+    mitcad::AppearanceChoice result;
+    result.id = QString::fromLatin1(id);
+    result.library = library;
+    return result;
+  };
+  // As the `appearances` query lists them: the library's, then the design's.
+  const QVector<mitcad::AppearanceChoice> known{look("steel_satin", true),    look("brass_polished", true),
+                                                look("paint_red", true),      look("paint_blue", true),
+                                                look("filament_black", true), look("red_copy", false)};
+  // A fresh profile: no recent ones; the used one and the design's own.
+  mitcad::AppearanceMenuRows rows = mitcad::appearanceMenuRows(known, {QStringLiteral("steel_satin")}, {});
+  CHECK(rows.design == (QStringList{QStringLiteral("steel_satin"), QStringLiteral("red_copy")}));
+  CHECK(rows.recent.isEmpty());
+  // Recent: one in the design (red_copy) and one gone (gone_look) left out.
+  rows = mitcad::appearanceMenuRows(known, {QStringLiteral("steel_satin")},
+                                    {QStringLiteral("paint_blue"), QStringLiteral("red_copy"),
+                                     QStringLiteral("gone_look"), QStringLiteral("brass_polished")});
+  CHECK(rows.design == (QStringList{QStringLiteral("steel_satin"), QStringLiteral("red_copy")}));
+  CHECK(rows.recent == (QStringList{QStringLiteral("paint_blue"), QStringLiteral("brass_polished")}));
+  // At most `limit`.
+  rows = mitcad::appearanceMenuRows(known, {}, {QStringLiteral("paint_blue"), QStringLiteral("brass_polished")}, 1);
+  CHECK(rows.recent == QStringList{QStringLiteral("paint_blue")});
+  // Used ones in the query's order, each once.
+  rows = mitcad::appearanceMenuRows(known, {QStringLiteral("paint_red"), QStringLiteral("steel_satin"),
+                                            QStringLiteral("paint_red")},
+                                    {QStringLiteral("paint_red")});
+  CHECK(rows.design ==
+        (QStringList{QStringLiteral("steel_satin"), QStringLiteral("paint_red"), QStringLiteral("red_copy")}));
+  CHECK(rows.recent.isEmpty());
+
+  // What the design uses: the bodies' and the faces' own, the default and
+  // the components' appearances of the materials it has; an unused
+  // built-in's left out.
+  const QJsonArray bodies{
+      QJsonObject{{QStringLiteral("uid"), QStringLiteral("F1.b0")},
+                  {QStringLiteral("appearance"), QStringLiteral("paint_red")}},
+      QJsonObject{{QStringLiteral("uid"), QStringLiteral("F2.b0")},
+                  {QStringLiteral("face_appearances"),
+                   QJsonArray{QJsonObject{{QStringLiteral("face"), QStringLiteral("F2:end(c1)")},
+                                          {QStringLiteral("appearance"), QStringLiteral("brass_polished")},
+                                          {QStringLiteral("faces"), QJsonArray{QStringLiteral("F2:end(c1)")}}}}}}};
+  const QJsonArray materials{
+      QJsonObject{{QStringLiteral("id"), QStringLiteral("steel")},
+                  {QStringLiteral("built_in"), true},
+                  {QStringLiteral("appearance"), QStringLiteral("steel_satin")}},
+      QJsonObject{{QStringLiteral("id"), QStringLiteral("abs")},
+                  {QStringLiteral("built_in"), true},
+                  {QStringLiteral("appearance"), QStringLiteral("plastic_white")},
+                  {QStringLiteral("components"), QJsonArray{QStringLiteral("C1")}},
+                  {QStringLiteral("component_appearances"),
+                   QJsonObject{{QStringLiteral("C1"), QStringLiteral("paint_blue")}}}},
+      QJsonObject{{QStringLiteral("id"), QStringLiteral("acme_petg")},
+                  {QStringLiteral("built_in"), false},
+                  {QStringLiteral("appearance"), QStringLiteral("paint_red")}}};
+  CHECK(mitcad::usedAppearances(bodies, materials) ==
+        (QStringList{QStringLiteral("paint_red"), QStringLiteral("brass_polished"), QStringLiteral("plastic_white"),
+                     QStringLiteral("paint_blue")}));
+  CHECK(mitcad::usedAppearances(QJsonArray(), QJsonArray()).isEmpty());
+
+  // What a target shows: a face its own, else the body's, else the
+  // material's; a face by its name as assigned or as found now.
+  const QJsonObject painted = bodies.at(1).toObject();
+  CHECK(mitcad::targetAppearance(painted, QStringLiteral("F2:end(c1)"), QStringLiteral("steel_satin")) ==
+        QStringLiteral("brass_polished"));
+  CHECK(mitcad::targetAppearance(painted, QStringLiteral("F2:side(c2)"), QStringLiteral("steel_satin")) ==
+        QStringLiteral("steel_satin"));
+  CHECK(mitcad::targetAppearance(painted, QString(), QStringLiteral("steel_satin")) ==
+        QStringLiteral("steel_satin"));
+  CHECK(mitcad::targetAppearance(bodies.at(0).toObject(), QStringLiteral("F1:end(c1)"),
+                                 QStringLiteral("steel_satin")) == QStringLiteral("paint_red"));
+  CHECK(mitcad::targetAppearance(QJsonObject(), QString(), QString()).isEmpty());
+  // The check mark: one appearance shown by all targets only.
+  CHECK(mitcad::commonMaterial({QStringLiteral("paint_red"), QStringLiteral("paint_red")}) ==
+        QStringLiteral("paint_red"));
+  CHECK(mitcad::commonMaterial({QStringLiteral("paint_red"), QStringLiteral("steel_satin")}).isEmpty());
+}
+
+// Material ▸'s library groups (mitcad#4924): MitCad's library materials
+// the design has left out, by group in the groups' order; an unknown
+// group is Other; items not offered there and empty groups left out.
+void materialGroupTests() {
+  const auto grouped = [](const char* key, bool inDesign, const char* group, bool offered) {
+    MaterialChoice result = choice(key, inDesign);
+    result.group = QString::fromLatin1(group);
+    result.grouped = offered;
+    return result;
+  };
+  const QVector<MaterialChoice> list{
+      grouped("mitcad/steel", false, "metals", true),           // 0
+      grouped("mitcad/abs", true, "plastics", true),            // 1: in the design
+      grouped("mitcad/pla", false, "fdm_plastics", true),       // 2
+      grouped("design/acme_petg", true, "fdm_plastics", false), // 3: the design's own
+      grouped("user/bench_pla", false, "fdm_plastics", false),  // 4: My library
+      grouped("mitcad/brass", false, "metals", true),           // 5
+      grouped("mitcad/odd", false, "", true)};                  // 6: no group
+  const QStringList groups{QStringLiteral("metals"), QStringLiteral("plastics"), QStringLiteral("fdm_plastics"),
+                           QStringLiteral("resins"), QStringLiteral("wood"), QStringLiteral("other")};
+  const MaterialMenuRows rows = mitcad::materialMenuRows(list, {}, {});
+  CHECK(rows.design == (QVector<int>{1, 3}));
+  const QVector<mitcad::MaterialGroupRows> result = mitcad::materialLibraryGroups(list, rows, groups);
+  CHECK(result.size() == 3);
+  if (result.size() == 3) {
+    CHECK(result[0].group == QStringLiteral("metals"));
+    CHECK(result[0].items == (QVector<int>{0, 5}));
+    CHECK(result[1].group == QStringLiteral("fdm_plastics"));
+    CHECK(result[1].items == QVector<int>{2});
+    CHECK(result[2].group == QStringLiteral("other"));
+    CHECK(result[2].items == QVector<int>{6});
+  }
+  // A target's material is the design's row, not a group's.
+  const MaterialMenuRows current = mitcad::materialMenuRows(list, {QStringLiteral("mitcad/steel")}, {});
+  const QVector<mitcad::MaterialGroupRows> withSteel = mitcad::materialLibraryGroups(list, current, groups);
+  CHECK(!withSteel.isEmpty() && withSteel.first().items == QVector<int>{5});
+}
+
 } // namespace
 
 int materialMenuTests() {
   rowTests();
   checkMarkTests();
   replaceAppearanceTests();
+  appearanceRowTests();
+  materialGroupTests();
   // The settings in a folder of the test's own, never the user's.
   QTemporaryDir directory;
   CHECK(directory.isValid());

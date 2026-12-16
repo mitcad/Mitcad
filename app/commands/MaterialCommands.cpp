@@ -1642,8 +1642,11 @@ CommandDef appearanceCommand(const CommandContext& context) {
 
   // Appearances also go to single faces (mitcad#53), overriding their
   // body's; Default takes a face's own away.
-  InputDef bodies = selectionInput(QStringLiteral("bodies"), QObject::tr("Bodies"), SelectKind::Body, 0, 0);
-  InputDef faces = selectionInput(QStringLiteral("faces"), QObject::tr("Faces"), SelectKind::Face, 0, 0);
+  InputDef bodies = selectionInput(QStringLiteral("bodies"), QObject::tr("Bodies"), SelectKind::Body, 0, 0)
+                        .withTooltip(QObject::tr("The bodies that take the appearance"));
+  InputDef faces = selectionInput(QStringLiteral("faces"), QObject::tr("Faces"), SelectKind::Face, 0, 0)
+                       .withTooltip(QObject::tr("Single faces that take it over their body's; "
+                                                "Default takes theirs away"));
   const auto targetsChanged = [cache, kind](CommandState& state, const CommandContext&) {
     noteTargets(*cache, state);
     loadBinding(kind, *cache, state);

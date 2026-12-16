@@ -11,6 +11,9 @@ use super::prelude::*;
 use mitcad_model::ids::ComponentUid;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::policy::{Policy, Setting};
+use mitcad_model::project_policy::{
+    ProjectPolicy, own_preset_name, own_presets, preset_label, preset_policy,
+};
 use mitcad_model::{Document, PolicyReport};
 
 named_enum! {
@@ -53,15 +56,31 @@ pub(crate) struct SketchSupportsQuery {
     component: Option<String>,
 }
 
-/// A policy changed by a preset and then by the settings given.
+/// A policy changed by a preset and then by the settings given. A preset
+/// is a built-in one's id or the name of the user's own preset
+/// (mitcad#4973).
 pub(crate) fn changed_policy(
     base: Policy,
     preset: Option<&str>,
     settings: Option<&Map<String, Value>>,
 ) -> Result<Policy, ApiError> {
+    changed_policy_in(None, base, preset, settings)
+}
+
+/// [`changed_policy`] with the own presets of the project's design policy
+/// too (mitcad#4973).
+pub(crate) fn changed_policy_in(
+    project: Option<&ProjectPolicy>,
+    base: Policy,
+    preset: Option<&str>,
+    settings: Option<&Map<String, Value>>,
+) -> Result<Policy, ApiError> {
     let mut policy = match preset {
-        Some(name) => Policy::preset(name)
-            .ok_or_else(|| ApiError(format!("unknown preset {name} (hybrid, part or assembly)")))?,
+        Some(name) => preset_policy(name, project).ok_or_else(|| {
+            ApiError(format!(
+                "unknown preset {name} (hybrid, part or assembly, or the name of an own preset)"
+            ))
+        })?,
         None => base,
     };
     for (key, value) in settings.into_iter().flatten() {
@@ -139,9 +158,16 @@ impl<K: Kernel> PolicyCrateOps<K> for Document<K> {
                 policy,
             } => {
                 let uid = self.policy_component(component.as_deref())?;
-                let next = changed_policy(self.policy(uid), preset.as_deref(), policy.as_ref())?;
+                let next = changed_policy_in(
+                    self.project_policy(),
+                    self.policy(uid),
+                    preset.as_deref(),
+                    policy.as_ref(),
+                )?;
                 self.set_policy(uid, next)?;
-                json!({"component": uid, "policy": policy_json(&next)})
+                let mut value = policy_json(&next);
+                value["own_preset"] = json!(own_preset_name(&next, self.project_policy()));
+                json!({"component": uid, "policy": value})
             }
         })
     }
@@ -150,7 +176,8 @@ impl<K: Kernel> PolicyCrateOps<K> for Document<K> {
         let uid = self.policy_component(query.component.as_deref())?;
         let asked = (query.policy.is_some() || query.preset.is_some())
             .then(|| {
-                changed_policy(
+                changed_policy_in(
+                    self.project_policy(),
                     self.policy(uid),
                     query.preset.as_deref(),
                     query.policy.as_ref(),
@@ -277,22 +304,58 @@ impl<K: Kernel> PolicyLocal<K> for Document<K> {
                 refusals.insert(setting.key().to_owned(), json!(why));
             }
         }
-        json!({
+        let mut policy = policy_json(&report.policy);
+        policy["own_preset"] = json!(own_preset_name(&report.policy, self.project_policy()));
+        let mut value = json!({
             "component": report.component,
             "name": a.name(report.component),
             "active": a.active == report.component,
-            "policy": policy_json(&report.policy),
+            "policy": policy,
             "settings": settings,
             "refusals": refusals,
             "presets": self.preset_conflicts_json(report.component),
-        })
+        });
+        // The project's design policy holds the root (mitcad#4973): whether
+        // these settings would be refused, and which presets it allows.
+        if report.component.is_root()
+            && let Some(project) = self.project_policy()
+        {
+            value["project_policy"] = json!({
+                "enforced": project.enforced,
+                "default": project.default,
+                "allowed": project.allowed,
+                "allowed_text": project.allowed_text(),
+                "fits": self.fits_project_policy(),
+                "refusal": self.project_refusal_of_root(&report.policy),
+            });
+        }
+        value
     }
 
     fn preset_conflicts_json(&self, component: ComponentUid) -> Value {
-        let presets: Vec<Value> = ["hybrid", "part", "assembly"]
+        // The built-in presets, then the own ones (mitcad#4973): the
+        // project's stored ones and the user's, each name once.
+        let mut names: Vec<(String, Policy, bool)> = ["hybrid", "part", "assembly"]
             .into_iter()
-            .filter_map(|name| {
-                let policy = Policy::preset(name)?;
+            .filter_map(|name| Some((name.to_owned(), Policy::preset(name)?, false)))
+            .collect();
+        let project = self.project_policy();
+        for own in project
+            .into_iter()
+            .flat_map(|p| p.presets.iter().cloned())
+            .chain(own_presets())
+        {
+            if !names
+                .iter()
+                .any(|(n, _, _)| n.to_lowercase() == own.name.to_lowercase())
+            {
+                names.push((own.name, own.policy, true));
+            }
+        }
+        let root = component.is_root();
+        let presets: Vec<Value> = names
+            .into_iter()
+            .filter_map(|(name, policy, own)| {
                 let report = self.policy_report(component, Some(policy)).ok()?;
                 let conflicts: Vec<Value> = report
                     .settings
@@ -300,7 +363,20 @@ impl<K: Kernel> PolicyLocal<K> for Document<K> {
                     .filter(|(setting, items)| !policy.allows(*setting) && !items.is_empty())
                     .map(|(setting, items)| json!({"setting": setting.key(), "count": items.len()}))
                     .collect();
-                Some(json!({"preset": name, "conflicts": conflicts}))
+                let mut value = json!({"preset": name, "conflicts": conflicts});
+                if own {
+                    value["own"] = json!(true);
+                    value["policy"] = json!(policy);
+                }
+                // Under an enforced project policy, whether the root may
+                // take it, and why not.
+                if root && project.is_some() {
+                    let refusal = self.project_refusal_of_root(&policy);
+                    value["project_allowed"] = json!(refusal.is_none());
+                    value["project_refusal"] = json!(refusal);
+                    value["label"] = json!(preset_label(&name));
+                }
+                Some(value)
             })
             .collect();
         Value::Array(presets)

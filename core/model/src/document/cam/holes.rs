@@ -580,6 +580,37 @@ impl<K: Kernel> Document<K> {
         setup: &CamSetup,
         sf: &SetupFrame,
     ) -> Result<Vec<FoundHole>, String> {
+        // Found once per revision, setup and frame (user 2026-12-14: a
+        // drilling's panel with every hole picked was slow).
+        let bare = CamSetup {
+            operations: Vec::new(),
+            ..setup.clone()
+        };
+        let key = format!(
+            "{}|{}|{:?}",
+            self.revision(),
+            serde_json::to_string(&bare).unwrap_or_default(),
+            sf.frame
+        );
+        if let Ok(kept) = self.cam_holes_found.lock()
+            && let Some((k, holes)) = kept.as_ref()
+            && *k == key
+        {
+            return Ok(holes.clone());
+        }
+        let holes = self.cam_holes_found_now(setup, sf)?;
+        if let Ok(mut kept) = self.cam_holes_found.lock() {
+            *kept = Some((key, holes.clone()));
+        }
+        Ok(holes)
+    }
+
+    /// [`Self::cam_holes`] found afresh.
+    fn cam_holes_found_now(
+        &self,
+        setup: &CamSetup,
+        sf: &SetupFrame,
+    ) -> Result<Vec<FoundHole>, String> {
         let kernel = self.kernel();
         let mut found = Vec::new();
         for (body, placed, occurrence) in self.cam_setup_bodies_at(setup)? {
@@ -797,6 +828,20 @@ impl<K: Kernel> Document<K> {
         op: &CamOperation,
         holes: &[FoundHole],
     ) -> Result<(Vec<usize>, Vec<usize>), String> {
+        self.cam_hole_selection_fix(setup, op, holes)
+            .map_err(|(e, _)| e)
+    }
+
+    /// As [`Self::cam_hole_selection`], a refusal with its fix where one
+    /// is known (idea A1): for a found blind hole too shallow, the deepest
+    /// Bottom that keeps the tip in every found blind hole (work Z, mm,
+    /// rounded up to 0.01 so it is never deeper).
+    pub(super) fn cam_hole_selection_fix(
+        &self,
+        setup: &CamSetup,
+        op: &CamOperation,
+        holes: &[FoundHole],
+    ) -> Result<(Vec<usize>, Vec<usize>), SelectionRefusal> {
         let picked: Vec<usize> = op
             .inputs
             .iter()
@@ -825,29 +870,49 @@ impl<K: Kernel> Document<K> {
         else {
             return Ok((picked, Vec::new()));
         };
-        rule.check()?;
-        let min = self.cam_value(&rule.min, ValueKind::Length)?;
-        let max = self.cam_value(&rule.max, ValueKind::Length)?;
+        let plain = |e: String| (e, None);
+        rule.check().map_err(plain)?;
+        let min = self
+            .cam_value(&rule.min, ValueKind::Length)
+            .map_err(plain)?;
+        let max = self
+            .cam_value(&rule.max, ValueKind::Length)
+            .map_err(plain)?;
         if let (Some(min), Some(max)) = (min, max)
             && min > max + SAME
         {
-            return Err(
+            return Err(plain(
                 "Hole Selection's smallest diameter is larger than its largest.".to_owned(),
-            );
+            ));
         }
-        let compares =
-            rule.mode == HoleSelectMode::SameDiameter || rule.same_depth || rule.same_top;
+        let by_thread = rule.mode == HoleSelectMode::SameThread;
+        let compares = rule.mode == HoleSelectMode::SameDiameter
+            || by_thread
+            || rule.same_depth
+            || rule.same_top;
+        // The thread of a hole, as compared (idea C6).
+        let thread = |h: &FoundHole| h.thread.as_ref().map(|t| t.designation.clone());
+        if by_thread && !picked.is_empty() && picked.iter().all(|&p| thread(&holes[p]).is_none()) {
+            return Err(plain(
+                "Same Thread takes the thread of a picked tapped hole: no picked hole has one \
+                 (a Hole feature's thread)."
+                    .to_owned(),
+            ));
+        }
         if compares && picked.is_empty() {
-            return Err(if rule.mode == HoleSelectMode::SameDiameter {
+            return Err(plain(if rule.mode == HoleSelectMode::SameDiameter {
                 "Same Diameter takes the diameter of a picked hole: pick a hole's wall."
+            } else if by_thread {
+                "Same Thread takes the thread of a picked hole: pick a tapped hole's wall."
             } else {
                 "Only Same Hole Depth and Only Same Z Top compare with a picked hole: pick a hole's wall."
             }
-            .to_owned());
+            .to_owned()));
         }
         let near = |a: f64, b: f64| (a - b).abs() < SAME;
         let like = |c: &FoundHole, p: &FoundHole| {
             (rule.mode != HoleSelectMode::SameDiameter || near(c.diameter, p.diameter))
+                && (!by_thread || (thread(c).is_some() && thread(c) == thread(p)))
                 && (!rule.same_depth || near(c.depth(), p.depth()))
                 && (!rule.same_top || near(c.top, p.top))
         };
@@ -870,7 +935,10 @@ impl<K: Kernel> Document<K> {
             .collect();
         // The tip's lowest Z with a Bottom given (Auto Bottom takes the
         // blind walls' shared floor itself).
-        if let Some(bottom) = self.cam_value(&op.depths.bottom, ValueKind::Length)? {
+        if let Some(bottom) = self
+            .cam_value(&op.depths.bottom, ValueKind::Length)
+            .map_err(plain)?
+        {
             let point = setup
                 .machine
                 .as_deref()
@@ -881,11 +949,15 @@ impl<K: Kernel> Document<K> {
                 bottom
                     - point
                     - self
-                        .cam_value(break_through, ValueKind::Length)?
+                        .cam_value(break_through, ValueKind::Length)
+                        .map_err(plain)?
                         .unwrap_or(0.0)
             } else {
                 bottom
             };
+            // The first too shallow hole is named; the fix clears them all.
+            let mut first: Option<usize> = None;
+            let mut need = 0.0_f64;
             for &i in &added {
                 let h = &holes[i];
                 let allowed = match h.end {
@@ -894,14 +966,23 @@ impl<K: Kernel> Document<K> {
                     Some(HoleBottom::Flat) => h.bottom,
                 };
                 if tip < allowed - SAME {
-                    return Err(format!(
+                    first.get_or_insert(i);
+                    need = need.max(allowed - tip);
+                }
+            }
+            if let Some(i) = first {
+                let h = &holes[i];
+                let fix = ((bottom + need) * 100.0).ceil() / 100.0;
+                return Err((
+                    format!(
                         "Hole Selection found a hole {} deep at X{} Y{}: the drilling's Bottom goes deeper. \
                          Tick Only Same Hole Depth, or set the Bottom.",
                         length_words(h.depth()),
                         round(h.center[0]),
                         round(h.center[1]),
-                    ));
-                }
+                    ),
+                    Some(fix),
+                ));
             }
         }
         Ok((picked, added))
@@ -1019,6 +1100,7 @@ impl<K: Kernel> Document<K> {
         setup: &SetupRef,
         operation: Option<u32>,
         changes: Option<CamOperationInput>,
+        tool_search: Option<&crate::cam::hole_tools::ToolSearch>,
     ) -> Result<Value, ModelError> {
         let index = self.cam_setup_index(setup)?;
         let setup = &self.state.cam.setups[index];
@@ -1035,14 +1117,695 @@ impl<K: Kernel> Document<K> {
         });
         if operation.is_some() || changes.is_some() {
             let op = self.cam_operation_with(setup, operation, changes.unwrap_or_default())?;
-            answer["drilled"] = match self.cam_hole_selection(setup, &op, &holes) {
-                Ok((picked, added)) => json!({"picked": picked, "added": added}),
-                Err(e) => json!({"error": e}),
+            answer["drilled"] = match self.cam_hole_selection_fix(setup, &op, &holes) {
+                Ok((picked, added)) => {
+                    // The drill they call for (HR1).
+                    if let Some(search) = tool_search {
+                        answer["tool"] = self.cam_hole_tool(
+                            setup, operation, &op, &holes, &picked, &added, search,
+                        )?;
+                    }
+                    json!({"picked": picked, "added": added})
+                }
+                // The fix where one is known (idea A1): the Bottom to use.
+                Err((e, Some(bottom))) => json!({"error": e, "fix": {"bottom": bottom}}),
+                Err((e, None)) => json!({"error": e}),
             };
         }
         Ok(answer)
     }
 }
+
+impl<K: Kernel> Document<K> {
+    /// A drilling whose drill is larger than its holes (HR1), in words,
+    /// unless its Accept Oversize is ticked: a plain hole's diameter, a
+    /// tapped hole's tap drill and a little over
+    /// ([`crate::cam::hole_tools::TAP_DRILL_OVER`]). None for any other
+    /// operation, a tool not a drill, and holes not found.
+    pub(super) fn cam_drill_oversize(&self, setup: &CamSetup, op: &CamOperation) -> Option<String> {
+        let OperationKind::Drill {
+            oversize_ok: false, ..
+        } = &op.kind
+        else {
+            return None;
+        };
+        if op.suppressed || self.cam_on_lathe(setup) {
+            return None;
+        }
+        let tool = setup
+            .machine
+            .as_deref()
+            .and_then(|m| self.state.cam.machine(m))
+            .and_then(|m| m.tools.get(op.tool))?;
+        if !matches!(tool.shape, crate::cam::ToolKind::Drill { .. }) {
+            return None;
+        }
+        let sf = self.cam_setup_frame(setup).ok()?;
+        let holes = self.cam_holes(setup, &sf).ok()?;
+        let (picked, added) = self.cam_hole_selection(setup, op, &holes).ok()?;
+        // The hole the drill is most over.
+        let mut worst: Option<(f64, &FoundHole)> = None;
+        for h in picked.iter().chain(&added).filter_map(|&i| holes.get(i)) {
+            let allowed = match &h.thread {
+                Some(t) => t.major - t.pitch + crate::cam::hole_tools::TAP_DRILL_OVER,
+                None => h.diameter,
+            };
+            let over = tool.diameter - allowed;
+            if over > SAME && worst.is_none_or(|(w, _)| over > w) {
+                worst = Some((over, h));
+            }
+        }
+        let (_, h) = worst?;
+        Some(match &h.thread {
+            Some(t) => format!(
+                "{}: the Ø{} drill is over the tap drill Ø{} of its {} holes: the thread would be shallow.",
+                op.name,
+                round(tool.diameter),
+                round(t.major - t.pitch),
+                t.designation
+            ),
+            None => format!(
+                "{}: Ø{} drill for Ø{} holes: {} mm oversize. Tick Accept Oversize in the drilling if it is meant \
+                 (clearance holes).",
+                op.name,
+                round(tool.diameter),
+                round(h.diameter),
+                round(tool.diameter - h.diameter)
+            ),
+        })
+    }
+
+    /// The `tool` of `cam_holes` (HR1): the drill for the holes a drilling
+    /// drills, from its setup's tools, its machine's, the crib and the
+    /// user's libraries.
+    #[allow(clippy::too_many_arguments)]
+    fn cam_hole_tool(
+        &self,
+        setup: &CamSetup,
+        operation: Option<u32>,
+        op: &CamOperation,
+        holes: &[FoundHole],
+        picked: &[usize],
+        added: &[usize],
+        search: &crate::cam::hole_tools::ToolSearch,
+    ) -> Result<Value, ModelError> {
+        use crate::cam::hole_tools::{DrilledHole, places, suggest};
+        let drilled: Vec<DrilledHole> = picked
+            .iter()
+            .chain(added)
+            .filter_map(|&i| holes.get(i))
+            .map(|h| DrilledHole {
+                diameter: h.diameter,
+                depth: h.depth(),
+                point_below: matches!(
+                    h.end,
+                    Some(HoleBottom::DrillPoint) | Some(HoleBottom::Through)
+                ),
+                through: matches!(h.end, Some(HoleBottom::Through)),
+                tap_drill: h.thread.as_ref().map(|t| t.major - t.pitch),
+                thread: h.thread.as_ref().map(|t| t.designation.clone()),
+            })
+            .collect();
+        let break_through = match &op.kind {
+            OperationKind::Drill {
+                tip_through: true,
+                break_through,
+                ..
+            } => self
+                .cam_value(break_through, ValueKind::Length)
+                .map_err(invalid)?
+                .unwrap_or(0.0),
+            _ => 0.0,
+        };
+        let used: Vec<u32> = setup
+            .operations
+            .iter()
+            .filter(|o| Some(o.id) != operation)
+            .map(|o| o.tool)
+            .collect();
+        let machine = setup
+            .machine
+            .as_deref()
+            .and_then(|m| self.state.cam.machine(m));
+        Ok(suggest(
+            &drilled,
+            &places(machine, &used, None),
+            search,
+            break_through,
+        ))
+    }
+}
+
+impl<K: Kernel> Document<K> {
+    /// The `cam_hole_plan` query (Make Hole Operations…, HR2, user
+    /// 2026-12-14): the setup's holes in groups (as `cam_holes`' `groups`)
+    /// within the asked diameters, each with the drill HR1's rule picks
+    /// for it (a tapped group its tap drill), and the operations that drill
+    /// them: one Drill a group, kept to it by its Hole Selection (Same
+    /// Diameter, or Same Thread when tapped, with Only Same Hole Depth and
+    /// Only Same Z Top), and one Spot for the ticked groups at each top,
+    /// to the Spot Diameter (the smallest drill's when not asked), before
+    /// them. Ready for `cam_operation_add`; nothing is changed. A group
+    /// without a tool gets an operation without one (tool 0), flagged.
+    pub fn cam_hole_plan_json(
+        &self,
+        setup: &SetupRef,
+        ask: &crate::cam::hole_tools::HolePlanAsk,
+    ) -> Result<Value, ModelError> {
+        use crate::cam::hole_tools::{places, spot_depth, spot_pick, suggest};
+        let index = self.cam_setup_index(setup)?;
+        let setup = &self.state.cam.setups[index];
+        if self.cam_on_lathe(setup) {
+            return Err(invalid(
+                "Make Hole Operations is for a mill setup: a lathe setup drills on its axis.",
+            ));
+        }
+        let sf = self.cam_setup_frame(setup).map_err(invalid)?;
+        let holes = self.cam_holes(setup, &sf).map_err(invalid)?;
+        let search = ask.tool_search.clone().unwrap_or_default();
+        let used: Vec<u32> = setup.operations.iter().map(|o| o.tool).collect();
+        let machine = setup
+            .machine
+            .as_deref()
+            .and_then(|m| self.state.cam.machine(m));
+        let places = places(machine, &used, None);
+        let machine_tool = |n: u32| machine.and_then(|m| m.tools.get(n));
+        // The largest drill searched: a hole larger is for a pocket.
+        let largest = places
+            .iter()
+            .filter(|p| !search.skip.contains(&p.key))
+            .flat_map(|p| &p.tools)
+            .filter(|t| matches!(t.tool.shape, crate::cam::ToolKind::Drill { .. }))
+            .map(|t| t.tool.diameter)
+            .fold(0.0, f64::max);
+        let in_range =
+            |d: f64| ask.min.is_none_or(|m| d >= m - SAME) && ask.max.is_none_or(|m| d <= m + SAME);
+        let point_of = |h: &FoundHole| {
+            let mut input =
+                json!({"kind": "point", "at": {"body": h.body.to_string(), "face": h.drill_face}});
+            if !h.occurrence.is_empty() {
+                input["occurrence"] = json!(h.occurrence.to_string());
+            }
+            input
+        };
+        struct Row {
+            group: usize,
+            members: Vec<usize>,
+            drill: f64,
+            number: Option<u32>,
+            // HR1's answer, for a tool to add when none is at hand.
+            answer: Value,
+            // What a Drill's Hole Selection tells apart: the thread or
+            // the diameter, the depth and the top. Groups alike in it (a
+            // counterbored hole and a plain one of its drill) are one
+            // Drill.
+            key: String,
+        }
+        // Drillable groups not ticked, by their key.
+        let mut left_keys: Vec<String> = Vec::new();
+        let mut rows: Vec<Value> = Vec::new();
+        let mut ticked: Vec<Row> = Vec::new();
+        // Holes drillable here but not ticked: a Spot's Diameter Range
+        // must not take them.
+        let mut left: Vec<usize> = Vec::new();
+        let mut drills: Vec<Value> = Vec::new();
+        for (g, members) in group_members(&holes).into_iter().enumerate() {
+            let h = &holes[members[0]];
+            if !h.hole || !in_range(h.diameter) {
+                continue;
+            }
+            let drilled: Vec<_> = members.iter().map(|&i| drilled_hole(&holes[i])).collect();
+            let tool = suggest(&drilled, &places, &search, 0.0);
+            let target = drilled[0].tap_drill.unwrap_or(h.diameter);
+            let reason = if h.partial {
+                Some("Partial holes (cut open at an edge): not drilled here.".to_owned())
+            } else if members.iter().any(|&i| holes[i].open != Some(true)) {
+                Some("Not open from this setup's side.".to_owned())
+            } else if tool.get("pick").is_none()
+                && tool.get("short").is_none()
+                && target > largest.max(DRILLS_UP_TO) + LARGER_THAN_DRILLS
+            {
+                Some(format!(
+                    "No drill this large (the largest searched is Ø{}): use a Pocket or a Bore.",
+                    round(largest)
+                ))
+            } else {
+                None
+            };
+            let chosen = ask.tools.iter().find(|t| t.group == g).map(|t| t.tool);
+            let pick = tool.get("pick");
+            let from = pick.and_then(|p| p["from"].as_str()).unwrap_or("");
+            let number = chosen.or_else(|| {
+                (from == "setup" || from == "machine")
+                    .then(|| pick.and_then(|p| p["number"].as_u64()).map(|n| n as u32))
+                    .flatten()
+            });
+            let drill = number
+                .and_then(machine_tool)
+                .map(|t| t.diameter)
+                .or_else(|| pick.and_then(|p| p["diameter"].as_f64()))
+                .unwrap_or(target);
+            let on = reason.is_none() && !ask.skip_groups.contains(&g);
+            let mut row = json!({
+                "group": g,
+                "count": members.len(),
+                "holes": members,
+                "diameter": round(h.diameter),
+                "drill_diameter": round(target),
+                "thread": h.thread.as_ref().map(|t| t.designation.clone()),
+                "depth": round(h.depth()),
+                "end": h.end.map(HoleBottom::word),
+                "top": round(h.top),
+                "steps": h.steps.len(),
+                "tool": tool.clone(),
+                "ticked": on,
+            });
+            if let Some(n) = number {
+                row["number"] = json!(n);
+            }
+            if let Some(reason) = &reason {
+                row["reason"] = json!(reason);
+            }
+            if h.thread.is_some() {
+                row["note"] = json!(format!(
+                    "{}: tap drill only, tapping later.",
+                    h.thread
+                        .as_ref()
+                        .map(|t| t.designation.as_str())
+                        .unwrap_or("")
+                ));
+            }
+            if h.steps.len() > 1 && reason.is_none() {
+                row["note"] = json!(format!(
+                    "{}Stepped (counterbore Ø{}): drilled only, the counterbore later.",
+                    row["note"]
+                        .as_str()
+                        .map(|n| format!("{n} "))
+                        .unwrap_or_default(),
+                    round(h.steps[0].diameter)
+                ));
+            }
+            rows.push(row);
+            let key = format!(
+                "{}|{}|{}",
+                h.thread
+                    .as_ref()
+                    .map(|t| t.designation.clone())
+                    .unwrap_or_else(|| format!("{}", round(h.diameter))),
+                round(h.depth()),
+                round(h.top)
+            );
+            if !on {
+                if reason.is_none() {
+                    left.extend(&members);
+                    left_keys.push(key);
+                }
+                continue;
+            }
+            ticked.push(Row {
+                group: g,
+                members,
+                drill,
+                number,
+                answer: tool,
+                key,
+            });
+        }
+        // Tools not at hand: put in the machine with the operations, under
+        // the next free numbers (a library's or the crib's as it is; none
+        // fitting: one made to the holes, named to be checked).
+        let mut next = machine
+            .map(|m| m.tools.tools.iter().map(|t| t.number).max().unwrap_or(0))
+            .unwrap_or(0)
+            + 1;
+        let mut adds: Vec<Value> = Vec::new();
+        for r in ticked.iter_mut().filter(|r| r.number.is_none()) {
+            r.number = Some(plan_tool(&r.answer, None, &mut next, &mut adds));
+        }
+        // One Drill a key, its tool the first group's.
+        let mut keys: Vec<&str> = Vec::new();
+        for r in &ticked {
+            if !keys.contains(&r.key.as_str()) {
+                keys.push(&r.key);
+            }
+        }
+        let mut drill_rows: Vec<&Row> = Vec::new();
+        for key in keys {
+            let same: Vec<&Row> = ticked.iter().filter(|r| r.key == key).collect();
+            let first = same[0];
+            let h = &holes[first.members[0]];
+            let drill = first.drill;
+            let number = first.number;
+            let mut kind = json!({"type": "drill", "holes": {
+                "mode": if h.thread.is_some() { "same_thread" } else { "same_diameter" },
+                "same_depth": true,
+                "same_top": true,
+            }});
+            // The Bottom at the holes' wall bottom; through or ending in a
+            // drill point, the point below it (Drill Tip Through Bottom).
+            // A flat blind hole is drilled to its floor, never deeper.
+            if matches!(
+                h.end,
+                Some(HoleBottom::Through) | Some(HoleBottom::DrillPoint)
+            ) {
+                kind["tip_through"] = json!(true);
+            }
+            let name = match &h.thread {
+                Some(t) => format!("Drill {} (Ø{})", t.designation, round(drill)),
+                None => format!("Drill Ø{}", round(h.diameter)),
+            };
+            // A group alike but unticked: the holes themselves, so the
+            // rule cannot take it.
+            let inputs: Vec<Value> = if left_keys.iter().any(|k| k == key) {
+                kind.as_object_mut().map(|k| k.remove("holes"));
+                same.iter()
+                    .flat_map(|r| r.members.iter().map(|&i| point_of(&holes[i])))
+                    .collect()
+            } else {
+                vec![point_of(h)]
+            };
+            drills.push(json!({
+                "name": name,
+                "kind": kind,
+                "tool": number.unwrap_or(0),
+                "inputs": inputs,
+                "depths": {"bottom": round(h.bottom)},
+            }));
+            drill_rows.push(first);
+        }
+        // Several groups of one name: told apart by their depth.
+        let names: Vec<String> = drills
+            .iter()
+            .map(|d| d["name"].as_str().unwrap_or("").to_owned())
+            .collect();
+        for (i, d) in drills.iter_mut().enumerate() {
+            if names.iter().filter(|n| **n == names[i]).count() > 1 {
+                let r = drill_rows[i];
+                d["name"] = json!(format!(
+                    "{} x {}",
+                    names[i],
+                    round(holes[r.members[0]].depth())
+                ));
+            }
+        }
+        let mut operations: Vec<Value> = Vec::new();
+        let mut spot = Value::Null;
+        if ask.spot.unwrap_or(true) && !ticked.is_empty() {
+            let smallest = ticked.iter().map(|r| r.drill).fold(f64::INFINITY, f64::min);
+            let diameter = ask.spot_diameter.filter(|d| *d > 0.0).unwrap_or(smallest);
+            spot = spot_pick(&places, &search, diameter);
+            let from = spot["pick"]["from"].as_str().unwrap_or("").to_owned();
+            let at_hand = ask.spot_tool.or_else(|| {
+                (from == "setup" || from == "machine")
+                    .then(|| spot["pick"]["number"].as_u64().map(|n| n as u32))
+                    .flatten()
+            });
+            let number =
+                at_hand.unwrap_or_else(|| plan_tool(&spot, Some(diameter), &mut next, &mut adds));
+            // Its depth: the tool's cone; without a tool a 90° point's.
+            let depth = machine_tool(number)
+                .and_then(|t| spot_depth(t, diameter))
+                .or_else(|| spot["depth"].as_f64())
+                .unwrap_or(diameter / 2.0);
+            spot["number"] = json!(number);
+            spot["depth"] = json!((depth * 1000.0).round() / 1000.0);
+            // One Spot for the groups at each top.
+            let mut tops: Vec<f64> = Vec::new();
+            for r in &ticked {
+                let top = holes[r.members[0]].top;
+                if !tops.iter().any(|t| (t - top).abs() < SAME) {
+                    tops.push(top);
+                }
+            }
+            tops.sort_by(|a, b| b.total_cmp(a));
+            for (k, top) in tops.iter().enumerate() {
+                let at: Vec<&Row> = ticked
+                    .iter()
+                    .filter(|r| (holes[r.members[0]].top - top).abs() < SAME)
+                    .collect();
+                let low = at
+                    .iter()
+                    .map(|r| holes[r.members[0]].diameter)
+                    .fold(f64::INFINITY, f64::min);
+                let high = at
+                    .iter()
+                    .map(|r| holes[r.members[0]].diameter)
+                    .fold(0.0, f64::max);
+                // A Diameter Range would take a hole left out: the holes
+                // themselves instead.
+                let takes_left = left.iter().any(|&i| {
+                    let c = &holes[i];
+                    (c.top - top).abs() < SAME
+                        && c.diameter >= low - SAME
+                        && c.diameter <= high + SAME
+                });
+                let mut kind = json!({"type": "drill", "cycle": "spot"});
+                let inputs: Vec<Value> = if takes_left {
+                    at.iter()
+                        .flat_map(|r| r.members.iter().map(|&i| point_of(&holes[i])))
+                        .collect()
+                } else {
+                    kind["holes"] = json!({
+                        "mode": "diameter_range",
+                        "min": round(low),
+                        "max": round(high),
+                        "same_top": true,
+                    });
+                    vec![point_of(&holes[at[0].members[0]])]
+                };
+                let name = if tops.len() > 1 {
+                    format!("Spot {}", k + 1)
+                } else {
+                    "Spot".to_owned()
+                };
+                operations.push(json!({
+                    "name": name,
+                    "kind": kind,
+                    "tool": number,
+                    "inputs": inputs,
+                    "depths": {"bottom": round(top - depth)},
+                }));
+            }
+        }
+        // Drills of one tool together, in the order their tools first
+        // come (Sort by Tool needs toolpaths: a made tool has none yet).
+        let mut order: Vec<u64> = Vec::new();
+        for d in &drills {
+            let t = d["tool"].as_u64().unwrap_or(0);
+            if !order.contains(&t) {
+                order.push(t);
+            }
+        }
+        drills.sort_by_key(|d| {
+            let t = d["tool"].as_u64().unwrap_or(0);
+            order.iter().position(|o| *o == t).unwrap_or(0)
+        });
+        operations.extend(drills);
+        let groups = ticked.iter().map(|r| r.group).collect::<Vec<_>>();
+        let missing = adds.iter().filter(|a| a["from"] == json!("made")).count();
+        let message = if ticked.is_empty() {
+            "No holes to drill in this setup's range.".to_owned()
+        } else {
+            let mut words = format!(
+                "{} operation{} for {} group{} of holes.",
+                operations.len(),
+                if operations.len() == 1 { "" } else { "s" },
+                groups.len(),
+                if groups.len() == 1 { "" } else { "s" }
+            );
+            if !adds.is_empty() {
+                words.push_str(&format!(
+                    " {} tool{} put in the machine",
+                    adds.len(),
+                    if adds.len() == 1 { "" } else { "s" }
+                ));
+                if missing > 0 {
+                    words.push_str(&format!(
+                        ", {missing} of them made to the holes: check {} before posting",
+                        if missing == 1 { "it" } else { "them" }
+                    ));
+                }
+                words.push('.');
+                if missing > 0 && setup.stock_material.is_none() {
+                    words.push_str(&match ask.material {
+                        Some(m) => format!(
+                            " The setup has no Stock Material: the made tools' speeds are for {}, your default.",
+                            m.label()
+                        ),
+                        None => " The setup has no Stock Material: the made tools get no speeds. Set it in Edit Setup, or right-click Stock Material › Make Default for your usual one.".to_owned(),
+                    });
+                }
+            }
+            words
+        };
+        // A new tool's speeds, when it has none, from the calculator for the setup's
+        // material (flood), as Calculate… gives them: it is new, nothing of
+        // the user's is changed. Without a material it has none (Post
+        // Process asks).
+        let material = setup.stock_material.or(ask.material);
+        if let (Some(material), Some(id)) = (material, setup.machine.as_deref()) {
+            // A library's or crib's tool without speeds too (user's bug
+            // 2026-12-14: a library chamfer mill as the Spot's tool had
+            // none): only what is empty is filled.
+            for add in adds
+                .iter_mut()
+                .filter(|a| a["tool"].get("cutting").is_none_or(Value::is_null))
+            {
+                let asked = json!({"material": material, "tool": add["tool"], "machine": id});
+                let row =
+                    serde_json::from_value::<crate::cam::cutting_query::CuttingCalculate>(asked)
+                        .ok()
+                        .and_then(|q| self.cam_cutting_calculate_json(&q).ok());
+                if let Some(row) = row.as_ref().map(|r| &r["row"])
+                    && row["spindle_rpm"].is_number()
+                {
+                    add["tool"]["cutting"] = json!({
+                        "spindle_rpm": row["spindle_rpm"],
+                        "feed": row["feed"],
+                        "plunge_feed": row["plunge_feed"],
+                    });
+                }
+            }
+        }
+        // The new tools' rows are first in the batch: the operations use
+        // them.
+        let mut tools: Vec<Value> = Vec::new();
+        if let Some(id) = setup.machine.as_deref() {
+            for add in &adds {
+                tools.push(json!({"machine": id, "tool": add["tool"], "from": add["from"], "words": add["words"]}));
+            }
+        }
+        Ok(json!({
+            "rows": rows,
+            "spot": spot,
+            "tools": tools,
+            "operations": operations,
+            "message": message,
+        }))
+    }
+}
+
+/// A tool for Make Hole Operations (HR2) that is not at hand, from HR1's
+/// answer (or the spot tool's, `spot` its Spot Diameter): the crib's or a
+/// library's pick as it is, else one made to the holes, its name saying
+/// to check it (no speeds: Post Process asks for them). Put in `adds`
+/// under the next free number, once for one tool.
+fn plan_tool(answer: &Value, spot: Option<f64>, next: &mut u32, adds: &mut Vec<Value>) -> u32 {
+    // A drill being added already that suits these holes too: its
+    // diameter, flutes long enough.
+    if spot.is_none() {
+        let want = answer
+            .get("pick")
+            .and_then(|p| p["diameter"].as_f64())
+            .or_else(|| answer["make"]["diameter"].as_f64())
+            .or_else(|| answer["short"]["diameter"].as_f64());
+        let need = answer
+            .get("pick")
+            .and_then(|p| p["flute_needed"].as_f64())
+            .or_else(|| answer["make"]["flute_length"].as_f64())
+            .unwrap_or(f64::INFINITY);
+        if let Some(want) = want
+            && let Some(old) = adds.iter().find(|a| {
+                a["tool"]["shape"]["kind"] == json!("drill")
+                    && a["tool"]["diameter"]
+                        .as_f64()
+                        .is_some_and(|d| (d - want).abs() < 1e-3)
+                    && a["tool"]["flute_length"].as_f64().unwrap_or(0.0) + 1e-6 >= need
+            })
+        {
+            return old["tool"]["number"].as_u64().unwrap_or(0) as u32;
+        }
+    }
+    let (from, mut tool, words) = if let Some(pick) = answer.get("pick") {
+        (
+            pick["from"].as_str().unwrap_or("").to_owned(),
+            pick["tool"].clone(),
+            format!(
+                "{} {}",
+                pick["place"].as_str().unwrap_or(""),
+                pick["name"].as_str().unwrap_or("")
+            ),
+        )
+    } else if let Some(d) = spot {
+        // A 90° spot drill a little wider than the spot.
+        let body = (d + 2.0).max(6.0).ceil();
+        (
+            "made".to_owned(),
+            json!({"name": format!("{body} mm spot drill (made, check)"),
+                   "shape": {"kind": "spot_drill", "point_angle": 90.0},
+                   "diameter": body, "flute_length": (body / 2.0 + 2.0).ceil(), "length": 50.0}),
+            format!("a {body} mm spot drill made"),
+        )
+    } else {
+        let make = &answer["make"];
+        let d = make["diameter"].as_f64().unwrap_or(0.0);
+        let flutes = make["flute_length"].as_f64().unwrap_or(0.0);
+        (
+            "made".to_owned(),
+            json!({"name": format!("{} mm drill (made, check)", round(d)),
+                   "shape": {"kind": "drill", "point_angle": 118.0},
+                   "diameter": d, "flute_length": flutes, "length": (flutes + 20.0).ceil()}),
+            format!("a {} mm drill made", round(d)),
+        )
+    };
+    // The same tool for several groups: added once.
+    if let Some(old) = adds.iter().find(|a| {
+        a["from"] == json!(from)
+            && a["tool"]["name"] == tool["name"]
+            && a["tool"]["diameter"] == tool["diameter"]
+            && a["tool"]["flute_length"] == tool["flute_length"]
+    }) {
+        return old["tool"]["number"].as_u64().unwrap_or(0) as u32;
+    }
+    let number = *next;
+    *next += 1;
+    tool["number"] = json!(number);
+    if let Some(t) = tool.as_object_mut() {
+        t.remove("id");
+    }
+    adds.push(json!({"tool": tool, "from": from, "words": words}));
+    number
+}
+
+/// Drills a shop has up to this diameter (the default drill library's
+/// largest, user 2026-12-14): a hole is "for a pocket" only past it and
+/// past the largest drill searched.
+const DRILLS_UP_TO: f64 = 20.0;
+
+/// Holes past the largest drill by more than this are for a pocket
+/// (Make Hole Operations' "use a Pocket or a Bore").
+const LARGER_THAN_DRILLS: f64 = crate::cam::hole_tools::LARGER;
+
+/// A found hole as the drill rule needs it (HR1).
+fn drilled_hole(h: &FoundHole) -> crate::cam::hole_tools::DrilledHole {
+    crate::cam::hole_tools::DrilledHole {
+        diameter: h.diameter,
+        depth: h.depth(),
+        point_below: matches!(
+            h.end,
+            Some(HoleBottom::DrillPoint) | Some(HoleBottom::Through)
+        ),
+        through: matches!(h.end, Some(HoleBottom::Through)),
+        tap_drill: h.thread.as_ref().map(|t| t.major - t.pitch),
+        thread: h.thread.as_ref().map(|t| t.designation.clone()),
+    }
+}
+
+/// The holes of each group of alike holes, in the order found.
+fn group_members(holes: &[FoundHole]) -> Vec<Vec<usize>> {
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    for (i, h) in holes.iter().enumerate() {
+        match groups.iter_mut().find(|g| alike(&holes[g[0]], h)) {
+            Some(members) => members.push(i),
+            None => groups.push(vec![i]),
+        }
+    }
+    groups
+}
+
+/// A Hole Selection refused: the words, and the Bottom that fixes it when
+/// one is known (idea A1).
+type SelectionRefusal = (String, Option<f64>);
 
 /// How far apart two coaxial walls may be and still be one hole: the
 /// height of a cone on their axis that meets the upper wall's bottom and
@@ -1080,18 +1843,10 @@ pub fn alike(a: &FoundHole, b: &FoundHole) -> bool {
 /// Alike holes ([`alike`]), each group with its holes' ids (the order of
 /// `holes`).
 fn groups(holes: &[FoundHole]) -> Vec<Value> {
-    let mut groups: Vec<(usize, Vec<usize>)> = Vec::new();
-    for (i, h) in holes.iter().enumerate() {
-        let same = |g: &FoundHole| alike(g, h);
-        match groups.iter_mut().find(|(first, _)| same(&holes[*first])) {
-            Some((_, members)) => members.push(i),
-            None => groups.push((i, vec![i])),
-        }
-    }
-    groups
+    group_members(holes)
         .into_iter()
-        .map(|(first, members)| {
-            let h = &holes[first];
+        .map(|members| {
+            let h = &holes[members[0]];
             json!({
                 "kind": if h.hole { "hole" } else { "boss" },
                 "diameter": round(h.diameter),

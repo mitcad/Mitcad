@@ -99,13 +99,16 @@ void labelTests() {
   CHECK(mitcad::ribbonLabelWidthLimit(26) == 65);
 
   // The short labels of long names (mitcad#1975): each id once, each label
-  // at most ten letters, none for a command without one.
+  // at most twenty letters, none for a command without one. Since
+  // mitcad#5039 the table also holds names whole under an icon in English
+  // whose translations are not ("Focused See-Through"); the app.unit test
+  // ribbon_label_fit measures each label whole under its icon in English.
   QStringList ids = mitcad::shortLabelIds();
   CHECK(ids.size() > 30);
   CHECK(ids.removeDuplicates() == 0);
   for (const QString& id : ids) {
     const QString label = mitcad::defaultShortLabel(id);
-    CHECK(!label.isEmpty() && label.size() <= 10);
+    CHECK(!label.isEmpty() && label.size() <= 20);
   }
   CHECK(mitcad::defaultShortLabel(QStringLiteral("construct.offset_plane")) == QStringLiteral("Offset"));
   CHECK(mitcad::defaultShortLabel(QStringLiteral("solid.extrude")).isEmpty());

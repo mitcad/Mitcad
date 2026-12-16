@@ -49,7 +49,9 @@ pub struct WallEdges {
 }
 
 impl WallEdges {
-    pub(super) fn add_references(&self, references: &mut References) {
+    /// The body and the edges, as references (also of a profile of body
+    /// edges, mitcad#5020).
+    pub(crate) fn add_references(&self, references: &mut References) {
         references.body(self.body);
         references.edges(&self.edges);
     }
@@ -104,7 +106,7 @@ impl ExtrudeDef {
     /// The body `body` as a body geometry's thin extrusion reads it: as it
     /// is now, or for a pattern's copy (`placement`) as the original found
     /// it, before feature `feature`.
-    fn source_body<K: Kernel>(
+    pub(super) fn source_body<K: Kernel>(
         ctx: &mut EvalContext<'_, K>,
         body: BodyUid,
         feature: FeatureUid,
@@ -197,37 +199,7 @@ impl ExtrudeDef {
         placement: Option<&Transform>,
     ) -> Result<K::Shape, String> {
         let body = Self::source_body(ctx, edges.body, feature, placement)?;
-        let found = ctx.edges_on(edges.body, &body, &edges.edges)?;
-        let mut pieces = Vec::with_capacity(found.len());
-        for (i, (edge, stored)) in found.iter().zip(&edges.edges).enumerate() {
-            let curves = ctx
-                .kernel
-                .curves_of(&body, &TopoName::Edge(edge.clone()))
-                .map_err(super::super::face_refs::kernel_error)?;
-            let mut curves = curves.into_iter();
-            let curve = match (curves.next(), curves.next()) {
-                (Some(curve), None) => curve,
-                (None, _) => return Err(ctx.missing_edge_on(edges.body, &body, stored)),
-                (Some(_), Some(_)) => {
-                    return Err(placed(
-                        "a selected edge stands for several edges; select one edge at a time",
-                        NoticePlace::edge(stored.to_string()),
-                        format!("edge {stored} names several edges; name one with #k"),
-                    ));
-                }
-            };
-            if matches!(curve, Curve3::Point(_)) {
-                return Err(placed(
-                    "a selected edge has no length to follow",
-                    NoticePlace::edge(stored.to_string()),
-                    format!("edge {stored} is a point"),
-                ));
-            }
-            pieces.push(PathCurve {
-                name: curve_loop::boundary_curve(i).curve_name(),
-                curve,
-            });
-        }
+        let (found, pieces) = edge_pieces(ctx, edges, &body)?;
         let frame = edge_frame(ctx, &body, &pieces)?;
         // Taper Edges' picks as the walls' curves (mitcad#4001): the k-th
         // edge followed is the curve `c<k>`.
@@ -250,6 +222,50 @@ impl ExtrudeDef {
             picks.as_ref(),
         )
     }
+}
+
+/// The listed edges of a body as found on `body` now (a renamed one found
+/// again, with a warning; one that is gone fails), and each one's curve in
+/// model space, named `c1`, `c2`, … in the order listed (mitcad#3535; a
+/// profile of body edges's too, mitcad#5020). An edge that names several
+/// edges, or a point, is refused in words.
+pub(crate) fn edge_pieces<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    edges: &WallEdges,
+    body: &K::Shape,
+) -> Result<(Vec<EdgeName>, Vec<PathCurve>), String> {
+    let found = ctx.edges_on(edges.body, body, &edges.edges)?;
+    let mut pieces = Vec::with_capacity(found.len());
+    for (i, (edge, stored)) in found.iter().zip(&edges.edges).enumerate() {
+        let curves = ctx
+            .kernel
+            .curves_of(body, &TopoName::Edge(edge.clone()))
+            .map_err(super::super::face_refs::kernel_error)?;
+        let mut curves = curves.into_iter();
+        let curve = match (curves.next(), curves.next()) {
+            (Some(curve), None) => curve,
+            (None, _) => return Err(ctx.missing_edge_on(edges.body, body, stored)),
+            (Some(_), Some(_)) => {
+                return Err(placed(
+                    "a selected edge stands for several edges; select one edge at a time",
+                    NoticePlace::edge(stored.to_string()),
+                    format!("edge {stored} names several edges; name one with #k"),
+                ));
+            }
+        };
+        if matches!(curve, Curve3::Point(_)) {
+            return Err(placed(
+                "a selected edge has no length to follow",
+                NoticePlace::edge(stored.to_string()),
+                format!("edge {stored} is a point"),
+            ));
+        }
+        pieces.push(PathCurve {
+            name: curve_loop::boundary_curve(i).curve_name(),
+            curve,
+        });
+    }
+    Ok((found, pieces))
 }
 
 /// A frame on a planar face's plane, its origin at the face's middle and
@@ -292,6 +308,41 @@ fn edge_frame<K: Kernel>(
     body: &K::Shape,
     pieces: &[PathCurve],
 ) -> Result<SketchFrame, String> {
+    edges_plane(ctx, body, pieces).map_err(|miss| match miss {
+        PlaneMiss::NoEdges => "no edges selected".to_owned(),
+        PlaneMiss::Line => said(
+            "the selected edges lie on one straight line and bound no planar face: select edges \
+             that turn, or the face itself",
+            "the edges lie on one line and in no planar face of the body: no plane for the walls",
+        ),
+        PlaneMiss::NotInOnePlane => said(
+            "the selected edges do not lie in one plane: Thin Extrude walls lie in one plane",
+            "the edges do not lie in one plane",
+        ),
+    })
+}
+
+/// Why edges have no plane ([`edges_plane`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PlaneMiss {
+    /// No edges at all.
+    NoEdges,
+    /// They lie on one straight line that no planar face of the body holds.
+    Line,
+    /// They do not lie in one plane.
+    NotInOnePlane,
+}
+
+/// The plane edges' curves lie in, as [`edge_frame`] finds it (shared with
+/// a profile of body edges, mitcad#5020): that of the first planar face of
+/// the body whose plane holds every edge, its normal out of the material;
+/// else the plane the edges span, its normal away from the middle of the
+/// body's box. Why there is none otherwise.
+pub(crate) fn edges_plane<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    body: &K::Shape,
+    pieces: &[PathCurve],
+) -> Result<SketchFrame, PlaneMiss> {
     let points: Vec<[f64; 3]> = pieces
         .iter()
         .flat_map(|p| path::samples(&p.curve))
@@ -316,19 +367,10 @@ fn edge_frame<K: Kernel>(
             return Ok(DatumPlane::from_normal(plane.origin, plane.normal, None).frame());
         }
     }
-    let first = *points.first().ok_or("no edges selected")?;
-    let normal = spanned_normal(pieces, &points).ok_or_else(|| {
-        said(
-            "the selected edges lie on one straight line and bound no planar face: select edges \
-             that turn, or the face itself",
-            "the edges lie on one line and in no planar face of the body: no plane for the walls",
-        )
-    })?;
+    let first = *points.first().ok_or(PlaneMiss::NoEdges)?;
+    let normal = spanned_normal(pieces, &points).ok_or(PlaneMiss::Line)?;
     if !holds(first, normal) {
-        return Err(said(
-            "the selected edges do not lie in one plane: Thin Extrude walls lie in one plane",
-            "the edges do not lie in one plane",
-        ));
+        return Err(PlaneMiss::NotInOnePlane);
     }
     // Away from the body's middle, as a face's outward normal.
     let normal = match ctx.kernel.bounding_box(body) {

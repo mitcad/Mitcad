@@ -343,17 +343,23 @@ CommandDef kerfCutsCommand(const CommandContext& context) {
             }
             state.setChoice(kSpecifyBy, specs.first().first);
           }),
-      choiceInput(kMeasureTo, QObject::tr("Measure To"), kMeasures, QStringLiteral("start")).withVisible(longer),
+      choiceInput(kMeasureTo, QObject::tr("Measure To"), kMeasures, QStringLiteral("start"))
+          .withTooltip(QObject::tr("Curve Start: Distance to the first kerf. Curve Middle: to the bend's middle"))
+          .withVisible(longer),
       valueInput(kDistance, QObject::tr("Distance"), ValueKind::Length, QStringLiteral("100 mm"))
           .withTooltip(QObject::tr("From the board's end to the bend's start or middle"))
           .withVisible(longer),
       choiceInput(kSpecifyBy, QObject::tr("Specify By"), kLongerSpecs, QStringLiteral("radius_angle"))
-          .withChoices([](const CommandState& state) { return specsOf(state); }),
+          .withChoices([](const CommandState& state) { return specsOf(state); })
+          .withTooltip(QObject::tr("The values that give the bend; End to End solves the rest from the board's "
+                                   "length")),
       valueInput(kRadius, QObject::tr("Radius"), ValueKind::Length, QStringLiteral("300 mm"))
           .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The bend's radius, on the side Measured On says"))
           .withVisible([](const CommandState& state) { return specifies(state, kRadius); }),
       valueInput(kAngle, QObject::tr("Angle"), ValueKind::Angle, QStringLiteral("90 deg"))
           .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("How far the board turns over the bend, at most 360 degrees"))
           .withVisible([](const CommandState& state) { return specifies(state, kAngle); }),
       valueInput(kWidth, QObject::tr("Width"), ValueKind::Length, QStringLiteral("424 mm"))
           .withStepMinimum(0.0, true)
@@ -368,7 +374,8 @@ CommandDef kerfCutsCommand(const CommandContext& context) {
           .withVisible([](const CommandState& state) {
             return specifies(state, kRadius) || specifies(state, kWidth) || specifies(state, kHeight);
           }),
-      choiceInput(kTool, QObject::tr("Tool"), kTools, kStraight),
+      choiceInput(kTool, QObject::tr("Tool"), kTools, kStraight)
+          .withTooltip(QObject::tr("The blade or bit that cuts the kerfs, which gives their section")),
       choiceInput(kLibrary, QObject::tr("From Library"), {{QString(), QStringLiteral("None")}}, QString())
           .withTooltip(QObject::tr("Fills the tool's sizes from a tool of your CAM machine library (copied, not linked)"))
           .withChoices([library, &context](const CommandState&) {
@@ -390,6 +397,7 @@ CommandDef kerfCutsCommand(const CommandContext& context) {
           }),
       valueInput(kKerfWidth, QObject::tr("Kerf Width"), ValueKind::Length, QStringLiteral("2 mm"))
           .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The saw blade's or straight bit's cutting width"))
           .withVisible([](const CommandState& state) { return !tapered(state); }),
       valueInput(kTipWidth, QObject::tr("Tip Width"), ValueKind::Length, QStringLiteral("0 mm"))
           .withStepMinimum(0.0)
@@ -403,9 +411,12 @@ CommandDef kerfCutsCommand(const CommandContext& context) {
           .withStepMinimum(0.0, true)
           .withTooltip(QObject::tr("The bit's widest cutting diameter"))
           .withVisible(tapered),
-      choiceInput(kTaperBy, QObject::tr("Taper By"), kTapers, QStringLiteral("angle")).withVisible(tapered),
+      choiceInput(kTaperBy, QObject::tr("Taper By"), kTapers, QStringLiteral("angle"))
+          .withTooltip(QObject::tr("How the bit's taper is given: its included angle, or the length it widens over"))
+          .withVisible(tapered),
       valueInput(kIncludedAngle, QObject::tr("Included Angle"), ValueKind::Angle, QStringLiteral("60 deg"))
           .withStepMinimum(0.0)
+          .withTooltip(QObject::tr("The angle between the bit's two flanks, below 180 degrees"))
           .withVisible([](const CommandState& state) { return tapered(state) && byAngle(state); }),
       valueInput(kFluteLength, QObject::tr("Flute Length"), ValueKind::Length, QString())
           .withStepMinimum(0.0, true)

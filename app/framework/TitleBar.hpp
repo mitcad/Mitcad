@@ -142,9 +142,14 @@ public:
   // in the capsule: of a fixed width, so that the tabs get what is left and
   // the button never leaves the row.
   void hostDocumentTabs(QTabBar* tabs, QWidget* list = nullptr);
-  // A text button of the row (File ˅, ?, the ˅ after the design tabs):
-  // as high as its icon buttons, painted as they are (mitcad#4515).
+  // A text button of the row (File, ?): as high as its icon buttons,
+  // painted as they are (mitcad#4515).
   static QToolButton* createRowTextButton(const QString& text, QWidget* parent = nullptr);
+  // A caret button of the row (the ˅ after the design tabs): a row text
+  // button of the text "˅", as wide and as high as before, that paints the
+  // indicators' thin caret (CompactCaret.hpp) at its middle in place of
+  // the font's character (mitcad#5008).
+  static QToolButton* createRowCaretButton(QWidget* parent = nullptr);
   // The "titleTabs" capsule the tabs are hosted in; null in a row without
   // it. A design lent to Edit in Place keeps it enabled while the rest of
   // its window is not (GitHub mitcad/Mitcad#1150, mitcad#3411).

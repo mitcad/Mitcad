@@ -23,6 +23,7 @@
 #include <QByteArray>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QJsonValue>
 #include <QLineF>
 #include <QPointF>
 #include <QRectF>
@@ -64,6 +65,14 @@ enum class BlockHandle { None, LineStart, LineEnd, Left, Right, Bottom, Top, Bot
 // Why a name cannot be a template's own property (mitcad#4505), as the
 // model refuses it.
 enum class PropertyNameProblem { None, Empty, Brace, BuiltIn, Taken };
+
+// A column of the template's revision table (mitcad#5159): its heading and
+// width, mm; a description's width of 0 takes what the other columns leave
+// of the block's width.
+struct RevisionTableColumn {
+  QString heading;
+  double width = 0.0;
+};
 
 // An image of the block (a logo): its box as `BlockField::cell`, the
 // file's bytes as base64 and what they are ("png", "jpeg", "svg").
@@ -198,6 +207,27 @@ public:
   // False when it was so already.
   bool setShowFrame(bool shown);
   bool setShowTitleBlock(bool shown);
+  // The template's revision table (mitcad#5159: the panel's Revision table
+  // and Revision Rows, the columns of its Columns… dialog), from the
+  // `drawing` query's `revision_table_layout`. Cleared, it keeps its rows
+  // and columns for when it is checked again; a new one has 4 rows and
+  // MitCad's columns. A change counts as a change of the block.
+  bool hasRevisionTable() const { return m_revisionTable; }
+  int revisionRows() const { return m_revisionRows; }
+  // Its four columns (the revision's letter, description, date and
+  // author), MitCad's REV 12, DESCRIPTION the rest (0), DATE 24 and BY 28
+  // mm while the template gives none.
+  const QVector<RevisionTableColumn>& revisionColumns() const { return m_revisionColumns; }
+  // False when it was so already; rows go 1 to 50, a width at least 1 mm
+  // (the description's 0: the rest).
+  bool setRevisionTable(bool shown);
+  bool setRevisionRows(int rows);
+  bool setRevisionHeading(int column, const QString& heading);
+  bool setRevisionWidth(int column, double width);
+  // As `edit_drawing_title_block`'s `revision_table` takes it: null when it
+  // has none; its columns only once the template has its own or one is
+  // typed, so that a table without them draws as before.
+  QJsonValue revisionTableJson() const;
   // Whether anything changed since it started.
   bool changed() const { return m_changed; }
   // "3 lines, 9 fields, 1 image".
@@ -241,6 +271,14 @@ private:
   QVector<BlockProperty> m_properties;
   bool m_showFrame = true;
   bool m_showTitleBlock = true;
+  // The revision table (mitcad#5159): whether there is one, the layout it
+  // started from (its other keys kept), its rows and columns, and whether
+  // its columns are the template's own (or typed).
+  bool m_revisionTable = false;
+  QJsonObject m_revisionLayout;
+  int m_revisionRows = 4;
+  QVector<RevisionTableColumn> m_revisionColumns;
+  bool m_revisionColumnsOwn = false;
   Tool m_tool = Tool::Select;
   std::optional<QPointF> m_first;
   QPointF m_pointer;
@@ -272,6 +310,11 @@ QString titleBlockHandleName(BlockHandle handle);
 // "right"), and back (Left for any other).
 QString fieldAlignName(FieldAlign align);
 FieldAlign fieldAlignOf(const QString& name);
+
+// A revision table's columns while its template gives none (the model's
+// REVISION_HEADINGS and REVISION_WIDTHS, core/model/src/drawing/
+// template_def.rs; the description's width 0, the rest).
+QVector<RevisionTableColumn> defaultRevisionColumns();
 
 // The names a field fills in by itself (the model's TITLE_NAMES,
 // core/model/src/drawing/template_def.rs), in its order.

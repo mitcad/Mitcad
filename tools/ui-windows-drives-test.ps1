@@ -52,7 +52,7 @@ Set-Content -Encoding ascii $shaftsJson @'
 ]
 '@
 $shafts = Join-Path $work 'shafts.mitcad'
-$output = & $cli run $shaftsJson --save $shafts 2>&1
+$output = Ui-Run $cli run $shaftsJson --save $shafts
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: $($output -join ' / ')" }
 $motorJson = Join-Path $work 'motor.json'
 Set-Content -Encoding ascii $motorJson @'
@@ -66,7 +66,7 @@ Set-Content -Encoding ascii $motorJson @'
 ]
 '@
 $motor = Join-Path $work 'motor.mitcad'
-$output = & $cli run $motorJson --save $motor 2>&1
+$output = Ui-Run $cli run $motorJson --save $motor
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: $($output -join ' / ')" }
 
 Ui-StartApp 'drives' @('--open', $shafts)

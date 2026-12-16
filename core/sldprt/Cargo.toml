@@ -31,3 +31,5 @@ serde_json = { workspace = true }
 # slower machine for the test that checks its reading time (mitcad#4516).
 mitcad-model-base = { path = "../model-base" }
 mitcad-test-time = { path = "../test-time" }
+# The reported 2006-era part is kept in its original ZIP attachment (mitcad#4887).
+mitcad-zip = { path = "../zip" }

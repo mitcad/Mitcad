@@ -168,7 +168,7 @@ fn title_block(filled: &Filled, width: f64, height: f64) -> Vec<Group> {
     {
         out.push(revision_table(
             &filled.revisions,
-            layout.rows,
+            layout,
             [min[0], max[1]],
             max[0],
         ));
@@ -186,14 +186,24 @@ fn field_x(field: &TemplateField, left: f64) -> (f64, Anchor) {
     }
 }
 
-/// A revision table from `corner` (its lower left corner) to `right`: its
-/// header (REV, DESCRIPTION, DATE, BY) at the bottom, the latest `rows`
-/// revisions above it, the latest on top.
-fn revision_table(revisions: &[Revision], rows: usize, corner: P2, right: f64) -> Group {
-    let [left, bottom] = corner;
-    let width = right - left;
-    let columns = [12.0, (width - 64.0).max(10.0), 24.0, 28.0];
-    let shown = &revisions[revisions.len().saturating_sub(rows.max(1))..];
+/// A revision table above a title block whose upper left corner is
+/// `corner` and right edge `right`: its header (the layout's headings,
+/// REV, DESCRIPTION, DATE, BY when it has none) at the bottom, the latest
+/// `rows` revisions above it, the latest on top. Its columns are the
+/// layout's (mitcad#5159), else MitCad's; it spans the block while the
+/// description takes the rest, else it is as wide as its columns, its
+/// right edge on the block's.
+fn revision_table(
+    revisions: &[Revision],
+    layout: &RevisionLayout,
+    corner: P2,
+    right: f64,
+) -> Group {
+    let [block_left, bottom] = corner;
+    let columns = layout.widths(right - block_left);
+    let left = layout.own_width().map_or(block_left, |w| right - w);
+    let headings = layout.headings();
+    let shown = &revisions[revisions.len().saturating_sub(layout.rows.max(1))..];
     let lines = shown.len() + 1;
     let top = bottom + REVISION_ROW * lines as f64;
     let mut g = Group::new("revision-table");
@@ -217,7 +227,15 @@ fn revision_table(revisions: &[Revision], rows: usize, corner: P2, right: f64) -
             x += w;
         }
     };
-    row(bottom, ["REV", "DESCRIPTION", "DATE", "BY"]);
+    row(
+        bottom,
+        [
+            headings[0].as_str(),
+            headings[1].as_str(),
+            headings[2].as_str(),
+            headings[3].as_str(),
+        ],
+    );
     for (i, r) in shown.iter().enumerate() {
         row(
             bottom + REVISION_ROW * (i + 1) as f64,
@@ -565,6 +583,117 @@ mod tests {
         blank.fits(10.0, 10.0).unwrap();
     }
 
+    /// The revision table's group of a template on an A3 sheet with two
+    /// revisions: its texts, and the x of its upright lines with its
+    /// outline's left and right edges.
+    fn drawn_table(t: &SheetTemplate) -> (Vec<String>, Vec<f64>) {
+        let revision = |letter: &str| Revision {
+            letter: letter.to_owned(),
+            description: format!("change {letter}"),
+            date: Some("2026-12-16".to_owned()),
+            author: Some("JD".to_owned()),
+        };
+        let filled = Filled {
+            template: t.clone(),
+            values: vec![String::new(); t.title_block.fields.len()],
+            revisions: vec![revision("A"), revision("B")],
+            projection: Projection::FirstAngle,
+        };
+        let groups = draw(&filled, 420.0, 297.0);
+        let table = groups
+            .iter()
+            .find(|g| g.class == "revision-table")
+            .expect("a revision table");
+        let mut texts = Vec::new();
+        let mut xs = Vec::new();
+        for item in &table.items {
+            match item {
+                Item::Text { text, .. } => texts.push(text.clone()),
+                Item::Line { a, b, .. } if (a[0] - b[0]).abs() < 1e-9 => xs.push(a[0]),
+                Item::Polyline { points, .. } => {
+                    xs.push(points[0][0]);
+                    xs.push(points[1][0]);
+                }
+                _ => {}
+            }
+        }
+        xs.sort_by(f64::total_cmp);
+        (texts, xs)
+    }
+
+    #[test]
+    fn a_revision_table_draws_its_own_headings_and_widths() {
+        // mitcad#5159. Without columns, as every table before: REV 12 mm,
+        // DESCRIPTION the rest, DATE 24 mm and BY 28 mm across the ISO
+        // block (230 to 410 on A3).
+        let iso = built_in().remove(0);
+        assert_eq!(iso.revision_table, Some(RevisionLayout::new(4)));
+        let (texts, xs) = drawn_table(&iso);
+        assert_eq!(&texts[..4], ["REV", "DESCRIPTION", "DATE", "BY"]);
+        assert_eq!(xs, [230.0, 242.0, 358.0, 382.0, 410.0]);
+        // A company's headings and widths, the description the rest.
+        let mut own = iso.clone();
+        let column = |heading: &str, width: Option<f64>| RevisionColumn {
+            heading: heading.to_owned(),
+            width,
+        };
+        own.revision_table = Some(RevisionLayout {
+            rows: 3,
+            columns: vec![
+                column("REV.", Some(15.0)),
+                column("CHANGE", None),
+                column("DATE", Some(30.0)),
+                column("APPROVED", Some(35.0)),
+            ],
+        });
+        own.check().unwrap();
+        let (texts, xs) = drawn_table(&own);
+        assert_eq!(&texts[..4], ["REV.", "CHANGE", "DATE", "APPROVED"]);
+        assert!(texts.iter().any(|t| t == "change B"), "{texts:?}");
+        assert_eq!(xs, [230.0, 245.0, 345.0, 375.0, 410.0]);
+        // The description's width given: as wide as its columns, its right
+        // edge on the block's.
+        if let Some(table) = own.revision_table.as_mut() {
+            table.columns[1].width = Some(60.0);
+        }
+        assert_eq!(
+            own.revision_table.as_ref().and_then(|t| t.own_width()),
+            Some(140.0)
+        );
+        let (_, xs) = drawn_table(&own);
+        assert_eq!(xs, [270.0, 285.0, 345.0, 375.0, 410.0]);
+        // Wider than the frame: refused; three columns or a width of none
+        // refused.
+        if let Some(table) = own.revision_table.as_mut() {
+            table.columns[1].width = Some(400.0);
+        }
+        assert!(
+            own.fits(420.0, 297.0)
+                .unwrap_err()
+                .contains("revision table")
+        );
+        if let Some(table) = own.revision_table.as_mut() {
+            table.columns[1].width = Some(-1.0);
+        }
+        assert!(own.check().unwrap_err().contains("0 and at most 2000 mm"));
+        if let Some(table) = own.revision_table.as_mut() {
+            table.columns.pop();
+        }
+        assert!(own.check().unwrap_err().contains("four columns"));
+        // Columns are left out of the JSON while there are none.
+        let written = serde_json::to_value(&iso).unwrap();
+        assert_eq!(written["revision_table"], serde_json::json!({"rows": 4}));
+        let read: RevisionLayout = serde_json::from_value(serde_json::json!({
+            "rows": 2,
+            "columns": [{"heading": "R", "width": 10}, {"heading": "WHAT"},
+                        {"heading": "WHEN"}, {"heading": "WHO", "width": 20}]
+        }))
+        .unwrap();
+        assert_eq!(read.headings(), ["R", "WHAT", "WHEN", "WHO"]);
+        assert_eq!(read.widths(180.0), [10.0, 126.0, 24.0, 20.0]);
+        assert_eq!(read.own_width(), None);
+    }
+
     #[test]
     fn a_template_must_fit_its_sheet() {
         // mitcad#722: large margins on A4 gave a frame of negative width.
@@ -601,7 +730,7 @@ mod tests {
         t.title_block.width = 0.0;
         assert!(t.check().unwrap_err().contains("has a size"));
         t.title_block.width = 180.0;
-        t.revision_table = Some(RevisionLayout { rows: 0 });
+        t.revision_table = Some(RevisionLayout::new(0));
         assert!(t.check().unwrap_err().contains("1 to 50"));
         t.revision_table = None;
         t.check().unwrap();

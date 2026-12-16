@@ -18,6 +18,10 @@
 #      picked, Part:2's still is.
 #   8. The Browser still selects Part:1's row, its menu has Selectable
 #      unchecked, and choosing it lets the view pick Part:1 again.
+#  8b. (mitcad#5140) Part:1's body made unselectable from the view's menu:
+#      Part:1's row is marked ("Something in it is not selectable in the
+#      view") and its Selectable unchecked; choosing it lets the view pick
+#      the body again; undo and redo of that one step.
 #   9. Body1 selected from its Browser row and made selectable again there:
 #      the view picks the plate again, and Body2 under it no longer.
 #  10. Undo of that step keeps Body1 out of picking again.
@@ -144,6 +148,58 @@ wait-idle
 mark
 idle-pick-places
 wait-log '^Pick occurrence face F3[.]b0/[^ ]+ in O1 at ' 20
+
+# 8b. (mitcad#5140) Part:1's body made unselectable from the view's menu:
+#     Part:1's row, collapsed or not, shows the marker with the tooltip of
+#     something inside it and has Selectable unchecked; turned on there,
+#     the view picks Part:1's body again, and one undo brings the body's
+#     entry back.
+focus-widget modelView
+key Escape
+wait-idle
+mark
+click-logged '^Pick occurrence face F3[.]b0/[^ ]+ in O1 at ' right
+wait-log '^Context menu: ' 20
+wait-log '^Context menu checked: Selectable$'
+popup 'Selectable'
+wait-log '^Unselectable: [^,]+$'
+wait-log '^Unselectable in the view: F1[.]b0, F3[.]b0 in O1$'
+wait-log '^Browser unselectable marker Root/Part:1: shown$'
+wait-idle
+key Escape
+wait-idle
+expect-ever '^Browser unselectable marker Root/Part:1 tooltip "Something in it is not selectable in the view"$' 10
+mark
+idle-pick-places
+wait-log '^Pick occurrence face F3[.]b0/[^ ]+ in O2 at ' 20
+expect-no-log '^Pick occurrence [a-z]+ F3[.]b0/[^ ]+ in O1 at '
+mark
+context-menu-logged '^Browser Root/Part:1 at ' cancel
+wait-log '^Context menu: .*Selectable'
+expect-no-log '^Context menu checked: .*Selectable'
+wait-idle
+mark
+context-menu-logged '^Browser Root/Part:1 at ' 'Selectable'
+wait-log '^Selectable Root/Part:1: on$'
+wait-log '^Unselectable in the view: F1[.]b0$'
+wait-log '^Browser unselectable marker Root/Part:1: hidden$'
+wait-idle
+key Escape
+wait-idle
+mark
+idle-pick-places
+wait-log '^Pick occurrence face F3[.]b0/[^ ]+ in O1 at ' 20
+mark
+command edit.undo
+wait-log '^Undo: Make Part:1 Selectable$'
+wait-log '^Unselectable in the view: F1[.]b0, F3[.]b0 in O1$'
+wait-log '^Browser unselectable marker Root/Part:1: shown$'
+wait-idle
+mark
+command edit.redo
+wait-log '^Redo: Make Part:1 Selectable$'
+wait-log '^Unselectable in the view: F1[.]b0$'
+wait-idle
 
 # 9. Body1 selected in the Browser and made selectable again from its row.
 mark

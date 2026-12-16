@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: MIT
+# A save's failure in a feedback report (mitcad#4218): the error dialog of a
+# failed save is modal, so a report sent after it must carry the error in
+# its recent actions. The runner (tools/ui-save-failure-report-test.sh)
+# started MitCad with --open of a copy of a small design in
+# ${MITCAD_TEST_WORK} and made ${MITCAD_TEST_WORK}/copy.mitcad a folder.
+#   1. Save As over copy.mitcad, Replace answered Yes: the model's write
+#      cannot open a folder for writing, so the save fails; the message
+#      names the step that failed and why; nothing is saved. (Save As's
+#      place dialog itself refuses a folder that does not exist, before the
+#      model writes anything, so the target's folder does exist.)
+#   2. Send Feedback right after it: the preview's recent actions and the
+#      report sent carry the failure's text.
+wait-idle 120
+focus-main
+
+# 1. Save As over a folder: the write's first step (opening the file for
+# writing) fails.
+mark
+command file.save_as
+focus-dialog '^Save As$'
+key ctrl+a
+type '${MITCAD_TEST_WORK}/copy.mitcad'
+sleep 300
+key Return
+wait-log '^Save As dialog: chose file .*/copy[.]mitcad$' 30
+sleep 300
+focus-dialog '^Save As$' 30
+button '^Yes$'
+wait-log '^Could not save .*/copy[.]mitcad:' 60
+wait-log 'cannot write .*/copy[.]mitcad: could not open it for writing: ' 10
+focus-dialog '^MitCad$' 30
+key Return
+focus-main
+wait-idle
+expect-no-log '^Saved '
+
+# 2. Send Feedback: the failure is in the recent actions.
+mark
+command help.send_feedback
+focus-dialog '^Send Feedback$'
+wait-log '^Send Feedback: the form shows$'
+focus-widget feedbackSummary
+type 'Save failed'
+mark
+button '^Preview$'
+focus-dialog '^Review Report$' 30
+wait-log "^Feedback form: kind bug, summary 'Save failed'"
+wait-log '^Report section actions: .*command file[.]save_as'
+# The report masks paths: <path>/<file>.mitcad.
+wait-log '^Report section actions: .*save failed: Could not save <path>/<file>[.]mitcad: cannot write <path>/<file>[.]mitcad: could not open it for writing: '
+mark
+button '^Send$'
+wait-log "^Report sent: 'Bug: Save failed', sections .*actions" 60
+wait-log '^Open URL [(]test, not opened[)]: ' 10
+focus-main
+wait-idle
+expect-never 'TestDriver: FAIL'

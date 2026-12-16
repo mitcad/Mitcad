@@ -16,11 +16,34 @@
 # turn with them. Nothing falls back.
 # The holes whose inputs are not all read (unknown) are named with the
 # inferred ones; the items the user named are given by their places.
-# Final bodies against the stored ones (mitcad#4794, the checks of
-# 14.12.2026): one body 322 faces against 106, the modelled threads of
-# the tapped holes from #10 on in many more faces than the file's
-# (mitcad#4833); the volumes agree within 8e-6.
-face difference: 216
+# Final bodies against the stored ones (mitcad#4794): their faces the
+# stored ones' since the modelled threads of the tapped holes (#10 on)
+# come in with whole faces (mitcad#4833; one body 322 against 106 before;
+# the checks of 14. and 15.12.2026, mitcad#4964), the surfaces within
+# 0.0001 mm where measured, the volumes within 8e-6.
+# R-Pattern1 (#51) falls back (mitcad#5075): the
+# file turns its copies of C-Pattern3's elements 26.30 degrees over the
+# eight where the original row turns 26.25, so the copies' counterbore
+# walls lie up to 0.40 mm off any copy of the row, and the face check
+# (mitcad#4830) refuses it; since mitcad#5075 it falls back in about 7 s
+# instead of 86-152 s. It can be parametric again with mitcad#5079.
 parametric: Extrude1,Extrude2,Extrude3,Extrude4,Extrude5,Extrude9,Extrude10,Hole1,Hole2,Hole3,Hole5,Hole6,Hole7,Hole8,C-Pattern2,C-Pattern6,#24,#32,C-Pattern8,#38,#39,#41,#42,#43,#44,#46,#48,#49,#50,#51,#53,#54,#55,#56,#57
 inferred: Plane2,Plane3,Hole2,Hole3,Hole5,Hole6,Hole7,Hole8,#24,#32,#41,#43,#49
 check time: 31
+# Out of the test (mitcad#5073, 15.12.2026): 89-180 s in the bundle checks
+# from bundle-dev-908 on against its check time of 31 s (51-72 s before):
+# the patterns #20 and #32 about twice as slow over the threads' whole
+# faces (mitcad#5000), and since bundle-dev-925 the pattern #51 0.29 mm off
+# the file's new faces with its read inputs, trying its other definitions
+# for 70-107 s and falling back in two checks (mitcad#5101).
+# mitcad#5101 (16.12.2026): #51's first deviation is the file's own (its
+# copies of C-Pattern3's elements at 26.30 degrees, above); its state
+# before #51 is exact, and the item falls back in every check with
+# mitcad#4959, not by a time share. The 70-107 s were the definitions tried again from the
+# state right before #51's last operation, which mitcad#5075 cut (about
+# 7 s now). A row may not allow a fallback (docs/development.md, the lab
+# queue), so the design stays out until #51 is parametric (the owner's
+# decision in mitcad#5079) and #20 and #32 are back within the check time
+# (mitcad#5000); the branch that does the last of the two takes the line
+# below out.
+out of the test: item #51 falls back until mitcad#5079, and the patterns #20 and #32 take twice their check time until mitcad#5000

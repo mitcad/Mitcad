@@ -16,6 +16,7 @@
 #include <QString>
 #include <QStringList>
 
+#include "IdIndex.hpp"
 #include "SketchGeometry.hpp"
 #include "SketchSurface.hpp"
 #include "mitcad/geometry/profile.hpp"
@@ -432,8 +433,11 @@ public:
   };
   std::vector<StepData> steps;
 
-  const PointData* point(const QString& id) const;
-  const CurveData* curve(const QString& id) const;
+  // Defined here, not in SketchModel.cpp (mitcad#4966): code built into
+  // targets without SketchModel.cpp (SymbolFilter.cpp in test_app) looks
+  // entities up too.
+  const PointData* point(const QString& id) const { return findById(points, m_pointIndex, id); }
+  const CurveData* curve(const QString& id) const { return findById(curves, m_curveIndex, id); }
   const TextData* text(const QString& id) const;
   // The text a pick of this sketch stands for (mitcad#1369): a text's
   // outline (a pick named by the text's id), or a region its contours
@@ -569,6 +573,12 @@ public:
   std::optional<V2> anchorAt(const QString& id) const;
   const ConstraintData* equalSpacingOf(const QString& entity) const;
   const DimensionData* spacingDimension(const QString& constraint) const;
+
+private:
+  // Where each id of `points` and `curves` is, for point() and curve()
+  // (IdIndex.hpp, mitcad#4966); reset by load().
+  mutable IdIndex m_pointIndex;
+  mutable IdIndex m_curveIndex;
 };
 
 // The ids that stand for the sketch's origin and axes in the picking tools

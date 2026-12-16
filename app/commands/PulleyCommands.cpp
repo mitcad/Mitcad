@@ -327,57 +327,85 @@ CommandDef pulleyCommand(const CommandContext& context) {
                            .withAccepts([](const SelectionItem& item) { return !item.creatingFeature().isEmpty(); })
                            .withConvert([](const SelectionItem& item) {
                              return SelectionItem{SelectKind::Feature, item.creatingFeature(), QString(), QString()};
-                           }));
+                           })
+                           .withTooltip(QObject::tr("Another pulley: the belt round both as they are placed, and "
+                                                    "the nearest belt")));
   def.inputs.insert(2, choiceInput(QStringLiteral("catalogue"), QObject::tr("Belts"), kCatalogues,
                                    QStringLiteral("library"))
+                           .withTooltip(QObject::tr("Where the nearest belt comes from: the library's closed belts, "
+                                                    "or every whole number of teeth"))
                            .withVisible(checked));
   def.inputs += {
       choiceInput(QStringLiteral("kind"), QObject::tr("Type"), kKinds, QStringLiteral("toothed"))
           .withChoiceIcons({{QStringLiteral("toothed"), QStringLiteral("pulley")},
                             {QStringLiteral("idler"), QStringLiteral("pulley-idler")},
-                            {QStringLiteral("toothed_idler"), QStringLiteral("pulley-toothed-idler")}}),
+                            {QStringLiteral("toothed_idler"), QStringLiteral("pulley-toothed-idler")}})
+          .withTooltip(QObject::tr("Toothed: a timing belt pulley. Idler: a smooth wheel. Toothed Idler: teeth on a "
+                                   "bearing bore")),
       choiceInput(QStringLiteral("profile"), QObject::tr("Belt Profile"), kProfiles, QStringLiteral("gt2_2mm"))
+          .withTooltip(QObject::tr("The belt's tooth profile; the grooves follow its published dimensions"))
           .withHeading(QObject::tr("Teeth"))
           .withVisible(toothed),
       valueInput(QStringLiteral("teeth"), QObject::tr("Teeth"), ValueKind::Unitless, QStringLiteral("20"))
+          .withTooltip(QObject::tr("The number of teeth; the pitch diameter is the teeth times the pitch, over pi"))
           .withVisible(toothed),
       valueInput(QStringLiteral("diameter"), QObject::tr("Diameter"), ValueKind::Length, QStringLiteral("20 mm")).withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The idler's outside diameter, on which the back of the belt runs"))
           .withVisible([](const CommandState& s) { return !toothed(s); }),
       valueInput(QStringLiteral("belt_width"), QObject::tr("Belt Width"), ValueKind::Length, QStringLiteral("6 mm")).withStepMinimum(0.0, true)
-          .withExactDefault(),
-      valueInput(QStringLiteral("clearance"), QObject::tr("Belt Clearance"), ValueKind::Length, QStringLiteral("1 mm")).withStepMinimum(0.0),
+          .withExactDefault()
+          .withTooltip(QObject::tr("The width of the belt the pulley takes")),
+      valueInput(QStringLiteral("clearance"), QObject::tr("Belt Clearance"), ValueKind::Length, QStringLiteral("1 mm")).withStepMinimum(0.0)
+          .withTooltip(QObject::tr("Added to the belt width: the toothed part is this much wider than the belt")),
       valueInput(QStringLiteral("pitch_correction"), QObject::tr("Pitch Correction"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withTooltip(QObject::tr("Added to the diameter of the teeth; a negative value gives the belt a looser fit"))
           .withVisible(toothed),
       choiceInput(QStringLiteral("flanges"), QObject::tr("Flanges"), kFlangeSides, QStringLiteral("both"))
+          .withTooltip(QObject::tr("Flanges that keep the belt on: none, one on the side away from the hub, or both"))
           .withHeading(QObject::tr("Flanges")),
       // Left empty, worked out by the model (mitcad#656): Auto with its value.
       valueInput(QStringLiteral("flange_diameter"), QObject::tr("Flange Diameter"), ValueKind::Length, QString()).withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The flanges' diameter; empty: the outside diameter plus the grooves' depth and "
+                                   "1 mm all round"))
           .withAuto(workedOut(QStringLiteral("flange_diameter")))
           .withVisible(flangesShown),
       valueInput(QStringLiteral("flange_thickness"), QObject::tr("Flange Thickness"), ValueKind::Length, QStringLiteral("1 mm")).withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("How thick each flange is along the axis"))
           .withVisible(flangesShown),
       choiceInput(QStringLiteral("bore"), QObject::tr("Bore"), kBores, QStringLiteral("plain"))
+          .withTooltip(QObject::tr("None; Plain: a round hole, on a shaft the shaft's; Thread: a thread's tap drill"))
           .withHeading(QObject::tr("Bore and hub")),
       valueInput(QStringLiteral("bore_diameter"), QObject::tr("Bore Diameter"), ValueKind::Length, QStringLiteral("5 mm")).withStepMinimum(0.0, true)
           .withExactDefault()
+          .withTooltip(QObject::tr("The diameter of the plain bore through the whole pulley"))
           .withVisible(ownPlainBore),
       textInput(QStringLiteral("thread"), QObject::tr("Thread Size"), QStringLiteral("M5x0.8"))
+          .withTooltip(QObject::tr("The bore's thread, such as M5x0.8: the bore is its tap drill"))
           .withVisible([](const CommandState& s) { return s.choice(QStringLiteral("bore")) == QStringLiteral("thread"); }),
       checkInput(QStringLiteral("keyway"), QObject::tr("Keyway"), false)
+          .withTooltip(QObject::tr("A DIN 6885 keyway in the bore, sized for its diameter"))
           .withVisible([](const CommandState& s) { return plainBore(s) || shaftBore(s); }),
-      checkInput(QStringLiteral("hub"), QObject::tr("Hub"), true).withVisible(takesHub),
+      checkInput(QStringLiteral("hub"), QObject::tr("Hub"), true)
+          .withTooltip(QObject::tr("A hub on the side away from the plane, which takes the set screws"))
+          .withVisible(takesHub),
       valueInput(QStringLiteral("hub_diameter"), QObject::tr("Hub Diameter"), ValueKind::Length, QString()).withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The hub's outside diameter; empty: the bore with a wall all round"))
           .withAuto(workedOut(QStringLiteral("hub_diameter")))
           .withVisible(hubShown),
       valueInput(QStringLiteral("hub_length"), QObject::tr("Hub Length"), ValueKind::Length, QStringLiteral("7 mm")).withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("How far the hub stands out from the pulley along its axis"))
           .withVisible(hubShown),
       checkInput(QStringLiteral("set_screws"), QObject::tr("Set Screws"), true)
+          .withTooltip(QObject::tr("Tap drills for set screws through the hub, 90 degrees apart"))
           .withVisible(hubShown),
       valueInput(QStringLiteral("set_screw_count"), QObject::tr("Set Screw Count"), ValueKind::Unitless, QStringLiteral("2"))
+          .withTooltip(QObject::tr("How many set screws, 1 to 4"))
           .withVisible(screwsShown),
       textInput(QStringLiteral("set_screw_thread"), QObject::tr("Set Screw Size"), QStringLiteral("M3x0.5"))
+          .withTooltip(QObject::tr("The set screws' thread, such as M3x0.5: the holes are its tap drills"))
           .withVisible(screwsShown),
       valueInput(QStringLiteral("set_screw_position"), QObject::tr("Set Screw Position"), ValueKind::Length, QString())
+          .withTooltip(QObject::tr("From the outer end of the hub; empty: the middle of the hub"))
           .withAuto([](const CommandState&, const CommandContext&) { return QObject::tr("middle of the hub"); })
           .withVisible(screwsShown),
   };

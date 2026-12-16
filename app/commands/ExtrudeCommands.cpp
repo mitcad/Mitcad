@@ -249,43 +249,12 @@ bool hasProfileFace(const CommandState& state) {
   return profileFace(state.items(QStringLiteral("profiles"))) != nullptr;
 }
 
-// Body edges a thin extrusion's walls follow (mitcad#3535), in Profiles
-// alone: edges of one body, picked at one place.
-bool isEdgeItem(const SelectionItem& item) { return item.kind == SelectKind::Edge; }
-
+// Body edges a thin extrusion's walls follow (mitcad#3535), or with Type
+// Extrude the profile they bound (mitcad#5020), in Profiles alone: edges
+// of one body, picked at one place (isEdgeItem, edgeJoins).
 bool hasProfileEdges(const CommandState& state) {
   const Selection& items = state.items(QStringLiteral("profiles"));
   return std::any_of(items.begin(), items.end(), isEdgeItem);
-}
-
-// The edges of a thin extrusion's `thin.edges` (mitcad#3535) as items;
-// none when it has none or one of them is not shown.
-std::optional<Selection> wallEdgeItems(const QJsonValue& value, const CommandContext& context) {
-  const QJsonObject edges = value.toObject();
-  const QJsonArray names = edges.value(QStringLiteral("edges")).toArray();
-  if (names.isEmpty()) {
-    return std::nullopt;
-  }
-  Selection items;
-  for (const QJsonValue& name : names) {
-    const SelectionItem item =
-        itemOf(QJsonObject{{QStringLiteral("body"), edges.value(QStringLiteral("body"))}, {QStringLiteral("edge"), name}},
-               context);
-    if (!item.isValid()) {
-      return std::nullopt;
-    }
-    items.append(item);
-  }
-  return items;
-}
-
-// Whether `item`, an edge, joins what Profiles hold: nothing, or edges of
-// its body picked at the same place.
-bool edgeJoins(const SelectionItem& item, const Selection& held) {
-  return std::all_of(held.begin(), held.end(), [&item](const SelectionItem& kept) {
-    return kept.kind == SelectKind::Edge && kept.owner == item.owner &&
-           (kept.occurrence.isEmpty() || item.occurrence.isEmpty() || kept.occurrence == item.occurrence);
-  });
 }
 
 // Profiles of a sketch on a cylindrical or conical face (mitcad#3593): the
@@ -530,93 +499,9 @@ void thinForCurves(CommandState& state, const SelectionItem* picked) {
                             .arg(leftOut);
 }
 
-// The middle of body edges a thin extrusion follows and the way its walls
-// go (mitcad#3535), as the model finds the edges' plane (`edge_frame` in
-// core/model/src/features/extrude/thin_source.rs): the outward normal of
-// the first planar face of the body whose plane holds every edge; else the
-// plane the edges span, its normal away from the middle of the body's box.
-// None when the edges or their body are not shown, or span no plane.
-std::optional<std::pair<gp_Pnt, gp_Dir>> edgesBase(const Selection& items, const CommandContext& context) {
-  Selection edges;
-  for (const SelectionItem& item : items) {
-    if (isEdgeItem(item)) {
-      edges.append(item);
-    }
-  }
-  const std::optional<gp_Pnt> center = centerOf(edges, context);
-  if (edges.isEmpty() || !center) {
-    return std::nullopt;
-  }
-  // Points along each edge, in the design (placed by its occurrence).
-  std::vector<gp_Pnt> points;
-  for (const SelectionItem& item : edges) {
-    for (TopExp_Explorer found(context.itemShape(item), TopAbs_EDGE); found.More(); found.Next()) {
-      const BRepAdaptor_Curve curve(TopoDS::Edge(found.Current()));
-      const double first = curve.FirstParameter();
-      const double last = curve.LastParameter();
-      for (int i = 0; i <= 8; ++i) {
-        points.push_back(curve.Value(first + (last - first) * i / 8.0));
-      }
-    }
-  }
-  if (points.size() < 2) {
-    return std::nullopt;
-  }
-  Bnd_Box box;
-  for (const gp_Pnt& p : points) {
-    box.Add(p);
-  }
-  const double tolerance = std::max(1e-5, 1e-6 * std::sqrt(box.SquareExtent()));
-  const auto holds = [&points, tolerance](const gp_Pln& plane) {
-    return std::all_of(points.begin(), points.end(),
-                       [&plane, tolerance](const gp_Pnt& p) { return plane.Distance(p) <= tolerance; });
-  };
-  const SelectionItem bodyItem{SelectKind::Body, edges.first().owner, QString(), QString(),
-                               edges.first().occurrence};
-  const TopoDS_Shape body = context.itemShape(bodyItem);
-  for (TopExp_Explorer faces(body, TopAbs_FACE); faces.More(); faces.Next()) {
-    const std::optional<gp_Pln> plane = geometry::face_plane(TopoDS::Face(faces.Current()));
-    if (plane && holds(*plane)) {
-      return std::make_pair(*center, plane->Axis().Direction());
-    }
-  }
-  // The plane the edges span: the farthest point from the first, then the
-  // one farthest from the line through both.
-  const gp_Pnt& start = points.front();
-  const gp_Pnt far = *std::max_element(points.begin(), points.end(), [&start](const gp_Pnt& a, const gp_Pnt& b) {
-    return start.SquareDistance(a) < start.SquareDistance(b);
-  });
-  const gp_Vec along(start, far);
-  gp_Vec widest;
-  for (const gp_Pnt& p : points) {
-    const gp_Vec across = along.Crossed(gp_Vec(start, p));
-    if (across.SquareMagnitude() > widest.SquareMagnitude()) {
-      widest = across;
-    }
-  }
-  if (along.Magnitude() <= tolerance || widest.Magnitude() / along.Magnitude() <= tolerance) {
-    return std::nullopt;
-  }
-  gp_Dir normal(widest);
-  if (!holds(gp_Pln(start, normal))) {
-    return std::nullopt;
-  }
-  Bnd_Box bounds;
-  BRepBndLib::Add(body, bounds);
-  if (!bounds.IsVoid()) {
-    double x0 = 0.0, y0 = 0.0, z0 = 0.0, x1 = 0.0, y1 = 0.0, z1 = 0.0;
-    bounds.Get(x0, y0, z0, x1, y1, z1);
-    const gp_Pnt middle((x0 + x1) / 2.0, (y0 + y1) / 2.0, (z0 + z1) / 2.0);
-    if (gp_Vec(start, middle).Dot(gp_Vec(normal)) > 0.0) {
-      normal.Reverse();
-    }
-  }
-  return std::make_pair(*center, normal);
-}
-
 // The profiles' middle and the way they go: a face's middle and outward
-// normal, body edges' middle and their walls' way (mitcad#3535), or the
-// sketch's normal.
+// normal, body edges' middle and the way their walls or the areas they
+// bound go (mitcad#3535, mitcad#5020, edgesBase), or the sketch's normal.
 std::optional<std::pair<gp_Pnt, gp_Dir>> profileBase(const Selection& items, const CommandContext& context) {
   if (std::any_of(items.begin(), items.end(), isEdgeItem)) {
     return edgesBase(items, context);
@@ -964,6 +849,7 @@ QVector<InputDef> sideInputs(const QString& suffix, std::function<bool(const Com
           // Or at Preferences › General › Default distance when one is set
           // (mitcad#3245): then the preview comes with the first profile.
           .withDefaultDistance()
+          .withTooltip(QObject::tr("How far the profiles go from the start along the arrow; negative: the other way"))
           .withVisible(when(kDistance))
           .withManipulator([suffix](const CommandState& state,
                                     const CommandContext& context) -> std::optional<Manipulator> {
@@ -1062,6 +948,7 @@ CommandDef extrudeCommand(const CommandContext& context) {
   const auto always = [](const CommandState&) { return true; };
   const auto thin = choiceIs(QStringLiteral("type"), QStringLiteral("thin"));
   const auto twoSides = choiceIs(QStringLiteral("direction"), kTwoSides);
+  // No tooltip: the panel's row is its copy below, which gets its own.
   const InputDef startOffset = valueInput(kStartOffset, QObject::tr("Offset"), ValueKind::Length,
                                          QStringLiteral("0 mm"));
   def.inputs = {
@@ -1105,13 +992,14 @@ CommandDef extrudeCommand(const CommandContext& context) {
       // Extrude and takes the curve; the first curve clicked leaves out
       // the profiles held (mitcad#2594, thinForCurves).
       // Thin Extrude also takes the planar face (walls around its boundary
-      // loops) and edges of one body, alone (mitcad#3535).
+      // loops) and edges of one body, alone (mitcad#3535); Extrude edges of
+      // one body, alone, whose closed loops in one plane bound the profile
+      // (mitcad#5020).
       selectionInput(QStringLiteral("profiles"), QObject::tr("Profiles"),
                      SelectKind::Profile | SelectKind::SketchCurve | SelectKind::Face | SelectKind::Sketch |
                          SelectKind::Edge,
                      1, 0)
-          .withTooltip(QObject::tr("Profiles, one planar face or curves of sketches; for a thin extrusion, also "
-                                   "body edges"))
+          .withTooltip(QObject::tr("Profiles, one planar face, curves of sketches, or edges of one body"))
           .withAccepts([](const SelectionItem& item) { return item.kind != SelectKind::Face || isPlanar(item); })
           .withoutMeshes()
           // A whole sketch picked with Manual Profile Selection on is the
@@ -1138,22 +1026,20 @@ CommandDef extrudeCommand(const CommandContext& context) {
             return manual.isEmpty() ? crossingNote(state, model) : manual;
           })
           .withPickRule(
-              [thin](const CommandState& state) -> SelectFilter {
-                return thin(state) ? SelectKind::Profile | SelectKind::SketchCurve | SelectKind::Face |
-                                         SelectKind::Sketch | SelectKind::Edge
-                                   : SelectKind::Profile | SelectKind::SketchCurve | SelectKind::Face |
-                                         SelectKind::Sketch;
+              [](const CommandState&) -> SelectFilter {
+                return SelectKind::Profile | SelectKind::SketchCurve | SelectKind::Face | SelectKind::Sketch |
+                       SelectKind::Edge;
               },
               // A face alone, or sketch items (mitcad#868, ProfilePicks); a
               // 3D sketch's curves in its sketch plane (mitcad#1550). With
               // Type Extrude a sketch curve only when it bounds no profile
               // (mitcad#2594), whatever Profiles hold: its click sets Thin
-              // Extrude and leaves the profiles or the face out. With Thin
-              // Extrude, edges of one body alone (mitcad#3535).
+              // Extrude and leaves the profiles or the face out. Edges of
+              // one body alone, with either Type (mitcad#3535, mitcad#5020).
               [&context, thin](const SelectionItem& item, const CommandState& state) {
                 const Selection& held = state.items(QStringLiteral("profiles"));
                 if (item.kind == SelectKind::Edge) {
-                  return thin(state) && edgeJoins(item, held);
+                  return edgeJoins(item, held);
                 }
                 if (std::any_of(held.begin(), held.end(), isEdgeItem)) {
                   return false;
@@ -1181,15 +1067,11 @@ CommandDef extrudeCommand(const CommandContext& context) {
             if (const QString why = planeCurveRefusal(item, context); !why.isEmpty()) {
               return why;
             }
-            // Body edges (mitcad#3535): with Thin Extrude, of one body alone.
+            // Body edges (mitcad#3535, mitcad#5020): of one body alone.
             const Selection& held = state.items(QStringLiteral("profiles"));
             if (item.kind == SelectKind::Edge) {
-              if (!thin(state)) {
-                return QObject::tr("Extrude takes the areas of profiles or a face. Thin Extrude follows body "
-                                   "edges: set Type to Thin Extrude to select them.");
-              }
               return std::all_of(held.begin(), held.end(), isEdgeItem)
-                         ? QObject::tr("Profiles holds edges of another body: walls follow edges of one body.")
+                         ? QObject::tr("Profiles holds edges of another body: select edges of one body.")
                          : QObject::tr("Profiles holds sketch items or a face, which body edges do not join: "
                                        "clear Profiles first.");
             }
@@ -1267,6 +1149,7 @@ CommandDef extrudeCommand(const CommandContext& context) {
           .withVisible(choiceIs(QStringLiteral("start"), QStringLiteral("object"))),
       choiceInput(QStringLiteral("direction"), QObject::tr("Direction"), kDirections, kOneSide)
           .withChoiceIcons(kDirectionIcons)
+          .withTooltip(QObject::tr("One Side, Two Sides with an extent each, or Symmetric: the same both ways"))
           .withVisible(unlessCurvedAt(QStringLiteral("direction"), kOneSide)),
       // Wrapped onto a cylinder or a cone (mitcad#473), as an emboss.
       selectionInput(QStringLiteral("wrap"), QObject::tr("Wrap Onto"), SelectKind::Face, 0, 1)
@@ -1277,7 +1160,8 @@ CommandDef extrudeCommand(const CommandContext& context) {
           .withoutMeshes()
           // Profiles on a curved face lie on their face already (mitcad#3593).
           .withVisible([thin](const CommandState& s) {
-            return !thin(s) && !hasProfileFace(s) && s.choice(QStringLiteral("direction")) == kOneSide &&
+            return !thin(s) && !hasProfileFace(s) && !hasProfileEdges(s) &&
+                   s.choice(QStringLiteral("direction")) == kOneSide &&
                    s.choice(QStringLiteral("start")) == QStringLiteral("profile_plane") &&
                    (!curvedProfile(s) || !s.items(QStringLiteral("wrap")).isEmpty());
           }),
@@ -1287,6 +1171,8 @@ CommandDef extrudeCommand(const CommandContext& context) {
                                 {{QStringLiteral("half"), QStringLiteral("Half Length")},
                                  {QStringLiteral("whole"), QStringLiteral("Whole Length")}},
                                 QStringLiteral("half"))
+                        .withTooltip(QObject::tr("Half Length: Distance goes each way from the start. Whole "
+                                                 "Length: it is the total"))
                         .withVisible([](const CommandState& s) {
                           return s.choice(QStringLiteral("direction")) == kSymmetric &&
                                  s.choice(QStringLiteral("extent")) == kDistance;
@@ -1302,8 +1188,9 @@ CommandDef extrudeCommand(const CommandContext& context) {
   // profiles or of a planar body face (mitcad#3903), not thin walls or a
   // wrapped extrusion; nor profiles on a curved face, while they hold none
   // (mitcad#3593).
+  // Nor a profile of body edges (mitcad#5020).
   def.inputs += profileOffsetInputs([thin](const CommandState& s) {
-    return !thin(s) && s.items(QStringLiteral("wrap")).isEmpty() &&
+    return !thin(s) && s.items(QStringLiteral("wrap")).isEmpty() && !hasProfileEdges(s) &&
            (!curvedProfile(s) || s.value(kProfileOffset) != 0.0);
   });
   def.inputs.append(choiceInput(QStringLiteral("wall"), QObject::tr("Wall Location"), kWalls,
@@ -1312,13 +1199,17 @@ CommandDef extrudeCommand(const CommandContext& context) {
                         .withVisible(thin));
   def.inputs.append(valueInput(QStringLiteral("thickness"), QObject::tr("Wall Thickness"),
                                ValueKind::Length, QStringLiteral("1 mm")).withStepMinimum(0.0, true)
+                        .withTooltip(QObject::tr("How thick the thin wall along the profile's curves is"))
                         .withVisible(thin));
   const auto thinTwo = [thin, twoSides](const CommandState& s) { return thin(s) && twoSides(s); };
   def.inputs.append(choiceInput(QStringLiteral("wall2"), QObject::tr("Wall Location 2"), kWalls,
                                 QStringLiteral("side1"))
+                        .withTooltip(QObject::tr("The second side's wall: Side 1 lies away from the profile's "
+                                                 "material"))
                         .withVisible(thinTwo));
   def.inputs.append(valueInput(QStringLiteral("thickness2"), QObject::tr("Wall Thickness 2"),
                                ValueKind::Length, QStringLiteral("1 mm")).withStepMinimum(0.0, true)
+                        .withTooltip(QObject::tr("How thick the thin wall of the second side is"))
                         .withVisible(thinTwo));
   auto operations = operationInputs();
   operations[0].onChange = [](CommandState& state, const CommandContext& model) {
@@ -1452,8 +1343,10 @@ CommandDef extrudeCommand(const CommandContext& context) {
       }
     }
     const bool thinType = state.choice(QStringLiteral("type")) == QStringLiteral("thin");
-    // Body edges a thin extrusion's walls follow (mitcad#3535): edges of
-    // one body, alone.
+    // Body edges a thin extrusion's walls follow (mitcad#3535), or whose
+    // closed loops bound Extrude's profile (mitcad#5020): edges of one
+    // body, alone. Open ones or ones in no one plane the model refuses
+    // with Type Extrude, its words naming Surface Extrude.
     Selection edges;
     for (const SelectionItem& item : picked) {
       if (isEdgeItem(item)) {
@@ -1461,11 +1354,6 @@ CommandDef extrudeCommand(const CommandContext& context) {
       }
     }
     if (!edges.isEmpty()) {
-      if (!thinType) {
-        return Built::failure(QObject::tr("Extrude takes the areas of profiles or a face; set Type to Thin "
-                                          "Extrude to follow body edges."),
-                              QStringLiteral("profiles"));
-      }
       if (edges.size() != picked.size()) {
         return Built::failure(QObject::tr("Select body edges alone, without profiles, curves or a face."),
                               QStringLiteral("profiles"));
@@ -1614,15 +1502,21 @@ CommandDef extrudeCommand(const CommandContext& context) {
                               QStringLiteral("start"));
       }
     }
-    // Walls along body edges start in the edges' plane or an offset from
-    // it (mitcad#3535).
+    // Walls along body edges, and a profile of them, start in the edges'
+    // plane or an offset from it (mitcad#3535, mitcad#5020).
     if (!edges.isEmpty() && start == QStringLiteral("object")) {
-      return Built::failure(QObject::tr("Walls along edges start at the edges' plane or an offset from it."),
+      return Built::failure(QObject::tr("An extrusion of edges starts at the edges' plane or an offset from it."),
                             QStringLiteral("start"));
     }
     result.def = {{QStringLiteral("type"), QStringLiteral("extrude")}, {QStringLiteral("extent"), extent}};
     if (face != nullptr) {
       result.def.insert(QStringLiteral("profile_face"), face->reference());
+    } else if (!edges.isEmpty() && !thinType) {
+      // The areas the edges' closed loops bound (mitcad#5020), in the
+      // order picked.
+      result.def.insert(QStringLiteral("profile_edges"),
+                        QJsonObject{{QStringLiteral("body"), edges.first().owner},
+                                    {QStringLiteral("edges"), names(edges, SelectKind::Edge)}});
     } else if (across) {
       // Each sketch's curves as picked, unchained (mitcad#3212).
       result.def.insert(QStringLiteral("profile_curves"), profileCurvesOf(picked, false));
@@ -1717,8 +1611,8 @@ CommandDef extrudeCommand(const CommandContext& context) {
     // Wrapped onto a face (mitcad#473): a distance on one side, no taper,
     // in the feature's own component (no assembly cut scope).
     const Selection& wrap = state.items(QStringLiteral("wrap"));
-    const bool wrapped = !wrap.isEmpty() && !thinType && face == nullptr && direction == kOneSide &&
-                         start == QStringLiteral("profile_plane");
+    const bool wrapped = !wrap.isEmpty() && !thinType && face == nullptr && edges.isEmpty() &&
+                         direction == kOneSide && start == QStringLiteral("profile_plane");
     if (wrapped) {
       if (str(extent, "type") != kDistance || extent.contains(QStringLiteral("taper"))) {
         return Built::failure(QObject::tr("A wrapped extrusion goes a distance, without a taper."),
@@ -1727,8 +1621,9 @@ CommandDef extrudeCommand(const CommandContext& context) {
       result.def.insert(QStringLiteral("wrap"), wrap.first().reference());
     }
     // The profiles offset in their plane (mitcad#3211), a solid of sketch
-    // profiles or of a planar body face (mitcad#3903).
-    if (!thinType && !wrapped && curves.isEmpty()) {
+    // profiles or of a planar body face (mitcad#3903), not of body edges
+    // (mitcad#5020).
+    if (!thinType && !wrapped && curves.isEmpty() && edges.isEmpty()) {
       if (auto refused = addProfileOffset(result.def, state)) {
         return *refused;
       }
@@ -1785,6 +1680,10 @@ CommandDef extrudeCommand(const CommandContext& context) {
     // A profile of curves of several sketches (mitcad#3212).
     if (const auto curves = profileCurvesItems(feature.value(QStringLiteral("profile_curves")), context)) {
       state.setItems(QStringLiteral("profiles"), *curves);
+    }
+    // A profile of body edges (mitcad#5020), with Type Extrude.
+    if (const auto edges = wallEdgeItems(feature.value(QStringLiteral("profile_edges")), context)) {
+      state.setItems(QStringLiteral("profiles"), *edges);
     }
     const QJsonObject extent = feature.value(QStringLiteral("extent")).toObject();
     const QString type = str(extent, "type");
@@ -1967,6 +1866,11 @@ CommandDef extrudeCommand(const CommandContext& context) {
     if (thin.contains(QStringLiteral("edges")) && !wallEdgeItems(thin.value(QStringLiteral("edges")), context)) {
       ok = false;
     }
+    // The body edges that bound the profile (mitcad#5020).
+    if (feature.contains(QStringLiteral("profile_edges")) &&
+        !wallEdgeItems(feature.value(QStringLiteral("profile_edges")), context)) {
+      ok = false;
+    }
     const QJsonObject start = feature.value(QStringLiteral("start")).toObject();
     if (str(start, "type") == QStringLiteral("object")) {
       const QJsonObject object = start.value(QStringLiteral("object")).toObject();
@@ -2009,10 +1913,13 @@ CommandDef extrudeCommand(const CommandContext& context) {
                                                  .arg(wrap.first().geometry == QStringLiteral("cone")
                                                           ? QStringLiteral("conical")
                                                           : QStringLiteral("cylindrical"));
-    const QString ofFace = hasProfileFace(state)    ? QStringLiteral(", of a face")
-                           : hasProfileEdges(state) ? QStringLiteral(", along edges")
-                                                    : QString();
     const bool thinType = state.choice(QStringLiteral("type")) == QStringLiteral("thin");
+    // Walls along body edges (mitcad#3535), or a solid of the areas they
+    // bound (mitcad#5020).
+    const QString ofFace = hasProfileFace(state)                ? QStringLiteral(", of a face")
+                           : hasProfileEdges(state) && thinType ? QStringLiteral(", along edges")
+                           : hasProfileEdges(state)             ? QStringLiteral(", of edges")
+                                                                : QString();
     const QString offset = thinType || !wrap.isEmpty() ? QString() : profileOffsetText(state);
     return QStringLiteral("Added %1extrude (%2), distance %3%4%5%6")
         .arg(thinType ? QStringLiteral("thin ") : QString(),
@@ -2069,10 +1976,14 @@ CommandDef revolveCommand(const CommandContext& context) {
       // profile of curves (mitcad#3447, `profile_curves`); a curve clicked
       // leaves out the profiles held and a profile the curves
       // (keepCurvesOrProfiles).
+      // Edges of one body alone too, whose closed loops in one plane bound
+      // the profile (mitcad#5020, `profile_edges`).
       selectionInput(QStringLiteral("profiles"), QObject::tr("Profiles"),
-                     SelectKind::Profile | SelectKind::SketchCurve | SelectKind::Face | SelectKind::Sketch, 1, 0)
-          .withTooltip(QObject::tr("Profiles of one sketch, or one planar face, or sketch curves that close, of "
-                                   "one sketch or several"))
+                     SelectKind::Profile | SelectKind::SketchCurve | SelectKind::Face | SelectKind::Sketch |
+                         SelectKind::Edge,
+                     1, 0)
+          .withTooltip(QObject::tr("Profiles of one sketch, one planar face, sketch curves that close, or edges "
+                                   "of one body"))
           .withAccepts([](const SelectionItem& item) { return item.kind != SelectKind::Face || isPlanar(item); })
           .withoutMeshes()
           // A region under the cursor before a curve across it.
@@ -2086,20 +1997,36 @@ CommandDef revolveCommand(const CommandContext& context) {
           .withMissingText(crossingNote)
           // A face alone, or profiles or curves (mitcad#868, ProfilePicks);
           // a 3D sketch's curves in its sketch plane (mitcad#1550).
+          // Body edges alone, of one body (mitcad#5020).
           .withPickRule([](const CommandState&) -> SelectFilter {
                           return SelectKind::Profile | SelectKind::SketchCurve | SelectKind::Face |
-                                 SelectKind::Sketch;
+                                 SelectKind::Sketch | SelectKind::Edge;
                         },
                         [&context](const SelectionItem& item, const CommandState& state) {
-                          return profilesTake(item, state.items(QStringLiteral("profiles"))) &&
-                                 planeCurveTakes(item, context);
+                          const Selection& held = state.items(QStringLiteral("profiles"));
+                          if (item.kind == SelectKind::Edge) {
+                            return edgeJoins(item, held);
+                          }
+                          if (std::any_of(held.begin(), held.end(), isEdgeItem)) {
+                            return false;
+                          }
+                          return profilesTake(item, held) && planeCurveTakes(item, context);
                         })
           .withRefusedHint([&context](const SelectionItem& item, const CommandState& state) {
             if (const QString why = planeCurveRefusal(item, context); !why.isEmpty()) {
               return why;
             }
-            return profilesRefused(item, state.items(QStringLiteral("profiles")), isPlanar(item),
-                                   ProfilesCommand::Revolve);
+            const Selection& held = state.items(QStringLiteral("profiles"));
+            if (item.kind == SelectKind::Edge) {
+              return std::all_of(held.begin(), held.end(), isEdgeItem)
+                         ? QObject::tr("Profiles holds edges of another body: select edges of one body.")
+                         : QObject::tr("Profiles holds sketch items or a face, which body edges do not join: "
+                                       "clear Profiles first.");
+            }
+            if (std::any_of(held.begin(), held.end(), isEdgeItem)) {
+              return QObject::tr("Profiles holds body edges, which go alone: clear Profiles first.");
+            }
+            return profilesRefused(item, held, isPlanar(item), ProfilesCommand::Revolve);
           }),
       selectionInput(QStringLiteral("axis"), QObject::tr("Axis"),
                      SelectKind::SketchCurve | SelectKind::Axis | SelectKind::Edge | SelectKind::Face, 1, 1)
@@ -2113,14 +2040,19 @@ CommandDef revolveCommand(const CommandContext& context) {
                   {{QStringLiteral("full"), QStringLiteral("Full")},
                    {QStringLiteral("angle"), QStringLiteral("Angle")},
                    {QStringLiteral("to_object"), QStringLiteral("To Object")}},
-                  QStringLiteral("full")),
+                  QStringLiteral("full"))
+          .withTooltip(QObject::tr("Full: a whole turn. Angle: by the angles below. To Object: up to a plane, "
+                                   "face or body")),
       choiceInput(QStringLiteral("direction"), QObject::tr("Direction"), kDirections, kOneSide)
+          .withTooltip(QObject::tr("One Side, Two Sides with an angle each, or Symmetric: Angle to each side"))
           .withVisible(partial),
       valueInput(QStringLiteral("angle"), QObject::tr("Angle"), ValueKind::Angle, QStringLiteral("90 deg"))
           .withTooltip(QObject::tr("Right-handed about the axis; negative turns the other way"))
           .withVisible(partial)
           .withManipulator(angleRing(false)),
       valueInput(QStringLiteral("angle2"), QObject::tr("Angle 2"), ValueKind::Angle, QStringLiteral("90 deg"))
+          .withTooltip(QObject::tr("How far side two turns, the other way about the axis; negative: it ends "
+                                   "past the profile"))
           .withVisible([partial](const CommandState& s) {
             return partial(s) && s.choice(QStringLiteral("direction")) == kTwoSides;
           })
@@ -2133,7 +2065,7 @@ CommandDef revolveCommand(const CommandContext& context) {
   // face's, nor a profile of curves' (mitcad#3447), which the model does
   // not offset.
   def.inputs += profileOffsetInputs([](const CommandState& s) {
-    return !hasProfileFace(s) && !sketchCurvesAlone(s.items(QStringLiteral("profiles")));
+    return !hasProfileFace(s) && !hasProfileEdges(s) && !sketchCurvesAlone(s.items(QStringLiteral("profiles")));
   });
   // A Cut across components (mitcad#2160), as Extrude's (mitcad#200,
   // mitcad#2131): Cut picked starts an automatic scope in the revolution's
@@ -2168,7 +2100,8 @@ CommandDef revolveCommand(const CommandContext& context) {
   operations[1].visible = [originalVisible](const CommandState& state) {
     return originalVisible(state) && (state.choice(QStringLiteral("operation")) != QStringLiteral("cut") ||
                                       state.object(QStringLiteral("cut_scope")).isEmpty() ||
-                                      state.checked(QStringLiteral("cut_scope_legacy")) || hasProfileFace(state));
+                                      state.checked(QStringLiteral("cut_scope_legacy")) || hasProfileFace(state) ||
+                                      hasProfileEdges(state));
   };
   // A Cut in a design with sheet metal (mitcad#3377), as Extrude's
   // (mitcad#3088): its walls square to the sheet's faces, or its own;
@@ -2179,7 +2112,8 @@ CommandDef revolveCommand(const CommandContext& context) {
   def.inputs.append(cutTargetsInput([](const CommandState& state) {
     return state.choice(QStringLiteral("operation")) == QStringLiteral("cut") &&
            !state.object(QStringLiteral("cut_scope")).isEmpty() &&
-           !state.checked(QStringLiteral("cut_scope_legacy")) && !hasProfileFace(state);
+           !state.checked(QStringLiteral("cut_scope_legacy")) && !hasProfileFace(state) &&
+           !hasProfileEdges(state);
   }));
   // The newest sketch's outline set, as Extrude's (mitcad#2194).
   def.note = crossingNote;
@@ -2223,10 +2157,21 @@ CommandDef revolveCommand(const CommandContext& context) {
     const Selection& profiles = state.items(QStringLiteral("profiles"));
     // A planar face of a body as the profile (mitcad#543), alone.
     const SelectionItem* face = profileFace(profiles);
+    // Edges of one body alone (mitcad#5020): the areas their closed loops
+    // bound; open ones or ones in no one plane the model refuses, its
+    // words naming Surface Revolve.
+    QJsonObject edges;
+    if (const QString refused = surfaceProfileEdges(profiles, edges); !refused.isEmpty()) {
+      return Built::failure(refused, QStringLiteral("profiles"));
+    }
+    if (!edges.isEmpty() && state.checked(QStringLiteral("project_axis"))) {
+      return Built::failure(QObject::tr("A revolution of edges does not project its axis."),
+                            QStringLiteral("project_axis"));
+    }
     // Sketch curves alone, of one sketch or several (mitcad#3447): a
     // profile of curves, which the model joins and cuts at their joins.
-    const bool ofCurves = face == nullptr && sketchCurvesAlone(profiles);
-    if (face == nullptr && !ofCurves &&
+    const bool ofCurves = face == nullptr && edges.isEmpty() && sketchCurvesAlone(profiles);
+    if (face == nullptr && edges.isEmpty() && !ofCurves &&
         std::any_of(profiles.begin(), profiles.end(),
                     [](const SelectionItem& item) { return item.kind == SelectKind::SketchCurve; })) {
       return Built::failure(QObject::tr("Select profiles or sketch curves, not both."), QStringLiteral("profiles"));
@@ -2253,7 +2198,7 @@ CommandDef revolveCommand(const CommandContext& context) {
         return Built::failure(QObject::tr("A revolution of a face does not project its axis."),
                               QStringLiteral("project_axis"));
       }
-    } else if (!ofCurves && oneSketch(profiles, result, QStringLiteral("profiles")).isEmpty()) {
+    } else if (edges.isEmpty() && !ofCurves && oneSketch(profiles, result, QStringLiteral("profiles")).isEmpty()) {
       return result;
     }
     if (state.items(QStringLiteral("axis")).isEmpty()) {
@@ -2298,6 +2243,9 @@ CommandDef revolveCommand(const CommandContext& context) {
     }
     if (face != nullptr) {
       result.def.insert(QStringLiteral("profile_face"), face->reference());
+    } else if (!edges.isEmpty()) {
+      // Edges of one body, in the order picked (mitcad#5020).
+      result.def.insert(QStringLiteral("profile_edges"), edges);
     } else if (ofCurves) {
       // Each sketch's curves as picked, unchained (mitcad#3447).
       result.def.insert(QStringLiteral("profile_curves"), profileCurvesOf(profiles, false));
@@ -2308,17 +2256,20 @@ CommandDef revolveCommand(const CommandContext& context) {
       result.def.insert(QStringLiteral("project_axis"), true);
     }
     // The profiles offset in their plane (mitcad#3211); the model refuses
-    // one that carries a profile across the axis. Not a profile of curves'.
-    if (face == nullptr && !ofCurves) {
+    // one that carries a profile across the axis. Not a profile of curves'
+    // or of body edges'.
+    if (face == nullptr && edges.isEmpty() && !ofCurves) {
       if (auto refused = addProfileOffset(result.def, state)) {
         return *refused;
       }
     }
     addOperation(result.def, state);
     // The scope of a Cut (mitcad#2160), seen where the profiles are; one
-    // chosen before and kept by another operation stays, without effect.
+    // chosen before and kept by another operation stays, without effect. A
+    // revolution of a face or of body edges cuts the bodies of its own
+    // component.
     const bool cutting = state.choice(QStringLiteral("operation")) == QStringLiteral("cut");
-    if (face == nullptr && !state.checked(QStringLiteral("cut_scope_legacy")) &&
+    if (face == nullptr && edges.isEmpty() && !state.checked(QStringLiteral("cut_scope_legacy")) &&
         !state.object(QStringLiteral("cut_scope")).isEmpty() &&
         (cutting || state.checked(QStringLiteral("cut_scope_chosen")))) {
       QJsonObject scope = state.object(QStringLiteral("cut_scope"));
@@ -2388,6 +2339,10 @@ CommandDef revolveCommand(const CommandContext& context) {
     if (const auto curves = profileCurvesItems(feature.value(QStringLiteral("profile_curves")), context)) {
       state.setItems(QStringLiteral("profiles"), *curves);
     }
+    // A profile of body edges (mitcad#5020).
+    if (const auto edges = wallEdgeItems(feature.value(QStringLiteral("profile_edges")), context)) {
+      state.setItems(QStringLiteral("profiles"), *edges);
+    }
   };
 
   // The profile face `load` took after the edited revolution (where it is
@@ -2428,6 +2383,11 @@ CommandDef revolveCommand(const CommandContext& context) {
         return false;
       }
     }
+    // A profile of body edges (mitcad#5020).
+    if (feature.contains(QStringLiteral("profile_edges")) &&
+        !wallEdgeItems(feature.value(QStringLiteral("profile_edges")), context)) {
+      return false;
+    }
     return isShowable(feature.value(QStringLiteral("axis")), context);
   };
 
@@ -2441,10 +2401,13 @@ CommandDef revolveCommand(const CommandContext& context) {
     }
     // A profile of curves (mitcad#3447) says so.
     const bool ofCurves = sketchCurvesAlone(state.items(QStringLiteral("profiles")));
-    const QString ofFace = hasProfileFace(state) ? QStringLiteral(", of a face")
-                           : ofCurves            ? QStringLiteral(", of sketch curves")
-                                                 : QString();
-    const QString offset = hasProfileFace(state) || ofCurves ? QString() : profileOffsetText(state);
+    // Body edges (mitcad#5020) too.
+    const QString ofFace = hasProfileFace(state)    ? QStringLiteral(", of a face")
+                           : hasProfileEdges(state) ? QStringLiteral(", of edges")
+                           : ofCurves               ? QStringLiteral(", of sketch curves")
+                                                    : QString();
+    const QString offset =
+        hasProfileFace(state) || hasProfileEdges(state) || ofCurves ? QString() : profileOffsetText(state);
     return QStringLiteral("Added revolve (%1), %2%3%4")
         .arg(label(kOperations, state.choice(QStringLiteral("operation"))), extent, ofFace, offset);
   };

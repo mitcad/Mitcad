@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: MIT
+# The machine's table (FX1, app/COMMANDS.md "The CNC group"), the input
+# script of tools/ui-cam-machine-table-test.sh, on
+# tools/ui-scripts/cam.json: a setup with a Facing generated, a grid plate
+# given on Edit Machine's Table page (the toolpath stays up to date), then
+# drawn under the stock by Simulate and gone when it closes.
+wait-idle
+command view.fit
+wait-idle
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+mark
+command make.cam_setup
+wait-log '^CAM setup panel: machine router$'
+type-in '^Panel New Setup input top at ' '1 mm'
+key Return
+wait-log '^CAM setup added: Setup 1$'
+mark
+command make.cam_facing
+wait-log '^CAM operation panel facing: setup Setup 1, tool 1$'
+key Return
+wait-log '^CAM operation added: Facing 1 to Setup 1$'
+# Finish computes it (idea C3).
+wait-log '^CAM states: Setup 1: Facing 1 up_to_date$' 30
+mark
+command make.cam_generate
+
+# The Table page: a grid plate with its first values.
+mark
+command make.cam_machines
+focus-dialog '^Machines and Tools$'
+button '.*' camEditMachine
+focus-dialog '^Edit Machine$'
+focus-widget camMachineTabs
+key Right
+key Right
+qt-choice camMachineTableKind 'Grid Plate'
+screenshot-dialog ${MITCAD_TEST_WORK}/table-page.png
+button '^OK$'
+wait-log '^CAM machine set: router$'
+focus-dialog '^Machines and Tools$'
+key Escape
+wait-log '^CAM machines dialog closed$'
+wait-idle
+expect-no-log 'Facing 1 out_of_date'
+
+mark
+command make.cam_simulate
+wait-log '^CAM table: grid_plate, under_stock, 144 hole\(s\), 12 triangles$' 30
+wait-log '^CAM table overlay: drawn$'
+# Zoomed out until the whole plate shows.
+wheel 50 50 -14
+wait-idle
+screenshot ${MITCAD_TEST_WORK}/table-player.png
+focus-widget camPlayerSlider
+key End
+wait-log '^CAM player at ([0-9.]+) s of \1: end$'
+key Escape
+wait-log '^CAM simulate closed$'
+wait-log '^CAM table overlay: none$'
+
+# A table from a STEP file drawn Y up (FX2): its top is the plate's, the
+# stop stands on it; the file is not asked for again.
+mark
+command make.cam_machines
+focus-dialog '^Machines and Tools$'
+button '.*' camEditMachine
+focus-dialog '^Edit Machine$'
+focus-widget camMachineTabs
+key Right
+key Right
+qt-choice camMachineTableKind 'From a Part File'
+button '.*' camMachineTableChoose
+focus-dialog '^Table from a Part File$'
+focus-widget fileNameEdit
+key ctrl+a
+type "${MITCAD_TEST_WORK}/my-table.step"
+key Return
+wait-log '^CAM machine table from my-table[.]step: '
+focus-dialog '^Edit Machine$'
+qt-choice camMachineTableUp 'Y'
+wait-log '^CAM machine table from my-table[.]step: 300[.]0 x 200[.]0 x 40[.]0 mm$'
+screenshot-dialog ${MITCAD_TEST_WORK}/table-part-page.png
+button '^OK$'
+wait-log '^CAM machine set: router$'
+focus-dialog '^Machines and Tools$'
+key Escape
+wait-log '^CAM machines dialog closed$'
+wait-idle
+expect-no-log 'Facing 1 out_of_date'
+mark
+command make.cam_simulate
+wait-log '^CAM table: part, under_stock, 0 hole\(s\), 24 triangles$' 30
+screenshot ${MITCAD_TEST_WORK}/table-part-player.png
+focus-widget camPlayerSlider
+key Escape
+wait-log '^CAM simulate closed$'
+expect-never 'TestDriver: FAIL|CAM machines: .* refused|no table:'

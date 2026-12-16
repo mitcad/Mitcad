@@ -1,0 +1,159 @@
+# SPDX-License-Identifier: MIT
+# mitcad#5067 (MitCad Cloud report 1947): New Design and Ctrl+N on the
+# Start page after several returns to it in a project session. The runner
+# (tools/ui-start-page-new-design-test.sh, the Windows
+# tools/ui-windows-start-page-new-design-test.ps1) made the Local project
+# Shop (${MITCAD_TEST_SHOP}) with Design1 and Design2 and opened Design1;
+# the same steps in the Floating and the Docked layout. All designs are
+# synthetic.
+#   1. Design2 opened in a tab of its own: two designs of the project, both
+#      in Recent designs.
+#   2. Four returns to the page with Home, each left by a recent design's
+#      card: the other design's tab shown, and from the second return on
+#      that design's own page, where Home had left it, left too ("Start page
+#      left by an open of the design").
+#   3. Home, the page's New Design: the page left before the name is asked
+#      ("Start page left by New Design in a project"), the proposed name in
+#      an editor in sight; Esc makes nothing.
+#   4. Home, Ctrl+N: the same; a typed name makes that design in the
+#      project.
+wait-idle
+expect-ever '^Opened .*Design1\.mitcad$' 60
+expect-ever '^Projects tree: Shop \(' 30
+capture-document-window A
+
+# 1. Design2 in a tab of its own.
+mark
+open-file ${MITCAD_TEST_SHOP}/Design2.mitcad
+wait-log '^Document window created: ' 30
+wait-log '^Opened .*Design2\.mitcad$' 60
+wait-idle
+sleep 300
+wait-idle
+capture-document-window B
+expect-document-windows 2
+expect-document-window-active B
+
+# 2a. Home in Design2's tab, Design1's card: Design1's tab shown (it never
+# showed its page); Design2's tab stays on its page.
+sleep 300
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Start page shown$' 10
+wait-log '^Start page card Design1\.mitcad at ' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Start page card Design1\.mitcad at '
+expect-log '^Start page chosen: open Design1\.mitcad$'
+wait-idle
+sleep 300
+wait-idle
+expect-document-window-active A
+expect-document-windows 2
+expect-no-log '^Opened .*Design1\.mitcad$'
+
+# 2b. Home in Design1's tab, Design2's card: Design2's tab shown, its page
+# left.
+sleep 300
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Start page shown$' 10
+wait-log '^Start page card Design2\.mitcad at ' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Start page card Design2\.mitcad at '
+expect-log '^Start page chosen: open Design2\.mitcad$'
+wait-log '^Start page left by an open of the design$' 10
+wait-log '^Start page hidden$' 10
+wait-idle
+sleep 300
+wait-idle
+expect-document-window-active B
+expect-document-windows 2
+expect-no-log '^Opened .*Design2\.mitcad$'
+
+# 2c. Home in Design2's tab, Design1's card: Design1's page left.
+sleep 300
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Start page shown$' 10
+wait-log '^Start page card Design1\.mitcad at ' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Start page card Design1\.mitcad at '
+expect-log '^Start page chosen: open Design1\.mitcad$'
+wait-log '^Start page left by an open of the design$' 10
+wait-log '^Start page hidden$' 10
+wait-idle
+sleep 300
+wait-idle
+expect-document-window-active A
+expect-document-windows 2
+
+# 2d. Home in Design1's tab, Design2's card: Design2's page left.
+sleep 300
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Start page shown$' 10
+wait-log '^Start page card Design2\.mitcad at ' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Start page card Design2\.mitcad at '
+expect-log '^Start page chosen: open Design2\.mitcad$'
+wait-log '^Start page left by an open of the design$' 10
+wait-log '^Start page hidden$' 10
+wait-idle
+sleep 300
+wait-idle
+expect-document-window-active B
+expect-document-windows 2
+
+# 3. Home, the page's New Design: the page left, the name asked in sight;
+# Esc makes nothing.
+sleep 300
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Start page shown$' 10
+wait-log '^Start page action New Design at ' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Start page action New Design at '
+expect-log '^Start page chosen: New Design$'
+wait-log '^New Design: in .*Shop$' 10
+wait-log '^Start page left by New Design in a project$' 10
+wait-log '^Start page hidden$' 10
+wait-log '^Projects panel: naming a new design in Shop: Design3$' 30
+wait-log '^Projects panel: name editor on Shop \(new\): "Design3", focused, all selected, in sight$' 10
+expect-document-window-active B
+key Escape
+wait-log '^Projects panel: new design cancelled$' 10
+wait-idle
+expect-no-log '^New Design: made '
+
+# 4. Home, Ctrl+N: the same; a typed name makes that design.
+sleep 300
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Start page shown$' 10
+wait-idle
+sleep 300
+mark
+key Ctrl+n
+wait-log '^New Design: in .*Shop$' 10
+wait-log '^Start page left by New Design in a project$' 10
+wait-log '^Start page hidden$' 10
+wait-log '^Projects panel: naming a new design in Shop: Design3$' 30
+wait-log '^Projects panel: name editor on Shop \(new\): "Design3", focused, all selected, in sight$' 10
+type Bracket
+key Return
+wait-log '^Projects panel: new design Bracket\.mitcad in ' 10
+wait-log '^New Design: made .*/Bracket\.mitcad in ' 30
+wait-idle
+expect-file '${MITCAD_TEST_SHOP}/Bracket.mitcad'
+expect-never 'Projects panel: the name editor was not in sight'
+expect-never 'TestDriver: FAIL'

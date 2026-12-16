@@ -219,7 +219,9 @@ wait-log '^CAM operation added: Drill 1 to Setup 1$'
 
 mark
 model-command '{"cmd":"cam_operation_add","setup":1,"operation":{"kind":{"type":"facing"},"tool":8,"live":"plane","sub_spindle":true,"plane":{"c":0,"b":90},"depths":{"bottom":"19 mm"}}}'
-wait-log '^CAM states: Setup 1: Turn Facing 1 not_generated, Parting Off 1 not_generated, Turn Facing 2 not_generated, Drill 1 not_generated, Facing 1 not_generated$' 30
+# Finish generated the lathe setup (idea C3); the facing added by a model
+# command is not generated yet.
+wait-log '^CAM states: Setup 1: Turn Facing 1 up_to_date, Parting Off 1 up_to_date, Turn Facing 2 up_to_date, Drill 1 up_to_date, Facing 1 not_generated$' 30
 
 # 4. Generate: up to date, the toolpaths drawn (the sub-spindle's on the
 #    part where it was).

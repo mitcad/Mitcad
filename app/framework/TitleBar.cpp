@@ -22,6 +22,7 @@
 #include <QtGlobal>
 #include <QtLogging>
 
+#include "CompactCaret.hpp"
 #include "GlassCard.hpp"
 #include "MenuBarReveal.hpp"
 #include "QuickAccessGroup.hpp"
@@ -62,10 +63,13 @@ protected:
 
 // A text button of the Floating row (File, ?, the document tabs' +), as
 // high as the row's icon buttons, painted as they are: no bevel, a rounded
-// highlight on hover, a darker one pressed. With a menu it opens it.
+// highlight on hover, a darker one pressed. With a menu it opens it. A caret
+// button (the open designs' ˅, mitcad#5008) paints the indicators' caret
+// at its middle instead of its text, whose width it keeps.
 class RowTextButton : public QToolButton {
 public:
-  RowTextButton(const QString& text, int height, QWidget* parent = nullptr) : QToolButton(parent) {
+  RowTextButton(const QString& text, int height, QWidget* parent = nullptr, bool caret = false)
+      : QToolButton(parent), m_caret(caret) {
     setText(text);
     setToolButtonStyle(Qt::ToolButtonTextOnly);
     setAutoRaise(true);
@@ -91,9 +95,16 @@ protected:
       painter.setBrush(tint(pal, isDown() ? 36 : 20));
       painter.drawRoundedRect(box, kControlRadius, kControlRadius);
     }
+    if (m_caret) {
+      paintCompactCaret(painter, pal, QRectF(rect()).center(), isEnabled());
+      return;
+    }
     painter.setPen(isEnabled() ? pal.color(QPalette::WindowText) : tint(pal, 90));
     painter.drawText(rect(), Qt::AlignCenter, text());
   }
+
+private:
+  bool m_caret = false;
 };
 
 // The title bar's search field: an outline of command search with its label.
@@ -667,6 +678,10 @@ void TitleBar::setRowControls(const RowControls& controls) {
 
 QToolButton* TitleBar::createRowTextButton(const QString& text, QWidget* parent) {
   return new RowTextButton(text, uiIconSize(18) + 10, parent);
+}
+
+QToolButton* TitleBar::createRowCaretButton(QWidget* parent) {
+  return new RowTextButton(QStringLiteral("˅"), uiIconSize(18) + 10, parent, true);
 }
 
 void TitleBar::hostDocumentTabs(QTabBar* tabs, QWidget* list) {

@@ -16,6 +16,7 @@
 #include <Geom_Surface.hxx>
 #include <TopoDS_Face.hxx>
 #include <gp_Ax1.hxx>
+#include <gp_Dir.hxx>
 
 #include "mitcad/geometry/shape.hpp"
 
@@ -49,20 +50,32 @@ ShapePtr canonical_dressup(const Shape& input, const Shape& result, double exact
 // sphere, as the bodies the files store have them. Each B-spline face the
 // dressup made (a face of `result` that is not `input`'s and lies on none
 // of its faces' surfaces: an input face it only trimmed, a thread's flank,
-// is left as it is), not closed on a seam, takes the analytic surface as
-// canonical_dressup gives it, else the surface of revolution about the axis
+// is left as it is), closed on no more than one seam, takes the analytic
+// surface as canonical_dressup gives it, else the surface of revolution
+// about the axis
 // of a cylinder, cone or torus beside it that it lies on nearest
-// (revolution_on_axis), at the smallest of 1e-6, 1e-5 and 1e-4 that holds
-// it, its seam opposite the face's middle; a face whose face beside it is
+// (revolution_on_axis), or the cylinder along such an axis or a straight
+// edge of the face (cylinder_along: a rounding of a straight edge between
+// two cylinders side by side, mitcad#4927), at the smallest of 1e-6, 1e-5
+// and 1e-4 that holds it, its seam opposite the face's middle. A face
+// closed round that axis on one seam (a ring: a rounding all round a
+// circle walked as one periodic B-spline, mitcad#4927) takes it with the
+// surface's seam along its own. A face whose face beside it is
 // on a surface of the same kind that its own lies on within that tolerance
 // takes that surface (exact, the kernel's analytic piece beside a walked
 // one, or the piece beside it converted before it), so that the pieces are
 // one surface and the dressup's join of faces on one surface makes them
 // one face. The edges between such faces become lines and circles within
-// their faces' tolerance, and an edge's tolerance covers how far it lies
-// from its faces. Null when no face converts beyond canonical_dressup's
-// 1e-7 (that one's result is then the same), or a converted face does not
-// check valid.
+// their faces' tolerance, an edge's tolerance covers how far it lies from
+// its faces, and a vertex's how far the new curves and pcurves at it end
+// from it (they end within the walk's tolerance of where the kernel put
+// the vertex, mitcad#4927). Null when no face converts beyond
+// canonical_dressup's 1e-7 (that one's result is then the same), or a
+// converted face does not check valid. With MITCAD_DRESSUP_TRACE set a
+// "dressup-trace:" line names each face converted or left, why it was left
+// (no axis beside it, how near the nearest surface lies, a seam off the
+// surface's), and the face and its problems where the converted body does
+// not check valid.
 ShapePtr canonical_walked(const Shape& input, const Shape& result);
 
 // The cylinder, cone, plane square to the axis, sphere centred on it or
@@ -73,6 +86,17 @@ ShapePtr canonical_walked(const Shape& input, const Shape& result);
 // farthest fitted point lies off it (canonical_walked, mitcad#4834).
 occ::handle<Geom_Surface> revolution_on_axis(const TopoDS_Face& face, const gp_Ax1& axis, double within,
                                              double* deviation = nullptr);
+
+// The cylinder whose axis runs along `direction` (global coordinates) that
+// the surface of `face` lies on within `within`: a circle fitted to a grid
+// of the face's points seen along the direction (least squares) and checked
+// on another grid of them; null where none lies within it or the points lie
+// on a line (a plane along the direction). `deviation` gets how far the
+// farthest fitted point lies off it (canonical_walked, mitcad#4927: a
+// rounding of a straight edge between two cylinders side by side is a
+// cylinder parallel to theirs, about neither's axis).
+occ::handle<Geom_Surface> cylinder_along(const TopoDS_Face& face, const gp_Dir& direction, double within,
+                                         double* deviation = nullptr);
 
 // A face of a shape (its index) and the elementary surface it lies on, in
 // global coordinates, as its maker knows it (exact_surfaces).

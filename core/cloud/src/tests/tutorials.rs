@@ -127,7 +127,7 @@ fn a_tutorial_links_target_is_the_services_and_fetches_no_package() {
 fn a_course_is_installed_updated_and_removed_as_the_service_serves_it() {
     let fake = FakeService::start(seeded_links());
     let id = course_id(&fake);
-    let store = scratch("tutorial-courses").join("tutorials");
+    let store = scratch("tutorial-courses").within("tutorials");
     let install = || {
         cmd(
             json!({"cmd": "tutorial_course_install", "service": fake.address,

@@ -481,13 +481,12 @@ pub const BODY_APPENDED: &[(&str, &str, i16)] = &[
 
 /// Whether modeller version `version` (as the header gives it, 2501213 for
 /// 25.01.213) is one whose transmits have been checked to read: version 13
-/// (its body streams) and versions 24 to 35 (the corpus's partitions). The
-/// format is the same for the others from version 14 on (each embeds its
-/// schema against the base), but no transmit of them has been seen; an
-/// import names such a version when its data does not read.
+/// (its body streams), 16.01.267 (the reported partition of mitcad#4887)
+/// and versions 24 to 35 (the corpus's partitions). An import names an
+/// unchecked version when its data does not read.
 pub fn version_checked(version: u32) -> bool {
     let major = major_version(version);
-    major == 13 || (24..=35).contains(&major)
+    major == 13 || version == 1_601_267 || (24..=35).contains(&major)
 }
 
 /// The major modeller version of a header's version number (25 for

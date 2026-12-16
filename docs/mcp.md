@@ -1647,6 +1647,113 @@ that is the same wish is offered for Me Too. Then it calls
 - The chat panel's approvals run it in every mode without a card (its kind
   is `form_edit`). The headless server does not have it.
 
+### Working context for controllers
+
+A controller beside the keyboard, such as a macro keypad with labelled
+buttons, a programmable button deck or a script, can switch its command
+set as the user works (mitcad#4989). The resource `mitcad://ui-context`
+(`application/json`, listed by `resources/list` on a live connection)
+tells it which toolbar tab is shown and whether a sketch is open. A
+subscribed client is told when that changes, so it does not need to poll
+`ui_state`, which stays as it is.
+
+| Field | Value |
+|---|---|
+| `document` | The design's handle as `document_list` gives it: an opaque id, which changes when the design is replaced. `null` when no design is open. |
+| `workspace` | `DESIGN`, `MAKE`, `DRAWING` or `RENDER`. `null` without a design. |
+| `tab` | The toolbar tab shown, by its layout name (`app/resources/layout/default.json`): `SOLID`, `SURFACE`, `SHEET PARTS`, `ASSEMBLY`, `BUILD`, `MANAGE`, `MAKE_PRINT`, `MAKE_LASER`, `MAKE_CNC`, `DRAWING`, `CUT SHEET`, `RENDER`, `START`, and `SKETCH` while a sketch is open. These names do not change with the interface language. `null` without a design. |
+| `sketch_editing` | `true` while a 2D or 3D sketch is open for editing, also while a command panel is open in it and when the user shows another tab during the sketch. |
+| `sketch_kind` | `2d`, `3d`, or `null` without a sketch open. |
+
+```json
+{"document": "live-2", "workspace": "DESIGN", "tab": "SKETCH", "sketch_editing": true, "sketch_kind": "2d"}
+```
+
+The context is that of the design the connection uses, as for the other
+live resources. That is the active design until the connection names
+another design in a call, and then that design. When the connection's
+design is closed or replaced, the context is that of the design that is
+active then. When no design is open, `document`, `workspace`, `tab` and
+`sketch_kind` are `null` and `sketch_editing` is `false`.
+
+A subscribed client gets `notifications/resources/updated` with `{"uri":
+"mitcad://ui-context"}` only when the context changes: another tab is
+shown, a sketch is opened, finished or cancelled, the workspace changes,
+or the connection goes on in another design. The same context again sends
+nothing. For example, a click on the tab that is already shown, a change
+of the model, a selection or a command panel opened inside a sketch sends
+no notification. When the sketch closes, the toolbar shows again the tab
+that was shown before the sketch was opened. That is Solid for modeling,
+or Assembly when the sketch was opened from there.
+
+The resource is read-only and lives on the authenticated local connection
+that the other live tools use. It holds no design content and adds no way
+to run commands. A connection that has not authenticated with the
+instance's token gets neither the resource nor its updates. The headless
+server does not have the resource.
+
+Through the stdio bridge, `mitcad-cli mcp --connect`
+([above](#connect-to-the-open-desktop-document)):
+
+1. **Discovery.** `mitcad-cli mcp --list-instances` lists the running
+   instances. `--connect` chooses the one that was active last, or the
+   one that `--instance ID` names.
+2. **Subscribe, then read.** After `initialize` and
+   `notifications/initialized`, send `resources/subscribe` with
+   `{"uri": "mitcad://ui-context"}`, then `resources/read` with the same
+   URI for the initial context. Subscribing first means that no change
+   between the two requests is missed.
+3. **Updates.** On each `notifications/resources/updated` for the URI,
+   read the resource again. A notification carries no context of its
+   own.
+4. **Unsubscribe.** `resources/unsubscribe` with the URI stops the
+   notifications. The resource can still be read.
+5. **Reconnect.** When MitCad closes or restarts its listener, the bridge
+   waits for a window and sends that window the client's subscriptions
+   again (see above). Read the resource again then. A client that starts
+   a new bridge subscribes again. A read after a reconnect gives the
+   context of the design that the new connection uses.
+
+```json
+{"jsonrpc": "2.0", "id": 2, "method": "resources/subscribe", "params": {"uri": "mitcad://ui-context"}}
+{"jsonrpc": "2.0", "id": 3, "method": "resources/read", "params": {"uri": "mitcad://ui-context"}}
+{"jsonrpc": "2.0", "method": "notifications/resources/updated", "params": {"uri": "mitcad://ui-context"}}
+{"jsonrpc": "2.0", "id": 4, "method": "resources/read", "params": {"uri": "mitcad://ui-context"}}
+```
+
+The companion application chooses the profile, sets the physical
+buttons' labels and maps each button to an existing command. One way is
+`ui_command` on the same connection, such as `{"id": "solid.fillet",
+"finish": "keep_open"}`, which opens the command's panel for the user. The
+open sketch comes first and the Assembly tab means assembly work:
+
+```python
+PROFILES = {
+    "sketch": ["sketch.constraint.horizontal_vertical", "sketch.constraint.coincident",
+               "sketch.constraint.tangent", "sketch.constraint.equal", "sketch.dimension",
+               "sketch.auto_constrain", "sketch.mirror", "sketch.finish"],
+    "solid": ["sketch.create", "solid.extrude", "solid.mirror", "solid.chamfer",
+              "solid.fillet", "solid.hole", "solid.shell", "view.fit"],
+    "assembly": ["solid.new_component", "assemble.joint_origin", "assemble.joint",
+                 "assemble.as_built_joint", "assemble.rigid_group", "assemble.drive_joint",
+                 "assemble.explode", "view.fit"],
+}
+
+def profile(context, last):
+    if context["document"] is None:
+        return None                 # no design: blank buttons
+    if context["sketch_editing"]:
+        return "sketch"             # also with another tab shown in the sketch
+    if context["tab"] == "ASSEMBLY":
+        return "assembly"
+    if context["tab"] == "SOLID":
+        return "solid"
+    return last                     # other tabs: keep the buttons as they are
+```
+
+Run `ui_command` with `search` to check the command ids and whether each
+command is available now.
+
 ## Tools and results
 
 `tools/list` supplies the full input schemas. The table lists the

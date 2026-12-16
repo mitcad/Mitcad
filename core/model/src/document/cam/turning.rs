@@ -380,6 +380,9 @@ fn split_profile(contour: &engine::Contour) -> Result<(Vec<turn::PV>, Vec<turn::
     Ok((outside, inside))
 }
 
+/// A fixed-size box (idea I6a) is a mill's stock.
+const FIXED_ON_LATHE: &str = "A lathe's stock is a bar: give its diameter and length, or a stock body, not a fixed-size box.";
+
 impl<K: Kernel> Document<K> {
     /// Whether a setup turns on a lathe.
     pub(super) fn cam_on_lathe(&self, setup: &CamSetup) -> bool {
@@ -742,6 +745,7 @@ impl<K: Kernel> Document<K> {
                 axes.to_work(self.turn_zero_point(at, occurrence, z)?)[2]
             }
             WcsOrigin::Stock { .. }
+            | WcsOrigin::Model { .. }
             | WcsOrigin::PartFront
             | WcsOrigin::StockFront
             | WcsOrigin::PartBack => hi[2],
@@ -773,6 +777,7 @@ impl<K: Kernel> Document<K> {
             // margin in front of the part's face) towards the chuck in
             // place of the bottom margin; each margin where its size is
             // left out. A stock body keeps its own size.
+            Stock::Fixed { .. } => return Err(FIXED_ON_LATHE.to_owned()),
             Stock::AroundBodies { side, top, bottom } => {
                 let stock_face = face + length(top)?;
                 let mm = |v: f64| (v * 1000.0).round() / 1000.0;
@@ -834,7 +839,7 @@ impl<K: Kernel> Document<K> {
             WcsOrigin::PartFront => face,
             WcsOrigin::StockFront => stock_face,
             WcsOrigin::PartBack => back,
-            WcsOrigin::Stock { .. } | WcsOrigin::Point { .. } => 0.0,
+            WcsOrigin::Stock { .. } | WcsOrigin::Model { .. } | WcsOrigin::Point { .. } => 0.0,
         };
         let origin_z = match &lathe.origin_z {
             Some(v) => length(v)?,
@@ -913,6 +918,7 @@ impl<K: Kernel> Document<K> {
             // stock's front and the part's back move it along the axis
             // once the bar is known (below, mitcad#2761).
             WcsOrigin::Stock { .. }
+            | WcsOrigin::Model { .. }
             | WcsOrigin::PartFront
             | WcsOrigin::StockFront
             | WcsOrigin::PartBack => None,
@@ -929,6 +935,7 @@ impl<K: Kernel> Document<K> {
             ..axes
         };
         let (stock_radius, stock_face, stock_back) = match &setup.stock {
+            Stock::Fixed { .. } => return Err(FIXED_ON_LATHE.to_owned()),
             Stock::AroundBodies { top, .. } => {
                 let (Some(diameter), Some(bar)) = (&lathe.stock_diameter, &lathe.stock_length)
                 else {
@@ -994,6 +1001,7 @@ impl<K: Kernel> Document<K> {
                 (WcsOrigin::PartBack, _) => {
                     "With the work zero at the back of the part, a setup without bodies has no part to turn: put the work zero at the front of the part or of the stock."
                 }
+                (_, Stock::Fixed { .. }) => FIXED_ON_LATHE,
                 (_, Stock::AroundBodies { .. }) => {
                     "The bar must be longer than the stock in front of its face: make Bar Length longer than Top Margin."
                 }
@@ -2160,7 +2168,7 @@ impl<K: Kernel> Document<K> {
         if let Some(selection) = selection {
             program.name = selection.name.clone();
         }
-        let mut settings = setup.post.clone();
+        let mut settings = setup.post.settings.clone();
         if let Some(units) = units {
             settings.units = units;
         }

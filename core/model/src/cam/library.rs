@@ -605,6 +605,110 @@ pub fn write_holder(folder: &Path, id: &str, holder: &HolderFile) -> Result<Path
     Ok(path)
 }
 
+/// The fixtures' folder in a library (FX2).
+pub const FIXTURES_DIR: &str = "cam/fixtures";
+/// The largest fixture file read.
+pub const MAX_FIXTURE_FILE: u64 = 256 << 20;
+/// The longest name of a fixture.
+const MAX_FIXTURE_NAME: usize = 80;
+
+/// A fixture of the user's library: a design file, named as the file is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FixtureFile {
+    pub name: String,
+    pub path: PathBuf,
+}
+
+/// A fixture's name as its file can have it, or in words why not.
+pub fn fixture_name(name: &str) -> Result<String, String> {
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    if name.is_empty() {
+        return Err("Name the fixture.".to_owned());
+    }
+    if name.chars().count() > MAX_FIXTURE_NAME {
+        return Err(format!(
+            "A fixture's name has at most {MAX_FIXTURE_NAME} characters."
+        ));
+    }
+    let device = {
+        let stem = name.split('.').next().unwrap_or_default().to_uppercase();
+        ["CON", "PRN", "AUX", "NUL"].contains(&stem.as_str())
+            || (stem.len() == 4
+                && (stem.starts_with("COM") || stem.starts_with("LPT"))
+                && stem.ends_with(|c: char| c.is_ascii_digit()))
+    };
+    if name.starts_with('.')
+        || name.ends_with('.')
+        || device
+        || name
+            .chars()
+            .any(|c| c.is_control() || "<>:\"/\\|?*".contains(c))
+    {
+        return Err(
+            "The fixture's name is its file's: it cannot be used as one. Leave out < > : \" / \\ | ? * and dots at its ends."
+                .to_owned(),
+        );
+    }
+    Ok(name)
+}
+
+/// The file a new fixture of a name ([`fixture_name`]'s) is written to.
+pub fn fixture_path(folder: &Path, name: &str) -> PathBuf {
+    folder.join(FIXTURES_DIR).join(format!("{name}.mitcad"))
+}
+
+/// The fixtures of a library folder, by name. Links are not followed.
+pub fn read_fixtures(folder: &Path) -> Vec<FixtureFile> {
+    let Ok(entries) = std::fs::read_dir(folder.join(FIXTURES_DIR)) else {
+        return Vec::new();
+    };
+    let mut out: Vec<FixtureFile> = entries
+        .filter_map(Result::ok)
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .filter_map(|e| {
+            let path = e.path();
+            let name = path.file_name()?.to_str()?.strip_suffix(".mitcad")?;
+            (!name.is_empty() && !name.starts_with('.')).then(|| FixtureFile {
+                name: name.to_owned(),
+                path: path.clone(),
+            })
+        })
+        .collect();
+    out.sort_by_key(|f| (f.name.to_lowercase(), f.name.clone()));
+    out
+}
+
+/// The fixture of a name, case and spaces free.
+pub fn find_fixture(folder: &Path, name: &str) -> Option<FixtureFile> {
+    let key = HolderFile::key(name);
+    read_fixtures(folder)
+        .into_iter()
+        .find(|f| HolderFile::key(&f.name) == key)
+}
+
+/// A fixture's design as text.
+pub fn fixture_text(fixture: &FixtureFile) -> Result<String, String> {
+    let name = &fixture.name;
+    let size = std::fs::metadata(&fixture.path)
+        .map_err(|e| format!("The fixture {name} cannot be read: {e}"))?
+        .len();
+    if size > MAX_FIXTURE_FILE {
+        return Err(format!("The fixture {name} is too large a file."));
+    }
+    std::fs::read_to_string(&fixture.path)
+        .map_err(|e| format!("The fixture {name} cannot be read: {e}"))
+}
+
+/// Writes a fixture's design.
+pub fn write_fixture(path: &Path, design: &str) -> Result<(), String> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)
+            .map_err(|e| format!("The library folder cannot be made: {e}"))?;
+    }
+    crate::file::write_atomically(path, design.as_bytes())
+        .map_err(|e| format!("The fixture file cannot be written: {e}"))
+}
+
 /// Whether a library folder has a machine file of `id`.
 pub fn has_machine(folder: &Path, id: &str) -> bool {
     valid_id(id)

@@ -172,8 +172,22 @@ void ReportCenter::deliverToCloud(const report::Report& sent, const QImage& scre
   const report::Report& report = sent;
   QWidget* owner = parent != nullptr ? parent : &m_window;
   // Without an account (mitcad-cloud#36): this computer's identity first.
-  if (!cloudOn() && !registerForReport(owner)) {
-    return;
+  if (!cloudOn()) {
+    if (!registerForReport(owner)) {
+      return;
+    }
+    // The identity just registered may read the policy (mitcad#5149): the
+    // limit MitCad Cloud states then holds at Send, not the default the
+    // preview had while nothing could be asked.
+    m_cloudPolicyAsked = false;
+    m_cloudPolicy = QJsonObject();
+    cloudPolicy();
+  }
+  {
+    const qint64 stated = m_cloudPolicy.value(QStringLiteral("max_report_bytes")).toInteger();
+    qInfo().noquote() << QStringLiteral("Cloud report limit: %1 bytes, %2")
+                             .arg(stated > 0 ? stated : report::CloudPreview().maxBytes)
+                             .arg(stated > 0 ? QStringLiteral("MitCad Cloud's policy") : QStringLiteral("the default"));
   }
   const QString folder = reportsFolder();
   QDir().mkpath(folder);

@@ -498,6 +498,8 @@ fn a_stop_while_a_feature_is_tried_keeps_the_items_before_it() {
         ..Options::default()
     });
     canceller.join().unwrap();
+    // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): below the 20 s the
+    // test delay set above adds to the evaluation.
     assert!(
         started.elapsed().as_secs_f64() < 10.0,
         "the stop did not cut the evaluation short"

@@ -478,9 +478,12 @@
 //   dialog-click-logged <regex>
 //   dialog-dblclick-logged <regex>  logged main-window coordinates delivered
 //                           to the visible Qt dialog chosen by focus-dialog
-//   context-menu-logged <regex> <entry|cancel> a real context-menu event at
-//                           the visible live Qt widget under a logged point;
-//                           choose its actual Qt/AppKit menu entry
+//   context-menu-logged <regex> <entry|cancel|keep-open> a real context-menu
+//                           event at the visible live Qt widget under a
+//                           logged point; choose its actual Qt/AppKit menu
+//                           entry; keep-open (Qt frontend, mitcad#5007):
+//                           the menu stays open for the next steps
+//                           (expect-popup-entries, popup, key Escape)
 //   dialog-context-menu-logged <regex> <entry|cancel|none>  the same in the
 //                           Qt dialog focus-dialog chose, at its widget
 //                           under the logged point (main-window
@@ -1399,6 +1402,10 @@ private:
     int key = 0;
     Qt::KeyboardModifiers modifiers;
     QString text;
+    // The platform's codes of the key's place (key-russian, mitcad#5001);
+    // 0: none, as for the other steps.
+    quint32 nativeScanCode = 0;
+    quint32 nativeVirtualKey = 0;
   };
 
   void load(const QString& path);

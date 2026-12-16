@@ -243,3 +243,12 @@ mod move_to_user_parameters_4788_tests;
 // bound to their originals, on a tilted frame, saved, undone, converted
 // (mitcad#4707).
 mod sketch3d_pattern_4707_tests;
+
+// Reorient Design keeps a 3D sketch and its Mirror and pattern copies with
+// their originals: references to the design's axes and planes turned
+// (mitcad#5038).
+mod sketch3d_pattern_5038_tests;
+
+// Leaving a sketch edited with the timeline rolled back takes the later
+// features from the results before the edit (mitcad#4952).
+mod held_sketch_results_4952_tests;

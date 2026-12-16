@@ -19,7 +19,7 @@ wait-idle
 # 1. The configured order.
 mark
 click-logged '^Navigation bar Visual Style at '
-wait-log '^Context menu: Shaded [|] Shaded with Visible Edges Only [|] Shaded with Hidden Edges [|] Translucent [|] '
+wait-log '^Context menu: Shaded [|] Shaded with Visible Edges Only [|] Shaded with Hidden Edges [|] Shaded with Hidden Edges on Hover [|] Translucent [|] '
 key Escape
 wait-idle
 menu 'View/Visual Style/Shaded with Visible Edges Only'
@@ -40,7 +40,7 @@ wait-idle
 expect-setting menus/sort true
 mark
 click-logged '^Navigation bar Visual Style at '
-wait-log '^Menu sorted navigation bar Visual Style: (Rendered [|] )?Shaded [|] Shaded with Hidden Edges [|] Shaded with Visible Edges Only [|] Translucent [|] Wireframe [|] Wireframe with Hidden Edges [|] Wireframe with Visible Edges Only$'
+wait-log '^Menu sorted navigation bar Visual Style: (Rendered [|] )?Shaded [|] Shaded with Hidden Edges [|] Shaded with Hidden Edges on Hover [|] Shaded with Visible Edges Only [|] Translucent [|] Wireframe [|] Wireframe with Hidden Edges [|] Wireframe with Visible Edges Only$'
 popup 'Shaded with Hidden Edges'
 wait-log '^Visual style Shaded with Hidden Edges$' 10
 wait-log '^Navigation bar states: .*Visual Style Shaded with Hidden Edges' 10
@@ -48,7 +48,7 @@ wait-log '^Navigation bar tooltips: .*[|] Visual Style: Shaded with Hidden Edges
 wait-idle
 mark
 menu 'View/Visual Style/Shaded with Visible Edges Only'
-wait-log '^Menu sorted VIEW/VISUAL STYLE: (.*[|] )?Shaded [|] Shaded with Hidden Edges [|] Shaded with Visible Edges Only [|] Translucent [|] Wireframe [|] Wireframe with Hidden Edges [|] Wireframe with Visible Edges Only$'
+wait-log '^Menu sorted VIEW/VISUAL STYLE: (.*[|] )?Shaded [|] Shaded with Hidden Edges [|] Shaded with Hidden Edges on Hover [|] Shaded with Visible Edges Only [|] Translucent [|] Wireframe [|] Wireframe with Hidden Edges [|] Wireframe with Visible Edges Only$'
 wait-log '^Visual style Shaded with Visible Edges Only$' 10
 wait-log '^Navigation bar states: .*Visual Style Shaded with Visible Edges Only' 10
 wait-log '^Navigation bar tooltips: .*[|] Visual Style: Shaded with Visible Edges Only [|] ' 10
@@ -66,11 +66,11 @@ focus-main
 wait-idle
 mark
 click-logged '^Navigation bar Visual Style at '
-wait-log '^Menu in configured order navigation bar Visual Style: Shaded [|] Shaded with Visible Edges Only [|] Shaded with Hidden Edges [|] Translucent [|] Wireframe [|] Wireframe with Hidden Edges [|] Wireframe with Visible Edges Only( [|] - [|] Rendered)?$'
+wait-log '^Menu in configured order navigation bar Visual Style: Shaded [|] Shaded with Visible Edges Only [|] Shaded with Hidden Edges [|] Shaded with Hidden Edges on Hover [|] Translucent [|] Wireframe [|] Wireframe with Hidden Edges [|] Wireframe with Visible Edges Only( [|] - [|] Rendered)?$'
 key Escape
 wait-idle
 menu 'View/Visual Style/Shaded with Visible Edges Only'
-wait-log '^Menu in configured order VIEW/VISUAL STYLE: Shaded [|] Shaded with Visible Edges Only [|] Shaded with Hidden Edges [|] Translucent [|] Wireframe [|] Wireframe with Hidden Edges [|] Wireframe with Visible Edges Only( [|] - [|] .+)?$'
+wait-log '^Menu in configured order VIEW/VISUAL STYLE: Shaded [|] Shaded with Visible Edges Only [|] Shaded with Hidden Edges [|] Shaded with Hidden Edges on Hover [|] Translucent [|] Wireframe [|] Wireframe with Hidden Edges [|] Wireframe with Visible Edges Only( [|] - [|] .+)?$'
 wait-log '^Visual style Shaded with Visible Edges Only$' 10
 wait-idle
 expect-no-log '^Menu sorted '

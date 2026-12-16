@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <optional>
 #include <string>
 #include <utility>
@@ -1648,6 +1649,16 @@ void test_compare() {
   CHECK(near_same.max_deviation < 1e-7 && near_same.b_to_a.samples > 1000);
   const auto apart = compare(a, moved(a, shift), close);
   CHECK(apart.relative_difference && near(*apart.relative_difference, 0.02, 1e-6));
+  // An infinite limit: the deviations only, however far apart and however
+  // few points were sampled (mitcad#4917: bodies whose measures agree).
+  mitcad::analysis::CompareOptions deviations_only;
+  deviations_only.booleans_above = std::numeric_limits<double>::infinity();
+  const auto measured = compare(a, moved(a, shift), deviations_only);
+  CHECK(!measured.a_minus_b && !measured.b_minus_a && !measured.relative_difference);
+  CHECK(near(measured.max_deviation, 0.1, 1e-7) && measured.b_to_a.samples > 1000);
+  deviations_only.symmetric = false;
+  const auto one_side = compare(a, moved(a, shift), deviations_only);
+  CHECK(!one_side.a_minus_b && !one_side.b_minus_a && one_side.a_to_b.samples > 1000);
   // Booleans that took nearly coincident shapes as apart are unknown; the
   // shift's and the rounding's differences are within what their
   // deviations allow.
@@ -1982,6 +1993,66 @@ void test_compare_torus_as_spline() {
   }
 }
 
+// A small face off by more than the import's tolerance on an otherwise
+// equal body is found when the points are cut short (mitcad#4992): both
+// directions are measured in turns, each reaching every face first. A
+// block with a 1 mm square boss on top against the same block whose boss
+// is 0.05 mm taller: only the boss's top (1 mm2 of some 2200) and the
+// boss's sides near it lie apart. Measured face by face and one direction
+// first, a comparison its time cut short measured some of one body's faces
+// only (a body with four small corner faces 0.067 mm off read as within
+// 0.00001 mm).
+void test_compare_cut_short() {
+  using mitcad::analysis::compare;
+  const auto with_boss = [](double height) {
+    return BRepAlgoAPI_Fuse(box(0, 0, 0, 10, 20, 30), box(4, 9, 30, 1, 1, height)).Shape();
+  };
+  const TopoDS_Shape a = with_boss(1.0);
+  const TopoDS_Shape b = with_boss(1.05);
+
+  // Cut short by a number of points (exactly where): 60 of some 2000 a
+  // side, each side's round over its faces and part of its edges.
+  mitcad::analysis::CompareOptions few;
+  few.samples = 2000;
+  few.most_points = 60;
+  const auto cut = compare(a, b, few);
+  CHECK(!cut.complete);
+  CHECK(cut.a_to_b.samples + cut.b_to_a.samples <= 60);
+  CHECK(cut.a_to_b.samples >= 25 && cut.b_to_a.samples >= 25);
+  CHECK(cut.a_to_b.points > 1000 && cut.b_to_a.points > 1000);
+  CHECK(cut.a_to_b.every_face && cut.b_to_a.every_face);
+  CHECK(near(cut.a_to_b.max, 0.05, 1e-6) && near(cut.b_to_a.max, 0.05, 1e-6));
+  CHECK(near(cut.max_deviation, 0.05, 1e-6));
+  CHECK(near(cut.a_to_b.at.z, 31.0, 1e-6));
+  // Every point: the same largest distance, all of them measured.
+  const auto all = compare(a, b);
+  CHECK(all.complete && all.a_to_b.samples == all.a_to_b.points && all.b_to_a.samples == all.b_to_a.points);
+  CHECK(all.a_to_b.every_face && all.b_to_a.every_face);
+  CHECK(near(all.max_deviation, 0.05, 1e-6));
+
+  // Cut short by a time limit: far more points than two seconds measure
+  // (wherever the deadline falls), both sides at the same share of their
+  // points, every face of both measured, the boss's top found.
+  mitcad::analysis::CompareOptions timed;
+  timed.samples = 300000;
+  timed.seconds = 2.0;
+  const auto late = compare(a, b, timed);
+  CHECK(late.a_to_b.samples > 0 && late.b_to_a.samples > 0);
+  CHECK(late.a_to_b.every_face && late.b_to_a.every_face);
+  CHECK(near(late.max_deviation, 0.05, 1e-6));
+  if (late.complete) {
+    std::fprintf(stderr, "  every one of %zu and %zu points measured in two seconds: the time cut nothing short\n",
+                 late.a_to_b.points, late.b_to_a.points);
+  } else {
+    CHECK(late.a_to_b.points > 0 && late.b_to_a.points > 0);
+    const double share_a = static_cast<double>(late.a_to_b.samples) / static_cast<double>(late.a_to_b.points);
+    const double share_b = static_cast<double>(late.b_to_a.samples) / static_cast<double>(late.b_to_a.points);
+    CHECK(share_a < 1.0 && share_b < 1.0 && std::abs(share_a - share_b) < 0.01);
+    // Cut short, the volume booleans had no time left.
+    CHECK(!late.relative_difference);
+  }
+}
+
 // A box against itself with a plane strip 2.5 mm tall standing on its top
 // (mitcad#5063: a stored body kept such a needle, under a micrometre wide,
 // on a rounded tooth's tip). B's faces narrower than `b_sliver_width` give
@@ -2051,6 +2122,7 @@ MITCAD_BUNDLED_TEST(geometry_analysis) {
     test_surface_distances();
     test_compare_winding_face();
     test_compare_torus_as_spline();
+    test_compare_cut_short();
     test_boundary_lengths();
     test_boundary_split();
     test_curved_boundary_split();

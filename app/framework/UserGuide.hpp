@@ -34,4 +34,36 @@ inline QString userGuideUrl(const QString& url, const QStringList& translated, c
   return url;
 }
 
+// The anchor of a heading of docs/user-guide.md as GitHub makes it
+// (mitcad#4943): lower case, letters, digits, '-' and '_' kept, each space
+// a '-', every other character left out ("Move/Copy and Align":
+// "movecopy-and-align"). A heading the guide has twice gets a number on its
+// second anchor, which this does not give: the panels' sections are
+// headings the guide has once (the ctest repo.guide-sections).
+inline QString guideAnchor(const QString& heading) {
+  QString anchor;
+  for (const QChar c : heading.trimmed().toLower()) {
+    if (c.isLetterOrNumber() || c == QLatin1Char('-') || c == QLatin1Char('_')) {
+      anchor.append(c);
+    } else if (c == QLatin1Char(' ')) {
+      anchor.append(QLatin1Char('-'));
+    }
+  }
+  return anchor;
+}
+
+// What a command panel's Help button opens (mitcad#4943): the guide at the
+// command's section `heading` (its anchor after the English guide `url`:
+// the sections are the English guide's headings, which every translated
+// guide falls back to), or, without a section, the guide's start in the
+// interface language as Help › User Guide opens it (userGuideUrl).
+inline QString guideSectionUrl(const QString& url, const QStringList& translated, const QString& language,
+                               const QString& heading) {
+  const QString anchor = guideAnchor(heading);
+  if (anchor.isEmpty()) {
+    return userGuideUrl(url, translated, language);
+  }
+  return url + QLatin1Char('#') + anchor;
+}
+
 } // namespace mitcad

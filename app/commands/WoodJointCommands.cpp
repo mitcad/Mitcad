@@ -159,6 +159,7 @@ std::vector<InputDef> woodInputs() {
   inputs.push_back(valueInput(QStringLiteral("dowel_diameter"), QObject::tr("Dowel Diameter"), ValueKind::Length,
                               QStringLiteral("8 mm"))
                        .withStepMinimum(0.0, true)
+                       .withTooltip(QObject::tr("Each round dowel's diameter, and its holes' in both parts"))
                        .withVisible(jointTypeIn({QStringLiteral("dowel")})));
   inputs.push_back(
       valueInput(QStringLiteral("fingers"), QObject::tr("Fingers"), ValueKind::Unitless, QStringLiteral("0"))
@@ -203,10 +204,13 @@ std::vector<InputDef> woodInputs() {
   inputs.push_back(valueInput(QStringLiteral("bore_diameter"), QObject::tr("Bore Diameter"), ValueKind::Length,
                               QStringLiteral("9.5 mm"))
                        .withStepMinimum(0.0, true)
+                       .withTooltip(QObject::tr("The wide bore for the screw's head, out of the part's side"))
                        .withVisible(jointTypeIn({QStringLiteral("pocket_hole")})));
   inputs.push_back(valueInput(QStringLiteral("pilot_diameter"), QObject::tr("Pilot Diameter"), ValueKind::Length,
                               QStringLiteral("3.5 mm"))
                        .withStepMinimum(0.0, true)
+                       .withTooltip(QObject::tr("The narrow hole for the screw, from the end face on into the "
+                                                "other part"))
                        .withVisible(jointTypeIn({QStringLiteral("pocket_hole")})));
   inputs.push_back(
       valueInput(QStringLiteral("pilot_length"), QObject::tr("Pilot Length"), ValueKind::Length,
@@ -418,6 +422,8 @@ CommandDef woodJointCommand(const CommandContext& context) {
   const auto dogboneType = jointTypeIn({kDogbone});
 
   def.inputs.push_back(choiceInput(QStringLiteral("type"), QObject::tr("Type"), kJointTypes, QStringLiteral("dado"))
+                           .withTooltip(QObject::tr("The kind of joint between the two parts; the rows below "
+                                                    "change with it"))
                            .withOnChange([](CommandState& state, const CommandContext& model) {
                              jointTypeDefaults(state, model);
                            }));

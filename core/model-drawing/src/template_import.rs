@@ -32,6 +32,10 @@
 //! - **The revision table**: a header row with `REV` (or `REVISION`) and
 //!   `DESCRIPTION` makes the template's revision table above the block,
 //!   with as many rows as the drawing's table has (4 when it cannot tell).
+//!   A header that upright lines cut into four cells, `REV` in the first
+//!   and `DESCRIPTION` in the second, keeps its cells' texts as the
+//!   columns' headings and their widths (mitcad#5159); any other gets
+//!   MitCad's REV, DESCRIPTION, DATE and BY.
 //! - **Projection and standard**: `FIRST ANGLE` or `THIRD ANGLE` written
 //!   in the drawing, else third angle and ASME on an ANSI sheet, first
 //!   angle and ISO on any other.
@@ -44,7 +48,7 @@
 
 use mitcad_dxf::{Drawing as Flat, Geometry, Units};
 
-use super::template::{BlockLayout, RevisionLayout, SheetTemplate, TemplateField};
+use super::template::{BlockLayout, RevisionColumn, RevisionLayout, SheetTemplate, TemplateField};
 use super::{P2, Projection, SheetSize, Standard};
 
 /// The largest file read, and the largest drawing inside an archive.
@@ -639,18 +643,96 @@ fn linked(text: &str) -> Option<&str> {
     None
 }
 
-/// A revision table's header: a `REV` text with a `DESCRIPTION` beside it.
-fn revision_header(texts: &[Label]) -> Option<P2> {
-    texts.iter().find_map(|rev| {
+/// A revision table's header: a `REV` text with a `DESCRIPTION` beside it
+/// (the `REV` text).
+fn revision_header(texts: &[Label]) -> Option<&Label> {
+    texts.iter().find(|rev| {
         if !matches!(words(&rev.text).as_str(), "rev" | "revision" | "rev no") {
-            return None;
+            return false;
         }
         let row = rev.height.max(1.0) * 1.5;
         texts
             .iter()
             .any(|d| words(&d.text).starts_with("desc") && (d.at[1] - rev.at[1]).abs() <= row)
-            .then_some(rev.at)
     })
+}
+
+/// Where a text's letters are, to find the cell it is in: a little right
+/// of its start and up from its baseline.
+fn probe(t: &Label) -> P2 {
+    [t.at[0] + 0.3, t.at[1] + 0.4 * t.height.max(0.5)]
+}
+
+/// The drawing's own columns of the revision table `table` whose header
+/// holds the text `rev` (mitcad#5159): its header row cut by upright lines
+/// into four cells, the first holding `rev` and the second a
+/// `DESCRIPTION`; each column's heading is the texts of its cell, its
+/// width the cell's. The description takes the rest, as the table spans
+/// the block. None when the header has other than four cells.
+fn revision_columns(
+    texts: &[Label],
+    lines: &Lines,
+    table: &Box2,
+    rev: &Label,
+) -> Option<Vec<RevisionColumn>> {
+    let at = probe(rev);
+    // The header row: between the level lines across the table below and
+    // above the `REV` text.
+    let mut bottom = table.lo[1];
+    let mut top = table.hi[1];
+    for h in &lines.horizontal {
+        if h.from - TOL <= at[0] && at[0] <= h.to + TOL && table.holds([at[0], h.at]) {
+            if h.at <= at[1] {
+                bottom = bottom.max(h.at);
+            } else {
+                top = top.min(h.at);
+            }
+        }
+    }
+    // The upright lines across it inside the table.
+    let mut xs: Vec<f64> = lines
+        .vertical
+        .iter()
+        .filter(|v| v.at > table.lo[0] + TOL && v.at < table.hi[0] - TOL)
+        .filter(|v| v.from - TOL <= at[1] && at[1] <= v.to + TOL)
+        .map(|v| v.at)
+        .collect();
+    xs.sort_by(f64::total_cmp);
+    xs.dedup_by(|a, b| (*a - *b).abs() <= TOL);
+    if xs.len() != 3 {
+        return None;
+    }
+    let edges = [table.lo[0], xs[0], xs[1], xs[2], table.hi[0]];
+    let mut cells: Vec<Vec<&Label>> = vec![Vec::new(); 4];
+    for t in texts {
+        let p = probe(t);
+        if p[1] < bottom || p[1] > top || !table.holds(t.at) {
+            continue;
+        }
+        if let Some(i) = (0..4).find(|&i| p[0] >= edges[i] && p[0] < edges[i + 1]) {
+            cells[i].push(t);
+        }
+    }
+    let rev_words = words(&rev.text);
+    if !cells[0].iter().any(|t| words(&t.text) == rev_words)
+        || !cells[1].iter().any(|t| words(&t.text).starts_with("desc"))
+    {
+        return None;
+    }
+    Some(
+        cells
+            .iter_mut()
+            .enumerate()
+            .map(|(i, cell)| {
+                cell.sort_by(|a, b| a.at[0].total_cmp(&b.at[0]));
+                let heading: Vec<&str> = cell.iter().map(|t| t.text.trim()).collect();
+                RevisionColumn {
+                    heading: heading.join(" "),
+                    width: (i != 1).then(|| round(edges[i + 1] - edges[i])),
+                }
+            })
+            .collect(),
+    )
 }
 
 /// The title block's box in the frame's lower right corner.
@@ -890,7 +972,8 @@ fn from_drawing(flat: &Flat, name: &str, id: &str) -> Result<Imported, String> {
     let mut properties = Vec::new();
     let lay = layout(&p, &all_lines, &mut notes)?;
     let frame = lay.frame;
-    let header = revision_header(&p.texts);
+    let header_text = revision_header(&p.texts);
+    let header = header_text.map(|t| t.at);
     let block = if lay.show_frame {
         block_box(&p, &all_lines, &frame, header)
     } else {
@@ -900,9 +983,21 @@ fn from_drawing(flat: &Flat, name: &str, id: &str) -> Result<Imported, String> {
         (Some(b), Some(h)) => revision_rows(&all_lines, &b, h),
         _ => (None, 4),
     };
+    // The drawing's own headings and column widths (mitcad#5159).
+    let columns = match (table, header_text) {
+        (Some(t), Some(rev)) => revision_columns(&p.texts, &all_lines, &t, rev),
+        _ => None,
+    };
     if header.is_some() && table.is_none() {
         notes.push(
             "The drawing's revision table becomes MitCad's own, above the title block.".to_owned(),
+        );
+    } else if table.is_some() && columns.is_none() {
+        notes.push(
+            "The drawing's revision table has no four columns between lines that MitCad reads: \
+             it gets MitCad's columns REV, DESCRIPTION, DATE and BY, which Edit Title Block \
+             changes."
+                .to_owned(),
         );
     }
     let outline = |s: &Seg| lay.sheet.on_outline(s) || (lay.show_frame && frame.on_outline(s));
@@ -1057,7 +1152,10 @@ fn from_drawing(flat: &Flat, name: &str, id: &str) -> Result<Imported, String> {
         margins,
         show_title_block: block.is_some(),
         title_block,
-        revision_table: (header.is_some() && block.is_some()).then_some(RevisionLayout { rows }),
+        revision_table: (header.is_some() && block.is_some()).then(|| RevisionLayout {
+            rows,
+            columns: columns.unwrap_or_default(),
+        }),
         show_frame: lay.show_frame,
         properties: Vec::new(),
     };
@@ -1174,7 +1272,7 @@ mod tests {
         assert_eq!((t.title_block.width, t.title_block.height), (180.0, 40.0));
         assert_eq!(t.projection, Some(Projection::FirstAngle));
         assert_eq!(t.standard, Some(Standard::Iso));
-        assert_eq!(t.revision_table, Some(RevisionLayout { rows: 3 }));
+        assert_eq!(t.revision_table, Some(RevisionLayout::new(3)));
         // The inner lines in the block's coordinates, not its outline.
         assert_eq!(t.title_block.lines.len(), 3, "{:?}", t.title_block.lines);
         assert!(t.title_block.lines.contains(&[0.0, 20.0, 180.0, 20.0]));
@@ -1204,7 +1302,59 @@ mod tests {
             "{notes}"
         );
         assert!(notes.contains("Checked By"), "{notes}");
+        // Its header has no column lines: MitCad's columns, said so.
+        assert!(notes.contains("no four columns between lines"), "{notes}");
         assert!(t.check().is_ok());
+    }
+
+    #[test]
+    fn a_revision_table_keeps_its_own_headings_and_column_lines() {
+        // mitcad#5159: the company's table cut into four columns by
+        // upright lines, its own headings in them.
+        let mut d = company_a3();
+        for x in [245.0, 345.0, 375.0] {
+            line(&mut d, [x, 50.0], [x, 70.0]);
+        }
+        text(&mut d, [347.0, 51.0], 2.5, "DATE");
+        text(&mut d, [377.0, 51.0], 2.5, "APPROVED");
+        let got = import(&dxf_bytes(&d), "Company A3", "company-a3").expect("imported");
+        let table = got
+            .template
+            .revision_table
+            .as_ref()
+            .expect("a revision table");
+        assert_eq!(table.rows, 3);
+        let column = |heading: &str, width: Option<f64>| RevisionColumn {
+            heading: heading.to_owned(),
+            width,
+        };
+        assert_eq!(
+            table.columns,
+            [
+                column("REV", Some(15.0)),
+                column("DESCRIPTION", None),
+                column("DATE", Some(30.0)),
+                column("APPROVED", Some(35.0)),
+            ]
+        );
+        // Drawn as the drawing has them, across the block.
+        assert_eq!(table.widths(180.0), [15.0, 100.0, 30.0, 35.0]);
+        let notes = got.notes.join("\n");
+        assert!(!notes.contains("columns"), "{notes}");
+        // The table's lines and texts are no lines or texts left out.
+        assert!(
+            notes.contains("1 lines, 1 texts and 0 curves outside"),
+            "{notes}"
+        );
+        got.template.check().unwrap();
+
+        // Three cells: MitCad's columns.
+        let mut d = company_a3();
+        for x in [245.0, 345.0] {
+            line(&mut d, [x, 50.0], [x, 70.0]);
+        }
+        let got = import(&dxf_bytes(&d), "Company A3", "company-a3").expect("imported");
+        assert_eq!(got.template.revision_table, Some(RevisionLayout::new(3)));
     }
 
     #[test]

@@ -1103,12 +1103,27 @@ impl<P> SketchDef<P> {
         })
     }
 
+    /// The entity `id`. The entities are kept in the order they were made,
+    /// which is the order of their ids, so it is looked up by halving
+    /// first (mitcad#4966: a drawing inserted from a DXF is tens of
+    /// thousands of entities, and a lookup per entity, as the `sketch`
+    /// query's regions made, went through all of them each time); an
+    /// entity elsewhere (entities in another order) is found by going
+    /// through them. Ids are unique, so what the halving finds is it.
     pub fn entity(&self, id: EntityUid) -> Option<&Entity> {
-        self.entities.iter().find(|e| e.id == id)
+        self.entity_index(id).map(|i| &self.entities[i])
     }
 
     pub fn entity_mut(&mut self, id: EntityUid) -> Option<&mut Entity> {
-        self.entities.iter_mut().find(|e| e.id == id)
+        self.entity_index(id).map(|i| &mut self.entities[i])
+    }
+
+    /// Where the entity `id` is in `entities` ([`Self::entity`]).
+    fn entity_index(&self, id: EntityUid) -> Option<usize> {
+        self.entities
+            .binary_search_by_key(&id, |e| e.id)
+            .ok()
+            .or_else(|| self.entities.iter().position(|e| e.id == id))
     }
 
     /// The first entity id not used yet (points, curves and texts share
@@ -2698,15 +2713,25 @@ impl SketchDef {
         // An inactive dimension's value is checked when it is activated
         // (mitcad#721).
         for d in self.dimensions.iter().filter(|d| self.dimension_applied(d)) {
+            // In plain words for a person, the id for agents; the kind is
+            // no value (mitcad#5071).
             if let Some(id) = d.value {
-                check_range(d.kind.range(), value(id))
-                    .map_err(|e| format!("{} {e}", d.kind.type_name()))?;
+                check_range(d.kind.range(), value(id)).map_err(|e| {
+                    crate::said(
+                        format!("a dimension's value {e}"),
+                        format!("{}: the value {e}", d.id),
+                    )
+                })?;
             }
         }
         for p in &self.patterns {
             for (slot, id) in p.slots().iter().zip(p.values()) {
-                pattern::check_value(slot, value(*id))
-                    .map_err(|e| format!("{} {e}", p.type_name()))?;
+                pattern::check_value(slot, value(*id)).map_err(|e| {
+                    crate::said(
+                        format!("a pattern's value {e}"),
+                        format!("{slot}: the value {e}"),
+                    )
+                })?;
             }
         }
         for o in &self.offsets {

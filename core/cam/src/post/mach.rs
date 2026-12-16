@@ -65,6 +65,11 @@ impl PostProcessor for Mach3 {
         header(out, job);
         Ok(())
     }
+    /// `G53 G0 Z` (the machine's tool change Z) before every change and
+    /// at the end, across first after a change.
+    fn rises_in_machine_coordinates(&self) -> bool {
+        true
+    }
     fn retract_before_first_tool(&self, out: &mut Output, _safe_z: f64) {
         up(out);
     }
@@ -105,6 +110,11 @@ impl PostProcessor for Mach4 {
     fn header(&self, out: &mut Output, job: &Job) -> Result<(), CamError> {
         header(out, job);
         Ok(())
+    }
+    /// `G53 G0 Z` (the machine's tool change Z) before every change and
+    /// at the end, across first after a change.
+    fn rises_in_machine_coordinates(&self) -> bool {
+        true
     }
     fn retract_before_first_tool(&self, out: &mut Output, _safe_z: f64) {
         up(out);

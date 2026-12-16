@@ -534,6 +534,22 @@ if(BUILD_TESTING)
     COMMAND mitcad-cli import-f3d "${exchange}/deviation/Rounding.f3d" --accept-deviations 2,,3)
   set_tests_properties(cli.import_f3d_deviation_refused PROPERTIES FIXTURES_REQUIRED cli_f3d_deviation
     PASS_REGULAR_EXPRESSION "--accept-deviations needs all, none or timeline indices separated by commas")
+  # The timeline replayed up to an item (mitcad#4951): with --last-item 1
+  # the extrusion is replayed and the rounding after it, which
+  # --accept-deviations 2 keeps parametric otherwise, takes the file's
+  # bodies without being tried, the report saying where the import stopped;
+  # anything but a timeline index is refused.
+  add_test(NAME cli.import_f3d_last_item
+    COMMAND mitcad-cli import-f3d "${exchange}/deviation/Rounding.f3d" --dump "${exchange}/deviation/Rounding.dump.json"
+            --accept-deviations 2 --last-item 1)
+  set_tests_properties(cli.import_f3d_last_item PROPERTIES FIXTURES_REQUIRED cli_f3d_deviation
+    PASS_REGULAR_EXPRESSION
+    "Extrude1 +ExtrudeFeature +parametric.*Fillet1 +FilletFeature +fallback.*warning: the import was stopped at Fillet1: it and the modeling items after it took the file's bodies without being replayed"
+    FAIL_REGULAR_EXPRESSION "Fillet1 +FilletFeature +parametric")
+  add_test(NAME cli.import_f3d_last_item_refused
+    COMMAND mitcad-cli import-f3d "${exchange}/deviation/Rounding.f3d" --last-item -1)
+  set_tests_properties(cli.import_f3d_last_item_refused PROPERTIES FIXTURES_REQUIRED cli_f3d_deviation
+    PASS_REGULAR_EXPRESSION "--last-item needs a timeline index \\(0 or more\\)")
   # After an import whose geometry kernel hung (mitcad#82): the exit status
   # of the import (1 when every try hung, 0 when one finished) while the
   # threads the hang watchdog gave up still run, not a crash at exit.
@@ -1157,8 +1173,9 @@ if(BUILD_TESTING)
   # its own), which the test runner spreads over the nodes and slots. Each
   # part's TIMEOUT comes from its own designs' known-good times
   # (f3d_design_part_timeout: its longest design or half their sum,
-  # whichever is longer, a quarter more and 60 s), every one far under the
-  # former 1500 s, so a design that gets slower fails its own part. The row
+  # whichever is longer, half as much more and 60 s, mitcad#5073), every
+  # one far under the former 1500 s, so a design that gets slower fails its
+  # own part, which ends itself just before it and names its designs. The row
   # files and the corpus folders' lab queues are read here for that, and a
   # row file or a lab queue added or changed configures again.
   include("${CMAKE_CURRENT_SOURCE_DIR}/f3d-design-rows.cmake")
@@ -4676,7 +4693,8 @@ endif()
 # file's within the geometric tolerance (mitcad#2921, mitcad#3056): a design
 # of the lab queue found by its content id in MITCAD_F3D_BACKUP or
 # MITCAD_F3D_CORPUS, the items it names parametric, verified, without a
-# retry on the file's exact state and with no base feature after them;
+# retry on the file's exact state and with no base feature after them, the
+# timeline replayed up to the last item its checks read (mitcad#4951);
 # skipped without the design.
 if(BUILD_TESTING)
   add_test(NAME f3d.sweep_carried

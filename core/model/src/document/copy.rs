@@ -2394,4 +2394,66 @@ mod tests {
             "d2 + d7 * 2"
         );
     }
+
+    /// A 3D sketch's Mirror and pattern keep their planes, directions and
+    /// axes as JSON (mitcad#5038): copied with the features they name,
+    /// they name the copies; the sketch's own ids and frame axes stay.
+    #[test]
+    fn copied_3d_sketch_patterns_name_the_copied_references() {
+        use crate::sketch::spatial_pattern::{SpatialPatternKind, SpatialPatternRef};
+        let old: FeatureDef<String> = serde_json::from_value(serde_json::json!({
+            "type": "spatial_sketch",
+            "patterns": [
+                {"id": "k3", "type": "mirror",
+                 "plane": {"reference": {"body": "F2.b0", "face": "F2:a"}},
+                 "originals": ["c1"]},
+                {"id": "k4", "type": "rectangular",
+                 "directions": [
+                     {"along": {"reference": "F3"}, "count": 2, "distance": "d1"},
+                     {"along": {"frame": "z"}, "count": 2, "distance": "d1"}],
+                 "originals": ["p1"]},
+                {"id": "k5", "type": "circular",
+                 "axes": [{"axis": {"reference": {"body": "F2.b0", "edge": "E{F2:a|F3:b}"}},
+                           "count": 3, "angle": "d1"}],
+                 "originals": ["c1"]}
+            ]
+        }))
+        .unwrap();
+        let old = old
+            .map_params(&mut |_, _| Ok::<_, ()>(ParamId::from_raw(1)))
+            .unwrap();
+        let uids = HashMap::from([
+            (FeatureUid(2), FeatureUid(9)),
+            (FeatureUid(3), FeatureUid(10)),
+        ]);
+        let FeatureDef::SpatialSketch(copy) = copy_def(&old, &HashMap::new(), &uids).unwrap()
+        else {
+            panic!("copied a 3D sketch");
+        };
+        let reference = |r: &SpatialPatternRef| match r {
+            SpatialPatternRef::Reference(value) => value.clone(),
+            SpatialPatternRef::Frame(axis) => serde_json::json!({"frame": format!("{axis:?}")}),
+        };
+        let SpatialPatternKind::Mirror { plane } = &copy.patterns[0].kind else {
+            panic!("a mirror");
+        };
+        assert_eq!(
+            reference(plane),
+            serde_json::json!({"body": "F9.b0", "face": "F9:a"})
+        );
+        let SpatialPatternKind::Rectangular { directions } = &copy.patterns[1].kind else {
+            panic!("a rectangular pattern");
+        };
+        assert_eq!(reference(&directions[0].along), serde_json::json!("F10"));
+        assert!(matches!(directions[1].along, SpatialPatternRef::Frame(_)));
+        let SpatialPatternKind::Circular { axes } = &copy.patterns[2].kind else {
+            panic!("a circular pattern");
+        };
+        assert_eq!(
+            reference(&axes[0].axis),
+            serde_json::json!({"body": "F9.b0", "edge": "E{F10:b|F9:a}"})
+        );
+        assert_eq!(copy.patterns[0].id.to_string(), "k3");
+        assert_eq!(copy.patterns[1].originals[0].to_string(), "p1");
+    }
 }

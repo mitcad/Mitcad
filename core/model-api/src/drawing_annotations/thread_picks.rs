@@ -282,6 +282,7 @@ fn thread_pick(s: &Shown, face: FaceName) -> ViewPick {
         extreme: None,
         bend: None,
         crossing: None,
+        along: None,
     }
 }
 

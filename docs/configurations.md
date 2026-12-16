@@ -289,7 +289,12 @@ Each of the following can follow an expression (decision 2):
   an unknown id has today.
 - Suppression that follows an expression recomputes from that feature,
   as `suppress_feature` does. Appearance, material and visibility
-  recompute nothing.
+  recompute nothing: a parameter edit or a configuration switch whose
+  parameters no feature reads (only such bindings, name formulas or forms
+  use them) evaluates no feature, also where features see geometry in
+  saved Positions, and neither do its undo and redo (mitcad#5094,
+  `core/model/src/document/history_reuse.rs`). A parameter that a feature
+  reads still recomputes from the first feature that reads it.
 - Parameters that a binding uses cannot be deleted, renames rewrite the
   binding, and `dependencies` lists them.
 - Bindings are seen at a glance (mitcad#862): a bound browser row's fx

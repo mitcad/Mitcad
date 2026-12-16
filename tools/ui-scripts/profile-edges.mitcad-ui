@@ -1,0 +1,149 @@
+# SPDX-License-Identifier: MIT
+# Body edges as the profile of Extrude and Revolve (mitcad#5020, GitHub
+# #1665) on profile-edges.json: a 60 x 40 x 20 block with a countersunk hole
+# at (30, 20) on its top, the countersink's top circle of radius 6 at z 20
+# (47219.57 mm3).
+#   1. Extrude with its profile cleared and Type Extrude takes the
+#      countersink's top circle, picked in the view; the distance arrow
+#      stands on it. 5 mm typed: the cylinder of the circle previews and OK
+#      adds it: pi 6^2 x 5 = 565.49 mm3 more, without a sketch.
+#   2. Revolve with its profile cleared takes the same circle, its Axis the
+#      block's top edge at x 0: OK adds a torus about the edge (R 30, r 6):
+#      2 pi^2 x 30 x 36 = 21318.35 mm3 more.
+#   3. Extrude with two top edges meeting at a corner: an open chain, the
+#      preview says in words that it makes a surface only, with Surface
+#      Extrude; the command is cancelled.
+#   4. Surface Extrude takes the same two edges: OK adds the surface along
+#      the run (no volume).
+# Run by tools/ui-profile-edges-test.sh (Linux),
+# tools/ui-windows-profile-edges-test.ps1 (Windows) and
+# tools/ui-macos-profile-edges-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The countersink's top circle with Type Extrude.
+mark
+command solid.extrude
+expect-log '^Command Extrude started'
+wait-idle
+mark
+button '.*' clear_profiles
+wait-log '^Extrude Profiles: nothing$'
+wait-log '^Pick edge F2[.]b0/E[{]F2:end[(][^|]*[|]F3:hole0[.]csink[}]' 20
+wait-idle
+mark
+click-pick 'edge F2[.]b0/E[{]F2:end[(][^|]*[|]F3:hole0[.]csink[}]'
+wait-log '^Extrude Profiles: 1 edge [[]edge E[{]F2:end[(]' 20
+wait-idle
+expect-choice-text type '^Extrude$'
+# The distance arrow on the circle (its middle, up the top's normal).
+wait-log '^Manipulator Extrude distance at ' 20
+mark
+type-in '^Panel Extrude input distance at ' '5 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+expect-never 'Panel Extrude error|Preview Extrude: failed'
+screenshot '${MITCAD_TEST_WORK}/extrude-edge-circle.png'
+mark
+button '^OK$'
+wait-log '^Added extrude \([A-Za-z ]+\), distance 5, of edges' 30
+wait-idle
+capture-model-text rim '{"query":"feature","uid":"F4"}' 'def.profile_edges.edges.0'
+capture-model-number cylinder '{"query":"properties"}' total.volume
+expect-less 47783 ${cylinder}
+expect-less ${cylinder} 47787
+
+# 2. The same circle revolved about the block's top edge at x 0.
+mark
+command solid.revolve
+expect-log '^Command Revolve started'
+wait-idle
+mark
+button '.*' clear_profiles
+wait-log '^Revolve Profiles: nothing$'
+wait-log '^Pick edge F2[.]b0/E[{]F2:end[(][^|]*[|]F3:hole0[.]csink[}]' 20
+wait-idle
+mark
+click-pick 'edge F2[.]b0/E[{]F2:end[(][^|]*[|]F3:hole0[.]csink[}]'
+wait-log '^Revolve Profiles: 1 edge [[]edge E[{]F2:end[(]' 20
+wait-idle
+mark
+click-logged '^Panel Revolve input axis at '
+wait-log '^Pick edge F2[.]b0/E[{]F2:end[(][^|]*[|]F2:side[(]c4[[]' 20
+wait-idle
+mark
+click-pick 'edge F2[.]b0/E[{]F2:end[(][^|]*[|]F2:side[(]c4[[]'
+wait-log '^Revolve Axis: 1 edge' 20
+wait-log '^Preview Revolve: ok' 30
+wait-idle
+expect-never 'Panel Revolve error|Preview Revolve: failed'
+screenshot '${MITCAD_TEST_WORK}/revolve-edge-circle.png'
+mark
+button '^OK$'
+wait-log '^Added revolve \(New Body\), full turn, of edges' 30
+wait-idle
+capture-model-number torus '{"query":"properties"}' total.volume
+expect-less 69100 ${torus}
+expect-less ${torus} 69107
+
+# 3. Two top edges, an open chain, with Type Extrude: a surface only.
+# Zoom out so that the right edge stays clear of the command panel.
+wheel 50 50 -3
+wait-idle
+mark
+command solid.extrude
+expect-log '^Command Extrude started'
+wait-idle
+mark
+button '.*' clear_profiles
+wait-log '^Extrude Profiles: nothing$'
+wait-log '^Pick edge F2[.]b0/E[{]F2:end[(][^|]*[|]F2:side[(]c1[[]' 20
+wait-idle
+mark
+click-pick 'edge F2[.]b0/E[{]F2:end[(][^|]*[|]F2:side[(]c1[[]'
+wait-log '^Extrude Profiles: 1 edge [[]edge E[{]F2:end[(]' 20
+wait-idle
+mark
+click-pick 'edge F2[.]b0/E[{]F2:end[(][^|]*[|]F2:side[(]c2[[]'
+wait-log '^Extrude Profiles: 2 edges [[]edge E[{]F2:end[(]' 20
+wait-idle
+mark
+type-in '^Panel Extrude input distance at ' '5 mm'
+wait-log '^Preview Extrude: failed: .*make a surface only: use Surface Extrude' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Extrude cancelled' 20
+wait-idle
+
+# 4. The same two edges with Surface Extrude.
+mark
+command surface.extrude
+expect-log '^Command Surface Extrude started'
+wait-idle
+mark
+button '.*' clear_profiles
+wait-log '^Surface Extrude Profiles: nothing' 30
+wait-log '^Pick edge F2[.]b0/E[{]F2:end[(][^|]*[|]F2:side[(]c1[[]' 20
+wait-idle
+mark
+click-pick 'edge F2[.]b0/E[{]F2:end[(][^|]*[|]F2:side[(]c1[[]'
+wait-log '^Surface Extrude Profiles: 1 edge [[]edge E[{]F2:end[(]' 20
+wait-idle
+mark
+click-pick 'edge F2[.]b0/E[{]F2:end[(][^|]*[|]F2:side[(]c2[[]'
+wait-log '^Surface Extrude Profiles: 2 edges [[]edge E[{]F2:end[(]' 20
+wait-log '^Preview Surface Extrude: ok' 60
+wait-idle
+expect-never 'Panel Surface Extrude error|Preview Surface Extrude: failed'
+screenshot '${MITCAD_TEST_WORK}/surface-extrude-edges.png'
+mark
+button '^OK$'
+wait-log '^Added surface extrude of 2 edges' 30
+wait-idle
+capture-model-number sheet '{"query":"properties"}' total.volume
+expect-less 69100 ${sheet}
+expect-less ${sheet} 69107
+expect-never 'The document was read while a job computes it|OCCT view event failed|Recompute failed|TestDriver: FAIL'

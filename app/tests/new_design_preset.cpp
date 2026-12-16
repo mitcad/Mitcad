@@ -24,6 +24,8 @@
 #include <QFile>
 #include <QIcon>
 #include <QImage>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QMessageBox>
 #include <QPixmap>
 #include <QPushButton>
@@ -141,6 +143,103 @@ void questionTests() {
   CHECK(!answerWith(Press::Escape, false).has_value());
 }
 
+// Own presets (mitcad#4973), in the settings settingTests made its own: the
+// ids and labels, the remembered one, the question offering them, and what a
+// project's design policy offers (soft: every preset, its default the
+// default button, no Remember my choice; enforced: the allowed ones, one of
+// them without the question).
+void ownPresetTests() {
+  const QJsonObject sealed{{QStringLiteral("components"), false}, {QStringLiteral("reference_others"), false}};
+  writeOwnDesignPresets({{QStringLiteral("Sealed parts"), sealed}});
+  CHECK(ownDesignPresets().size() == 1);
+  CHECK((newDesignPresetIds() == QStringList{QStringLiteral("ask"), QStringLiteral("hybrid"),
+                                             QStringLiteral("assembly"), QStringLiteral("part"),
+                                             QStringLiteral("Sealed parts")}));
+  CHECK(isDesignPresetId(QStringLiteral("sealed parts")));
+  CHECK(!isBuiltInDesignPresetId(QStringLiteral("Sealed parts")));
+  CHECK(newDesignPresetLabel(QStringLiteral("Sealed parts")) == QStringLiteral("Sealed parts"));
+  // Remembered by its name, read back after a restart.
+  GeneralSettings general = GeneralSettings::load();
+  general.newDesignPreset = QStringLiteral("Sealed parts");
+  general.save();
+  CHECK(GeneralSettings::load().newDesignPreset == QStringLiteral("Sealed parts"));
+  CHECK(rememberedDesignPreset() == std::optional<QString>(QStringLiteral("Sealed parts")));
+
+  // The question offers it after the built-in ones.
+  bool seen = false;
+  QTimer::singleShot(0, [&seen] {
+    auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+    CHECK(box != nullptr);
+    if (box == nullptr) {
+      return;
+    }
+    seen = true;
+    QPushButton* own = box->findChild<QPushButton*>(QStringLiteral("newDesignPresetOwn"));
+    CHECK(own != nullptr && own->text() == QStringLiteral("Sealed parts"));
+    CHECK(box->buttons().size() == 5);
+    if (own != nullptr) {
+      own->click();
+    }
+  });
+  const std::optional<NewDesignPresetAnswer> answer = askNewDesignPreset(nullptr);
+  CHECK(seen);
+  CHECK(answer && answer->preset == QStringLiteral("Sealed parts"));
+
+  // A project's soft policy: every preset, its default the default button.
+  const auto policyOf = [](const QJsonObject& policy) {
+    return projectDesignPolicyOf(QJsonObject{{QStringLiteral("design_policy"), policy}});
+  };
+  CHECK(!projectDesignPolicyOf(QJsonObject{}).present);
+  QString chosen;
+  const ProjectDesignPolicy soft = policyOf({{QStringLiteral("default"), QStringLiteral("assembly")}});
+  CHECK(soft.present && !soft.enforced);
+  std::optional<NewDesignPresetOffer> offer = projectPresetOffer(soft, &chosen);
+  CHECK(offer.has_value() && chosen.isEmpty());
+  if (offer) {
+    CHECK(offer->presets.size() == 4);
+    CHECK(offer->defaultPreset == QStringLiteral("assembly"));
+    CHECK(!offer->remember);
+    seen = false;
+    QTimer::singleShot(0, [&seen] {
+      auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+      if (box == nullptr) {
+        return;
+      }
+      seen = true;
+      CHECK(box->checkBox() == nullptr);
+      CHECK(box->defaultButton() == box->findChild<QPushButton*>(QStringLiteral("newDesignPresetAssembly")));
+      CHECK(box->informativeText().contains(QStringLiteral("starts new designs as Assembly")));
+      box->defaultButton()->click();
+    });
+    const std::optional<NewDesignPresetAnswer> asked = askNewDesignPreset(nullptr, *offer);
+    CHECK(seen);
+    CHECK(asked && asked->preset == QStringLiteral("assembly") && !asked->remember);
+  }
+  // Enforced with two: only those.
+  const ProjectDesignPolicy two = policyOf({{QStringLiteral("default"), QStringLiteral("part")},
+                                            {QStringLiteral("enforced"), true},
+                                            {QStringLiteral("allowed"),
+                                             QJsonArray{QStringLiteral("part"), QStringLiteral("Sealed parts")}}});
+  offer = projectPresetOffer(two, &chosen);
+  CHECK(offer.has_value());
+  if (offer) {
+    CHECK((offer->presets == QStringList{QStringLiteral("part"), QStringLiteral("Sealed parts")}));
+    CHECK(offer->defaultPreset == QStringLiteral("part"));
+    CHECK(offer->note.contains(QStringLiteral("Component, Sealed parts")));
+  }
+  // Enforced with one: no question.
+  const ProjectDesignPolicy one = policyOf({{QStringLiteral("default"), QStringLiteral("part")},
+                                            {QStringLiteral("enforced"), true}});
+  CHECK(!projectPresetOffer(one, &chosen).has_value());
+  CHECK(chosen == QStringLiteral("part"));
+
+  // Deleted: the remembered name asks again.
+  writeOwnDesignPresets({});
+  CHECK(!isDesignPresetId(QStringLiteral("Sealed parts")));
+  CHECK(!rememberedDesignPreset().has_value());
+  CHECK(GeneralSettings::load().newDesignPreset == QStringLiteral("ask"));
+}
+
 void settingTests() {
   const QSettings::Format format = QSettings::defaultFormat();
   const QString organization = QCoreApplication::organizationName();
@@ -188,6 +287,9 @@ void settingTests() {
   CHECK(!rememberedDesignPreset().has_value());
   qputenv("MITCAD_DESIGN_PRESET", "other");
   CHECK(rememberedDesignPreset() == std::optional<QString>(QStringLiteral("assembly")));
+  qunsetenv("MITCAD_DESIGN_PRESET");
+
+  ownPresetTests();
 
   if (environment.isNull()) {
     qunsetenv("MITCAD_DESIGN_PRESET");

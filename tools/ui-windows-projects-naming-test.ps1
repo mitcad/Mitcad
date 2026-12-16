@@ -58,7 +58,7 @@ $shop = Join-Path $projects 'Shop'
 $bare = Join-Path $work 'remotes\shop.git'
 
 function Invoke-Cli([string[]]$Arguments) {
-  $output = & $Cli @Arguments 2>&1
+  $output = Ui-Run $Cli @Arguments
   if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli $($Arguments -join ' '): $($output -join ' / ')" }
 }
 

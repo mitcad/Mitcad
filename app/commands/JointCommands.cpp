@@ -17,6 +17,7 @@
 #include <initializer_list>
 #include <limits>
 #include <optional>
+#include <utility>
 
 #include <QCoreApplication>
 #include <QJsonArray>
@@ -974,15 +975,18 @@ QVector<InputDef> limitInputs() {
                   .withVisible(has)
            << valueInput(QStringLiteral("min_") + motion, QObject::tr("Minimum"), kind,
                          isTurn(motion) ? QStringLiteral("-180 deg") : QStringLiteral("0 mm"))
+                  .withTooltip(QObject::tr("The smallest value this motion of the joint may reach"))
                   .withVisible(limited)
            << valueInput(QStringLiteral("max_") + motion, QObject::tr("Maximum"), kind,
                          isTurn(motion) ? QStringLiteral("180 deg") : QStringLiteral("100 mm"))
+                  .withTooltip(QObject::tr("The largest value this motion of the joint may reach"))
                   .withVisible(limited)
            << checkInput(rest, QObject::tr("%1 Rest").arg(motionLabel(motion)), false)
                   .withTooltip(QObject::tr("The value the motion is held at unless driven elsewhere"))
                   .withVisible(has)
            << valueInput(QStringLiteral("rest_") + motion, QObject::tr("Rest Value"), kind,
                          isTurn(motion) ? QStringLiteral("0 deg") : QStringLiteral("0 mm"))
+                  .withTooltip(QObject::tr("The value this motion is held at unless driven or dragged"))
                   .withVisible(resting)
            // A drag's release sends the motion back to its rest value
            // (mitcad#2812, the limit's `return_on_release`).
@@ -1369,6 +1373,23 @@ double plainValue(const QString& text, bool turn) {
   return turn && match.captured(2) == QStringLiteral("deg") ? number * kFullTurn / 360.0 : number;
 }
 
+// A joint's definition with `motion` driven to `value`: its position, not
+// where it starts (Play's frames, mitcad#1790; a limit field's preview,
+// mitcad#5096).
+QJsonObject drivenAt(QJsonObject def, const QString& motion, double value) {
+  QJsonObject driven = def.value(QStringLiteral("position")).toObject();
+  driven.insert(motion, value);
+  def.insert(QStringLiteral("position"), driven);
+  QJsonObject start = def.value(kStart).toObject();
+  start.remove(motion);
+  if (start.isEmpty()) {
+    def.remove(kStart);
+  } else {
+    def.insert(kStart, start);
+  }
+  return def;
+}
+
 // The Joint panel's motions: the kind's free motions.
 Choices jointMotionChoices(const CommandState& state) {
   Choices motions;
@@ -1404,21 +1425,45 @@ std::optional<DocumentHost::PanelMotion> jointPanelMotion(const CommandState& st
   const bool limited = state.checked(QStringLiteral("limit_") + motion);
   playRange(panel, limited ? state.value(QStringLiteral("min_") + motion) : std::numeric_limits<double>::quiet_NaN(),
             limited ? state.value(QStringLiteral("max_") + motion) : std::numeric_limits<double>::quiet_NaN());
-  panel.at = [motion](QJsonObject def, double value) {
-    // Driven there: its position, not where it starts.
-    QJsonObject driven = def.value(QStringLiteral("position")).toObject();
-    driven.insert(motion, value);
-    def.insert(QStringLiteral("position"), driven);
-    QJsonObject start = def.value(kStart).toObject();
-    start.remove(motion);
-    if (start.isEmpty()) {
-      def.remove(kStart);
-    } else {
-      def.insert(kStart, start);
-    }
-    return def;
-  };
+  panel.at = [motion](const QJsonObject& def, double value) { return drivenAt(def, motion, value); };
   return panel;
+}
+
+// The preview of a Joint's or As-Built Joint's limit field that has the
+// keyboard (mitcad#5096): its Minimum, Maximum or Rest Value shown as the
+// motion's `position`, as Play's frames are, while the panel shows that
+// field. Nothing moves for a value that is not a number yet, nor while the
+// position the joint keeps is outside the limits: the model's own error
+// then says so, as OK would meet it.
+QJsonObject jointFocusedPreview(const QJsonObject& def, const QString& input, const CommandState& state) {
+  QString motion;
+  QString needs;
+  for (const auto& [prefix, check] : {std::pair{QStringLiteral("min_"), QStringLiteral("limit_")},
+                                      std::pair{QStringLiteral("max_"), QStringLiteral("limit_")},
+                                      std::pair{QStringLiteral("rest_"), QStringLiteral("rest_on_")}}) {
+    if (input.startsWith(prefix)) {
+      motion = input.mid(prefix.size());
+      needs = check + motion;
+      break;
+    }
+  }
+  if (!kMotions.contains(motion) || !motionsIn(state).contains(motion) || !state.checked(needs)) {
+    return def;
+  }
+  const double value = state.value(input);
+  if (!std::isfinite(value)) {
+    return def;
+  }
+  const QJsonValue kept = def.value(QStringLiteral("position")).toObject().value(motion);
+  const double at = kept.isDouble() ? kept.toDouble() : plainValue(kept.toString(), isTurn(motion));
+  if (std::isfinite(at) && state.checked(QStringLiteral("limit_") + motion)) {
+    const double min = state.value(QStringLiteral("min_") + motion);
+    const double max = state.value(QStringLiteral("max_") + motion);
+    if ((std::isfinite(min) && at < min) || (std::isfinite(max) && at > max)) {
+      return def;
+    }
+  }
+  return drivenAt(def, motion, value);
 }
 
 } // namespace
@@ -1546,6 +1591,9 @@ CommandDef jointCommand(const CommandContext& context) {
   };
 
   withAnimate(def, jointPanelMotion);
+  // The moving side at the Minimum, Maximum or Rest Value being edited
+  // (mitcad#5096).
+  def.previewFocused = jointFocusedPreview;
 
   def.describe = [](const CommandState&, const CommandContext& context) {
     return addedJoint(context, QStringLiteral("joint"), QStringLiteral("joint"));
@@ -1929,6 +1977,9 @@ CommandDef asBuiltJointCommand(const CommandContext& context) {
   def.inputs += {hidden(overrideInput(QStringLiteral("origin")))};
   def.addOptions = intoHolder(context);
   def.enabled = [&context] { return occurrenceCount(context) > 1; };
+  // Component A at the Minimum, Maximum or Rest Value being edited, as in
+  // Joint (mitcad#5096).
+  def.previewFocused = jointFocusedPreview;
   // The slider's picked line shows the way it slides (mitcad#3856); without
   // one, the axis Slide Along names (mitcad#4418).
   def.previewMarkersIn = [&context](const QJsonObject&, const CommandState& state) {
@@ -2663,11 +2714,14 @@ CommandDef driveJointCommand(const CommandContext& context) {
             }
             return choices;
           })
+          .withTooltip(QObject::tr("Which of the joint's free motions is driven: a turn or a slide"))
           .withOnChange([](CommandState& state, const CommandContext& model) { takeCurrentValue(state, model); }),
       valueInput(QStringLiteral("angle"), QObject::tr("Angle"), ValueKind::Angle, QStringLiteral("0 deg"))
+          .withTooltip(QObject::tr("The angle the joint's turn goes to: the components follow"))
           .withVisible(turning)
           .withManipulator(driveHandle()),
       valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withTooltip(QObject::tr("The distance the joint's slide goes to: the components follow"))
           .withVisible(sliding)
           .withManipulator(driveHandle()),
   };
@@ -2916,6 +2970,47 @@ std::optional<DocumentHost::PanelMotion> constraintPanelMotion(const CommandStat
     return def;
   };
   return panel;
+}
+
+// The preview of a Constraint Set row's limit field that has the keyboard
+// (mitcad#5096): its Minimum, Maximum or Rest Value as the row's rest
+// value, as Play's frames hold it, while the row has limits. Nothing moves
+// for a value that is not a number yet, nor while the row's own rest value
+// is outside its limits: the model's error then says so, as OK would meet
+// it.
+QJsonObject constraintFocusedPreview(const QJsonObject& def, const QString& input, const CommandState& row) {
+  static const QStringList kFields = {QStringLiteral("min"),       QStringLiteral("max"),
+                                      QStringLiteral("rest"),      QStringLiteral("min_angle"),
+                                      QStringLiteral("max_angle"), QStringLiteral("rest_angle")};
+  const int index = row.rowIndex();
+  QJsonArray rows = def.value(kRows).toArray();
+  if (!kFields.contains(input) || index < 0 || index >= rows.size() || !limited(row)) {
+    return def;
+  }
+  QJsonObject out = rows.at(index).toObject();
+  const bool angle = str(out, "type") == QStringLiteral("angle");
+  if (!out.contains(QStringLiteral("limits")) || angle != input.endsWith(QStringLiteral("_angle"))) {
+    return def;
+  }
+  const double value = row.value(input);
+  if (!std::isfinite(value)) {
+    return def;
+  }
+  if (row.checked(QStringLiteral("rest_on"))) {
+    const double rest = row.value(angle ? QStringLiteral("rest_angle") : QStringLiteral("rest"));
+    const double min = row.value(angle ? QStringLiteral("min_angle") : QStringLiteral("min"));
+    const double max = row.value(angle ? QStringLiteral("max_angle") : QStringLiteral("max"));
+    if (std::isfinite(rest) && ((std::isfinite(min) && rest < min) || (std::isfinite(max) && rest > max))) {
+      return def;
+    }
+  }
+  QJsonObject limits = out.value(QStringLiteral("limits")).toObject();
+  limits.insert(QStringLiteral("rest"), value);
+  out.insert(QStringLiteral("limits"), limits);
+  rows.replace(index, out);
+  QJsonObject shown = def;
+  shown.insert(kRows, rows);
+  return shown;
 }
 
 // "Constraint1: insert placed, moved O2; DOF 1", as the `joints` query has
@@ -3221,12 +3316,16 @@ CommandDef constraintCommand(const CommandContext& context) {
                .withTooltip(QObject::tr("The offset or angle stays between a minimum and a maximum"))
                .withVisible(typeIn(context, {QStringLiteral("align"), QStringLiteral("angle")})),
            valueInput(QStringLiteral("min"), QObject::tr("Minimum"), ValueKind::Length, QStringLiteral("0 mm"))
+               .withTooltip(QObject::tr("The smallest offset the components may move to"))
                .withVisible(lengthLimits),
            valueInput(QStringLiteral("max"), QObject::tr("Maximum"), ValueKind::Length, QStringLiteral("10 mm"))
+               .withTooltip(QObject::tr("The largest offset the components may move to"))
                .withVisible(lengthLimits),
            valueInput(QStringLiteral("min_angle"), QObject::tr("Minimum"), ValueKind::Angle, QStringLiteral("0 deg"))
+               .withTooltip(QObject::tr("The smallest angle the components may turn to"))
                .withVisible(angleLimits),
            valueInput(QStringLiteral("max_angle"), QObject::tr("Maximum"), ValueKind::Angle, QStringLiteral("90 deg"))
+               .withTooltip(QObject::tr("The largest angle the components may turn to"))
                .withVisible(angleLimits),
            checkInput(QStringLiteral("rest_on"), QObject::tr("Rest"), false)
                .withTooltip(QObject::tr("The value it is held at unless dragged"))
@@ -3235,10 +3334,12 @@ CommandDef constraintCommand(const CommandContext& context) {
                         QStringList{QStringLiteral("align"), QStringLiteral("angle")}.contains(rowType(row, context));
                }),
            valueInput(QStringLiteral("rest"), QObject::tr("Rest Value"), ValueKind::Length, QStringLiteral("0 mm"))
+               .withTooltip(QObject::tr("The offset held unless dragged, between the minimum and the maximum"))
                .withVisible([resting, &context](const CommandState& row) {
                  return resting(row) && rowType(row, context) == QStringLiteral("align");
                }),
            valueInput(QStringLiteral("rest_angle"), QObject::tr("Rest Value"), ValueKind::Angle, QStringLiteral("0 deg"))
+               .withTooltip(QObject::tr("The angle held unless dragged, between the minimum and the maximum"))
                .withVisible([resting, &context](const CommandState& row) {
                  return resting(row) && rowType(row, context) == QStringLiteral("angle");
                }),
@@ -3298,6 +3399,9 @@ CommandDef constraintCommand(const CommandContext& context) {
 
   def.describe = [](const CommandState&, const CommandContext& context) { return addedConstraintLine(context); };
   withAnimate(def, constraintPanelMotion);
+  // A row's component at the Minimum, Maximum or Rest Value being edited,
+  // as in Joint (mitcad#5096).
+  def.previewFocused = constraintFocusedPreview;
   return def;
 }
 
@@ -3859,6 +3963,7 @@ CommandDef motionLinkCommand(const CommandContext& context) {
           .withVisible(couplingIs({QStringLiteral("ratio")})),
       profile,
       choiceInput(QStringLiteral("follower"), QObject::tr("Follower"), kFollowers, QStringLiteral("knife"))
+          .withTooltip(QObject::tr("What touches the cam: a knife's point, a roller or a flat face"))
           .withVisible(cam),
   };
   def.inputs += sizeInputs(QStringLiteral("roller"), QObject::tr("Roller Radius"), QStringLiteral("2 mm"),

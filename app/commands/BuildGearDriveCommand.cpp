@@ -502,16 +502,22 @@ CommandDef buildGearDriveCommand(DocumentHost&, const CommandContext&) {
                             {kRack, QStringLiteral("gear-rack")},
                             {kBevel, QStringLiteral("gear-bevel")},
                             {kWorm, QStringLiteral("gear-helical")},
-                            {kCrown, QStringLiteral("gear-bevel")}}),
+                            {kCrown, QStringLiteral("gear-bevel")}})
+          .withTooltip(
+              QObject::tr("Planets round a sun, gears in a row, a rack, two bevel gears, a worm or a crown gear")),
       valueInput(kModule, QObject::tr("Module"), ValueKind::Length, QStringLiteral("2 mm"))
           .withStepMinimum(0.0, true)
-          .withExactDefault(),
+          .withExactDefault()
+          .withTooltip(QObject::tr("The tooth size of every gear: the pitch is pi times it")),
       valueInput(kFaceWidth, QObject::tr("Face Width"), ValueKind::Length, QStringLiteral("10 mm"))
-          .withStepMinimum(0.0, true),
+          .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The gears' width; a worm drive's wheel's, a crown gear's teeth along its radius")),
       // A planetary set.
       valueInput(kSunTeeth, QObject::tr("Sun Teeth"), ValueKind::Unitless, QStringLiteral("18"))
+          .withTooltip(QObject::tr("The sun's teeth; the ring's follow from the sun's and the planets'"))
           .withVisible(planetary),
       valueInput(kPlanetTeeth, QObject::tr("Planet Teeth"), ValueKind::Unitless, QStringLiteral("30"))
+          .withTooltip(QObject::tr("The teeth of each planet"))
           .withVisible(planetary),
       valueInput(kPlanets, QObject::tr("Planets"), ValueKind::Unitless, QStringLiteral("3"))
           .withTooltip(QObject::tr("How many planets, spaced evenly round the sun"))
@@ -529,6 +535,7 @@ CommandDef buildGearDriveCommand(DocumentHost&, const CommandContext&) {
           .withVisible(train),
       // A rack and pinion.
       valueInput(kPinionTeeth, QObject::tr("Pinion Teeth"), ValueKind::Unitless, QStringLiteral("20"))
+          .withTooltip(QObject::tr("The pinion's teeth; a crown drive's pinion has fewer than its crown gear"))
           .withVisible([](const CommandState& s) { return isType(s, kRack) || isType(s, kCrown); }),
       valueInput(kRackTeeth, QObject::tr("Rack Teeth"), ValueKind::Unitless, QString())
           .withTooltip(QObject::tr("Empty: as many as the pinion has"))
@@ -536,16 +543,20 @@ CommandDef buildGearDriveCommand(DocumentHost&, const CommandContext&) {
           .withVisible(rack),
       // A bevel pair.
       valueInput(kFirstTeeth, QObject::tr("First Teeth"), ValueKind::Unitless, QStringLiteral("20"))
+          .withTooltip(QObject::tr("The teeth of the first bevel gear, the one on the placement's axis"))
           .withVisible(bevel),
       valueInput(kSecondTeeth, QObject::tr("Second Teeth"), ValueKind::Unitless, QStringLiteral("30"))
+          .withTooltip(QObject::tr("The teeth of the second bevel gear, which the first meshes with"))
           .withVisible(bevel),
       valueInput(kShaftAngle, QObject::tr("Shaft Angle"), ValueKind::Angle, QStringLiteral("90") + QChar(0x00B0))
+          .withTooltip(QObject::tr("The angle between the two bevel gears' axes"))
           .withVisible(bevel),
       // A worm drive (mitcad#2827): the face width is the wheel's.
       valueInput(kStarts, QObject::tr("Starts"), ValueKind::Unitless, QStringLiteral("1"))
           .withTooltip(QObject::tr("The worm's threads, 1 to 8"))
           .withVisible(worm),
       valueInput(kWheelTeeth, QObject::tr("Wheel Teeth"), ValueKind::Unitless, QStringLiteral("30"))
+          .withTooltip(QObject::tr("The wheel's teeth; the ratio is these over the worm's starts"))
           .withVisible(worm),
       valueInput(kLeadAngle, QObject::tr("Lead Angle"), ValueKind::Angle, QString())
           .withTooltip(QObject::tr("Empty: for a worm 10 modules across"))
@@ -562,6 +573,7 @@ CommandDef buildGearDriveCommand(DocumentHost&, const CommandContext&) {
           .withVisible(crown),
       // The teeth's profile.
       choiceInput(kPressure, QObject::tr("Pressure Angle"), kPressureAngles, QStringLiteral("20"))
+          .withTooltip(QObject::tr("The angle of the tooth flanks, the same for every gear of the drive"))
           .withHeading(QObject::tr("Profile")),
       checkInput(kHelical, QObject::tr("Helical Teeth"), false)
           .withTooltip(QObject::tr("The hands are set so that every mesh works"))
@@ -570,6 +582,7 @@ CommandDef buildGearDriveCommand(DocumentHost&, const CommandContext&) {
           }),
       valueInput(kHelix, QObject::tr("Helix Angle"), ValueKind::Angle, QStringLiteral("20") + QChar(0x00B0))
           .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The angle of the helical teeth to the axis"))
           .withVisible([](const CommandState& s) {
             return !isType(s, kBevel) && !isType(s, kWorm) && !isType(s, kCrown) && s.checked(kHelical);
           }),
@@ -577,7 +590,8 @@ CommandDef buildGearDriveCommand(DocumentHost&, const CommandContext&) {
           .withTooltip(QObject::tr("The worm and the wheel left-handed"))
           .withVisible(worm),
       valueInput(kBacklash, QObject::tr("Backlash"), ValueKind::Length, QStringLiteral("0 mm"))
-          .withStepMinimum(0.0),
+          .withStepMinimum(0.0)
+          .withTooltip(QObject::tr("The play in each mesh: every tooth is thinner by half of it")),
       // Bores: empty for none.
       valueInput(kSunBore, QObject::tr("Sun Bore"), ValueKind::Length, QString())
           .withTooltip(QObject::tr("Empty: no bore"))
@@ -610,6 +624,7 @@ CommandDef buildGearDriveCommand(DocumentHost&, const CommandContext&) {
           .withTooltip(QObject::tr("A closed casing round the gears, a bore at each shaft"))
           .withHeading(QObject::tr("Housing")),
       valueInput(kHousingWall, QObject::tr("Wall Thickness"), ValueKind::Length, QString())
+          .withTooltip(QObject::tr("The casing's wall; empty: twice the module, at least 3 mm"))
           .withAuto(twiceTheModule)
           .withVisible(housed),
       valueInput(kHousingClearance, QObject::tr("Clearance"), ValueKind::Length, QString())

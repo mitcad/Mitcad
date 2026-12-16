@@ -161,13 +161,14 @@ impl<K: Kernel> Importer<'_, K> {
                 // copied, the others placed below it shared (mitcad#4905).
                 if seen.iter().any(|(c, p)| *c == component && *p != path)
                     && let Some(leaf) = path.last().copied()
-                    && let Ok((_, copy)) = match linker.copy_also(&*self.doc, &self.report, None) {
-                        Some(mut also) => {
-                            also.extend(hits.iter().map(|(c, _)| *c));
-                            self.doc.make_unique_sharing(leaf, &also)
+                    && let Ok((_, copy)) =
+                        match linker.copy_also_for_contexts(&*self.doc, &self.report) {
+                            Some(mut also) => {
+                                also.extend(hits.iter().map(|(c, _)| *c));
+                                self.doc.make_unique_sharing(leaf, &also)
+                            }
+                            None => self.doc.make_unique(leaf),
                         }
-                        None => self.doc.make_unique(leaf),
-                    }
                 {
                     if crate::tracing() {
                         eprintln!(
@@ -177,7 +178,7 @@ impl<K: Kernel> Importer<'_, K> {
                             copy.features.len()
                         );
                     }
-                    linker.register_copy(&copy, &mut self.report);
+                    linker.register_copy(&*self.doc, &copy, &mut self.report);
                     // The copy is in the scope of the document it copies
                     // (one placed in a filled component has it already).
                     if let Some(made) = self.doc.assembly().occurrence(leaf).map(|o| o.component) {
@@ -271,25 +272,32 @@ impl<K: Kernel> Importer<'_, K> {
     /// (`links_of` takes the paths of the features' links from it): of the
     /// occurrences at the reference's placement, the one of the body's
     /// component.
+    ///
+    /// A reference the import knows no occurrence of (one named without a
+    /// context) found the body among the bodies of every copy of its
+    /// document: of a component the copies share, it is seen through the
+    /// path no copy made ([`Importer::original_path`], mitcad#5053), the
+    /// one it had before it was shared.
     pub(crate) fn hint_path(&self, fp: &mitcad_dump::Fingerprint, body: BodyUid) {
-        let Some(hits) = fp
+        let owner = self.doc.body_component(body);
+        let path = match fp
             .f3d
             .as_ref()
             .and_then(|f| f.object_id)
             .and_then(|o| self.focus_paths.get(&o))
-        else {
-            return;
+        {
+            Some(hits) => hits
+                .iter()
+                .find(|(c, _)| Some(*c) == owner)
+                .or(hits.first())
+                .map(|(_, path)| path.clone()),
+            None => owner.and_then(|c| self.original_path(c)),
         };
-        let owner = self.doc.body_component(body);
-        let Some((_, path)) = hits
-            .iter()
-            .find(|(c, _)| Some(*c) == owner)
-            .or(hits.first())
-        else {
+        let Some(path) = path else {
             return;
         };
         if let Ok(mut paths) = self.link_paths.lock() {
-            paths.insert(body, path.clone());
+            paths.insert(body, path);
         }
     }
 
@@ -297,6 +305,34 @@ impl<K: Kernel> Importer<'_, K> {
     /// reference of the file ([`Importer::hint_path`]).
     pub(crate) fn hinted_path(&self, body: BodyUid) -> Option<Vec<OccurrenceUid>> {
         self.link_paths.lock().ok()?.get(&body).cloned()
+    }
+
+    /// The occurrence path a body of another document is seen through:
+    /// the one a reference of the file found it in
+    /// ([`Importer::hinted_path`]), else, for a component of another
+    /// document that the copies share, the one no copy made
+    /// ([`Importer::original_path`], mitcad#5053). None where neither
+    /// tells: the users take the component's only path.
+    pub(crate) fn seen_path(&self, body: BodyUid) -> Option<Vec<OccurrenceUid>> {
+        self.hinted_path(body).or_else(|| {
+            self.doc
+                .body_component(body)
+                .and_then(|c| self.original_path(c))
+        })
+    }
+
+    /// Of a component inside the components filled from other documents
+    /// placed on several paths, the one path that no copy of a filled
+    /// component made ([`Linker::original_path`], mitcad#5053): where a
+    /// copy shares it, the path it had before. None for any other
+    /// component, and before the fills or after the replay.
+    pub(crate) fn original_path(&self, component: ComponentUid) -> Option<Vec<OccurrenceUid>> {
+        if !self.doc.in_import_scope(component) {
+            return None;
+        }
+        self.linker
+            .as_ref()?
+            .original_path(self.doc.assembly(), component)
     }
 
     /// Every occurrence path of the design with the component it leads to

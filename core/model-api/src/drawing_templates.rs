@@ -46,8 +46,10 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::ApiError;
+use super::annotations::present;
 use super::prelude::*;
 use mitcad_model::drawing::parameter_text;
+use mitcad_model::drawing::parameter_text::Named;
 use mitcad_model::expr::{DEFAULT_DECIMALS, Dims};
 use mitcad_model::ids::ComponentUid;
 use mitcad_model::internal::fingerprint::Fingerprint;
@@ -57,7 +59,8 @@ use mitcad_model::{Document, SUMMARY_SET};
 use mitcad_model_drawing::compose::TitleInfo;
 use mitcad_model_drawing::def::{Drawing, DrawingSheet};
 use mitcad_model_drawing::template::{
-    self, BlockLayout, Filled, Revision, SheetTemplate, TemplateProperty, next_revision_letter,
+    self, BlockLayout, Filled, Revision, RevisionLayout, SheetTemplate, TemplateProperty,
+    next_revision_letter,
 };
 use mitcad_model_drawing::{DecimalSeparator, Projection, Units, scale_text, today};
 
@@ -118,6 +121,10 @@ pub(super) struct TitleBlockCommand {
     /// as they are when left out.
     #[serde(default)]
     properties: Option<Vec<TemplateProperty>>,
+    /// The template's revision table (mitcad#5159): its rows and columns,
+    /// `null` for none; as it is when left out.
+    #[serde(default, deserialize_with = "present")]
+    revision_table: Option<Option<RevisionLayout>>,
 }
 
 /// The `drawing_templates` query.
@@ -273,9 +280,10 @@ pub(super) trait DrawingTemplatesOps<K: Kernel> {
     /// Stores a sheet's title block as edited on the sheet (mitcad#1625):
     /// in its template's copy, or in a copy of the ISO template's frame
     /// for a sheet of the simple title block; with the template's
-    /// `show_frame` and `show_title_block` when given (mitcad#2325). A
-    /// sheet without a title block is refused unless the command puts it
-    /// back.
+    /// `show_frame` and `show_title_block` when given (mitcad#2325), and
+    /// its revision table when given (mitcad#5159: added, changed or, as
+    /// null, removed). A sheet without a title block is refused unless the
+    /// command puts it back.
     fn edit_drawing_title_block(&mut self, c: TitleBlockCommand) -> Result<Value, ApiError>;
 
     /// What a drawing's text shows for the design's parameter `name`
@@ -286,14 +294,19 @@ pub(super) trait DrawingTemplatesOps<K: Kernel> {
     fn parameter_text(&self, name: &str, separator: DecimalSeparator) -> Option<String>;
 
     /// A note's or a text's words with their parameter references
-    /// (`{param:Name}`) filled in, its other braces as they are; the
-    /// parameters it refers to that the design lacks, each once, go to
-    /// `missing` (their references stay as written). The values filled in
-    /// with the drawing's decimal `separator` (mitcad#4118); the words
-    /// typed around them as typed.
+    /// (`{param:Name}`) filled in; the parameters it refers to that the
+    /// design lacks, each once, go to `missing` (their references stay as
+    /// written). Its other names in braces (mitcad#5049) are `component`'s
+    /// properties as a title block field fills them in (`{Mass}`,
+    /// `{Area}`, `{Volume}` and the other computed values, `{Set/Key}`,
+    /// [`Document::component_property_for_title`]); one that names nothing,
+    /// or nothing to show, stays as written, and so do all of them without
+    /// a `component`. The values filled in with the drawing's decimal
+    /// `separator` (mitcad#4118); the words typed around them as typed.
     fn with_parameters(
         &self,
         text: &str,
+        component: Option<ComponentUid>,
         missing: &mut Vec<String>,
         separator: DecimalSeparator,
     ) -> String;
@@ -525,6 +538,9 @@ impl<K: Kernel> DrawingTemplatesOps<K> for Document<K> {
         if let Some(shown) = c.show_title_block {
             t.show_title_block = shown;
         }
+        if let Some(table) = c.revision_table {
+            t.revision_table = table;
+        }
         if let Some(properties) = c.properties {
             t.properties = properties
                 .into_iter()
@@ -562,15 +578,31 @@ impl<K: Kernel> DrawingTemplatesOps<K> for Document<K> {
     fn with_parameters(
         &self,
         text: &str,
+        component: Option<ComponentUid>,
         missing: &mut Vec<String>,
         separator: DecimalSeparator,
     ) -> String {
-        parameter_text::fill_references(text, &mut |name| {
-            let value = self.parameter_text(name, separator);
-            if value.is_none() && !missing.iter().any(|m| m == name) {
-                missing.push(name.to_owned());
+        // Each property worked out once (a mass measures the bodies).
+        let mut known: Vec<(String, Option<String>)> = Vec::new();
+        parameter_text::fill_names(text, &mut |named| match named {
+            Named::Parameter(name) => {
+                let value = self.parameter_text(name, separator);
+                if value.is_none() && !missing.iter().any(|m| m == name) {
+                    missing.push(name.to_owned());
+                }
+                value
             }
-            value
+            Named::Property(key) => {
+                let component = component?;
+                if let Some((_, v)) = known.iter().find(|(k, _)| k == key) {
+                    return v.clone();
+                }
+                let v = self
+                    .component_property_for_title(component, key, separator)
+                    .filter(|v| !v.trim().is_empty());
+                known.push((key.to_owned(), v.clone()));
+                v
+            }
         })
     }
 
@@ -681,7 +713,16 @@ impl<K: Kernel> DrawingTemplatesLocal<K> for Document<K> {
                 .or_else(|| summary("Author"))
                 .unwrap_or_default(),
             "date" => block.date.clone().unwrap_or_else(today),
-            "scale" => separator.write(&scale_text(c.scale)),
+            // An architectural scale as it was chosen (mitcad#5022).
+            "scale" => sheet
+                .title_scale_view()
+                .and_then(|v| sheet.scale_notation(v.id))
+                .filter(|_| {
+                    sheet
+                        .title_scale_view()
+                        .is_some_and(|v| (sheet.scale(v.id) - c.scale).abs() <= 1e-12 * c.scale)
+                })
+                .unwrap_or_else(|| separator.write(&scale_text(c.scale))),
             "sheet" => format!("{}/{}", c.si + 1, c.drawing.sheets.len()),
             "sheet_number" => (c.si + 1).to_string(),
             "sheets" => c.drawing.sheets.len().to_string(),

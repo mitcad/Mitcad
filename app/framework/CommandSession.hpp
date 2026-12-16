@@ -163,6 +163,10 @@ public:
   // waits until the view has caught up. The default shows it as
   // showSection.
   virtual void showDraggedSection(const QJsonValue& plane) { showSection(plane); }
+  // That drag's handle let go (mitcad#5028), before the panel's answer for
+  // the plane dragged to comes (showSection): from here what still cuts a
+  // plane the drag passed is not shown. The default does nothing.
+  virtual void endSectionDrag() {}
   virtual QJsonValue section() const = 0;
   // Print Analysis (mitcad#620): what an inspection draws over the bodies
   // (Inspection::printOverlay), the panel's own while it is open; an empty
@@ -493,6 +497,14 @@ public:
   // that View › Turntable turns on (OcctViewer::BodiesUpdate::PlaybackPose).
   void resumeAfterPlayback();
   bool suspended() const { return m_suspended; }
+  // The value field whose value the preview shows now (CommandDef::
+  // previewFocused, mitcad#5096): its key while it has the keyboard and
+  // moves the preview, else empty. The panel's Animate stops when it
+  // changes (MainWindow::animationFrame). focusedValue() is the key of the
+  // value field the user gave the keyboard (or typed into), whether it
+  // moves the preview or not (cheap: no build).
+  QString previewFocus() const;
+  const QString& focusedValue() const { return m_focusedValue; }
   // The design changed beside a panel that changes nothing in it
   // (CommandDef::changesNoDesign, mitcad#2281: a download or a dropped file
   // inserted while Measure is open; `why` for the log): the panel checks
@@ -754,6 +766,14 @@ private:
   QSet<QString> m_preselectedInputs;
   void advanceIfFull();
   void selectionChanged(const QString& key);
+  // The pair of selection inputs (first, second) that a Ctrl + click on
+  // `clicked` chains now (CommandDef::ctrlClickChains, mitcad#5069), if
+  // any.
+  std::optional<std::pair<QString, QString>> chainOf(const SelectionItem& clicked) const;
+  // A plain click on empty space (CommandDef::emptyClickClears,
+  // mitcad#5069): every shown selection input emptied, the first one
+  // taking the next click.
+  void clearPicksOnEmptyClick();
   // Asks the host again what the panel offers to activate and shows its
   // button beside the message (mitcad#1634).
   void updateActivationOffer();
@@ -831,6 +851,11 @@ private:
   void runPreview(bool timed = false);
   bool previewReady(QString& message, bool& error) const;
   bool previewReady(const CommandState& state, QString& message, bool& error) const;
+  // What the active input asks for, in the status line's words: the
+  // input's own (InputDef::missingText), else "<command>: select <row>."
+  QString inputPrompt(const InputDef* input) const;
+  // The input's own words (InputDef::missingText), empty without them.
+  QString inputRequest(const InputDef* input) const;
   // The rows a preview leaves out (InputDef::previewCompleteRows,
   // mitcad#1813): the inputs without the rows that wait for a pick, what
   // those rows need (the panel's hint) and which they are ("rows row 2");
@@ -984,8 +1009,10 @@ private:
   bool cycleChoice();
   // A plain key over the view reverses the check or flip whose
   // InputDef::viewKey it is (mitcad#3654); with `probe` only says whether
-  // one would. False when none takes it.
-  bool reverseByKey(int key, bool probe);
+  // one would. False when none takes it. `byPosition`: `key` is the Latin
+  // key at the place of a non-Latin layout's key (mitcad#5001), said in
+  // the log.
+  bool reverseByKey(int key, bool probe, bool byPosition = false);
   int m_applied = 0; // OKs of a command that repeats
   // Picks applied at once (CommandDef::appliesEachPick, mitcad#3836): each
   // pick in the input's order with the answers of the commands it ran.
@@ -1381,6 +1408,14 @@ private:
   void describeParameter(const QString& key, const QString& rename, const QString& text, const QString& shown);
   QString m_pickTarget;       // the value field that takes picked names
   bool m_pickFocused = false; // ... and has the keyboard now
+  // The value field that has the keyboard, for CommandDef::previewFocused
+  // (mitcad#5096): put there by the user (a click, Tab, a step button) or
+  // typed into; empty while none is. setFocusedValue() previews again when
+  // it changes; focusedPreview() is `def` as that field previews it (`def`
+  // itself when it moves nothing).
+  QString m_focusedValue;
+  void setFocusedValue(const QString& key);
+  QJsonObject focusedPreview(const QJsonObject& def) const;
   // The row of each list being edited (InputDef::handlesInEditedRow,
   // mitcad#4639): the row whose field last took the keyboard, or one just
   // added; editedRow() falls back to the last row when none is or it is

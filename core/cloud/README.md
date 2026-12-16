@@ -77,7 +77,12 @@ space a move needs, Download a Copy, Move to MitCad Cloud as a project per
 folder). The stand-in answers as the service v0.7 does (mitcad#2386,
 commands.md "MitCad Cloud: tags in the gallery, the trash and the service
 v0.7"); it still takes a new public project without a licence, which the
-service refuses (`licence_required`). `src/tests/publish.rs` also covers the project card's
+service refuses (`licence_required`). Each test's files go to a folder of
+its own under `build/test-scratch/cloud` (`scratch()` in `src/tests.rs`),
+removed by its guard when the test ends, also when it fails; a test's
+start removes its name's folders older than a day, left by a killed run.
+`MITCAD_KEEP_TEST_SCRATCH=1` keeps a failed test's folder for debugging
+(mitcad#5025, `src/tests/scratch_folders.rs`). `src/tests/publish.rs` also covers the project card's
 details (mitcad#2387): a project's description set, listed, cleared and
 too long, a design's tags set by an Editor and refused on a folder and on
 another file, Publish… starting with the project's description, a draft

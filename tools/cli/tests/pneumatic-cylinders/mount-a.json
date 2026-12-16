@@ -1,0 +1,19 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Place Component puts an ISO 15552 cylinder on a plate by its rear frame (mitcad#4955), run in the library folder where tools/libraries/script_designs.py put the designs, each in the folder of its category (pneumatic-cylinders-library-test.cmake): a plate 200 x 200 x 20 (F1) centred on the origin, the cylinder (bore 32, stroke 100) linked with its options and placed by its rear frame where the click is on the plate's middle. It stands on the plate, its rear face at z = 20, its front face at 20 + 94 + 100 = 214, the rod end's shoulder at 214 + 26 = 240. A rod clevis and a flange for bore 32 beside the plate; the test reads the frames' joint origins from the inserts' answers (--answers) and joins them in mount-b.json.in."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [-100, -100], "length": 200, "width": 200,
+    "height": 20, "operation": "new_body"}},
+  {"cmd": "insert_component", "path": "pneumatic-cylinders/iso15552-cylinder.mitcad",
+   "parameters": {"Bore": "32", "Stroke": "100 mm"}, "name": "Cylinder",
+   "mount": {"frame": "rear", "at": {"occurrence": "", "geometry": {"body": "F1.b0", "face": "F1:top"},
+                                     "point": [0, 0, 20], "toward": [0, 0, 1]}}},
+  {"cmd": "insert_component", "path": "pneumatic-mountings/iso15552-rod-clevis.mitcad", "parameters": {"Bore": "32"},
+   "name": "Rod clevis", "transform": {"translation": [0, 150, 0]}},
+  {"cmd": "insert_component", "path": "pneumatic-mountings/iso15552-flange.mitcad", "parameters": {"Bore": "32"},
+   "name": "Flange", "transform": {"translation": [0, -150, 0]}},
+  {"expect": {"instances": 5}},
+  {"comment": "The rod clevis's frames (mitcad#5108), the clevis only moved by 150 along y: rod on its face on the shoulder, z out of it (-z); pin at the pin's centre CE 40 from that face, z along the pin (+x)."},
+  {"expect": {"query": {"query": "mount_frames", "occurrence": "Rod clevis:1"}, "result": {"frames": [
+    {"name": "rod", "kind": "hole", "frame": {"origin": [0, 150, 0], "z_axis": [0, 0, -1]}},
+    {"name": "pin", "kind": "hole", "joint": "revolute", "frame": {"origin": [0, 150, 40], "z_axis": [1, 0, 0]}}]}}}
+]

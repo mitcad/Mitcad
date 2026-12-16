@@ -713,3 +713,59 @@ fn a_lips_bend_across_a_gap_ends_where_each_angle_clears_the_bisecting_plane() {
     let end = diagonal_end(&outward, 2.5, &mitre, allowance, [10.0, 12.0], true, 0.0);
     assert!(matches!(end, SegmentGeometry::Line { .. }), "{end:?}");
 }
+
+/// A flange on one edge whose wall passes through another feature's wall
+/// (mitcad#5004): the advice names the slot route and the other wall, the
+/// one that is no wall or bend of the flange itself; a face contact and a
+/// pair of the flange's own walls keep the advice of mitcad#2445.
+#[test]
+fn wall_clears_names_the_slot_route() {
+    let refused = "sheet walls SheetFlange1 and SheetFlange3 pass through each other";
+    let text = wall_clears(refused.to_owned(), "SheetFlange3");
+    assert_eq!(
+        FeatureError::from_text(&text).message,
+        "sheet walls SheetFlange1 and SheetFlange3 pass through each other. Flip the flange, \
+         or make it shorter or narrower (its Length or Width), so that its wall clears the \
+         sheet's other walls. Where a tab goes through a slot, cut the slot in SheetFlange1 \
+         before this flange, or draw the slot as a hole in this flange's profile (Edit \
+         Profile)."
+    );
+    // The other wall as the refusal names it, also a further wall or after
+    // the flange's own; a name that only begins as the flange's is another
+    // feature's, and a name may hold " and ".
+    let pair = |a: &str, b: &str| format!("sheet walls {a} and {b} pass through each other");
+    let other = |a: &str, b: &str, own: &str| other_wall(&pair(a, b), own).map(str::to_owned);
+    assert_eq!(
+        other("SheetFlange2 (wall 2)", "SheetFlange3", "SheetFlange3").as_deref(),
+        Some("SheetFlange2 (wall 2)")
+    );
+    assert_eq!(
+        other("SheetFlange3 (bend)", "SheetFlange1", "SheetFlange3").as_deref(),
+        Some("SheetFlange1")
+    );
+    assert_eq!(
+        other("SheetFlange30", "SheetFlange3", "SheetFlange3").as_deref(),
+        Some("SheetFlange30")
+    );
+    assert_eq!(
+        other("Tab and slot", "Lip and tab", "Lip and tab").as_deref(),
+        Some("Tab and slot")
+    );
+    assert_eq!(other("Lip (wall 2)", "Lip", "Lip"), None);
+    assert_eq!(other("Wall1", "Wall2", "Lip"), None);
+    // Without another feature's wall, and for a face contact, as before.
+    let own_walls = wall_clears(pair("Lip (wall 2)", "Lip"), "Lip");
+    assert!(own_walls.ends_with(WALL_CLEARS), "{own_walls}");
+    let touch = "sheet walls SheetFlange1 and SheetFlange3 touch over a face, which a sheet \
+                 body cannot hold: leave a seam gap between them";
+    let touched = wall_clears(touch.to_owned(), "SheetFlange3");
+    assert!(
+        touched.ends_with(WALL_CLEARS) && !touched.contains("slot"),
+        "{touched}"
+    );
+    // Other refusals unchanged.
+    assert_eq!(
+        wall_clears("the wall is too short".to_owned(), "Lip"),
+        "the wall is too short"
+    );
+}

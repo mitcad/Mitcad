@@ -2695,7 +2695,8 @@ impl<P> SpatialSketchDef<P> {
             if !entities.insert(c.id) {
                 return Err(twice(format!("the id {} is used twice", c.id.0)));
             }
-            let what = format!("{} c{}", c.type_name(), c.id.0);
+            // The ids only, no kind as a value (mitcad#5071).
+            let what = format!("c{}", c.id.0);
             for p in c.points() {
                 point(p, &what)?;
             }
@@ -2707,10 +2708,11 @@ impl<P> SpatialSketchDef<P> {
                 return Err(said_at(
                     "a reference curve's source is an edge, a sketch's curve or an Intersection \
                      Curve, not a point or a face",
+                    // What is wanted, without the kind found as a value
+                    // (mitcad#5051).
                     format!(
-                        "{what}: {source} is a {}; a reference curve's source is an edge, a \
-                         sketch's curve or an Intersection Curve",
-                        source.kind_name()
+                        "{what}: {source} is not a curve; a reference curve's source is an edge, \
+                         a sketch's curve or an Intersection Curve"
                     ),
                     source.places(),
                 ));
@@ -2740,7 +2742,7 @@ impl<P> SpatialSketchDef<P> {
         };
         let mut relations = BTreeSet::new();
         for c in &self.constraints {
-            let what = format!("{} ({})", c.id, c.kind.type_name());
+            let what = c.id.to_string();
             if !relations.insert(c.id) {
                 return Err(twice(format!("the id {} is used twice", c.id)));
             }
@@ -2792,9 +2794,8 @@ impl<P> SpatialSketchDef<P> {
                     return Err(said_at(
                         "an On Face relation's source is a face of a body, not a point or a curve",
                         format!(
-                            "{what}: {source} is a {}; an On Face relation's source is a face of \
-                             a body",
-                            source.kind_name()
+                            "{what}: {source} is not a face; an On Face relation's source is a \
+                             face of a body"
                         ),
                         source.places(),
                     ));
@@ -2922,10 +2923,10 @@ impl<P> SpatialSketchDef<P> {
                     }
                 }
                 SpatialConstraintKind::Parallel { a, b } => {
-                    self.check_directions(*a, *b, &what, "parallel")?;
+                    self.check_directions(*a, *b, &what, DirectionRelation::Parallel)?;
                 }
                 SpatialConstraintKind::Perpendicular { a, b } => {
-                    self.check_directions(*a, *b, &what, "perpendicular")?;
+                    self.check_directions(*a, *b, &what, DirectionRelation::Perpendicular)?;
                 }
                 SpatialConstraintKind::Symmetric { a, b, plane } => {
                     if a == b {
@@ -2986,19 +2987,19 @@ impl<P> SpatialSketchDef<P> {
                     }
                 }
                 SpatialConstraintKind::SegmentParallel { segment, to } => {
-                    self.check_segment_to(*segment, *to, true, &what, "parallel")?;
+                    self.check_segment_to(*segment, *to, &what, SegmentRelation::Parallel)?;
                 }
                 SpatialConstraintKind::SegmentPerpendicular { segment, to } => {
-                    self.check_segment_to(*segment, *to, true, &what, "perpendicular")?;
+                    self.check_segment_to(*segment, *to, &what, SegmentRelation::Perpendicular)?;
                 }
                 SpatialConstraintKind::SegmentEqual { segment, to } => {
-                    self.check_segment_to(*segment, *to, false, &what, "equal")?;
+                    self.check_segment_to(*segment, *to, &what, SegmentRelation::Equal)?;
                 }
                 _ => {}
             }
         }
         for d in &self.dimensions {
-            let what = format!("{} ({})", d.id, d.kind.type_name());
+            let what = d.id.to_string();
             if !relations.insert(d.id) {
                 return Err(twice(format!("the id {} is used twice", d.id)));
             }
@@ -3068,7 +3069,7 @@ impl<P> SpatialSketchDef<P> {
                     }
                 }
                 SpatialDimensionKind::Angle { a, b } => {
-                    self.check_directions(*a, *b, &what, "an angle")?;
+                    self.check_directions(*a, *b, &what, DirectionRelation::Angle)?;
                 }
                 SpatialDimensionKind::OffsetAlong { a, b, direction } => {
                     if a == b {
@@ -3092,7 +3093,7 @@ impl<P> SpatialSketchDef<P> {
                     self.check_segment(*segment, &what)?;
                 }
                 SpatialDimensionKind::SegmentAngle { segment, to } => {
-                    self.check_segment_to(*segment, *to, true, &what, "an angle")?;
+                    self.check_segment_to(*segment, *to, &what, SegmentRelation::Angle)?;
                 }
                 _ => {}
             }
@@ -3140,30 +3141,23 @@ impl<P> SpatialSketchDef<P> {
         a: EntityUid,
         b: EntityUid,
         what: &str,
-        relation: &str,
+        relation: DirectionRelation,
     ) -> Result<(), String> {
         let direction = |id: EntityUid| {
             self.curve(id)
                 .filter(|c| c.as_line().is_some() || c.is_round())
         };
         let (Some(ca), Some(cb)) = (direction(a), direction(b)) else {
-            return Err(crate::said(
-                format!("{relation} takes two lines, or a line and an arc or circle (its normal)"),
-                format!(
-                    "{what}: {relation} takes two lines, or a line and an arc or circle (its \
-                     normal)"
-                ),
-            ));
+            let said = relation.takes();
+            return Err(crate::said(said, format!("{what}: {said}")));
         };
         if a == b {
-            return Err(crate::said(
-                format!("{relation} needs two different curves"),
-                format!("{what}: {relation} needs two different curves"),
-            ));
+            let said = relation.same();
+            return Err(crate::said(said, format!("{what}: {said}")));
         }
         if ca.is_plane_bound() && cb.is_plane_bound() {
             return Err(crate::said(
-                format!("{relation} cannot change two normals bound to the sketch's planes"),
+                relation.bound(),
                 format!("{what}: both normals are bound to frame axes"),
             ));
         }
@@ -3196,37 +3190,41 @@ impl<P> SpatialSketchDef<P> {
         &self,
         segment: SegmentRef,
         to: SegmentTo,
-        directions: bool,
         what: &str,
-        relation: &str,
+        relation: SegmentRelation,
     ) -> Result<(), String> {
         self.check_segment(segment, what)?;
         match to {
             SegmentTo::Segment(other) => {
                 self.check_segment(other, what)?;
                 if other == segment {
-                    return Err(crate::said(
-                        format!("{relation} needs two different segments"),
-                        format!("{what}: {relation} needs two different segments"),
-                    ));
+                    let said = relation.same();
+                    return Err(crate::said(said, format!("{what}: {said}")));
                 }
                 Ok(())
             }
             SegmentTo::Curve(id) => {
+                let directions = relation.directions();
                 let fits = self
                     .curve(id)
                     .is_some_and(|c| c.as_line().is_some() || (directions && c.is_round()));
                 if fits {
                     return Ok(());
                 }
-                let wanted = if directions {
-                    "a line, an arc or circle (its normal), or another segment"
-                } else {
-                    "a line or another segment"
-                };
+                // The ids go only to `said`'s detail (mitcad#1644).
+                if directions {
+                    return Err(crate::said(
+                        relation.takes(),
+                        format!(
+                            "{what}: c{} is not a line, an arc or circle (its normal), or \
+                             another segment",
+                            id.0
+                        ),
+                    ));
+                }
                 Err(crate::said(
-                    format!("{relation} takes a control polygon segment with {wanted}"),
-                    format!("{what}: c{} is not {wanted}", id.0),
+                    relation.takes(),
+                    format!("{what}: c{} is not a line or another segment", id.0),
                 ))
             }
         }
@@ -3964,6 +3962,105 @@ fn with_normal(c: &SpatialCurve, normal: [f64; 3]) -> SpatialCurve {
     c
 }
 
+/// A relation between two directions ([`SpatialSystem`]'s
+/// `check_directions`). Each refusal is one whole text per relation
+/// (mitcad#5100): a translation never gets the relation's English word as
+/// a value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DirectionRelation {
+    Parallel,
+    Perpendicular,
+    Angle,
+}
+
+impl DirectionRelation {
+    /// Neither direction is a line, or an arc or circle (its normal).
+    fn takes(self) -> &'static str {
+        match self {
+            Self::Parallel => {
+                "a parallel relation takes two lines, or a line and an arc or circle (its normal)"
+            }
+            Self::Perpendicular => {
+                "a perpendicular relation takes two lines, or a line and an arc or circle (its \
+                 normal)"
+            }
+            Self::Angle => "an angle takes two lines, or a line and an arc or circle (its normal)",
+        }
+    }
+
+    /// Both directions are the same curve.
+    fn same(self) -> &'static str {
+        match self {
+            Self::Parallel => "a parallel relation needs two different curves",
+            Self::Perpendicular => "a perpendicular relation needs two different curves",
+            Self::Angle => "an angle needs two different curves",
+        }
+    }
+
+    /// Both directions are normals bound to the sketch's planes.
+    fn bound(self) -> &'static str {
+        match self {
+            Self::Parallel => {
+                "a parallel relation cannot change two normals bound to the sketch's planes"
+            }
+            Self::Perpendicular => {
+                "a perpendicular relation cannot change two normals bound to the sketch's planes"
+            }
+            Self::Angle => "an angle cannot change two normals bound to the sketch's planes",
+        }
+    }
+}
+
+/// A relation of a control polygon segment (mitcad#4706) with a curve or
+/// another segment ([`SpatialSystem`]'s `check_segment_to`); its refusals
+/// whole texts per relation, as [`DirectionRelation`]'s (mitcad#5100).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SegmentRelation {
+    Parallel,
+    Perpendicular,
+    Equal,
+    Angle,
+}
+
+impl SegmentRelation {
+    /// Whether the relation also takes an arc's or circle's normal: all but
+    /// Equal, which compares lengths.
+    fn directions(self) -> bool {
+        !matches!(self, Self::Equal)
+    }
+
+    /// The segment is related to itself.
+    fn same(self) -> &'static str {
+        match self {
+            Self::Parallel => "a parallel relation needs two different segments",
+            Self::Perpendicular => "a perpendicular relation needs two different segments",
+            Self::Equal => "an equal relation needs two different segments",
+            Self::Angle => "an angle needs two different segments",
+        }
+    }
+
+    /// The other side is none of what the relation takes.
+    fn takes(self) -> &'static str {
+        match self {
+            Self::Parallel => {
+                "a parallel relation takes a control polygon segment with a line, an arc or \
+                 circle (its normal), or another segment"
+            }
+            Self::Perpendicular => {
+                "a perpendicular relation takes a control polygon segment with a line, an arc or \
+                 circle (its normal), or another segment"
+            }
+            Self::Equal => {
+                "an equal relation takes a control polygon segment with a line or another segment"
+            }
+            Self::Angle => {
+                "an angle takes a control polygon segment with a line, an arc or circle (its \
+                 normal), or another segment"
+            }
+        }
+    }
+}
+
 /// Checks a Symmetric or On Plane relation's plane (mitcad#1661): a face
 /// source is a face.
 fn check_plane(plane: &SpatialPlaneRef, what: &str) -> Result<(), String> {
@@ -3971,10 +4068,11 @@ fn check_plane(plane: &SpatialPlaneRef, what: &str) -> Result<(), String> {
         SpatialPlaneRef::Face(source) if !source.is_face() => Err(said_at(
             "the plane of a relation is a frame plane, a construction plane, a planar face or a \
              sketch's plane",
+            // What is wanted, without the kind found as a value
+            // (mitcad#5051).
             format!(
-                "{what}: {source} is a {}; a relation's plane is a frame plane, a construction \
-                 plane, a planar face or a sketch's plane",
-                source.kind_name()
+                "{what}: {source} is not a face; a relation's plane is a frame plane, a \
+                 construction plane, a planar face or a sketch's plane"
             ),
             source.places(),
         )),
@@ -4027,18 +4125,12 @@ fn check_value(id: ConstraintUid, kind: &SpatialDimensionKind, value: f64) -> Re
         SpatialDimensionKind::Offset { .. } | SpatialDimensionKind::OffsetAlong { .. } => false,
     };
     if positive && value <= SPATIAL_MIN_SEGMENT {
-        let name = match kind {
-            SpatialDimensionKind::InPlane { dimension, .. } => dimension.type_name(),
-            _ => kind.type_name(),
-        };
+        // The id names the dimension; its kind is no value (mitcad#5071).
         return Err(crate::said(
             format!(
                 "a dimension's value must be greater than {SPATIAL_MIN_SEGMENT} mm, got {value}"
             ),
-            format!(
-                "{id}: a {} must be greater than {SPATIAL_MIN_SEGMENT} mm, got {value}",
-                name.replace('_', " ")
-            ),
+            format!("{id}: the value must be greater than {SPATIAL_MIN_SEGMENT} mm, got {value}"),
         ));
     }
     Ok(())
@@ -4758,12 +4850,12 @@ impl SpatialModel {
                 original,
                 copy,
                 map,
-                across,
+                along,
             } => SpatialConstraint::Image {
                 a: self.point(original),
                 b: self.point(copy),
                 map,
-                across,
+                along,
             },
             PatternBinding::Radius { original, copy } => SpatialConstraint::Equal(
                 self.solver_curve(original, owner)?,

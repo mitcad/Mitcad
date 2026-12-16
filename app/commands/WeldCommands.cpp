@@ -67,7 +67,9 @@ CommandDef weldCommand(const CommandContext& context) {
   const auto notSpot = [](const CommandState& s) { return weldType(s) != QStringLiteral("spot"); };
   const auto sided = typeIn({QStringLiteral("fillet"), QStringLiteral("groove")});
   def.inputs = {
-      choiceInput(QStringLiteral("type"), QObject::tr("Type"), kWeldTypes, QStringLiteral("fillet")),
+      choiceInput(QStringLiteral("type"), QObject::tr("Type"), kWeldTypes, QStringLiteral("fillet"))
+          .withTooltip(QObject::tr("Fillet: in the corner. Groove: a butt joint's V. Spot: nuggets on a lap. "
+                                   "Stake: through the other")),
       selectionInput(QStringLiteral("body"), QObject::tr("Part"), SelectKind::Body, 1, 1)
           .withTooltip(QObject::tr("The part whose edges are welded: a member's end, a plate's edge"))
           .withoutMeshes(),

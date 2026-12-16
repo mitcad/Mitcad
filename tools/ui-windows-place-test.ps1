@@ -61,7 +61,7 @@ Set-Content -Encoding ascii $earlierJson (@'
 ]
 '@).Replace('RECT', $rect)
 $earlier = Join-Path $work 'earlier.mitcad'
-$output = & $cli run $earlierJson --save $earlier 2>&1
+$output = Ui-Run $cli run $earlierJson --save $earlier
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: $($output -join ' / ')" }
 
 Ui-StartApp 'place' @('--open', $earlier)

@@ -181,6 +181,11 @@ pub(super) struct TestKernel {
     /// time has run, where nothing stopped them, as a rounding the kernel
     /// fails on after seconds (mitcad#4880).
     pub(super) slow_fails: bool,
+    /// The volume (mm³) and area (mm²) of every solid with `bores` before
+    /// its holes, in place of [`BORES_BLOCK`]: a large body, on which a
+    /// tapped hole's widening is below the measures' noise relative to the
+    /// body (mitcad#4898).
+    pub(super) bores_block: Option<(f64, f64)>,
 }
 
 /// The volume (mm³) and area (mm²) of every solid of a [`TestKernel`]
@@ -287,6 +292,33 @@ pub(super) fn busy_call_for(mock: &MockKernel, seconds: f64) -> bool {
 /// limit runs out when the test expects however loaded the machine is.
 pub(super) fn wall_clock() {
     mitcad_model::monitor::wall_pace_for_tests();
+}
+
+/// `value` (a report, or a part of one, as JSON) without the times the
+/// import measured, at any depth: an item's `seconds` (mitcad#4796), its
+/// definitions' part of it, `evaluated_seconds` (mitcad#5048), a
+/// referenced document's `seconds`, and any later `…_seconds`. Two imports
+/// that build the same differ in them by a hundredth of a second now and
+/// then (mitcad#5060); everything else the report says stays to compare.
+pub(super) fn unmeasured(mut value: Value) -> Value {
+    fn strip(value: &mut Value) {
+        match value {
+            Value::Object(fields) => {
+                fields.retain(|key, _| key != "seconds" && !key.ends_with("_seconds"));
+                fields.values_mut().for_each(strip);
+            }
+            Value::Array(values) => values.iter_mut().for_each(strip),
+            _ => {}
+        }
+    }
+    strip(&mut value);
+    value
+}
+
+/// The whole report as its JSON gives it, without the measured times
+/// ([`unmeasured`]).
+pub(super) fn unmeasured_report(report: &DesignReport) -> Value {
+    unmeasured(serde_json::to_value(report).unwrap())
 }
 
 /// Feature numbers left out: `F12` becomes `F`.
@@ -549,7 +581,7 @@ impl Kernel for TestKernel {
         }
         if self.bores {
             // The block less each `[bore <diameter> <depth>]` (mitcad#4835).
-            let (mut volume, mut area) = BORES_BLOCK;
+            let (mut volume, mut area) = self.bores_block.unwrap_or(BORES_BLOCK);
             for mark in shape.history.split("[bore ").skip(1) {
                 let mut numbers = mark.split([' ', ']']).filter_map(|n| n.parse::<f64>().ok());
                 if let (Some(d), Some(depth)) = (numbers.next(), numbers.next()) {
@@ -956,6 +988,7 @@ impl Kernel for TestKernel {
             facing_back: self.facing_back.clone(),
             bores: self.bores,
             slow_fails: self.slow_fails,
+            bores_block: self.bores_block,
         })
     }
 

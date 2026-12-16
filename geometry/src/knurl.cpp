@@ -5,13 +5,16 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
+#include <map>
 #include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -21,9 +24,8 @@
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
-#include <BRepBuilderAPI_MakeVertex.hxx>
-#include <BRepBuilderAPI_Sewing.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepLib.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepTools.hxx>
@@ -42,14 +44,17 @@
 #include <NCollection_Array1.hxx>
 #include <NCollection_Array2.hxx>
 #include <NCollection_HArray1.hxx>
+#include <NCollection_Map.hxx>
 #include <Precision.hxx>
-#include <ShapeAnalysis_FreeBounds.hxx>
 #include <TopAbs.hxx>
 #include <TopExp_Explorer.hxx>
+#include <TopLoc_Location.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
+#include <TopoDS_Iterator.hxx>
 #include <TopoDS_Shell.hxx>
 #include <TopoDS_Solid.hxx>
 #include <TopoDS_Vertex.hxx>
@@ -81,9 +86,16 @@ constexpr double kKnurlPi = 3.14159265358979323846;
 // How near a flank keeps to its screw surface (mm): the rails it is ruled
 // between are interpolated at steps of theta fine enough for this.
 constexpr double kFlankExact = 1.0e-7;
-// The tolerance the faces of the knurled surface are sewn with (mm): far
-// above the flanks' approximation, far below its smallest edges.
-constexpr double kKnurlSewing = 1.0e-5;
+// The tolerance of the knurled surface's edges (mm): far above the flanks'
+// approximation and the curves built on them (1e-6), far below its
+// smallest edges (1e-4); its corners twice that.
+constexpr double kKnurlEdge = 1.0e-5;
+constexpr double kKnurlCorner = 2.0e-5;
+// Corners of the developed band closer than this (mm) are one.
+constexpr double kSameCorner = 1.0e-7;
+// How far beyond the knurl's top (mm) a flat face at an end of the band
+// keeps its other edges for the knurled surface's rim to be set into it.
+constexpr double kClearOfTeeth = 1.0e-4;
 // The most a face of a diagonal knurl turns about the axis (radians): the
 // band is cut across the axis into slabs so that no face winds round its
 // cylinder.
@@ -150,7 +162,7 @@ bool tracing_knurl() {
 // The phases of one face's knurl with MITCAD_TRACE_KNURL set (mitcad#4861):
 // one line on standard error when the face is done (or has failed), each
 // phase with the milliseconds since the one before, "knurl trace:
-// band_found=0.4 pieces=<n> faces_built=... columns_sewn=... total=..."
+// band_found=0.4 pieces=<n> skin_built=... faces=<n> rims=... total=..."
 // (docs/performance.md, "Knurls against a modelled thread").
 class KnurlTrace {
 public:
@@ -437,79 +449,396 @@ occ::handle<Geom_Surface> flank_surface(const Piece& piece, const Band& band, do
   return new Geom_BSplineSurface(poles, low->Knots(), vknots, low->Multiplicities(), vmults, low->Degree(), 1);
 }
 
-// The face of a piece: its corners joined by straight lines in its
-// surface's parameters (theta, z), the face's normal out of the material.
-TopoDS_Face piece_face(const Piece& piece, const Band& band) {
-  std::vector<gp_XY> corners = piece.corners;
-  double theta0 = std::numeric_limits<double>::infinity();
-  double theta1 = -theta0;
-  double z0 = theta0;
-  double z1 = -theta0;
-  for (const gp_XY& p : corners) {
-    theta0 = std::min(theta0, p.X());
-    theta1 = std::max(theta1, p.X());
-    z0 = std::min(z0, p.Y());
-    z1 = std::max(z1, p.Y());
-  }
-  occ::handle<Geom_Surface> surface;
-  if (piece.flat) {
-    // On the cylinder itself: its parameters are (theta, z), its first
-    // period from the face's start.
-    const double turns = std::floor(theta0 / (2.0 * kKnurlPi));
-    for (gp_XY& p : corners) {
-      p.SetX(p.X() - turns * 2.0 * kKnurlPi);
+// Each corner of a piece that lies inside a side of another piece, of this
+// column or of the next one round the axis (2 alpha away), made a corner of
+// that side too: each face then meets its neighbours along whole edges
+// (a flat between sunken points runs along the sides of two flanks).
+void conform(std::vector<Piece>& pieces, const Band& band) {
+  const double two = 2.0 * band.alpha;
+  const double R = band.radius;
+  std::vector<gp_XY> points;
+  for (const Piece& piece : pieces) {
+    for (const gp_XY& p : piece.corners) {
+      points.push_back(p);
+      points.emplace_back(p.X() + two, p.Y());
+      points.emplace_back(p.X() - two, p.Y());
     }
-    surface = new Geom_CylindricalSurface(band.frame, band.radius);
-  } else {
-    if (!(z1 - z0 > 1.0e-9) || !(theta1 - theta0 > 1.0e-12)) {
-      throw std::runtime_error("a flank of the knurl has no width");
+  }
+  for (Piece& piece : pieces) {
+    std::vector<gp_XY> corners;
+    const std::size_t n = piece.corners.size();
+    for (std::size_t i = 0; i < n; ++i) {
+      const gp_XY& p = piece.corners[i];
+      const gp_XY& q = piece.corners[(i + 1) % n];
+      corners.push_back(p);
+      // In mm on the developed face.
+      const double dx = (q.X() - p.X()) * R;
+      const double dy = q.Y() - p.Y();
+      const double length = std::hypot(dx, dy);
+      std::vector<std::pair<double, gp_XY>> inside;
+      for (const gp_XY& s : points) {
+        const double ex = (s.X() - p.X()) * R;
+        const double ey = s.Y() - p.Y();
+        const double along = (ex * dx + ey * dy) / length;
+        if (along < kSameCorner || along > length - kSameCorner ||
+            std::abs(ex * dy - ey * dx) / length > kSameCorner) {
+          continue;
+        }
+        inside.emplace_back(along, s);
+      }
+      std::sort(inside.begin(), inside.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+      double last = 0.0;
+      for (const auto& [along, s] : inside) {
+        if (along - last > kSameCorner) {
+          corners.push_back(s);
+          last = along;
+        }
+      }
     }
-    surface = flank_surface(piece, band, theta0, theta1, z0, z1);
+    piece.corners = std::move(corners);
   }
-  BRep_Builder builder;
-  const std::size_t n = corners.size();
-  std::vector<TopoDS_Vertex> vertices;
-  vertices.reserve(n);
-  for (const gp_XY& p : corners) {
-    vertices.push_back(BRepBuilderAPI_MakeVertex(surface->Value(p.X(), p.Y())).Vertex());
-  }
-  TopoDS_Wire wire;
-  builder.MakeWire(wire);
-  for (std::size_t i = 0; i < n; ++i) {
-    const gp_XY& from = corners[i];
-    const gp_XY along = corners[(i + 1) % n] - from;
-    const occ::handle<Geom2d_Line> line = new Geom2d_Line(gp_Pnt2d(from), gp_Dir2d(along));
-    BRepBuilderAPI_MakeEdge edge(line, surface, vertices[i], vertices[(i + 1) % n], 0.0, along.Modulus());
-    if (!edge.IsDone()) {
-      throw std::runtime_error("an edge of the knurl could not be built");
-    }
-    builder.Add(wire, edge.Edge());
-  }
-  wire.Closed(true);
-  TopoDS_Face face;
-  builder.MakeFace(face, surface, Precision::Confusion());
-  builder.Add(face, wire);
-  BRepLib::BuildCurves3d(face, 1.0e-6, GeomAbs_C1, 14, 30);
-  return face;
 }
 
-// The one shell the shapes sew into.
-TopoDS_Shell sewn(const std::vector<TopoDS_Shape>& parts) {
-  BRepBuilderAPI_Sewing sewing(kKnurlSewing);
-  for (const TopoDS_Shape& part : parts) {
-    sewing.Add(part);
+// The knurled surface of a band: its faces, normals out of the material,
+// sharing their edges, and its rims at both ends of the band.
+struct Skin {
+  std::vector<TopoDS_Face> faces;
+  // The rims at the band's low and high ends in order round the axis, each
+  // edge the other way round from the skin's (as the flat face beside the
+  // skin along the rim runs it).
+  TopoDS_Wire low;
+  TopoDS_Wire high;
+};
+
+// The knurled surface of a band, built without sewing (mitcad#4950): the
+// first column of teeth's faces on surfaces of their own, the other columns
+// the same surfaces and curves placed by turns about the axis. Each edge
+// between two faces is made once and used by both, the edges between two
+// columns too: a corner on a column's right-hand side is the next column's
+// corner on its left-hand side, 2 alpha back in that column's coordinates.
+Skin knurled_skin(const Band& band, KnurlTrace& trace) {
+  std::vector<Piece> pieces = column(band, crossing_shift(band));
+  if (pieces.empty()) {
+    throw std::runtime_error("the knurl has no faces");
   }
-  sewing.Perform();
-  TopoDS_Shell shell;
-  int shells = 0;
-  for (TopExp_Explorer e(sewing.SewedShape(), TopAbs_SHELL); e.More(); e.Next()) {
-    shell = TopoDS::Shell(e.Current());
-    ++shells;
+  conform(pieces, band);
+  trace.count("pieces", pieces.size());
+  const double R = band.radius;
+  const double two = 2.0 * band.alpha;
+  const int teeth = static_cast<int>(std::lround(kKnurlPi / band.alpha));
+  const auto same = [R](const gp_XY& a, const gp_XY& b) {
+    return std::abs(a.X() - b.X()) * R + std::abs(a.Y() - b.Y()) < kSameCorner;
+  };
+
+  // The first column's corners, each once, and each piece's corners by them.
+  std::vector<gp_XY> corners;
+  std::vector<std::vector<int>> at(pieces.size());
+  for (std::size_t i = 0; i < pieces.size(); ++i) {
+    for (const gp_XY& p : pieces[i].corners) {
+      int found = -1;
+      for (std::size_t v = 0; v < corners.size() && found < 0; ++v) {
+        if (same(corners[v], p)) {
+          found = static_cast<int>(v);
+        }
+      }
+      if (found < 0) {
+        found = static_cast<int>(corners.size());
+        corners.push_back(p);
+      }
+      at[i].push_back(found);
+    }
   }
-  if (shells != 1) {
-    throw std::runtime_error("the knurl's faces do not close into one surface");
+  const int count = static_cast<int>(corners.size());
+  // Of a corner on the column's right-hand side, the next column's corner
+  // it is; -1 for the others.
+  std::vector<int> next(corners.size(), -1);
+  for (int v = 0; v < count; ++v) {
+    const gp_XY back(corners[static_cast<std::size_t>(v)].X() - two, corners[static_cast<std::size_t>(v)].Y());
+    for (int w = 0; w < count && next[static_cast<std::size_t>(v)] < 0; ++w) {
+      if (same(corners[static_cast<std::size_t>(w)], back)) {
+        next[static_cast<std::size_t>(v)] = w;
+      }
+    }
   }
-  return shell;
+  // The number round the whole band of corner v of column c.
+  const auto global = [&](int c, int v) {
+    const int partner = next[static_cast<std::size_t>(v)];
+    return partner >= 0 ? ((c + 1) % teeth) * count + partner : c * count + v;
+  };
+
+  // The first column's sides, each once: from its first corner to its
+  // second as the piece it was first met on runs it.
+  struct Side {
+    int from = 0;
+    int to = 0;
+    std::size_t piece = 0;
+  };
+  std::vector<Side> sides;
+  std::map<std::pair<int, int>, int> side_at;
+  std::vector<std::vector<int>> sides_of(pieces.size());
+  for (std::size_t i = 0; i < pieces.size(); ++i) {
+    const std::size_t n = at[i].size();
+    for (std::size_t k = 0; k < n; ++k) {
+      const int a = at[i][k];
+      const int b = at[i][(k + 1) % n];
+      const auto added = side_at.emplace(std::make_pair(std::min(a, b), std::max(a, b)), static_cast<int>(sides.size()));
+      if (added.second) {
+        sides.push_back({a, b, i});
+      }
+      sides_of[i].push_back(added.first->second);
+    }
+  }
+  // Of a side on the column's right-hand side, the next column's side it
+  // is; -1 for the others.
+  std::vector<int> next_side(sides.size(), -1);
+  for (std::size_t s = 0; s < sides.size(); ++s) {
+    const int a = next[static_cast<std::size_t>(sides[s].from)];
+    const int b = next[static_cast<std::size_t>(sides[s].to)];
+    if (a >= 0 && b >= 0) {
+      const auto found = side_at.find(std::make_pair(std::min(a, b), std::max(a, b)));
+      if (found != side_at.end()) {
+        next_side[s] = found->second;
+      }
+    }
+  }
+
+  // Each piece's surface and where its corners lie in the surface's
+  // parameters (theta, z): a flat on the cylinder itself, from its first
+  // period on.
+  std::vector<occ::handle<Geom_Surface>> surfaces(pieces.size());
+  std::vector<double> period(pieces.size(), 0.0);
+  for (std::size_t i = 0; i < pieces.size(); ++i) {
+    const Piece& piece = pieces[i];
+    double theta0 = std::numeric_limits<double>::infinity();
+    double theta1 = -theta0;
+    double z0 = theta0;
+    double z1 = -theta0;
+    for (const gp_XY& p : piece.corners) {
+      theta0 = std::min(theta0, p.X());
+      theta1 = std::max(theta1, p.X());
+      z0 = std::min(z0, p.Y());
+      z1 = std::max(z1, p.Y());
+    }
+    if (piece.flat) {
+      period[i] = std::floor(theta0 / (2.0 * kKnurlPi)) * 2.0 * kKnurlPi;
+      surfaces[i] = new Geom_CylindricalSurface(band.frame, R);
+    } else {
+      if (!(z1 - z0 > 1.0e-9) || !(theta1 - theta0 > 1.0e-12)) {
+        throw std::runtime_error("a flank of the knurl has no width");
+      }
+      surfaces[i] = flank_surface(piece, band, theta0, theta1, z0, z1);
+    }
+  }
+  const auto uv = [&](std::size_t i, int v) {
+    const gp_XY& p = corners[static_cast<std::size_t>(v)];
+    return gp_Pnt2d(p.X() - period[i], p.Y());
+  };
+  const auto radius_at = [&](std::size_t i, int v) {
+    const Piece& piece = pieces[i];
+    const gp_XY& p = corners[static_cast<std::size_t>(v)];
+    return piece.flat ? R : piece.g0 + piece.gt * p.X() + piece.gz * p.Y();
+  };
+
+  BRep_Builder builder;
+  // The first column's curve of a side, on the surface of the piece it was
+  // first met on, in the parameter of its line from its first corner.
+  std::vector<occ::handle<Geom_Curve>> curves(sides.size());
+  std::vector<double> lengths(sides.size(), 0.0);
+  const auto curve_of = [&](std::size_t s) -> const occ::handle<Geom_Curve>& {
+    if (curves[s].IsNull()) {
+      const Side& side = sides[s];
+      const gp_Pnt2d from = uv(side.piece, side.from);
+      const gp_Pnt2d to = uv(side.piece, side.to);
+      lengths[s] = from.Distance(to);
+      TopoDS_Edge edge;
+      builder.MakeEdge(edge);
+      const occ::handle<Geom2d_Curve> line = new Geom2d_Line(from, gp_Dir2d(to.XY() - from.XY()));
+      builder.UpdateEdge(edge, line, surfaces[side.piece], TopLoc_Location(), kKnurlEdge);
+      builder.Range(edge, 0.0, lengths[s]);
+      TopLoc_Location location;
+      double first = 0.0;
+      double last = 0.0;
+      if (BRepLib::BuildCurve3d(edge, 1.0e-6, GeomAbs_C1, 14, 30)) {
+        curves[s] = BRep_Tool::Curve(edge, location, first, last);
+      }
+      if (curves[s].IsNull() || !location.IsIdentity()) {
+        throw std::runtime_error("an edge of the knurl could not be built");
+      }
+    }
+    return curves[s];
+  };
+
+  // Each column's turn about the axis.
+  std::vector<TopLoc_Location> turns(static_cast<std::size_t>(teeth));
+  const gp_Ax1 axis(band.frame.Location(), band.frame.Direction());
+  for (int c = 1; c < teeth; ++c) {
+    gp_Trsf turn;
+    turn.SetRotation(axis, two * c);
+    turns[static_cast<std::size_t>(c)] = TopLoc_Location(turn);
+  }
+  std::vector<TopoDS_Vertex> vertices(static_cast<std::size_t>(teeth) * corners.size());
+  const auto vertex = [&](int c, int v, std::size_t piece) {
+    TopoDS_Vertex& made = vertices[static_cast<std::size_t>(global(c, v))];
+    if (made.IsNull()) {
+      const gp_XY& p = corners[static_cast<std::size_t>(v)];
+      builder.MakeVertex(made, surface_point(band.frame, radius_at(piece, v), p.X() + two * c, p.Y()), kKnurlCorner);
+    }
+    return made;
+  };
+  // An edge made: from its first corner to its second (numbers round the
+  // band), the faces that run it and how many of them run it that way, and
+  // whether it lies on a rim.
+  struct Made {
+    TopoDS_Edge edge;
+    int from = 0;
+    int to = 0;
+    int runs = 0;
+    int forward = 0;
+    bool rim = false;
+  };
+  std::vector<Made> edges;
+  std::unordered_map<std::int64_t, std::size_t> edge_at;
+  // How the skin runs an edge of a rim.
+  struct RimRun {
+    std::size_t edge = 0;
+    bool forward = true;
+    int from = 0;
+    int to = 0;
+  };
+  std::vector<RimRun> rims[2];
+  const auto at_level = [&](int v, double z) { return std::abs(corners[static_cast<std::size_t>(v)].Y() - z) < kSameCorner; };
+  const std::int64_t all = static_cast<std::int64_t>(teeth) * count;
+
+  Skin skin;
+  skin.faces.reserve(static_cast<std::size_t>(teeth) * pieces.size());
+  for (int c = 0; c < teeth; ++c) {
+    const TopLoc_Location& turn = turns[static_cast<std::size_t>(c)];
+    for (std::size_t i = 0; i < pieces.size(); ++i) {
+      TopoDS_Face face;
+      builder.MakeFace(face, surfaces[i], turn, Precision::Confusion());
+      TopoDS_Wire wire;
+      builder.MakeWire(wire);
+      const std::size_t n = at[i].size();
+      for (std::size_t k = 0; k < n; ++k) {
+        const int a = at[i][k];
+        const int b = at[i][(k + 1) % n];
+        const int ga = global(c, a);
+        const int gb = global(c, b);
+        const std::int64_t key = std::min(ga, gb) * all + std::max(ga, gb);
+        auto found = edge_at.find(key);
+        if (found == edge_at.end()) {
+          // The first column's side it is, turned to its column (a side on
+          // the right-hand side is made as the next column's).
+          std::size_t s = static_cast<std::size_t>(sides_of[i][k]);
+          int sc = c;
+          if (next_side[s] >= 0) {
+            s = static_cast<std::size_t>(next_side[s]);
+            sc = (c + 1) % teeth;
+          }
+          const Side& side = sides[s];
+          Made made;
+          builder.MakeEdge(made.edge, curve_of(s), turns[static_cast<std::size_t>(sc)], kKnurlEdge);
+          builder.Range(made.edge, 0.0, lengths[s]);
+          builder.Add(made.edge, vertex(sc, side.from, side.piece).Oriented(TopAbs_FORWARD));
+          builder.Add(made.edge, vertex(sc, side.to, side.piece).Oriented(TopAbs_REVERSED));
+          made.from = global(sc, side.from);
+          made.to = global(sc, side.to);
+          made.rim = (at_level(a, 0.0) && at_level(b, 0.0)) || (at_level(a, band.length) && at_level(b, band.length));
+          found = edge_at.emplace(key, edges.size()).first;
+          edges.push_back(made);
+        }
+        Made& made = edges[found->second];
+        const bool forward = made.from == ga && made.to == gb;
+        if (!forward && !(made.from == gb && made.to == ga)) {
+          throw std::runtime_error("the knurl's faces do not close into one surface");
+        }
+        // The face's curve of the edge: its side's line in the face's
+        // parameters, from the edge's first corner.
+        const gp_Pnt2d start = uv(i, forward ? a : b);
+        const gp_Pnt2d end = uv(i, forward ? b : a);
+        const occ::handle<Geom2d_Curve> line = new Geom2d_Line(start, gp_Dir2d(end.XY() - start.XY()));
+        builder.UpdateEdge(made.edge, line, surfaces[i], turn, kKnurlEdge);
+        builder.Add(wire, forward ? TopoDS_Shape(made.edge) : made.edge.Reversed());
+        ++made.runs;
+        made.forward += forward ? 1 : 0;
+        if (made.rim) {
+          rims[at_level(a, 0.0) ? 0 : 1].push_back({found->second, forward, ga, gb});
+        }
+      }
+      wire.Closed(true);
+      builder.Add(face, wire);
+      skin.faces.push_back(face);
+    }
+  }
+  // Closed but for the rims: every other edge run once each way.
+  for (const Made& made : edges) {
+    if (made.rim ? made.runs != 1 : (made.runs != 2 || made.forward != 1)) {
+      throw std::runtime_error("the knurl's faces do not close into one surface");
+    }
+  }
+  trace.mark("skin_built");
+  trace.count("faces", skin.faces.size());
+
+  // Whether the faces face out of the material: a face's normal against
+  // the radius.
+  bool outward = true;
+  {
+    const TopoDS_Face& sample = skin.faces.front();
+    double u0 = 0.0;
+    double u1 = 0.0;
+    double v0 = 0.0;
+    double v1 = 0.0;
+    BRepTools::UVBounds(sample, u0, u1, v0, v1);
+    const BRepAdaptor_Surface surface(sample, false);
+    gp_Pnt p;
+    gp_Vec du;
+    gp_Vec dv;
+    surface.D1((u0 + u1) / 2.0, (v0 + v1) / 2.0, p, du, dv);
+    gp_Vec radial(band.frame.Location(), p);
+    radial -= gp_Vec(band.frame.Direction()) * radial.Dot(gp_Vec(band.frame.Direction()));
+    outward = du.Crossed(dv).Dot(radial) > 0.0;
+  }
+
+  // A rim: its edges the other way round from the skin's runs, each from
+  // where the skin's run ends to where it starts, in order.
+  const auto rim_wire = [&](const std::vector<RimRun>& runs) {
+    std::unordered_map<int, std::size_t> ending;
+    for (std::size_t r = 0; r < runs.size(); ++r) {
+      if (!ending.emplace(runs[r].to, r).second) {
+        throw std::runtime_error("the knurl's surface does not end in one rim at each end of its band");
+      }
+    }
+    TopoDS_Wire wire;
+    builder.MakeWire(wire);
+    std::vector<bool> taken(runs.size(), false);
+    std::size_t r = 0;
+    for (std::size_t n = 0; n < runs.size(); ++n) {
+      const auto found = ending.find(runs[r].from);
+      if (taken[r] || found == ending.end()) {
+        throw std::runtime_error("the knurl's surface does not end in one rim at each end of its band");
+      }
+      taken[r] = true;
+      const TopoDS_Edge& edge = edges[runs[r].edge].edge;
+      builder.Add(wire, runs[r].forward ? edge.Reversed() : TopoDS_Shape(edge));
+      r = found->second;
+    }
+    if (runs.empty() || r != 0) {
+      throw std::runtime_error("the knurl's surface does not end in one rim at each end of its band");
+    }
+    wire.Closed(true);
+    return wire;
+  };
+  skin.low = rim_wire(rims[0]);
+  skin.high = rim_wire(rims[1]);
+  if (!outward) {
+    for (TopoDS_Face& face : skin.faces) {
+      face.Reverse();
+    }
+    skin.low.Reverse();
+    skin.high.Reverse();
+  }
+  trace.mark("rims");
+  return skin;
 }
 
 // How far along the frame's axis a point lies.
@@ -544,54 +873,12 @@ TopoDS_Face band_end(const TopoDS_Wire& rim, const TopoDS_Edge& circle, const gp
   return maker.Face();
 }
 
-// The knurled band of a face: the ring between the radius `core` and the
-// knurled surface over the band, its faces named after `face`.
-ShapePtr knurled_band(const Band& band, double core, const std::string& feature, const std::string& face,
-                      KnurlTrace& trace) {
-  const double shift = crossing_shift(band);
-  const std::vector<Piece> pieces = column(band, shift);
-  if (pieces.empty()) {
-    throw std::runtime_error("the knurl has no faces");
-  }
-  trace.count("pieces", pieces.size());
-  std::vector<TopoDS_Shape> faces;
-  faces.reserve(pieces.size());
-  for (const Piece& piece : pieces) {
-    faces.push_back(piece_face(piece, band));
-  }
-  trace.mark("faces_built");
-  // One column, then the column turned round the axis.
-  const TopoDS_Shell first = sewn(faces);
-  trace.mark("column_sewn");
-  const int teeth = static_cast<int>(std::lround(kKnurlPi / band.alpha));
-  const gp_Ax1 axis(band.frame.Location(), band.frame.Direction());
-  std::vector<TopoDS_Shape> columns{first};
-  for (int k = 1; k < teeth; ++k) {
-    gp_Trsf turn;
-    turn.SetRotation(axis, 2.0 * band.alpha * k);
-    columns.push_back(BRepBuilderAPI_Transform(first, turn, true).Shape());
-  }
-  trace.mark("columns_turned");
-  const TopoDS_Shell skin = teeth == 1 ? first : sewn(columns);
-  trace.mark("columns_sewn");
-
-  // The skin's rims at both ends of the band.
-  ShapeAnalysis_FreeBounds bounds(skin, 10.0 * kKnurlSewing, false, false);
-  std::vector<std::pair<double, TopoDS_Wire>> rims;
-  for (TopExp_Explorer w(bounds.GetClosedWires(), TopAbs_WIRE); w.More(); w.Next()) {
-    const TopoDS_Wire wire = TopoDS::Wire(w.Current());
-    TopExp_Explorer v(wire, TopAbs_VERTEX);
-    if (!v.More()) {
-      continue;
-    }
-    rims.emplace_back(height_of(band.frame, BRep_Tool::Pnt(TopoDS::Vertex(v.Current()))), wire);
-  }
-  if (rims.size() != 2) {
-    throw std::runtime_error("the knurl's surface does not end in one rim at each end of its band");
-  }
-  std::sort(rims.begin(), rims.end(), [](const auto& p, const auto& q) { return p.first < q.first; });
-  trace.mark("rims");
-
+// The knurled band of a face alone, the ring between the radius `core` and
+// the knurled skin closed by flat ends: the panel's preview, and the tool
+// the glued join puts into the body. With `named` its faces are named
+// after `face` (the glued join carries the names into the body).
+ShapePtr band_solid(const Band& band, double core, const Skin& skin, bool named, const std::string& feature,
+                    const std::string& face) {
   // The core's side and its circles at both ends.
   const gp_Ax2 placement(band.frame.Location(), band.frame.Direction(), band.frame.XDirection());
   const TopoDS_Shape cylinder = BRepPrimAPI_MakeCylinder(placement, core, band.length).Shape();
@@ -620,72 +907,242 @@ ShapePtr knurled_band(const Band& band, double core, const std::string& feature,
   }
   const gp_Dir up = band.frame.Direction();
   const gp_Pnt top = band.frame.Location().Translated(gp_Vec(up) * band.length);
-  const TopoDS_Face low_end = band_end(rims.front().second, low_circle, band.frame.Location(), up.Reversed(),
+  // The skin's rims run against the clock seen from each end's normal, out
+  // of the material: the ends' outer edges.
+  const TopoDS_Face low_end = band_end(skin.low, low_circle, band.frame.Location(), up.Reversed(),
                                        band.frame.XDirection());
-  const TopoDS_Face high_end = band_end(rims.back().second, high_circle, top, up, band.frame.XDirection());
-  trace.mark("ends");
+  const TopoDS_Face high_end = band_end(skin.high, high_circle, top, up, band.frame.XDirection());
 
-  // Whether the skin's faces face out of the material: a face's normal
-  // against the radius.
-  bool outward = true;
-  {
-    TopExp_Explorer f(skin, TopAbs_FACE);
-    const TopoDS_Face sample = TopoDS::Face(f.Current());
-    double u0 = 0.0;
-    double u1 = 0.0;
-    double v0 = 0.0;
-    double v1 = 0.0;
-    BRepTools::UVBounds(sample, u0, u1, v0, v1);
-    const BRepAdaptor_Surface surface(sample, false);
-    gp_Pnt p;
-    gp_Vec du;
-    gp_Vec dv;
-    surface.D1((u0 + u1) / 2.0, (v0 + v1) / 2.0, p, du, dv);
-    gp_Vec normal = du.Crossed(dv);
-    if (sample.Orientation() == TopAbs_REVERSED) {
-      normal.Reverse();
-    }
-    gp_Vec radial(band.frame.Location(), p);
-    radial -= gp_Vec(up) * radial.Dot(gp_Vec(up));
-    outward = normal.Dot(radial) > 0.0;
-  }
-
+  // Oriented as built: the skin's faces and the ends face out of the
+  // material, the core's side faces the axis (out of the ring).
   BRep_Builder builder;
   TopoDS_Shell shell;
   builder.MakeShell(shell);
-  std::vector<Shape::NamedFace> named;
+  std::vector<Shape::NamedFace> names;
   const std::string knurl = face_name(feature, "knurl", face);
-  int k = 0;
-  for (TopExp_Explorer f(skin, TopAbs_FACE); f.More(); f.Next()) {
-    const TopoDS_Shape oriented = outward ? f.Current() : f.Current().Reversed();
-    builder.Add(shell, oriented);
-    named.push_back({oriented, {knurl + '#' + std::to_string(k++)}});
+  for (std::size_t k = 0; k < skin.faces.size(); ++k) {
+    builder.Add(shell, skin.faces[k]);
+    if (named) {
+      names.push_back({skin.faces[k], {knurl + '#' + std::to_string(k)}});
+    }
   }
   builder.Add(shell, low_end);
   builder.Add(shell, high_end);
-  // The core's side faces the axis: out of the ring.
   builder.Add(shell, side.Reversed());
-  named.push_back({low_end, {face_name(feature, "knurl_cap_low", face)}});
-  named.push_back({high_end, {face_name(feature, "knurl_cap_high", face)}});
-  named.push_back({side, {face_name(feature, "knurl_core", face)}});
+  if (named) {
+    names.push_back({low_end, {face_name(feature, "knurl_cap_low", face)}});
+    names.push_back({high_end, {face_name(feature, "knurl_cap_high", face)}});
+    names.push_back({side, {face_name(feature, "knurl_core", face)}});
+  }
   shell.Closed(true);
   TopoDS_Solid solid;
   builder.MakeSolid(solid);
   builder.Add(solid, shell);
-  BRepLib::OrientClosedSolid(solid);
-  trace.mark("oriented");
-  trace.count("faces", named.size());
-  ShapePtr made = std::make_shared<Shape>(solid, named);
-  trace.mark("band_named");
-  // Measured once on the band (query.cpp's mass_properties keeps it): the
-  // glued join's check of the volumes added up and the preview's queries
-  // find it there instead of integrating the band's thousands of faces
-  // again (mitcad#4861: the integral took about a second each time).
-  if (!(volume(*made) > 0.0)) {
-    throw std::runtime_error("the knurl's band does not close into a solid");
+  return std::make_shared<Shape>(solid, names);
+}
+
+// How near the band's axis a shape comes (mm).
+double nearest_to_axis(const TopoDS_Shape& shape, const Band& band) {
+  const gp_Vec up(band.frame.Direction());
+  const double reach = band.length + band.radius + 1.0;
+  const TopoDS_Edge axis = BRepBuilderAPI_MakeEdge(band.frame.Location().Translated(up * -reach),
+                                                   band.frame.Location().Translated(up * (band.length + reach)))
+                               .Edge();
+  BRepExtrema_DistShapeShape distance(shape, axis);
+  return distance.IsDone() ? distance.Value() : 0.0;
+}
+
+using ShapeSet = NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>;
+
+// The knurled body built at once (mitcad#4950): `piece`, the cut's piece
+// at the band, without its faces on the core's cylinder, its flat face at
+// each end of the band with the skin's rim in the place of the core's
+// circle, and the skin. The rims are the edges the skin and those faces
+// share, so nothing is glued, merged or checked again. The faces keep
+// their names; the skin's are knurl(<face>)#<k>.
+//
+// None when the band's ends do not meet the piece that way: when the
+// core's circle at an end is not the edge of one flat face across the axis,
+// or the face looks into the band and its other edges come within reach
+// of the knurl's top (the face's cylinder going on past the band: the
+// teeth's tops would meet it along its edge). The glued join builds those.
+std::optional<ShapePtr> knurled_piece(const Shape& piece, const Band& band, double core, const Skin& skin,
+                                      const std::string& knurl) {
+  TopoDS_Shape solid;
+  int solids = 0;
+  for (TopExp_Explorer s(piece.occt(), TopAbs_SOLID); s.More(); s.Next()) {
+    solid = s.Current();
+    ++solids;
   }
-  trace.mark("band_volume");
-  return made;
+  if (solids != 1) {
+    return std::nullopt;
+  }
+  const gp_Dir up = band.frame.Direction();
+  const gp_Ax1 axis(band.frame.Location(), up);
+  const double slack = 1.0e-6 * std::max(1.0, band.length);
+  const auto height_in_band = [&](const TopoDS_Shape& shape) {
+    for (TopExp_Explorer v(shape, TopAbs_VERTEX); v.More(); v.Next()) {
+      const double h = height_of(band.frame, BRep_Tool::Pnt(TopoDS::Vertex(v.Current())));
+      if (h < -slack || h > band.length + slack) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  // The faces on the core's cylinder, their edges and the shell they lie in.
+  ShapeSet core_faces;
+  ShapeSet core_edges;
+  TopoDS_Shape outer;
+  std::vector<TopoDS_Shape> shells;
+  for (TopoDS_Iterator s(solid); s.More(); s.Next()) {
+    if (s.Value().ShapeType() != TopAbs_SHELL) {
+      return std::nullopt;
+    }
+    shells.push_back(s.Value());
+    for (TopExp_Explorer f(s.Value(), TopAbs_FACE); f.More(); f.Next()) {
+      const TopoDS_Face& face = TopoDS::Face(f.Current());
+      const BRepAdaptor_Surface surface(face, false);
+      if (surface.GetType() != GeomAbs_Cylinder ||
+          std::abs(surface.Cylinder().Radius() - core) > 1.0e-6 * std::max(1.0, core) ||
+          !surface.Cylinder().Axis().IsCoaxial(axis, 1.0e-9, 1.0e-6) || !height_in_band(face)) {
+        continue;
+      }
+      if (!outer.IsNull() && !outer.IsSame(s.Value())) {
+        return std::nullopt;
+      }
+      outer = s.Value();
+      core_faces.Add(face);
+      for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+        core_edges.Add(e.Current());
+      }
+    }
+  }
+  if (outer.IsNull()) {
+    return std::nullopt;
+  }
+
+  // The flat faces across the axis at the band's low and high ends that the
+  // core's circles bound.
+  TopoDS_Face ends[2];
+  for (TopExp_Explorer f(outer, TopAbs_FACE); f.More(); f.Next()) {
+    const TopoDS_Face& face = TopoDS::Face(f.Current());
+    if (core_faces.Contains(face)) {
+      continue;
+    }
+    bool bounded = false;
+    for (TopExp_Explorer e(face, TopAbs_EDGE); e.More() && !bounded; e.Next()) {
+      bounded = core_edges.Contains(e.Current());
+    }
+    if (!bounded) {
+      continue;
+    }
+    const BRepAdaptor_Surface surface(face, false);
+    if (surface.GetType() != GeomAbs_Plane || !surface.Plane().Axis().Direction().IsParallel(up, 1.0e-9)) {
+      return std::nullopt;
+    }
+    const double h = height_of(band.frame, surface.Plane().Location());
+    const int end = std::abs(h) <= slack ? 0 : std::abs(h - band.length) <= slack ? 1 : -1;
+    if (end < 0 || !ends[end].IsNull()) {
+      return std::nullopt;
+    }
+    ends[end] = face;
+  }
+  if (ends[0].IsNull() || ends[1].IsNull()) {
+    return std::nullopt;
+  }
+
+  // Each end face with the skin's rim for the core's circle. A face that
+  // looks into the band (the body goes on past it) keeps the rim as a hole
+  // and must keep its other edges clear of the teeth; one that looks away
+  // (the body ends with the band) has the rim round it. The rim runs the
+  // way the skin's material asks, which is the core's circle's way in both.
+  BRep_Builder builder;
+  TopoDS_Face renewed[2];
+  for (int end = 0; end < 2; ++end) {
+    const TopoDS_Face& face = ends[end];
+    const BRepAdaptor_Surface surface(face, false);
+    gp_Dir normal = surface.Plane().Axis().Direction();
+    if (face.Orientation() == TopAbs_REVERSED) {
+      normal.Reverse();
+    }
+    const bool into_band = (normal.Dot(up) > 0.0) == (end == 0);
+    renewed[end] = TopoDS::Face(face.EmptyCopied());
+    int circles = 0;
+    for (TopoDS_Iterator w(face); w.More(); w.Next()) {
+      const TopoDS_Shape& wire = w.Value();
+      if (wire.ShapeType() != TopAbs_WIRE) {
+        return std::nullopt;
+      }
+      int on_core = 0;
+      int others = 0;
+      for (TopExp_Explorer e(wire, TopAbs_EDGE); e.More(); e.Next()) {
+        if (core_edges.Contains(e.Current())) {
+          ++on_core;
+        } else {
+          ++others;
+        }
+      }
+      if (on_core > 0 && others > 0) {
+        return std::nullopt;
+      }
+      if (on_core > 0) {
+        ++circles;
+        continue;
+      }
+      if (into_band && !(nearest_to_axis(wire, band) > band.radius + kClearOfTeeth)) {
+        return std::nullopt;
+      }
+      builder.Add(renewed[end], wire);
+    }
+    if (circles != 1) {
+      return std::nullopt;
+    }
+    builder.Add(renewed[end], end == 0 ? skin.low : skin.high);
+  }
+
+  // The new outer shell, the piece's other shells (voids) as they were.
+  TopoDS_Shell shell;
+  builder.MakeShell(shell);
+  std::vector<Shape::NamedFace> names;
+  for (TopExp_Explorer f(outer, TopAbs_FACE); f.More(); f.Next()) {
+    const TopoDS_Shape& face = f.Current();
+    if (core_faces.Contains(face)) {
+      continue;
+    }
+    TopoDS_Shape kept = face;
+    for (int end = 0; end < 2; ++end) {
+      if (face.IsSame(ends[end])) {
+        kept = renewed[end];
+      }
+    }
+    builder.Add(shell, kept);
+    const NameList& face_names = piece.names_of_face(face);
+    if (!face_names.empty()) {
+      names.push_back({kept, face_names});
+    }
+  }
+  for (std::size_t k = 0; k < skin.faces.size(); ++k) {
+    builder.Add(shell, skin.faces[k]);
+    names.push_back({skin.faces[k], {knurl + '#' + std::to_string(k)}});
+  }
+  shell.Closed(true);
+  TopoDS_Solid made;
+  builder.MakeSolid(made);
+  builder.Add(made, shell);
+  for (const TopoDS_Shape& other : shells) {
+    if (other.IsSame(outer)) {
+      continue;
+    }
+    builder.Add(made, other);
+    for (TopExp_Explorer f(other, TopAbs_FACE); f.More(); f.Next()) {
+      const NameList& face_names = piece.names_of_face(f.Current());
+      if (!face_names.empty()) {
+        names.push_back({f.Current(), face_names});
+      }
+    }
+  }
+  return std::make_shared<Shape>(made, names);
 }
 
 // The ring the band's material is cut out of the body with: between the
@@ -880,7 +1337,7 @@ Knurled knurl(const Shape& body, const KnurlSpec& spec) {
                                                "face " + asked.face + " is too thin for the knurl"));
       }
       trace.mark("band_found");
-      const ShapePtr knurled = knurled_band(band, core, spec.feature, asked.face, trace);
+      const Skin skin = knurled_skin(band, trace);
       const ShapePtr ring = band_ring(band, core, band.radius + std::max(band.depth, 0.5), spec.feature, asked.face);
       trace.mark("ring");
       const BooleanResult cut = boolean(BooleanOp::Cut, {current.get()}, *ring);
@@ -900,37 +1357,64 @@ Knurled knurl(const Shape& body, const KnurlSpec& spec) {
             "the material under face " + asked.face + " is not whole all round the knurl's band"));
       }
       trace.mark("ring_cut_checked");
-      // The knurled band glued in the ring's place.
+      // The cut's pieces at the band (the knurled surface's reach).
       Bnd_Box reach;
-      BRepBndLib::Add(knurled->occt(), reach);
+      BRepBndLib::Add(BRepPrimAPI_MakeCylinder(gp_Ax2(band.frame.Location(), band.frame.Direction(),
+                                                      band.frame.XDirection()),
+                                               band.radius, band.length)
+                          .Shape(),
+                      reach);
       reach.Enlarge(1.0e-4);
-      ShapePtr joined = knurled;
-      bool glued = false;
       std::vector<ShapePtr> parts;
+      std::vector<ShapePtr> touching;
       for (const BooleanPiece& piece : cut.pieces) {
         Bnd_Box box;
         BRepBndLib::Add(piece.shape->occt(), box);
-        if (box.IsOut(reach)) {
-          parts.push_back(piece.shape);
-          continue;
-        }
-        // The band lies in the ring the cut emptied (its volume checked
-        // above): the two hold no material in common, so the join need not
-        // search for any (mitcad#4861); the volumes must still add up.
-        const std::optional<BooleanResult> join = glued_join(*piece.shape, *joined, true);
-        if (!join || join->pieces.size() != 1) {
-          throw std::runtime_error(face_error(asked.face, "the knurled band could not be joined to the body",
-                                              "the knurled band of face " + asked.face +
-                                                  " could not be joined to the body"));
-        }
-        joined = join->pieces.front().shape;
-        glued = true;
+        (box.IsOut(reach) ? parts : touching).push_back(piece.shape);
       }
-      if (!glued) {
+      if (touching.empty()) {
         throw std::runtime_error("the knurled band does not touch the body");
       }
-      trace.mark("joined");
-      parts.push_back(joined);
+      // The knurled body built at once where the band's ends meet flat
+      // faces (mitcad#4950); else the knurled band glued in the ring's
+      // place.
+      std::optional<ShapePtr> direct;
+      if (touching.size() == 1) {
+        direct = knurled_piece(*touching.front(), band, core, skin, face_name(spec.feature, "knurl", asked.face));
+      }
+      ShapePtr knurled;
+      if (direct) {
+        trace.mark("assembled");
+        parts.push_back(*direct);
+        knurled = band_solid(band, core, skin, false, spec.feature, asked.face);
+        trace.mark("band");
+      } else {
+        knurled = band_solid(band, core, skin, true, spec.feature, asked.face);
+        trace.mark("band");
+        // Measured once on the band (query.cpp's mass_properties keeps it):
+        // the glued join's check of the volumes added up finds it there
+        // instead of integrating the band's thousands of faces again
+        // (mitcad#4861).
+        if (!(volume(*knurled) > 0.0)) {
+          throw std::runtime_error("the knurl's band does not close into a solid");
+        }
+        trace.mark("band_volume");
+        ShapePtr joined = knurled;
+        for (const ShapePtr& piece : touching) {
+          // The band lies in the ring the cut emptied (its volume checked
+          // above): the two hold no material in common, so the join need
+          // not search for any (mitcad#4861); the volumes must still add up.
+          const std::optional<BooleanResult> join = glued_join(*piece, *joined, true);
+          if (!join || join->pieces.size() != 1) {
+            throw std::runtime_error(face_error(asked.face, "the knurled band could not be joined to the body",
+                                                "the knurled band of face " + asked.face +
+                                                    " could not be joined to the body"));
+          }
+          joined = join->pieces.front().shape;
+        }
+        trace.mark("joined");
+        parts.push_back(joined);
+      }
       current = whole(parts);
       bands.push_back(knurled);
       trace.mark("whole");

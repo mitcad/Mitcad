@@ -1,0 +1,237 @@
+# SPDX-License-Identifier: MIT
+# Hiding and showing the bodies of an imported assembly whose items are
+# renamed (mitcad#4110, GitHub mitcad/Mitcad#1430), from the History list's
+# light bulbs, on the reported design of the private test files (eight
+# imported features in nested components, each with one body; opened by
+# tools/ui-hide-renamed-bodies-reported-test.sh and
+# tools/ui-windows-hide-renamed-bodies-reported-test.ps1):
+#   0. The eight imported features renamed, with letters beyond ASCII and
+#      parentheses in their names.
+#   1. Preferences › Display › Timeline: History list.
+#   2. Each feature's eye hides its body, one after another, and then shows
+#      it again: the log names each feature as it is named. The name was
+#      once read after the eye's own refresh had replaced the snapshot it
+#      came from; on Windows the freed text's length made QString::arg
+#      throw std::bad_alloc, and the application ended at the first eye.
+#   3. Two more rounds of hiding and showing every body: the process's
+#      memory stays within 200 MB of what it was after the first round.
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+wait-idle
+sleep 300
+
+# 0. The features renamed (one undo step each, as the timeline's Rename).
+model-command '{"cmd":"rename_feature","uid":"F1","name":"Floor (steps and wall) š"}'
+model-command '{"cmd":"rename_feature","uid":"F2","name":"Top slab đ"}'
+model-command '{"cmd":"rename_feature","uid":"F3","name":"Lid (stone) č"}'
+model-command '{"cmd":"rename_feature","uid":"F4","name":"Columns ž"}'
+model-command '{"cmd":"rename_feature","uid":"F5","name":"Column bases (4)"}'
+model-command '{"cmd":"rename_feature","uid":"F6","name":"Capitals ć"}'
+model-command '{"cmd":"rename_feature","uid":"F7","name":"Pins (Ø 20)"}'
+model-command '{"cmd":"rename_feature","uid":"F8","name":"Shelves (back) Đ"}'
+wait-idle
+
+# 1. The History list under the Browser.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice timelinePresentation 'History list'
+key Return
+wait-log '^Preferences: timeline list$'
+focus-main
+expect-setting timeline/presentation list
+wait-log '^Timeline presentation: history list$'
+wait-idle
+sleep 500
+expect-ever '^History eye Floor \(steps and wall\) š at ' 30
+expect-ever '^History eye Shelves \(back\) Đ at ' 30
+
+# 2. Each body hidden by its feature's eye, then each shown again.
+mark
+click-logged '^History eye Floor \(steps and wall\) š at '
+wait-log '^Visibility History/Floor \(steps and wall\) š: hidden$'
+wait-log '^History eye Floor \(steps and wall\) š: hidden$'
+wait-idle
+mark
+click-logged '^History eye Top slab đ at '
+wait-log '^Visibility History/Top slab đ: hidden$'
+wait-log '^History eye Top slab đ: hidden$'
+wait-idle
+mark
+click-logged '^History eye Lid \(stone\) č at '
+wait-log '^Visibility History/Lid \(stone\) č: hidden$'
+wait-log '^History eye Lid \(stone\) č: hidden$'
+wait-idle
+mark
+click-logged '^History eye Columns ž at '
+wait-log '^Visibility History/Columns ž: hidden$'
+wait-log '^History eye Columns ž: hidden$'
+wait-idle
+mark
+click-logged '^History eye Column bases \(4\) at '
+wait-log '^Visibility History/Column bases \(4\): hidden$'
+wait-log '^History eye Column bases \(4\): hidden$'
+wait-idle
+mark
+click-logged '^History eye Capitals ć at '
+wait-log '^Visibility History/Capitals ć: hidden$'
+wait-log '^History eye Capitals ć: hidden$'
+wait-idle
+mark
+click-logged '^History eye Pins \(Ø 20\) at '
+wait-log '^Visibility History/Pins \(Ø 20\): hidden$'
+wait-log '^History eye Pins \(Ø 20\): hidden$'
+wait-idle
+mark
+click-logged '^History eye Shelves \(back\) Đ at '
+wait-log '^Visibility History/Shelves \(back\) Đ: hidden$'
+wait-log '^History eye Shelves \(back\) Đ: hidden$'
+wait-idle
+mark
+click-logged '^History eye Floor \(steps and wall\) š at '
+wait-log '^Visibility History/Floor \(steps and wall\) š: shown$'
+wait-log '^History eye Floor \(steps and wall\) š: shown$'
+wait-idle
+mark
+click-logged '^History eye Top slab đ at '
+wait-log '^Visibility History/Top slab đ: shown$'
+wait-log '^History eye Top slab đ: shown$'
+wait-idle
+mark
+click-logged '^History eye Lid \(stone\) č at '
+wait-log '^Visibility History/Lid \(stone\) č: shown$'
+wait-log '^History eye Lid \(stone\) č: shown$'
+wait-idle
+mark
+click-logged '^History eye Columns ž at '
+wait-log '^Visibility History/Columns ž: shown$'
+wait-log '^History eye Columns ž: shown$'
+wait-idle
+mark
+click-logged '^History eye Column bases \(4\) at '
+wait-log '^Visibility History/Column bases \(4\): shown$'
+wait-log '^History eye Column bases \(4\): shown$'
+wait-idle
+mark
+click-logged '^History eye Capitals ć at '
+wait-log '^Visibility History/Capitals ć: shown$'
+wait-log '^History eye Capitals ć: shown$'
+wait-idle
+mark
+click-logged '^History eye Pins \(Ø 20\) at '
+wait-log '^Visibility History/Pins \(Ø 20\): shown$'
+wait-log '^History eye Pins \(Ø 20\): shown$'
+wait-idle
+mark
+click-logged '^History eye Shelves \(back\) Đ at '
+wait-log '^Visibility History/Shelves \(back\) Đ: shown$'
+wait-log '^History eye Shelves \(back\) Đ: shown$'
+wait-idle
+# No name read from freed memory: every Visibility line names a feature of
+# the design.
+expect-never '^Visibility History/(?!(?:Floor \(steps and wall\) š|Top slab đ|Lid \(stone\) č|Columns ž|Column bases \(4\)|Capitals ć|Pins \(Ø 20\)|Shelves \(back\) Đ): (?:hidden|shown)$)'
+capture-footprint after_first_round
+
+# 3. Two more rounds: the memory stays where it was.
+mark
+click-logged '^History eye Floor \(steps and wall\) š at '
+wait-log '^Visibility History/Floor \(steps and wall\) š: hidden$'
+mark
+click-logged '^History eye Top slab đ at '
+wait-log '^Visibility History/Top slab đ: hidden$'
+mark
+click-logged '^History eye Lid \(stone\) č at '
+wait-log '^Visibility History/Lid \(stone\) č: hidden$'
+mark
+click-logged '^History eye Columns ž at '
+wait-log '^Visibility History/Columns ž: hidden$'
+mark
+click-logged '^History eye Column bases \(4\) at '
+wait-log '^Visibility History/Column bases \(4\): hidden$'
+mark
+click-logged '^History eye Capitals ć at '
+wait-log '^Visibility History/Capitals ć: hidden$'
+mark
+click-logged '^History eye Pins \(Ø 20\) at '
+wait-log '^Visibility History/Pins \(Ø 20\): hidden$'
+mark
+click-logged '^History eye Shelves \(back\) Đ at '
+wait-log '^Visibility History/Shelves \(back\) Đ: hidden$'
+mark
+click-logged '^History eye Floor \(steps and wall\) š at '
+wait-log '^Visibility History/Floor \(steps and wall\) š: shown$'
+mark
+click-logged '^History eye Top slab đ at '
+wait-log '^Visibility History/Top slab đ: shown$'
+mark
+click-logged '^History eye Lid \(stone\) č at '
+wait-log '^Visibility History/Lid \(stone\) č: shown$'
+mark
+click-logged '^History eye Columns ž at '
+wait-log '^Visibility History/Columns ž: shown$'
+mark
+click-logged '^History eye Column bases \(4\) at '
+wait-log '^Visibility History/Column bases \(4\): shown$'
+mark
+click-logged '^History eye Capitals ć at '
+wait-log '^Visibility History/Capitals ć: shown$'
+mark
+click-logged '^History eye Pins \(Ø 20\) at '
+wait-log '^Visibility History/Pins \(Ø 20\): shown$'
+mark
+click-logged '^History eye Shelves \(back\) Đ at '
+wait-log '^Visibility History/Shelves \(back\) Đ: shown$'
+wait-idle
+mark
+click-logged '^History eye Floor \(steps and wall\) š at '
+wait-log '^Visibility History/Floor \(steps and wall\) š: hidden$'
+mark
+click-logged '^History eye Top slab đ at '
+wait-log '^Visibility History/Top slab đ: hidden$'
+mark
+click-logged '^History eye Lid \(stone\) č at '
+wait-log '^Visibility History/Lid \(stone\) č: hidden$'
+mark
+click-logged '^History eye Columns ž at '
+wait-log '^Visibility History/Columns ž: hidden$'
+mark
+click-logged '^History eye Column bases \(4\) at '
+wait-log '^Visibility History/Column bases \(4\): hidden$'
+mark
+click-logged '^History eye Capitals ć at '
+wait-log '^Visibility History/Capitals ć: hidden$'
+mark
+click-logged '^History eye Pins \(Ø 20\) at '
+wait-log '^Visibility History/Pins \(Ø 20\): hidden$'
+mark
+click-logged '^History eye Shelves \(back\) Đ at '
+wait-log '^Visibility History/Shelves \(back\) Đ: hidden$'
+mark
+click-logged '^History eye Floor \(steps and wall\) š at '
+wait-log '^Visibility History/Floor \(steps and wall\) š: shown$'
+mark
+click-logged '^History eye Top slab đ at '
+wait-log '^Visibility History/Top slab đ: shown$'
+mark
+click-logged '^History eye Lid \(stone\) č at '
+wait-log '^Visibility History/Lid \(stone\) č: shown$'
+mark
+click-logged '^History eye Columns ž at '
+wait-log '^Visibility History/Columns ž: shown$'
+mark
+click-logged '^History eye Column bases \(4\) at '
+wait-log '^Visibility History/Column bases \(4\): shown$'
+mark
+click-logged '^History eye Capitals ć at '
+wait-log '^Visibility History/Capitals ć: shown$'
+mark
+click-logged '^History eye Pins \(Ø 20\) at '
+wait-log '^Visibility History/Pins \(Ø 20\): shown$'
+mark
+click-logged '^History eye Shelves \(back\) Đ at '
+wait-log '^Visibility History/Shelves \(back\) Đ: shown$'
+wait-idle
+sleep 500
+expect-footprint-within after_first_round 200
+expect-never '^Visibility History/(?!(?:Floor \(steps and wall\) š|Top slab đ|Lid \(stone\) č|Columns ž|Column bases \(4\)|Capitals ć|Pins \(Ø 20\)|Shelves \(back\) Đ): (?:hidden|shown)$)'

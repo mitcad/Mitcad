@@ -28,10 +28,13 @@ const char* const kProjectsUsage = R"(  mitcad-cli project inspect <folder> [--j
       files but no project is cloned into the (new or empty) folder and the
       project made beside its files; a remote with a project is refused.
   mitcad-cli project settings <folder> [--set <json>] [--author "Name <email>"] [--json]
-      The project's settings: shared (edit locks, live updates; a change is
-      recorded as a version) and this computer's (live updates, sync, the
-      display name in the Projects panel).
-      --set takes {"shared": {...}, "local": {...}}, merged into them.
+      The project's settings: shared (edit locks, live updates, part
+      numbering, the design policy; a change is recorded as a version) and
+      this computer's (live updates, sync, the display name in the Projects
+      panel).
+      --set takes {"shared": {...}, "local": {...}}, merged into them; the
+      design policy as {"shared": {"design_policy": {"default": "assembly",
+      "enforced": true, "allowed": ["assembly", "part"]}}}.
   mitcad-cli project remove <folder> [--yes] [--author "Name <email>"] [--json]
       The folder stops being a project and keeps its designs. Without --yes
       only what would happen is shown. Removes .mitcad and MitCad's lines

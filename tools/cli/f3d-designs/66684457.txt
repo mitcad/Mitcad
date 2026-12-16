@@ -1,11 +1,9 @@
 # SPDX-License-Identifier: MIT
 # An enclosure of two halves round a circuit board, a later version of
 # c3e08097's (81 items, three components of its own, two designs referred
-# to; mitcad#4996, the twentieth link of the other fallback chain), out of
-# the test while one of its items falls back (mitcad#2739: a design known
-# to fall back tests nothing; the test fails on any item that falls back,
-# whatever the row's parametric list leaves out, mitcad#5064). It returns
-# with mitcad#5029, naming #75 too.
+# to; mitcad#4996, the twentieth link of the other fallback chain). It was
+# out of the test while one of its items fell back (mitcad#2739, mitcad#5064)
+# and returns with mitcad#5029, naming #75 too.
 # The lid's Extrude6 (#27) joins a post up to the top face of a switch on
 # the board; the board document places the switch's part twice, so the
 # switch's component has two paths, and the face's reference names the
@@ -16,11 +14,12 @@
 # the switch's component is not placed once". The inserts, rigid groups and
 # occurrences (#0 to #3, #5, #6) have no geometry. Fillet7 (#75), a 2.5 mm
 # rounding along two pocket corners of 2 mm radius above two small caps of
-# Extrude19 (#74), falls back: the port's blend fails on the file's own
-# state too (its input 4 nm off it), kernel work of its own (mitcad#5029,
-# a follow-up of mitcad#4996). The inputs of #4, #13, #15 and #52
-# inferred, as before.
-parametric: #4,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#31,#32,#33,#34,#35,#36,#37,#38,#39,#40,#41,#42,#43,#44,#45,#46,#47,#48,#49,#50,#51,#52,#53,#54,#55,#56,#57,#58,#59,#60,#61,#62,#63,#64,#65,#66,#67,#68,#69,#70,#71,#72,#73,#74,#76,#77,#78,#79,#80
+# Extrude19 (#74), the caps 2 mm across (mitcad#5029, port patch 5029):
+# the ball rides on each cap's far edge, and the rounding of the edge
+# along the wall runs on straight over the corner, cut by the corner's
+# cylinder, up to the arc's far end (5.350 mm3 added, as the file's state);
+# before, it fell back ("the result is not a closed solid"). The inputs of
+# #4, #13, #15 and #52 inferred, as before.
+parametric: #4,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#31,#32,#33,#34,#35,#36,#37,#38,#39,#40,#41,#42,#43,#44,#45,#46,#47,#48,#49,#50,#51,#52,#53,#54,#55,#56,#57,#58,#59,#60,#61,#62,#63,#64,#65,#66,#67,#68,#69,#70,#71,#72,#73,#74,#75,#76,#77,#78,#79,#80
 inferred: #4,#13,#15,#52
-out of the test: item #75 falls back until mitcad#5029
 check time: 58

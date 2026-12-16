@@ -534,8 +534,13 @@ fn the_import_s_clock_moves_at_the_share_of_the_processors_the_process_gets() {
         last = now;
     }
     assert!(monitor::since(start) > Duration::ZERO);
+    // Its pace against the wall clock (mitcad#4917): a share of the
+    // processors, never none.
+    let pace = monitor::pace();
+    assert!(pace > 0.0 && pace <= 1.0, "{pace}");
     // A test's pace on its own thread.
     monitor::pace_for_tests(Some(0.25));
+    assert_eq!(monitor::pace(), 0.25);
     let start = monitor::now();
     std::thread::sleep(Duration::from_millis(200));
     let paced = monitor::since(start);

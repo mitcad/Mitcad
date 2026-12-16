@@ -385,8 +385,11 @@ struct ViewZone {
   ColorRole role = ColorRole::Hover;
   bool closed = true;
   bool filled = false;
+  // A filled zone's opacity (0-1).
+  float fill = 0.22F;
   friend bool operator==(const ViewZone& a, const ViewZone& b) {
-    if (a.role != b.role || a.closed != b.closed || a.filled != b.filled || a.points.size() != b.points.size()) {
+    if (a.role != b.role || a.closed != b.closed || a.filled != b.filled || a.fill != b.fill ||
+        a.points.size() != b.points.size()) {
       return false;
     }
     for (std::size_t i = 0; i < a.points.size(); ++i) {
@@ -640,7 +643,9 @@ struct InputDef {
   // whichever input takes the picks then; afterwards the picks go on as
   // after a click into it (to the next input with room once it is full).
   // A plain click, Ctrl + Shift and a window selection stay what they are;
-  // a Ctrl + click on another kind is a plain click. withCtrlAdds().
+  // a Ctrl + click on another kind is a plain click. withCtrlAdds(). A
+  // chain of the command (CommandDef::ctrlClickChains, mitcad#5069) whose
+  // second input holds a pick takes the Ctrl + click first.
   SelectFilter ctrlAddsKinds;
   // Selection: the picks by name, which the panel shows instead of their
   // count (Combine's tools in occurrences: "Screw:1, Screw:2", mitcad#544);
@@ -809,6 +814,10 @@ struct InputDef {
   // whose flat faces do not tell its bends apart). None: the click does
   // nothing. A text input's toggles change its numbers instead.
   std::function<std::optional<SelectionItem>(int element, const CommandState&, const CommandContext&)> toggledItem;
+  // Any input with toggles: what a click on toggle `element` does, in
+  // place of a text's numbers or a selection's item (the Setup panel's
+  // points on the stock set its Work Zero).
+  std::function<void(int element, CommandState&)> onToggle;
 
   // Choice: (value, label) pairs.
   QVector<QPair<QString, QString>> choices;
@@ -940,6 +949,11 @@ struct InputDef {
   // (CommandDef::modelChanged first).
   std::function<InputNote(const CommandState&)> noteFor;
   std::function<void(int action, const CommandState&, const CommandContext&)> onNoteAction;
+  // Note: a button that changes the panel's own values (idea A1, a
+  // refusal's fix: "Use Bottom -5 mm"), by its index; the command's own
+  // state (not a list row's), shown again as after a field's mark click.
+  // Runs after onNoteAction when both are set.
+  std::function<void(int action, CommandState&, const CommandContext&)> onNoteEdit;
   // Value: also a box at the cursor in the view (BUILD's length), in step
   // with the panel's field: what is typed in either is the input's text.
   // With several, the box is the first shown one's, or the one whose
@@ -1045,6 +1059,11 @@ struct InputDef {
   // when its inputs change and with the row notes; none when unset or
   // empty.
   std::function<QString(const CommandState&, const CommandContext&)> headingSummary;
+  // With `heading`: a stable key (not translated, "cam_op.feeds") under
+  // which the section's fold is remembered between openings (the user's
+  // settings, panelSections/<key>): only a click on the heading saves it,
+  // and a saved fold wins over headingFolded. Empty: not remembered.
+  QString headingRemember;
   // With `headingSummary`: a line of the panel's message (as the model
   // gives it, before it is translated) that the folded section's line
   // already says, left out of the message while the section is folded
@@ -1253,6 +1272,10 @@ struct InputDef {
     headingSummary = std::move(summary);
     return *this;
   }
+  InputDef& withHeadingRemembered(const QString& key) {
+    headingRemember = key;
+    return *this;
+  }
   InputDef& withHeadingSays(std::function<bool(const QString& line)> says) {
     headingSays = std::move(says);
     return *this;
@@ -1405,6 +1428,10 @@ struct InputDef {
   InputDef& withToggles(
       std::function<std::vector<Manipulator>(const CommandState&, const CommandContext&, const QJsonObject&)> made) {
     toggles = std::move(made);
+    return *this;
+  }
+  InputDef& withOnToggle(std::function<void(int element, CommandState&)> call) {
+    onToggle = std::move(call);
     return *this;
   }
   InputDef& withToggledItem(
@@ -1632,6 +1659,10 @@ struct InputDef {
     onMark = std::move(action);
     return *this;
   }
+  InputDef& withNoteEdit(std::function<void(int action, CommandState&, const CommandContext&)> edit) {
+    onNoteEdit = std::move(edit);
+    return *this;
+  }
   InputDef& withSlider(double least, double most, int decimals = 2) {
     sliderMinimum = least;
     sliderMaximum = most;
@@ -1782,6 +1813,18 @@ public:
   // Whether the panel is opening a fresh feature, rather than editing or repeating one.
   bool startsNewFeature() const { return m_startsNewFeature; }
   void setStartsNewFeature(bool fresh) { m_startsNewFeature = fresh; }
+  // The value field that has the keyboard, if any (the CAM panels' height
+  // plane drawn stronger while its field is in use); not one of the inputs.
+  const QString& focusedValue() const { return m_focusedValue; }
+  void setFocusedValue(const QString& key) {
+    m_focusedValue = key;
+    if (!key.isEmpty()) {
+      m_lastFocusedValue = key;
+    }
+  }
+  // The value field that had the keyboard last (a pick in the view for it
+  // once the keyboard left it: a CAM height from the model).
+  const QString& lastFocusedValue() const { return m_lastFocusedValue; }
 
   const Selection& items(const QString& id) const;
   Selection& items(const QString& id) { return m_items[key(id)]; }
@@ -1881,6 +1924,8 @@ private:
 
   QString m_prefix; // "<list>.<row>." in a row's state
   bool m_startsNewFeature = true;
+  QString m_focusedValue;
+  QString m_lastFocusedValue;
   QHash<QString, Selection> m_items;
   QHash<QString, QString> m_texts;
   QHash<QString, QJsonObject> m_objects;
@@ -1939,6 +1984,15 @@ struct Built {
     return {QJsonObject(), QString(), QString(), feature, input};
   }
 };
+
+// Whether a build's message only says what the command waits for
+// (mitcad#4890, GitHub mitcad/Mitcad#1648): made with Built::asking, or
+// about a selection row shown in `state` (its `input`, a row of a list
+// too) that has no picks yet, a pick still to be made. The panel shows it
+// as a hint, grey and without a box, and on the status line, OK off; any
+// other message of a build (a row whose picks are of the wrong kind or
+// body, a value the command cannot take) is an error.
+bool builtAsks(const QVector<InputDef>& inputs, const CommandState& state, const Built& built);
 
 // What an inspection command shows instead of a feature (Measure,
 // Interference, Section Analysis).
@@ -2484,6 +2538,20 @@ struct CommandDef {
   std::function<bool(const CommandState&, const CommandContext&)> lightPreviewLive;
   std::function<void(CommandState&, CommandHost&)> lightPreviewMoved;
   std::function<Built(const CommandState&, const CommandContext&)> build;
+  // The preview of the value field that has the keyboard (mitcad#5096: a
+  // joint's Minimum, Maximum or Rest Value shows the moving component
+  // there): while a shown value field `input` (its InputDef id; `scope` is
+  // its row's state in a list, CommandState::rowIndex, else the whole
+  // state) has the keyboard (given by the user: a click, Tab, its step
+  // buttons; a field the panel focused by itself once it is typed into),
+  // the preview shows what this returns for
+  // `build`'s definition; the definition unchanged when the field moves
+  // nothing. Preview only: OK, Apply, the panel's Animate and every other
+  // reader of `build` take `build`'s own definition. When the field loses
+  // the keyboard, the preview of `build`'s definition comes back. Not with
+  // a preview that leaves rows out (CommandDef::previewCompleteRows while a
+  // row waits for its picks), whose rows are not the state's.
+  std::function<QJsonObject(const QJsonObject& def, const QString& input, const CommandState& scope)> previewFocused;
   std::function<std::vector<PreviewMarker>(const QJsonObject&)> previewMarkers;
   // As previewMarkers, with the inputs' state (in its place when set): the
   // markers may follow the hover (BUILD's junctions of the profile under
@@ -2759,6 +2827,23 @@ struct CommandDef {
   // Sketch), in every order the user gives the group's buttons
   // (Ribbon::spaceApart).
   bool spacedApart = false;
+  // A plain left click on empty space clears the picks (mitcad#5069:
+  // Measure, for an easy reset): a click (not a window selection, no Ctrl,
+  // Shift, Alt or Meta held) in the 3D view where it picks nothing and
+  // nothing the view can pick lies under it (OcctViewer::emptySpaceAt)
+  // empties every shown selection input, and the first of them takes the
+  // next click. Off: a click on nothing changes nothing in the command.
+  bool emptyClickClears = false;
+  // Pairs of selection inputs (first, second) that a Ctrl + click (Cmd +
+  // click on macOS) chains (mitcad#5069: Measure's Selection 1 and 2): while
+  // both are shown and the second holds a pick, a Ctrl + click on an item
+  // the second takes (not the item it holds, unless its picks stand for
+  // clicked points, InputDef::clickPoints) moves the second's picks into
+  // the first and puts the clicked item in the second, which takes the
+  // picks then. It comes before InputDef::ctrlAddsKinds; with the second
+  // empty or hidden, Ctrl + click is what it was. A window selection and
+  // Ctrl + Shift are not chained.
+  std::vector<std::pair<QString, QString>> ctrlClickChains;
 
   int inputIndex(const QString& inputId) const;
   // The first selection input, which the context menu matches.

@@ -661,7 +661,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             if c != own && !links.contains_key(body) {
                 // The occurrence the file's reference to the body is in,
                 // where a component is placed more than once.
-                let source = match self.hinted_path(uid) {
+                let source = match self.seen_path(uid) {
                     Some(path) => path
                         .iter()
                         .map(ToString::to_string)
@@ -705,7 +705,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             return Some(mitcad_model::Transform::IDENTITY);
         }
         let assembly = self.doc.assembly();
-        let source = match self.hinted_path(body) {
+        let source = match self.seen_path(body) {
             Some(path) => path,
             None => match assembly.paths_to(owner).as_slice() {
                 [path] => path.clone(),

@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: MIT
+# Send Feedback with the imported file to MitCad Cloud without an account
+# (mitcad#5149), against the stand-in service (mitcad-cli cloud test-server
+# --scenario feedback; MITCAD_CLOUD_SERVICE, MITCAD_TEST_CLOUD_BROWSER,
+# MITCAD_TEST_KEYCHAIN=off and MITCAD_TEST_CLOUD_ENABLED=1 set by the
+# wrapper, the stand-in's limit 50 MB, the issue's lowered below the file's
+# size with MITCAD_TEST_ATTACHMENT_LIMIT), the application started with
+# --open of test_exchange's part with a design (--write-ipt-design):
+#   1. Send Feedback, Send Without an Account: The imported file turned on.
+#   2. The preview: nothing can be asked of MitCad Cloud before the first
+#      Send, so the file is checked against MitCad Cloud's own default
+#      limit, 200 MiB, not the issue's: no word of a limit.
+#   3. Send registers this computer, then asks MitCad Cloud's policy with
+#      that identity: the stand-in's 50 MB holds at Send, and the file is
+#      uploaded as a private attachment of the design's part (the wrapper
+#      compares the stand-in's copy byte for byte).
+# Run by tools/ui-feedback-imported-test.sh (Linux) and
+# tools/ui-windows-feedback-imported-test.ps1 (Windows).
+wait-log '^Import report verdict: designed\.ipt: ok: ' 180
+focus-dialog '^Import Report$' 30
+key Escape
+wait-idle 30
+focus-main
+
+# 1. The form, Send Without an Account, the imported file on.
+mark
+command help.send_feedback
+focus-dialog '^Send Feedback$'
+wait-log '^Feedback Send Without an Account at '
+button '^Send Without an Account$'
+wait-log '^Feedback: to MitCad Cloud without an account$'
+focus-dialog '^Send Feedback to MitCad Cloud$'
+expect-widget-property feedbackImported visible true
+expect-widget-property feedbackImported checked false
+focus-widget feedbackSummary
+type Imported part without an account
+button '^The imported file$' feedbackImported
+wait-log '^Feedback imported file on$'
+
+# 2. The preview: MitCad Cloud's default limit, not the issue's.
+mark
+button '^Preview$'
+focus-dialog '^Review Report$' 30
+wait-log '^Cloud feedback policy: community \(without an account\)$'
+wait-log '^Report size limit: 209715200 bytes, MitCad Cloud$' 60
+wait-log '^Report section imported: [0-9]+ bytes$' 60
+wait-log '^Report visibility imported: private \(always\)$' 60
+
+# 3. Send: the identity first, then the stand-in's own limit.
+mark
+button '^Send$'
+# A message box by its title or, on macOS, where Qt shows a message box
+# without a title, by its text.
+focus-dialog '^Send Without an Account$|^MitCad makes a key on this computer' 30
+wait-log '^Cloud identity: asked$'
+button '^Send$'
+wait-log '^Cloud identity: registered, installation$' 60
+wait-log '^Cloud feedback policy: community$' 30
+wait-log '^Cloud report limit: 50000000 bytes, MitCad Cloud.s policy$' 30
+wait-log '^Cloud report sending: .Bug: Imported part without an account., bug, .*; attachments: (.*, )?imported <file>\.ipt private(, .*)?$' 60
+wait-log '^Cloud report sent: issue [0-9]+, ' 120
+focus-dialog '^Report Sent$|^Your report is in MitCad Cloud as issue' 30
+button '^Close$'
+focus-main
+wait-idle
+expect-never 'TestDriver: FAIL'

@@ -1500,36 +1500,47 @@ QVector<InputDef> motionInputs(const Choices& types, bool along) {
   };
   QVector<InputDef> inputs;
   inputs << choiceInput(QStringLiteral("type"), QObject::tr("Move Type"), types, QStringLiteral("free"))
+                .withTooltip(QObject::tr("Free Move: distances and angles; Translate: distances; Rotate: about an "
+                                         "axis; others: by picks"))
          // Free Move
          << valueInput(QStringLiteral("tx"), QObject::tr("X Distance"), ValueKind::Length, QStringLiteral("0 mm"))
+                .withTooltip(QObject::tr("How far it moves along the X axis"))
                 .withVisible(type("free"))
                 .withManipulator(freeHandle(0, false))
          << valueInput(QStringLiteral("ty"), QObject::tr("Y Distance"), ValueKind::Length, QStringLiteral("0 mm"))
+                .withTooltip(QObject::tr("How far it moves along the Y axis"))
                 .withVisible(type("free"))
                 .withManipulator(freeHandle(1, false))
          << valueInput(QStringLiteral("tz"), QObject::tr("Z Distance"), ValueKind::Length, QStringLiteral("0 mm"))
+                .withTooltip(QObject::tr("How far it moves along the Z axis"))
                 .withVisible(type("free"))
                 .withManipulator(freeHandle(2, false))
          << valueInput(QStringLiteral("rx"), QObject::tr("X Angle"), ValueKind::Angle, QStringLiteral("0 deg"))
+                .withTooltip(QObject::tr("How far it turns about the X axis, before the Y and Z turns"))
                 .withVisible(type("free"))
                 .withManipulator(freeHandle(0, true))
                 .withHandleDrag(ringDrag(0))
          << valueInput(QStringLiteral("ry"), QObject::tr("Y Angle"), ValueKind::Angle, QStringLiteral("0 deg"))
+                .withTooltip(QObject::tr("How far it turns about the Y axis, after the X turn"))
                 .withVisible(type("free"))
                 .withManipulator(freeHandle(1, true))
                 .withHandleDrag(ringDrag(1))
          << valueInput(QStringLiteral("rz"), QObject::tr("Z Angle"), ValueKind::Angle, QStringLiteral("0 deg"))
+                .withTooltip(QObject::tr("How far it turns about the Z axis, after the X and Y turns"))
                 .withVisible(type("free"))
                 .withManipulator(freeHandle(2, true))
                 .withHandleDrag(ringDrag(2))
          // Translate
          << valueInput(QStringLiteral("x"), QObject::tr("X Distance"), ValueKind::Length, QStringLiteral("0 mm"))
+                .withTooltip(QObject::tr("How far it moves along the X axis"))
                 .withVisible(type("translate"))
                 .withManipulator(translateHandle(0))
          << valueInput(QStringLiteral("y"), QObject::tr("Y Distance"), ValueKind::Length, QStringLiteral("0 mm"))
+                .withTooltip(QObject::tr("How far it moves along the Y axis"))
                 .withVisible(type("translate"))
                 .withManipulator(translateHandle(1))
          << valueInput(QStringLiteral("z"), QObject::tr("Z Distance"), ValueKind::Length, QStringLiteral("0 mm"))
+                .withTooltip(QObject::tr("How far it moves along the Z axis"))
                 .withVisible(type("translate"))
                 .withManipulator(translateHandle(2));
   if (along) {
@@ -1538,8 +1549,11 @@ QVector<InputDef> motionInputs(const Choices& types, bool along) {
     // nothing moves until a distance is typed or the arrow dragged.
     inputs << selectionInput(QStringLiteral("along_axis"), QObject::tr("Direction"), kAxisKinds, 1, 1)
                   .withAccepts(isAxial)
+                  .withTooltip(QObject::tr("The axis to move along: an axis, an edge, a sketch line or a round "
+                                           "face's axis"))
                   .withVisible(type("along"))
            << valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("0 mm"))
+                  .withTooltip(QObject::tr("How far the faces move along the Direction"))
                   .withVisible(type("along"))
                   .withManipulator([](const CommandState& state, const CommandContext& model) -> std::optional<Manipulator> {
                     const Selection& axis = state.items(QStringLiteral("along_axis"));
@@ -1558,6 +1572,7 @@ QVector<InputDef> motionInputs(const Choices& types, bool along) {
   inputs
       << selectionInput(QStringLiteral("axis"), QObject::tr("Axis"), kAxisKinds, 1, 1)
              .withAccepts(isAxial)
+             .withTooltip(QObject::tr("The axis to turn about: an axis, an edge, a sketch line or a round face's axis"))
              .withVisible(type("rotate"))
       << valueInput(QStringLiteral("angle"), QObject::tr("Angle"), ValueKind::Angle, QStringLiteral("90 deg"))
              .withTooltip(QObject::tr("Right-handed about the axis"))
@@ -1597,9 +1612,11 @@ QVector<InputDef> motionInputs(const Choices& types, bool along) {
       // Point to Point
       << selectionInput(QStringLiteral("from"), QObject::tr("Origin Point"), kMovePointKinds, 1, 1)
              .withAccepts(isMovePoint)
+             .withTooltip(QObject::tr("The point that moves: a point, a vertex or a circular edge's center"))
              .withVisible(type("point_to_point"))
       << selectionInput(QStringLiteral("to"), QObject::tr("Target Point"), kMovePointKinds, 1, 1)
              .withAccepts(isMovePoint)
+             .withTooltip(QObject::tr("Where the Origin Point moves to: a point, a vertex or a circular edge's center"))
              .withVisible(type("point_to_point"))
       // Only along one axis of the move's component (mitcad#2339): a body
       // brought level with a face, an edge or a point without moving
@@ -1611,14 +1628,19 @@ QVector<InputDef> motionInputs(const Choices& types, bool along) {
       // Point to Position
       << selectionInput(QStringLiteral("point"), QObject::tr("Point"), kMovePointKinds, 1, 1)
              .withAccepts(isMovePoint)
+             .withTooltip(QObject::tr("The point that moves to the position: a point, a vertex or a circular edge's "
+                                      "center"))
              .withVisible(type("point_to_position"))
       << valueInput(QStringLiteral("px"), QObject::tr("X"), ValueKind::Length, QStringLiteral("0 mm"))
+             .withTooltip(QObject::tr("The position's X: where the Point ends up along the X axis"))
              .withVisible(type("point_to_position"))
              .withManipulator(positionHandle(0))
       << valueInput(QStringLiteral("py"), QObject::tr("Y"), ValueKind::Length, QStringLiteral("0 mm"))
+             .withTooltip(QObject::tr("The position's Y: where the Point ends up along the Y axis"))
              .withVisible(type("point_to_position"))
              .withManipulator(positionHandle(1))
       << valueInput(QStringLiteral("pz"), QObject::tr("Z"), ValueKind::Length, QStringLiteral("0 mm"))
+             .withTooltip(QObject::tr("The position's Z: where the Point ends up along the Z axis"))
              .withVisible(type("point_to_position"))
              .withManipulator(positionHandle(2));
   // Coordinate System to Coordinate System (mitcad#3223): each frame a
@@ -1785,12 +1807,14 @@ CommandDef moveCommand(const CommandContext& context) {
   // At the top of the context menu for bodies (below). A mesh body's face,
   // which a right click on its triangles selects, as its mesh body
   // (mitcad#3543, meshFaceAsBody); the view still picks bodies only.
+  // No tooltip: not a row of the panel, only what the context menu offers.
   const InputDef bodyPicks = selectionInput(QStringLiteral("bodies"), QObject::tr("Objects"), SelectKind::Body, 1, 0)
                                  .withAlsoTakes(SelectKind::Face)
                                  .withConvert(meshFaceAsBody);
   // And for curve features' curves (mitcad#4332: a Helix Curve in the view,
   // the Browser's Construction folder or the timeline), not for another
   // timeline feature.
+  // No tooltip: not a row of the panel, only what the context menu offers.
   const InputDef curvePicks =
       selectionInput(QStringLiteral("bodies"), QObject::tr("Objects"), SelectKind::Feature, 1, 0)
           .withAccepts([](const SelectionItem& item) { return isFeatureCurve(item); });
@@ -1838,6 +1862,7 @@ CommandDef moveCommand(const CommandContext& context) {
                   {{QStringLiteral("bodies"), QStringLiteral("Bodies")},
                    {QStringLiteral("components"), QStringLiteral("Components")}},
                   QStringLiteral("bodies"))
+          .withTooltip(QObject::tr("Bodies: moves or copies bodies and curves; Components: moves placed components"))
           .withOnChange(retargetMove),
       bodyObjects,
       componentObjects,
@@ -2281,7 +2306,8 @@ CommandDef alignCommand(const CommandContext& context) {
   const SelectFilter kinds = kPointKinds | kAxisKinds | kPlaneKinds;
   const auto fits = [](const SelectionItem& item) { return isPointLike(item) || isAxial(item) || isPlanar(item); };
   def.inputs = {
-      selectionInput(QStringLiteral("bodies"), QObject::tr("Objects"), SelectKind::Body, 1, 0),
+      selectionInput(QStringLiteral("bodies"), QObject::tr("Objects"), SelectKind::Body, 1, 0)
+          .withTooltip(QObject::tr("The bodies that move")),
       selectionInput(QStringLiteral("from"), QObject::tr("From"), kinds, 1, 1)
           .withTooltip(QObject::tr("A point, an axis or a plane of what moves"))
           .withAccepts(fits),
@@ -2338,18 +2364,28 @@ CommandDef scaleCommand(const CommandContext& context) {
   const auto uniform = choiceIs(QStringLiteral("scale_type"), QStringLiteral("uniform"));
   const auto other = [uniform](const CommandState& s) { return !uniform(s); };
   def.inputs = {
-      selectionInput(QStringLiteral("bodies"), QObject::tr("Entities"), SelectKind::Body, 1, 0),
+      selectionInput(QStringLiteral("bodies"), QObject::tr("Entities"), SelectKind::Body, 1, 0)
+          .withTooltip(QObject::tr("The bodies to scale")),
       selectionInput(QStringLiteral("point"), QObject::tr("Point"), kPointKinds, 1, 1)
           .withTooltip(QObject::tr("The point that stays; the origin at first")),
       choiceInput(QStringLiteral("scale_type"), QObject::tr("Scale Type"),
                   {{QStringLiteral("uniform"), QStringLiteral("Uniform")},
                    {QStringLiteral("non_uniform"), QStringLiteral("Non Uniform")}},
-                  QStringLiteral("uniform")),
+                  QStringLiteral("uniform"))
+          .withTooltip(QObject::tr("Uniform: one factor in every direction; Non Uniform: a factor each along X, Y "
+                                   "and Z")),
       valueInput(QStringLiteral("factor"), QObject::tr("Scale Factor"), ValueKind::Unitless, QStringLiteral("2"))
+          .withTooltip(QObject::tr("Greater than 1 enlarges, less than 1 shrinks"))
           .withVisible(uniform),
-      valueInput(QStringLiteral("x"), QObject::tr("X Scale"), ValueKind::Unitless, QStringLiteral("1")).withVisible(other),
-      valueInput(QStringLiteral("y"), QObject::tr("Y Scale"), ValueKind::Unitless, QStringLiteral("1")).withVisible(other),
-      valueInput(QStringLiteral("z"), QObject::tr("Z Scale"), ValueKind::Unitless, QStringLiteral("1")).withVisible(other),
+      valueInput(QStringLiteral("x"), QObject::tr("X Scale"), ValueKind::Unitless, QStringLiteral("1"))
+          .withTooltip(QObject::tr("The factor along the X axis; 1: unchanged"))
+          .withVisible(other),
+      valueInput(QStringLiteral("y"), QObject::tr("Y Scale"), ValueKind::Unitless, QStringLiteral("1"))
+          .withTooltip(QObject::tr("The factor along the Y axis; 1: unchanged"))
+          .withVisible(other),
+      valueInput(QStringLiteral("z"), QObject::tr("Z Scale"), ValueKind::Unitless, QStringLiteral("1"))
+          .withTooltip(QObject::tr("The factor along the Z axis; 1: unchanged"))
+          .withVisible(other),
   };
   def.init = [](CommandState& state, const CommandContext&) {
     if (state.items(QStringLiteral("point")).isEmpty()) {
@@ -2560,6 +2596,7 @@ CommandDef combineCommand(const CommandContext& context) {
   // A pick per occurrence: two screws of one part are two tools, listed by
   // their occurrences (mitcad#544).
   InputDef toolsInput = selectionInput(QStringLiteral("tools"), QObject::tr("Tool Bodies"), SelectKind::Body, 1, 0);
+  toolsInput.tooltip = QObject::tr("The bodies joined to, cut from or intersected with the target");
   toolsInput.withoutMeshes();
   toolsInput.itemsText = combineToolsText;
   // A consumed tool leaves every occurrence of its component in the
@@ -2572,11 +2609,13 @@ CommandDef combineCommand(const CommandContext& context) {
   // their occurrences.
   InputDef targetBodies =
       selectionInput(QStringLiteral("target_bodies"), QObject::tr("Target Bodies"), SelectKind::Body, 1, 0);
+  targetBodies.tooltip = QObject::tr("The bodies the tools cut, picked one by one in any component");
   targetBodies.withoutMeshes().withVisible(combinePicksBodies);
   targetBodies.itemsText = combineTargetsText;
   def.inputs = {
       selectionInput(QStringLiteral("target"), QObject::tr("Target Body"), SelectKind::Body, 1, 1)
           .withoutMeshes()
+          .withTooltip(QObject::tr("The body that keeps the result"))
           .withVisible([](const CommandState& state) { return !combineScoped(state) && !combinePicksBodies(state); }),
       targetBodies,
       toolsInput,
@@ -2584,7 +2623,8 @@ CommandDef combineCommand(const CommandContext& context) {
                   {{QStringLiteral("join"), QStringLiteral("Join")},
                    {QStringLiteral("cut"), QStringLiteral("Cut")},
                    {QStringLiteral("intersect"), QStringLiteral("Intersect")}},
-                  QStringLiteral("join")),
+                  QStringLiteral("join"))
+          .withTooltip(QObject::tr("Join: adds the tools; Cut: removes them; Intersect: keeps only what they share")),
       // A cut across the components of an assembly (mitcad#3176).
       // Bodies (mitcad#3230) wherever the row is; Components in an
       // assembly. Bodies starts from the one Target Body picked.
@@ -2602,8 +2642,10 @@ CommandDef combineCommand(const CommandContext& context) {
             }
           }),
       checkInput(QStringLiteral("new_component"), QObject::tr("New Component"), false)
+          .withTooltip(QObject::tr("The result goes into a new component"))
           .withVisible([](const CommandState& state) { return !combineScoped(state) && !combinePicksBodies(state); }),
-      checkInput(QStringLiteral("keep_tools"), QObject::tr("Keep Tools"), false),
+      checkInput(QStringLiteral("keep_tools"), QObject::tr("Keep Tools"), false)
+          .withTooltip(QObject::tr("The tool bodies stay after the combine; off: they go")),
       // A cut's gap around the tools (mitcad#2928): grown copies of them
       // cut, the tools stay as they are; 0 cuts with the tools as they are.
       valueInput(QStringLiteral("clearance"), QObject::tr("Clearance"), ValueKind::Length, QStringLiteral("0 mm"))

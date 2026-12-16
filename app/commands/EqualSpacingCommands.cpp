@@ -231,7 +231,8 @@ QVector<InputDef> spacingInputs(SketchController& c, int minimum, bool dimension
       checkInput(QStringLiteral("dimension"), QObject::tr("Common Spacing Dimension"), dimension)
           .withTooltip(QObject::tr("One dimension for every interval; without it their size is free")),
       valueInput(QStringLiteral("spacing"), QObject::tr("Spacing"), ValueKind::Length, QStringLiteral("10"))
-          .withVisible(dimensioned),
+          .withVisible(dimensioned)
+          .withTooltip(QObject::tr("The size of each interval, the value of the common spacing dimension")),
   };
 }
 
@@ -383,7 +384,8 @@ void addEditEqualSpacing(CommandRegistry& registry, SketchController& c) {
           })
           .withOnPick([&c](const SelectionItem& item, CommandState& s, const CommandContext& context) {
             loadSpacing(c, s, item.name, context);
-          }, false),
+          }, false)
+          .withTooltip(QObject::tr("The equal spacing to change: its constraint, or one of its objects")),
   };
   def.inputs.append(spacingInputs(c, 0, false));
   def.init = [&c](CommandState& s, const CommandContext& context) {

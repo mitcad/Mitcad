@@ -59,10 +59,25 @@ if ($count -ne 4) { Ui-Fail "the toolpaths of $count operations logged, not 4" }
 if ($drawn -le 0 -or $drawn -ne $sum) { Ui-Fail "moves drawn $drawn, the operations' moves add up to $sum" }
 Write-Host "ok   the toolpaths drawn: $drawn moves of four operations"
 
-# The program for grbl: its first lines and every operation.
+# The program for grbl, written anyway (the post gate, H8, mitcad#4986):
+# the two problems listed after the notice, as tools/ui-cam-test.sh checks
+# them; without those lines, its first lines and every operation.
 $file = Join-Path $work 'setup1.nc'
 if (-not (Test-Path $file)) { Ui-Fail 'no program written' }
-$lines = @(Get-Content $file)
+$written = @(Get-Content $file)
+if ($written[4] -ne '(WARNING: written although these safety checks failed.)') {
+  Ui-Fail "the program written anyway does not list its problems: $($written[0..8] -join ' | ')"
+}
+if (-not ($written | Where-Object { $_.StartsWith('(- Pocket 1: the tool cuts into the part') })) {
+  Ui-Fail "the pocket's problem is not listed"
+}
+if (-not ($written | Where-Object { $_.StartsWith('(- Drill 1: the tool cuts into the part') })) {
+  Ui-Fail "the drill's problem is not listed"
+}
+$listed = 4
+while ($listed -lt $written.Count -and
+       $written[$listed] -match '^\((WARNING: written|Find each in Simulate|- |  )') { $listed += 1 }
+$lines = @($written[0..3]) + @($written[$listed..($written.Count - 1)])
 # The notice that CAM is highly experimental, four comments, comes first.
 if ($lines[0] -ne '(WARNING: MitCad CAM is highly experimental.)') {
   Ui-Fail "the program does not start with the notice that CAM is experimental: $($lines[0])"

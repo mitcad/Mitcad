@@ -659,7 +659,9 @@ void addTraceImage(CommandRegistry& registry, SketchController& c) {
                    {QStringLiteral("magnetic"), QStringLiteral("Magnetic")},
                    {QStringLiteral("corridor"), QStringLiteral("Brush Corridor")}},
                   QStringLiteral("whole"))
-          .withOnChange(clearPath),
+          .withOnChange(clearPath)
+          .withTooltip(QObject::tr("Whole Image: all; Region: an area; Magnetic: an edge by clicks; "
+                                   "Brush Corridor: a brushed edge")),
       choiceInput(key(kRegion), QObject::tr("Region"),
                   {{QStringLiteral("box"), QStringLiteral("Box")}, {QStringLiteral("paint"), QStringLiteral("Paint")}},
                   QStringLiteral("box"))
@@ -708,6 +710,7 @@ void addTraceImage(CommandRegistry& registry, SketchController& c) {
           .withAuto([](const CommandState&, const CommandContext&) { return QObject::tr("12 image pixels"); })
           .withVisible(brushing)
           .withTooltip(QObject::tr("How wide the brush paints")),
+      // No tooltip: never shown, it only holds the traced path.
       textInput(key(kPath), QObject::tr("Traced Path")).withVisible(never),
   };
   def.init = [live, &c](CommandState& s, const CommandContext&) {

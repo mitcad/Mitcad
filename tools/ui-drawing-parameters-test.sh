@@ -16,8 +16,9 @@
 #     same: MADE BY ACME.
 #   - Edit Parameters: Length 150 mm: the text shows L=150 mm BY ACME.
 #   - The text's Edit Text… (the Note dialog): Insert Parameter in its menu
-#     (the Menu key), and a reference to a parameter the design lacks named
-#     under the text; cancelled.
+#     (the Menu key), Insert Property (O) puts in {Mass} (mitcad#5049), and
+#     a reference to a parameter the design lacks named under the text;
+#     cancelled.
 #   - Edit Title Block: a field MAKER whose Text gets {param:Maker} from a
 #     right-click's Insert Parameter, then {param:Finish} typed: the missing
 #     parameter named under the field; Done: the title block shows
@@ -225,6 +226,17 @@ ui_step "Insert Parameter (I)"             ui_key i
 ui_expect_new "Insert Parameter dialog opened: " "the parameters listed"
 ui_step "filter Mak, Enter"                choose_parameter Mak
 ui_expect_new "Parameter inserted in noteText: {param:Maker}" "the reference in the note's text"
+ui_focus_dialog '^Note$'
+# Insert Property (mitcad#5049): the component's values, Mass the first.
+ui_mark
+ui_step "the text's menu again (Menu key)" ui_key Menu
+ui_expect_new "Insert Parameter menu: noteText" "its menu with Insert Property"
+ui_step "Insert Property (O)"              ui_key o
+ui_expect_new "Insert Property dialog opened: 8 names" "the values a note shows listed"
+ui_focus_dialog '^Insert Property$'
+ui_step "Mass, the first (Enter)"          ui_key Return
+ui_expect_new "Insert Property dialog: Mass" "Mass chosen"
+ui_expect_new "Property inserted in noteText: {Mass}" "the property in the note's text"
 ui_focus_dialog '^Note$'
 ui_step "a parameter it lacks"             xdotool type --delay 40 -- " {param:Finish}"
 ui_expect_new "Missing parameters under noteMissingParameters: Finish" "the missing parameter named"

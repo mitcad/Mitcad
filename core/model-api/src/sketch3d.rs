@@ -2353,14 +2353,26 @@ impl<K: Kernel> Sketch3dOps<K> for Document<K> {
                         SpatialPatternKind::Circular { axes: axes.clone() }.map_values(|_| None)
                     }
                     _ => {
+                        // One whole message per kind (mitcad#5051): the
+                        // kind found matters to the caller, as no value.
+                        let detail = match old.kind {
+                            SpatialPatternKind::Mirror { .. } => format!(
+                                "{id} is a mirror: a mirror takes \"plane\", not \"directions\" \
+                                 or \"axes\""
+                            ),
+                            SpatialPatternKind::Rectangular { .. } => format!(
+                                "{id} is a rectangular pattern: a rectangular pattern takes \
+                                 \"directions\", not \"plane\" or \"axes\""
+                            ),
+                            SpatialPatternKind::Circular { .. } => format!(
+                                "{id} is a circular pattern: a circular pattern takes \"axes\", \
+                                 not \"plane\" or \"directions\""
+                            ),
+                        };
                         return Err(ApiError(notice::said(
                             "a mirror takes a plane, a rectangular pattern directions and a \
                              circular pattern axes",
-                            format!(
-                                "{id} is a {}: a mirror takes \"plane\", a rectangular pattern \
-                                 \"directions\" and a circular pattern \"axes\"",
-                                old.type_name()
-                            ),
+                            detail,
                         )));
                     }
                 };

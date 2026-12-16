@@ -47,6 +47,18 @@ struct ThreadOptions {
   // names are the same, the volume within the sweeps' accuracy. False:
   // every face builds its own (MITCAD_THREAD_SHARE=0).
   bool shared = true;
+  // With ThreadSpec::whole_faces, a rounded profile's arcs (pieces of
+  // rational B-spline surfaces) joined into whole faces too, as the flanks
+  // are; by default they stay a face a turn (mitcad#4833). For the
+  // comparison that finds what the arcs' join costs the threads and the
+  // operations after them (MITCAD_THREAD_JOIN_ARCS=1, mitcad#4964).
+  bool join_arcs = false;
+  // A thread whose spec asks for whole faces (ThreadSpec::whole_faces,
+  // mitcad#4833) joins its pieces into one face per flank, root and crest.
+  // False: its pieces stay a face a turn, as without the spec's option
+  // (MITCAD_THREAD_WHOLE=0), so that one build measures the operations
+  // after a thread on both bodies (mitcad#4987). The geometry is the same.
+  bool whole = true;
 };
 
 // This thread's options: those of the innermost ThreadOptionsScope, else

@@ -64,7 +64,7 @@ $r = 'r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
 # kept ctest waiting until its time-out (mitcad#762).
 function Run-Cli([string]$Script, [string]$Design) {
   $ErrorActionPreference = 'Continue'
-  $output = & $cli run $Script --save $Design 2>&1
+  $output = Ui-Run $cli run $Script --save $Design
   if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: $($output -join ' / ')" }
 }
 
@@ -405,7 +405,7 @@ Set-Content -Encoding ascii $planeJson @'
 ]
 '@
 $crankPlane = Join-Path $work 'crank-plane.mitcad'
-$output = & $cli run $planeJson --save $crankPlane 2>&1
+$output = Ui-Run $cli run $planeJson --save $crankPlane
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: $($output -join ' / ')" }
 
 Ui-StartApp 'component-extrude-plane' @('--open', $crankPlane)

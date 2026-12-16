@@ -5509,7 +5509,9 @@ void setSearchListDetail(NSTableCellView* cell, const QString& detail, const QCo
   if ([identifier isEqualToString:workspaceID]) {
     NSToolbarItem* item = [[NSToolbarItem alloc] initWithItemIdentifier:identifier];
     item.label = ns(QObject::tr("Workspace"));
-    NSSegmentedControl* tabs = [NSSegmentedControl segmentedControlWithLabels:@[ns(QObject::tr("Solid")), ns(QObject::tr("Build"))]
+    // The Solid tab's name from the ribbon's own entry, so both read the same and the
+    // cut list's weld bead ("Solid", an adjective) keeps its own word (mitcad#5068).
+    NSSegmentedControl* tabs = [NSSegmentedControl segmentedControlWithLabels:@[ns(QCoreApplication::translate("RibbonName", "Solid")), ns(QObject::tr("Build"))]
                             trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(changeWorkspace:)];
     tabs.segmentStyle = NSSegmentStyleRounded;
     tabs.selectedSegment = state->workspaceIndex;

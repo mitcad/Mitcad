@@ -549,6 +549,8 @@ step_order_self_test() {
     'step_order_build_failed "$BUILD_PHASE"' 'step_order_build_gate "$BUILD_PHASE"' \
     'step_order_kill_tree "$pid"' 'step_order_reap_ended ui_ended "${!UI_PIDS[@]}"' \
     'files_digest() { step_order_files_digest "$@"; }' 'files_digest "${UI_BASE[@]}" | ui_base_files' \
+    'source "$PIPE/tools/corpus-part-headers.sh"' \
+    '[ "$name" != corpus ] || corpus_part_headers "$out/results.tsv" "$out/logs" "$out/changed.txt"' \
     '"$(step_order_patch_body "$patch" | md5sum | cut -d'; do
     grep -qF -e "$want" "$check" || fail "check-all.sh does not use $want"
   done

@@ -48,11 +48,28 @@ Users choose the language in Preferences › General › Language ([user guide](
   describes the formed rib in two words; mitcad#4842: every name that
   fits in English but not in a language, such as Revolve, Midplane, Gear
   Drive, Casework, Turn Roughing or Fix/Unfix, whose English label is the
-  name itself). The unit test `ribbon_label_fit` checks, in every
-  language, every short label, every button of the default layout (its
-  short label, else its name) and the Render workspace's buttons, wherever
-  the English label is whole (mitcad#4842); a new button on the default
-  layout is added to its list (`kButtonTexts`) or given a short label.
+  name itself; mitcad#5039: the same for every other command, as a user
+  can pin any command to the toolbar). The unit test `ribbon_label_fit`
+  checks, in every language, the label of every command of the default
+  layout (its tabs, its menus and its commands on no toolbar: its own
+  short label, else the table's, else its name), every short label, the
+  buttons the code adds (the cut sheet's, the Select group's filters) and
+  the Render workspace's buttons, wherever the English label is whole
+  (mitcad#4842, mitcad#5039). It reads each command's name and own short
+  label from a list the build writes from the commands' definitions
+  (`tools/command-labels/command-labels.py`); a command whose definition
+  the scan does not read (a name made at run time from a table) is added
+  to the test's own list (`kCommandTexts`), else the test fails naming it.
+  A new command whose translated name is too long somewhere gets a short
+  label in the table `kShortLabels`, whose English text is its name.
+  Whether the English label is whole depends on the platform's interface
+  font: the test measures Linux's (Noto Sans on the Linux gate), macOS's,
+  and on Windows Segoe UI, which it reads from the system's font folder
+  (Qt's offscreen platform there has no fonts of its own). A name whole
+  in English only in the narrower font, such as Turn View Down or Check
+  Geometry in Segoe UI, gets its short label in the table
+  `kEdgeNameLabels` instead: there the English label need not be whole
+  in every font, and the scan lists it as the command's own short label.
   In Japanese and Chinese each character takes about 10 px there, so a
   label has at most seven; a Korean syllable takes about 9 px.
 - **Catalogues.** Each language has a Qt Linguist file
@@ -3349,7 +3366,7 @@ puts an article before it ("a(z) %1") or a colon after it.
 | stored bodies | tárolt testek |
 | recover | helyreállítás |
 | library | könyvtár |
-| Start, Solid, Build, Make | Kezdőlap, Tömör, Építés, Gyártás |
+| Start, Solid, Build, Make | Kezdőlap, Test, Építés, Gyártás (Solid standing alone, a tab or a kind, is the noun "Test"; "solid body" is "tömör test"; an adjective, Weld's bead or "Solid infill", stays "tömör", mitcad#5068) |
 | 3D Print, Laser, CNC | 3D nyomtatás, Lézer, CNC |
 | Create, Modify, Inspect, Insert, Select | Létrehozás, Módosítás, Vizsgálat, Beszúrás, Kijelölés |
 | Auto | Automatikus |
@@ -3674,6 +3691,26 @@ for zero and the other counts.
 | turning (lathe) | draaien; Turn Facing, Turn Roughing, Turn Finishing: vlakdraaien, voordraaien, nadraaien; Grooving: insteken; Parting Off: afsteken; Threading: draadsnijden (never "draai", rotating; mitcad#4876) |
 | shot (Render workspace) | opname; Pick Up: Uiterlijk overnemen; Frame (the stage): Kader (never *schot*, a gunshot; mitcad#4876) |
 | orientation cube | oriëntatiekubus; its faces, in capitals: VOOR, ACHTER, LINKS, RECHTS, BOVEN, ONDER (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) |
+| construction (geometry) | constructie (never *bouw*, building works; mitcad#5062) |
+| blend (curve, surface) | aansluiting: Aansluitcurve, Aansluitoppervlak (never *mengsel*, a mixture; mitcad#5062) |
+| fair (a surface) | gladstrijken: Oppervlak gladstrijken (never *eerlijk*, honest; mitcad#5062) |
+| plane (geometry) | vlak (never *vliegtuig*, an aircraft; mitcad#5062) |
+| rest machining; router (CNC) | restbewerking; frezen: Router Edge: Randfrezen (never a network router; mitcad#5062) |
+| hem; relief (sheet metal) | omslag; uitsparing: Buiguitsparing, Hoekuitsparing (mitcad#5062) |
+| hatching; datum (drawing) | arcering; referentie: Datum Label: Referentielabel (mitcad#5062) |
+| tool crib (CAM) | gereedschapsmagazijn, short *magazijn* once the context is clear: Tool Cribs: Gereedschapsmagazijnen; Add to Crib: Aan gereedschapsmagazijn toevoegen; Remove from Crib: Uit gereedschapsmagazijn verwijderen; Update from Crib(…): Bijwerken vanuit gereedschapsmagazijn(…); Build from Cribs(…): Samenstellen uit gereedschapsmagazijnen(…); Crib only: Alleen in magazijn (never *wieg*, *kribbe*, *babybedje*, a cradle or manger, nor *gereedschapsbed*, *-wagen*, *-bank*, *-bak*, *-voorraad*; mitcad#5146) |
+| router; router bit (CNC) | the machine: portaalfrees (Router: Portaalfrees; "a setup on a router": een opspanning op een portaalfrees); the machine a Router Edge sits on: freesmachine; router bit: frees, as a tool type and the Router Edge's cutter: profielfrees (Router bit: Profielfrees); Router Edge: Randfrezen, in running text *Randfrezen-bewerking*. (never *router*, a network router, nor *routerbeetje* or *bit*; mitcad#5146) |
+| router bit profiles | Roundover: Randafronding; Cove: Holle lijst; Ogee: Ojief; Bead: Kraal; Chamfer: afschuining; Straight: recht; Dovetail: Zwaluwstaart (never *zwanenstaart*, a swan's tail; mitcad#5146) |
+| board feet (Build cut lists) | board feet, kept as the unit name; Board Feet: Board feet; Volume (board feet): Volume (board feet) (Dutch has no established name for the unit; never *plankvoeten*; mitcad#5146) |
+| Flare V, Flare Bevel (weld types) | V-naad met ronde flanken; Halve V-naad met ronde flank, in the pattern of V Butt: V-naad, Bevel Butt (Half V): Halve V-naad (no English left; mitcad#5146) |
+| Flex (the tool and what it lays) | Flex, kept as the tool's name; strip: strook; hose: slang; wire: draad (mitcad#5146) |
+| setup (CAM) | opspanning, as New Setup: Nieuwe opspanning (never *setup*, *installatie*, *opstelling*; mitcad#5146) |
+| clearing, peck, plunge (CAM) | uitruimen; stapsgewijs (boren); invalbeweging (never *opruimen*, *wissen*, *pecks*, *dieptepunten*; mitcad#5146) |
+| solid (noun); surface body; mesh body | vast volume; oppervlaktevolume; meshvolume (never *solide* as a noun, *lichaam*, *oppervlaktelichaam*, *gaaslichaam*, *body*; mitcad#5146) |
+| planar face, flat face | plat vlak (never *vlak vlak*, *vlak oppervlak*; mitcad#5146) |
+| conic | kegelsnede (never *kegel*, a cone; mitcad#5146) |
+| wall (of a part or sheet) | wand (never *muur*, a building's wall; mitcad#5146) |
+| sheet (sheet metal); bend (noun) | plaat; buiging (never *vel*, *blad*, *bocht*; mitcad#5146) |
 
 ### Irish (ga)
 
@@ -3737,7 +3774,7 @@ zero where the count directly qualifies a noun.
 | solid body | ciets ķermenis |
 | feature | modelēšanas darbība |
 | sketch | skice |
-| file | datne |
+| file | fails (masculine: fails, faila, failam, failu, failā; faili, failu, failiem, failus, failos; agreeing words masculine: jauns fails, saglabātais fails, kurš fails, tas) (the catalogues use fails about 1400 times; never *datne*; mitcad#5146) |
 | face | skaldne (solid boundary), virsmas laukums (surface patch) |
 | edge | mala |
 | vertex | virsotne |
@@ -3764,6 +3801,27 @@ zero where the count directly qualifies a noun.
 | turning (lathe) | virpošana; Turn Facing, Turn Roughing, Turn Finishing: gala virpošana, rupjā virpošana, tīrā virpošana; Grooving: rievu virpošana; Parting Off: nogriešana; Threading: vītņu virpošana (never *pagriezt*, rotating; mitcad#4876) |
 | shot (Render workspace) | kadrs; Pick Up: Paņemt izskatu (never *šāviens*, a gunshot; mitcad#4876) |
 | orientation cube | orientācijas kubs; its faces, in capitals: PRIEKŠA, AIZMUGURE, KREISĀ, LABĀ, AUGŠA, APAKŠA (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) |
+| construction (geometry) | palīgģeometrija (mitcad#5062) |
+| contact set | kontaktu kopa (never *kontaktpersonas*, contact persons; mitcad#5062) |
+| rest machining; router (CNC) | atlikuma apstrāde (never *atpūta*, leisure); frēzēšana: Router Edge: Malas frēzēšana (never *maršrutētājs*, a network router; mitcad#5062) |
+| order (sequence) | secība: Bend Order: Lieces secība (never *pasūtījums*, a purchase order; mitcad#5062) |
+| plane (geometry); chamfer | plakne (never *lidmašīna*, an aircraft); nofāze (slīpums is draft; mitcad#5062) |
+| blend (curve, surface); fair (a surface) | pāreja: Pārejas līkne; izlīdzināt: Izlīdzināt virsmu (never *godīgs*, honest; mitcad#5062) |
+| tool crib (CAM) | instrumentu krātuve (krātuve after the first mention): Tool Cribs: Instrumentu krātuves; Add to Crib: Pievienot krātuvei; Remove from Crib: Noņemt no krātuves; Update from Crib…: Atjaunināt no krātuves…; Update Tools from Crib…: Atjaunināt instrumentus no krātuves…; Build from Cribs…: Izveidot no krātuvēm…; Crib only: Tikai krātuvē; In the crib: Krātuvē (never *gultiņa*/*šūpulis*, a baby's cot or cradle, never *grozs*, a shopping basket; mitcad#5146) |
+| router (CNC); router bit | virsfrēze, CNC virsfrēze (the machine; never *maršrutētājs*, a network router); router bit: frēze (the tool type Router bit: Virsfrēzes frēze; never *bit* or *uzgalis*); router bit profiles: Roundover Noapaļojums, Cove Ieliekums, Ogee S profils, Bead Valnītis, Chamfer Fāze, Straight Taisni, Dovetail Bezdelīgaste; Router Edge stays Malas frēzēšana (mitcad#5146) |
+| tool (CAM cutter) | instruments (rīks is a software tool; Tools tab: Rīki; mitcad#5146) |
+| board feet (Build cut lists) | board feet, kept as the unit name (Latvian has no established name; never *dēļa pēdas*): Board Feet: Board feet; Volume (board feet): Tilpums (board feet) (mitcad#5146) |
+| Flare V, Flare Bevel (weld types) | Noapaļotu malu V saduršuve, Noapaļotu malu slīpa saduršuve, in the pattern of V saduršuve and Slīpa saduršuve (pus-V) (never *izliekta šuve*, a convex weld; mitcad#5146) |
+| groove weld; stake weld | saduršuve; caurmetinājums (in running text; mitcad#5146) |
+| Flex (the tool and what it lays) | Flex (the name is kept; mitcad#5146) |
+| body; face | ķermenis (never *korpuss*, *struktūra* or *virsbūve*, a car body); skaldne (never *seja*, a human face, nor *virsma*, which is surface; mitcad#5146) |
+| mesh | tīkls: mesh body: tīkla ķermenis (never *acs*, an eye or a stitch, nor *režģis*, a grid; mitcad#5146) |
+| origin | sākumpunkts (never *izcelsme*, ancestry; mitcad#5146) |
+| construction plane, axis, point | palīgplakne, palīgass, palīgpunkts (never *būvniecības*, building construction; mitcad#5146) |
+| slot (sketch) | rieva (never *slots*; mitcad#5146) |
+| relief (sheet metal) | atvieglojums (never *reljefs*, a sculpted relief; mitcad#5146) |
+| section (sweep, loft) | šķērsgriezums (never *sekcija*; mitcad#5146) |
+| path (sweep, curve) | trajektorija (mitcad#5146) |
 
 ### Maltese (mt)
 
@@ -3857,9 +3915,21 @@ catalogue is installed, the supplement supplies the standard dialog keys.
 | toolpath | įrankio trajektorija |
 | stock (machining) | ruošinys |
 | turning (lathe) | tekinimas; Turn Facing, Turn Roughing, Turn Finishing: galo tekinimas, grubusis tekinimas, baigiamasis tekinimas; Grooving: griovelių tekinimas; Parting Off: nupjovimas; Threading: sriegių tekinimas (never *sukti*, rotating; mitcad#4876) |
-| shot (Render workspace) | kadras; Look Through: Žiūrėti per kadrą (never *šūvis*, a gunshot; mitcad#4876) |
+| shot (Render workspace) | kadras; Look Through: Žiūrėti per kadrą; Render All Shots: Atvaizduoti visus kadrus, its toolbar label Render All: Visi kadrai (*Atvaizduoti viską* is wider than the room under an icon, and *Atvaizduoti* alone reads as the Render button, Atvaizdavimas; mitcad#5119) (never *šūvis*, a gunshot; mitcad#4876) |
 | web (a solid's, a cell grid's) | sienelė (never *žiniatinklis*, the World Wide Web; mitcad#4876) |
 | orientation cube | orientacijos kubas; its faces, in capitals: PRIEKIS, GALAS, KAIRĖ, DEŠINĖ, VIRŠUS, APAČIA (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) |
+| construction (geometry) | pagalbinė geometrija (mitcad#5062) |
+| split; explode (text, block) | skaidyti: Split Body: Skaidyti kūną; Explode Text: Skaidyti tekstą (never *eksploatuoti*, to exploit; mitcad#5062) |
+| order (sequence) | tvarka: Bend Order: Lenkimų tvarka (never *užsakymas*, a purchase order; mitcad#5062) |
+| router (CNC), router bit | the machine: CNC frezeris (Router in the machine type list: Frezeris; a mill stays frezavimo staklės); router bit: freza (never *antgalis*, *bitas*); Router Edge: Krašto frezavimas, its bit: Krašto frezavimo freza; router bit profiles: Užapvalinimas, Įgaubtas profilis, S formos profilis, Pusapvalis, Nuožula, Tiesus, Kregždės uodega (never *maršrutizatorius*; mitcad#5146) |
+| fair (a surface); blend (curve) | išlyginti: Išlyginti paviršių (never *sąžiningas*, honest); perėjimas: Perėjimo kreivė (mitcad#5062) |
+| plane (geometry) | plokštuma (never *lėktuvas*, an aircraft; mitcad#5062) |
+| tool crib (CAM) | įrankių sandėlis: Tool Cribs: Įrankių sandėliai; Add to Crib: Įdėti į įrankių sandėlį; Update from Crib: Atnaujinti iš įrankių sandėlio; Update Tools from Crib: Atnaujinti įrankius iš sandėlio (short *sandėlis* only where *įrankių* is already in the phrase) (never *lopšys*, *lopšelis*, *lovelė*, a cradle or crib bed, nor *lentyna*, *rinkinys*; mitcad#5146) |
+| board feet | board feet, kept as the unit name: Board Feet: Board feet; Volume (board feet): Tūris (board feet) (Lithuanian has no established name for the unit; never *lentų pėdos*; mitcad#5146) |
+| Flare Bevel, Flare V (weld types) | Lenktinė nuožulni sandūra, Lenktinė V sandūra, in the pattern of V sandūra, Nuožulni sandūra (pusė V) (mitcad#5146) |
+| Flex (the tool and what it lays) | Flex, kept as the command name (never *Lankstus*, an adjective); the item: lankstusis elementas; wire: laidas; cable: kabelis; hose: žarna; strip: juosta (mitcad#5146) |
+| setup (CAM) | nustatymas: New Setup: Naujas nustatymas (not *sąranka*, which is the assembly; mitcad#5146) |
+| machine (CAM) | staklės (plural noun: *pasirinkite stakles*, *staklių*) (never *mašina*; mitcad#5146) |
 
 ### Swedish (sv)
 
@@ -3907,6 +3977,19 @@ and the other counts.
 | turning (lathe) | svarvning; Turn Facing, Turn Roughing, Turn Finishing: plansvarvning, grovsvarvning, finsvarvning; Grooving: spårstickning; Parting Off: avstickning; Threading: gängsvarvning (mitcad#4876) |
 | shot (Render workspace) | kameravinkel; Pick Up: Hämta utseende (never *skott*, a gunshot; mitcad#4876) |
 | orientation cube | orienteringskub; its faces, in capitals: FRAM, BAK, VÄNSTER, HÖGER, ÖVER, UNDER (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) |
+| construction (geometry) | hjälpgeometri: construction plane, axis, point, curve/line: hjälpplan, hjälpaxel, hjälppunkt, hjälpkurva/hjälplinje; Construction (the View toggle, the sketch type, the Browser folder): Hjälpgeometri, the same text in every context; Construction Set: hjälpgeometrigrupp; construction feature: hjälpgeometrifunktion; construction mode: hjälpgeometriläge. *konstruktion* is the design only; "sheet construction" (how MitCad builds a sheet) is *plåtuppbyggnad* (never *bygg- och anläggningsarbete*, building works; never *byggsats*, *byggplan*, *byggnadsyxor*; mitcad#5062, mitcad#5146) |
+| plane (geometry); rail | plan (never *flygplan*, an aircraft); skena (never *järnväg*; mitcad#5062) |
+| bend (sheet metal); relief; hem | bockning: Bend Order: Bockordning, Bend Table: Bocktabell; urtag; fals (mitcad#5062) |
+| blend (curve, surface); fair (a surface) | övergång: Övergångskurva; jämna ut: Jämna ut yta (mitcad#5062) |
+| rest machining; router (CNC); stock (machining) | restbearbetning; fräsning: Router Edge: Fräst kant; ämne, Stock to Leave: Arbetsmån (mitcad#5062) |
+| hatching; datum (drawing) | skraffering; referens: Datum Label: Referensetikett (mitcad#5062) |
+| Solid, Surface (the tabs) | Solider, Ytor: plural nouns like the other tabs (not the English *Solid*; the RibbonName context; mitcad#5122) |
+| tool crib (CAM) | verktygsförråd: Tool Cribs: Verktygsförråd, the crib: verktygsförrådet, Add to Crib: Lägg till i verktygsförrådet, Update from Crib: Uppdatera från verktygsförråd (never *vagga*, *spjälsäng*, *varukorg*, *verktygsvagn*, *verktygslåda*; not *verktygsmagasin*, the machine's tool changer; mitcad#5146) |
+| router (CNC); router bit; router bit profiles | CNC-fräs (the machine; *fräsen* where it sits on a face); fräsverktyg (Bit: Fräs); profiles: Kantrundning, Hålkäl, Karnis, Pärlstav, Fasa av, Rak, Laxstjärt (never *router*, a network router, never *bit* or *borr*; extends the row "rest machining; router (CNC); stock (machining)"; mitcad#5146) |
+| board feet (Build cut lists) | board feet, kept as the unit name: Board Feet: Board feet, Volume (board feet): Volym (board feet) (Swedish has no established name for the unit; not *brädfot*; mitcad#5146) |
+| Flare V, Flare Bevel (weld types) | Rundad V-fog, Rundad fasad fog: in the pattern of V-fog and Fasad fog (halv V) (no English *Flare*; mitcad#5146) |
+| setup (CAM) | uppspänning: a CNC setup: en CNC-uppspänning (never *inställning* or *setup*; mitcad#5146) |
+| Flex | Flex (the tool name is kept; mitcad#5146) |
 
 ### Slovak (sk)
 
@@ -3954,6 +4037,16 @@ Qt's `qtbase_sk.qm` has no macOS application menu texts; the build merges
 | stock (machining) | polotovar |
 | shot (Render workspace) | záber; Pick Up: Prevziať vzhľad (never *výstrel*, a gunshot; mitcad#4876) |
 | orientation cube | orientačná kocka; its faces, in capitals: PREDNÁ, ZADNÁ, ĽAVÁ, PRAVÁ, HORNÁ, DOLNÁ (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) |
+| form (freeform body) | tvar: Edit Form: Upraviť tvar (never *formulár*, a web form; mitcad#5062) |
+| home (view) | domovský pohľad: Reset Home: Obnoviť domovský pohľad (never a web home page; mitcad#5062) |
+| router (CNC); router bit; Router Edge | the machine: portálová frézka (Router: Portálová frézka; a router the Router Edge sits on: frézka); the cutter: fréza (Router bit: Fréza, never *bit*, *frézovací bit*, *horná fréza*); Router Edge: Frézovaná hrana; router bit profiles as in the catalogue: Zaoblenie hrany, Žliabok, Esovitý profil, Oblý výstupok, Skosenie, Rovno, Rybina (never *smerovač*, a network router); sústruženie: Turn Facing: Čelné sústruženie (mitcad#5062, mitcad#5146) |
+| fade (bodies) | stlmiť: Fade Bodies: Stlmiť telesá (mitcad#5062) |
+| plane (geometry); relief; hem | rovina (never *lietadlo*); odľahčenie; lem (mitcad#5062) |
+| nest (parts) | rozložiť: Nest Parts: Rozložiť diely (never *hniezdo*, a bird's nest; mitcad#5062) |
+| tool crib (CAM) | sklad nástrojov (short: sklad): Tool Cribs: Sklady nástrojov; Add to Crib: Pridať do skladu nástrojov; Update from Crib…: Aktualizovať zo skladu nástrojov…; Crib only: Len v sklade (never *kolíska*, *detská postieľka*, *súprava* or *obľúbené*; mitcad#5146) |
+| board feet (Build) | board feet, kept as the unit name (Slovak has no established name for this timber unit): Board Feet: Board feet; Volume (board feet): Objem (board feet) (never *doskové stopy*; mitcad#5146) |
+| Flare V, Flare Bevel (weld types) | V-zvar zaoblených plôch; 1/2 V-zvar zaoblenej plochy, in the pattern of V Butt: V-zvar, Bevel Butt (Half V): 1/2 V-zvar (never *lievikový*, a funnel; mitcad#5146) |
+| Flex | Flex, kept as the tool's name: Some Flex types of the library…: Niektoré typy Flex z knižnice… (mitcad#5146) |
 
 ### Slovenian (sl)
 
@@ -3995,6 +4088,19 @@ either Qt catalogue use the supplement for standard dialogs.
 | shot (Render workspace) | posnetek; Pick Up: Poberi videz (never *strel*, a gunshot; mitcad#4876) |
 | web (a solid's, a cell grid's) | stojina (never *splet*, the World Wide Web; mitcad#4876) |
 | orientation cube | orientacijska kocka; its faces, in capitals: SPREDAJ, ZADAJ, LEVO, DESNO, ZGORAJ, SPODAJ (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) |
+| cycle (through items) | kroženje: Cycle Bodies: Kroženje teles (never *kolo*, a bicycle; mitcad#5062) |
+| repair; match (a surface) | popraviti: Repair Mesh: Popravi mrežo; ujemati: Match Surface: Ujemi površino (never *primerjati*, compare; mitcad#5062) |
+| mesh; flat pattern | mreža; razvitje (mitcad#5062) |
+| draft; origin | nagib (never *osnutek*); izhodišče (mitcad#5062) |
+| belt; hem | jermen; zapognjen rob (mitcad#5062) |
+| Solid, Surface (the tabs) | Telesa, Površine: plural nouns like the other tabs (never *Polno*, full; the RibbonName context; mitcad#5122) |
+| tool crib (CAM) | zaloga orodij; the crib: zaloga: Tool Cribs: Zaloge orodij; Add to Crib: Dodaj v zalogo; Update from Crib: Posodobi iz zaloge (never *zbirka*, a collection, nor *posteljica*, a cot; the CAM stock is *surovec*, so *zaloga* stays free for the crib; mitcad#5146) |
+| router (CNC); router bit | rezkalnik (CNC-rezkalnik; a mill is *rezkalni stroj*); rezkar; router bit profiles: profili rezkarja (never *usmerjevalnik*, a network router, nor *bit*; mitcad#5146) |
+| Router Edge; Router Edge Milling | Rezkani rob (the Solid feature); Rezkanje roba (the CAM operation that mills it), so the two names differ (mitcad#5146) |
+| board feet | board feet: Board Feet: Board feet; Volume (board feet): Prostornina (board feet); the unit name stays in English, as Slovenian has no name of its own (never *deskovni čevlji*, board shoes; mitcad#5146) |
+| Flare V, Flare Bevel (weld types) | Zaobljeni V-zvar, Zaobljeni poševni zvar, in the pattern of V-zvar and Poševni sočelni zvar (pol V); bead: varek; stake weld: prebodni zvar (mitcad#5146) |
+| Flex (wires, cables, hoses, strips) | Gibki vod; plural gibki vodi: Flex types: vrste gibkih vodov (never *Flex* left in English; the assembly state Flexible is a different term: gibko; mitcad#5146) |
+| setup; stock (CAM) | priprava: New Setup: Nova priprava; surovec: stock sheets: listi surovca (never *nastavitev* or *zaloga*; mitcad#5146) |
 
 ### Danish (da)
 
@@ -4041,6 +4147,20 @@ and the other counts.
 | toolpath | værktøjsbane |
 | shot (Render workspace) | kameravinkel; Pick Up: Hent udseende (never *skud*, a gunshot; mitcad#4876) |
 | orientation cube | orienteringskube; its faces, in capitals: FOR, BAG, VENSTRE, HØJRE, TOP, BUND (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) |
+| construction (geometry) | konstruktion (never *byggeri og anlæg*, building works; mitcad#5062) |
+| drawing book | tegningsbog (mitcad#5062) |
+| fade (bodies) | dæmp: Fade Bodies: Dæmp legemer (mitcad#5062) |
+| turning (lathe) | drejning; Turn Facing, Turn Finishing: plandrejning, findrejning; Parting Off: afstikning (never *drej mod venstre*; mitcad#5062) |
+| finishing; rest machining (CAM) | finish: Raster Finishing: Rasterfinish (never *efterbehandling*, post-processing); restbearbejdning (mitcad#5062) |
+| bend (sheet metal); hem | bukning: Bend Order: Bukkerækkefølge; fals (mitcad#5062) |
+| plane (geometry); hatching | plan (never *fly*, an aircraft); skravering (mitcad#5062) |
+| tool crib (CAM) | værktøjsmagasin; the crib: magasinet; Tool Cribs: Værktøjsmagasiner; Add to Crib: Føj til magasin; Remove from Crib: Fjern fra magasin; Update from Crib…: Opdatér fra magasin…; Build from Cribs…: Byg ud fra magasiner…; Crib only: Kun i magasinet (never *kurv*, a shopping basket, *krybbe*, a manger, *vugge*, *barneseng*, a cradle or cot, nor *værktøjsvogn*, a tool trolley; mitcad#5146) |
+| router (CNC); router bit | overfræser, CNC-overfræser (never *router*, a network router); fræserbit: Router bit: Fræserbit (never *routerbit*); Router Edge: Kantfræsning; Router Edge Milling: Kantfræsning med overfræser; router bit profiles: Kantafrunding, Hulkehl, Karnis, Perle, Affas, Lige, Svalehale (mitcad#5146) |
+| board feet (Build cut lists) | board feet: Volume (board feet): Volumen (board feet) (no established Danish name for the unit, kept as the unit name; mitcad#5146) |
+| Flare V, Flare Bevel (weld types) | Rundet V, Rundet faset (after V, Faset; never English *Flare*); the other weld types: Fillet: Kantsøm, Groove: Fugesøm, Spot: Punktsvejsning, Stake: Gennemsvejsning, Plug or Slot: Prop eller slids, Seam: Søm; weld bead: svejsestreng (mitcad#5146) |
+| Flex (wires, cables, hoses, strips) | Flex, the tool's name, kept; Flex types: Flex-typer (mitcad#5146) |
+| mesh body; solid (body) | netlegeme (never *maskekrop*, *mesh legeme*); massivt legeme (never *fast stof*, *solidt objekt*; mitcad#5146) |
+| sheet (sheet metal); relief; stock sheet | plade (not *ark* for a sheet-metal body); aflastning; emneplade (mitcad#5146) |
 
 ### Estonian (et)
 
@@ -4093,6 +4213,22 @@ A catalogue provided by Qt takes precedence.
 | web (a solid's, a cell grid's) | seinake (never *veeb*, the World Wide Web; mitcad#4876) |
 | shot (Render workspace) | võte; Pick Up: Võta välimus; Look Through: Vaata kaamerast (never *lask* or *kuulipilduja*; mitcad#4876) |
 | orientation cube | orientatsioonikuup; its faces, in capitals: EES, TAGA, VASAK, PAREM, ÜLAL, ALL (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) |
+| construction (geometry) | abigeomeetria (mitcad#5062) |
+| rest machining | jääktöötlus (mitcad#5062) |
+| surface sweep | Pind mööda rada (never *puhastamine*, cleaning; mitcad#5062) |
+| hole callout; balloon | augu kirjeldus (never *nimekiri*, a list); positsioonitähis (never *õhupall*; mitcad#5062) |
+| extend to meet | Laienda kokku (never *koosolek*, a meeting; mitcad#5062) |
+| explode; hatching; title block | lahuta, lahutusvaade; viirutus; kirjanurk (mitcad#5062) |
+| library | teek: Tool Library: Tööriistateek (never *raamatukogu*, a lending library; mitcad#5062) |
+| Solid, Surface (the tabs) | Tahkised, Pinnad: plural nouns like the other tabs (the RibbonName context; mitcad#5122) |
+| tool crib (CAM) | tööriistamagasin: Tool Cribs: Tööriistamagasinid; Add to Crib: Lisa magasini; Remove from Crib: Eemalda magasinist; Update from Crib: Uuenda magasinist; Build from Cribs: Koosta magasinidest; the crib: magasin (never *häll*, *võrevoodi*, *beebivoodi*, a cradle or cot; never *tööriistakast*, *riiul* or *tööriistaladu*; mitcad#5146) |
+| router (CNC); router bit | portaalfreespink (a mill: freespink); the router a Router Edge sits on: ülafrees; router bit: freesiotsak (bit: otsak); Router Edge: Freesitud serv (never *ruuter*, a network router, never *bitt*, a computing bit; mitcad#5146) |
+| board feet | Board feet: kept as the unit's name, Estonia has none (timber is measured in m³); Volume (board feet): Maht (board feet) (never *lauajalad*, table legs; mitcad#5146) |
+| Flare V, Flare Bevel (weld types) | Kaarjas V-põkk, Kaarjas kaldpõkk: in the pattern of V-põkk, Kaldpõkk (pool V) (never *Kumer V*, *kumer* is the Convex contour, never *Kalle*; mitcad#5146) |
+| Flex (the tool and what it lays) | Flex (mitcad#5146) |
+| design (in tooltips too) | mudel, also in tooltips (never *kujundus*, *disainilahendus* or *konstruktsioon*; mitcad#5146) |
+| Browser; Timeline | mudelipuu; ajajoon (never *brauser*, *ajaskaala*; mitcad#5146) |
+| construction plane, axis, point | abitasand, abitelg, abipunkt (never *konstruktsioonitasand*, *ehitustasand*; mitcad#5146) |
 
 ### Turkish (tr)
 

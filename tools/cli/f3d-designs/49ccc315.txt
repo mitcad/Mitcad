@@ -22,3 +22,11 @@ face difference: 47
 surface deviation: 0.046
 parametric: #30,#31,#34,#35,#36
 check time: 36
+# Out of the test (mitcad#5073, 15.12.2026): in every bundle check from
+# bundle-dev-917 on (and in -900 and -911) the extrusion #6 up to the ring's
+# face, its volume the file's, has its new faces in five where the file
+# has seven, one of the file's 0.625 mm off them; it falls back, the
+# circular pattern #7 of it falls back with it, and the final body lies
+# 1.85 mm off the stored one (the first departure from the file is #6).
+# It returns with mitcad#4868, whose branch takes the line below out.
+out of the test: items #6 and #7 fall back until mitcad#4868

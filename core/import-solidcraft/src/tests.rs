@@ -3493,3 +3493,509 @@ fn profiles_by_index_pick_the_crescent_of_github_1531() {
         assert!((area - 129.97).abs() < 1.0, "{picked:?}");
     }
 }
+
+/// Picks on another component's body (mitcad#4893; cloud report #1859: a
+/// component's first construction plane and sketches, and the root's,
+/// stand on another component's faces): a pick that names no body and
+/// finds nothing on its own component's bodies is looked for on the other
+/// components' bodies where their occurrences place them, seen from the
+/// feature's component. The plane and the sketch link the body, so they
+/// follow an edit of it; the report says a pick was taken from another
+/// component.
+#[test]
+fn picks_on_another_components_body_link_it_and_follow_its_edits() {
+    // Cap at x + 10, Housing at y + 20 and 3 mm down; the Cap's top face
+    // (its box's, h high) is at (20, 5, h) in the design, (20, -15, h + 3)
+    // in Housing's coordinates.
+    let design = json!({"format": "solidcraft/63", "name": "Cross", "units": "mm",
+        "params": [{"name": "h", "expr": "5 mm", "unit": "mm"}],
+        "components": [{"id": 101, "name": "Cap"}, {"id": 102, "name": "Housing"}],
+        "occurrences": [
+            {"id": 201, "component": 101, "name": "Cap:1",
+             "transform": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [10, 0, 0, 1]]},
+            {"id": 202, "component": 102, "name": "Housing:1",
+             "transform": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 20, -3, 1]]}],
+        "features": [
+        {"id": 1, "name": "Box1", "type": "box", "component": 101, "body_names": ["Cap"],
+         "corner": [0, 0, 0], "length": "20", "width": "10", "height": "h",
+         "operation": "new_body"},
+        {"id": 2, "name": "Plane1", "type": "construction_plane", "component": 102,
+         "plane": {"type": "face", "at": [20, -15, 8],
+                   "plane": {"origin": [20, -15, 8], "x_dir": [1, 0, 0], "y_dir": [0, 1, 0]}}},
+        {"id": 3, "name": "Sketch1", "type": "sketch", "component": 102,
+         "plane": {"type": "face", "at": [20, -15, 8],
+                   "plane": {"origin": [20, -15, 8], "x_dir": [1, 0, 0], "y_dir": [0, 1, 0]}},
+         "sketch": {"points": [{"id": "origin", "pos": [0, 0], "fixed": true},
+                               {"id": "c1.center", "pos": [0, 0], "fixed": true}],
+                    "curves": [{"id": "c1", "type": "circle", "c": 1, "r": 2.0}]}},
+        {"id": 4, "name": "Plane2", "type": "construction_plane",
+         "plane": {"type": "face", "at": [20, 5, 5],
+                   "plane": {"origin": [20, 5, 5], "x_dir": [1, 0, 0], "y_dir": [0, 1, 0]}}},
+        {"id": 5, "name": "Sketch2", "type": "sketch",
+         "plane": {"type": "face", "at": [20, 5, 5],
+                   "plane": {"origin": [20, 5, 5], "x_dir": [1, 0, 0], "y_dir": [0, 1, 0]}},
+         "sketch": {"points": [{"id": "origin", "pos": [0, 0], "fixed": true},
+                               {"id": "c1.center", "pos": [0, 0], "fixed": true}],
+                    "curves": [{"id": "c1", "type": "circle", "c": 1, "r": 2.0}]}}
+    ]});
+    let run = |h: Option<&str>| {
+        let file = mitcad_solidcraft::SolidcraftFile::from_value(design.clone()).unwrap();
+        let mut doc = Document::new(MockKernel::default());
+        // The mock's box sides are planes (`face_plane`, `face_geometry`)
+        // and found by a point (`face_point_normal`).
+        doc.kernel().box_faces.set(true);
+        doc.kernel().box_face_outlines.set(true);
+        let options = SolidcraftOptions {
+            set_parameters: h
+                .map(|h| vec![("h".to_owned(), h.to_owned())])
+                .unwrap_or_default(),
+            ..SolidcraftOptions::default()
+        };
+        let report = import_solidcraft_file(&mut doc, file, "c.solidcraft", &options).unwrap();
+        (doc, report)
+    };
+    let uid_of = |doc: &Document<MockKernel>, name: &str| {
+        doc.features()
+            .find(|f| f.name == name)
+            .unwrap_or_else(|| panic!("no {name}"))
+            .uid
+    };
+    // The plane's height and the sketch frame's, in the feature's
+    // component's coordinates. A plane on a face has its origin where the
+    // component's origin projects onto it (`DatumPlane::on_plane`), not at
+    // the picked point, so its height along its normal (up) is compared.
+    let plane_height = |doc: &Document<MockKernel>, name: &str| match doc.datum(uid_of(doc, name)) {
+        Some(mitcad_model::Datum::Plane(p)) => {
+            let n = p.normal();
+            assert!(
+                n[0].abs() < 1e-9 && n[1].abs() < 1e-9 && (n[2] - 1.0).abs() < 1e-9,
+                "{name}: {p:?}"
+            );
+            -p.distance_to([0.0; 3])
+        }
+        other => panic!("{name}: {other:?}"),
+    };
+    let sketch_height = |doc: &Document<MockKernel>, name: &str| {
+        doc.sketch_output(uid_of(doc, name))
+            .unwrap_or_else(|| panic!("{name} does not evaluate"))
+            .frame
+            .origin[2]
+    };
+
+    let (doc, report) = run(None);
+    let cap = doc
+        .bodies()
+        .iter()
+        .find(|b| b.name == "Cap")
+        .expect("the Cap body")
+        .uid;
+    let path: Vec<String> = doc
+        .instances()
+        .into_iter()
+        .find(|i| i.body == cap)
+        .expect("the Cap's placement")
+        .path
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    let source = path.join("/");
+    for name in ["Plane1", "Sketch1", "Plane2", "Sketch2"] {
+        let entry = report
+            .features
+            .iter()
+            .find(|f| f.name == name)
+            .unwrap_or_else(|| panic!("no record of {name}"));
+        assert_eq!(
+            entry.outcome,
+            Outcome::Parametric,
+            "{name}: {:?}",
+            entry.notes
+        );
+        assert!(
+            entry.notes.iter().any(|n| n == CROSS_PICK_NOTE),
+            "{name}: {:?}",
+            entry.notes
+        );
+        let e = doc.features().find(|f| f.name == name).unwrap();
+        assert!(doc.status(e.uid).is_some_and(|s| s.is_ok()), "{name}");
+        let link = match &e.def {
+            FeatureDef::ConstructionPlane(d) => d.links.get(&cap).cloned(),
+            FeatureDef::Sketch(d) => d.plane_link.clone(),
+            other => panic!("{name}: {other:?}"),
+        };
+        let link = link.unwrap_or_else(|| panic!("{name} does not link the Cap"));
+        assert_eq!(link.source.to_string(), source, "{name}");
+    }
+    // The definitions the import made, to tell a wrong plane from a wrong
+    // placement when a height is off.
+    let defs = |doc: &Document<MockKernel>| {
+        ["Plane1", "Sketch1", "Plane2", "Sketch2"]
+            .map(|name| format!("{name}: {:?}", doc.features().find(|f| f.name == name)))
+            .join("\n")
+    };
+    // Each feature on the Cap's top face where it is seen from its own
+    // component: h + 3 in Housing, h in the root.
+    let heights = |doc: &Document<MockKernel>, h: f64| {
+        for (name, want) in [
+            ("Plane1", h + 3.0),
+            ("Sketch1", h + 3.0),
+            ("Plane2", h),
+            ("Sketch2", h),
+        ] {
+            let got = if name.starts_with("Plane") {
+                plane_height(doc, name)
+            } else {
+                sketch_height(doc, name)
+            };
+            assert!(
+                (got - want).abs() < 1e-6,
+                "{name}: {got}, not {want}\n{}",
+                defs(doc)
+            );
+        }
+    };
+    heights(&doc, 5.0);
+
+    // A taller Cap: the planes and sketches stay on its top face.
+    let (doc, report) = run(Some("8 mm"));
+    assert_eq!(report.changed, [("h".to_owned(), "8 mm".to_owned())]);
+    heights(&doc, 8.0);
+}
+
+/// A pick on the feature's own component's body is taken there, with no
+/// link and no note, also where another component's body lies at the same
+/// point (mitcad#4893: the other components are only looked at when the
+/// own ones have nothing within reach).
+#[test]
+fn a_pick_on_the_own_components_body_stays_there() {
+    let design = json!({"format": "solidcraft/63", "name": "Own", "units": "mm", "params": [],
+        "components": [{"id": 101, "name": "Cap"}],
+        "occurrences": [{"id": 201, "component": 101, "name": "Cap:1"}],
+        "features": [
+        {"id": 1, "name": "Box1", "type": "box", "component": 101, "body_names": ["Cap"],
+         "corner": [0, 0, 0], "length": "20", "width": "10", "height": "5",
+         "operation": "new_body"},
+        {"id": 2, "name": "Box2", "type": "box", "body_names": ["Base"],
+         "corner": [0, 0, 0], "length": "20", "width": "10", "height": "5",
+         "operation": "new_body"},
+        {"id": 3, "name": "Plane1", "type": "construction_plane",
+         "plane": {"type": "face", "at": [10, 5, 5],
+                   "plane": {"origin": [10, 5, 5], "x_dir": [1, 0, 0], "y_dir": [0, 1, 0]}}}
+    ]});
+    let file = mitcad_solidcraft::SolidcraftFile::from_value(design).unwrap();
+    let mut doc = Document::new(MockKernel::default());
+    doc.kernel().box_faces.set(true);
+    doc.kernel().box_face_outlines.set(true);
+    let report = import_solidcraft_file(
+        &mut doc,
+        file,
+        "o.solidcraft",
+        &SolidcraftOptions::default(),
+    )
+    .unwrap();
+    let entry = report.features.iter().find(|f| f.name == "Plane1").unwrap();
+    assert_eq!(entry.outcome, Outcome::Parametric, "{:?}", entry.notes);
+    assert!(
+        !entry.notes.iter().any(|n| n == CROSS_PICK_NOTE),
+        "{:?}",
+        entry.notes
+    );
+    let base = doc.bodies().iter().find(|b| b.name == "Base").unwrap().uid;
+    let e = doc.features().find(|f| f.name == "Plane1").unwrap();
+    let FeatureDef::ConstructionPlane(def) = &e.def else {
+        panic!("{:?}", e.def)
+    };
+    assert!(def.links.is_empty(), "{:?}", def.links);
+    match &def.definition {
+        mitcad_model::features::construction::PlaneDefinition::Offset {
+            plane: mitcad_model::GeomRef::Face { body, .. },
+            ..
+        } => assert_eq!(*body, base),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// A profile picked as the whole face a sketch projects (`linked_faces`,
+/// format 76, mitcad#4893; cloud report #1859's extrudes failed with
+/// "unknown variant `linked_faces`"): every profile inside the face its
+/// projection outlines, also the pieces a curve drawn across it makes, and
+/// no profile outside it.
+#[test]
+fn a_linked_faces_selection_takes_every_profile_inside_the_face() {
+    let design = json!({"format": "solidcraft/63", "name": "Faces", "units": "mm", "params": [],
+        "features": [
+        {"id": 1, "name": "Sketch1", "type": "sketch", "plane": {"type": "origin", "name": "XY"},
+         "sketch": {
+            "points": [
+                {"id": "origin", "pos": [0, 0], "fixed": true},
+                {"id": "p1", "pos": [0, 0], "fixed": true, "link": "j1"},
+                {"id": "p2", "pos": [20, 0], "fixed": true, "link": "j1"},
+                {"id": "p3", "pos": [20, 10], "fixed": true, "link": "j1"},
+                {"id": "p4", "pos": [0, 10], "fixed": true, "link": "j1"},
+                {"id": "p5", "pos": [10, 0], "fixed": true},
+                {"id": "p6", "pos": [10, 10], "fixed": true},
+                {"id": "c1.center", "pos": [40, 5], "fixed": true}],
+            "curves": [
+                {"id": "l1", "type": "line", "a": 1, "b": 2, "link": "j1"},
+                {"id": "l2", "type": "line", "a": 2, "b": 3, "link": "j1"},
+                {"id": "l3", "type": "line", "a": 3, "b": 4, "link": "j1"},
+                {"id": "l4", "type": "line", "a": 4, "b": 1, "link": "j1"},
+                {"id": "l5", "type": "line", "a": 5, "b": 6},
+                {"id": "c1", "type": "circle", "c": 7, "r": 3.0}],
+            "links": [{"id": "j1", "kind": "project", "auto_face": true,
+                       "source": {"type": "face", "at": [10, 5, 0], "body": "Base"}}],
+            "constraints": []}},
+        {"id": 2, "name": "Extrude1", "type": "extrude", "sketch": 1,
+         "profiles": {"type": "linked_faces", "links": ["j1"]},
+         "extent": {"distance": "5"}, "operation": "new_body"},
+        {"id": 3, "name": "Extrude2", "type": "extrude", "sketch": 1,
+         "profiles": {"type": "linked_faces", "links": ["j9"]},
+         "extent": {"distance": "5"}, "operation": "new_body"}
+    ]});
+    let file = mitcad_solidcraft::SolidcraftFile::from_value(design).unwrap();
+    let mut doc = Document::new(MockKernel::default());
+    let report = import_solidcraft_file(
+        &mut doc,
+        file,
+        "f.solidcraft",
+        &SolidcraftOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(outcome(&report, "Extrude1"), Outcome::Parametric);
+    let entry = doc.features().find(|f| f.name == "Extrude1").unwrap();
+    let FeatureDef::Extrude(def) = &entry.def else {
+        panic!("Extrude1 is not an extrude: {:?}", entry.def)
+    };
+    let mut picked: Vec<(f64, f64)> = def
+        .profiles
+        .iter()
+        .map(|p| {
+            let r = doc
+                .sketch_output(p.sketch)
+                .unwrap()
+                .region_info
+                .iter()
+                .find(|r| r.profile.key == p.region)
+                .unwrap_or_else(|| panic!("no region {:?}", p.region));
+            (r.centroid[0], r.area)
+        })
+        .collect();
+    picked.sort_by(|a, b| a.0.total_cmp(&b.0));
+    // The face's two halves (each 10 x 10), not the circle beside it.
+    assert_eq!(picked.len(), 2, "{picked:?}");
+    assert!(
+        (picked[0].0 - 5.0).abs() < 0.1 && (picked[1].0 - 15.0).abs() < 0.1,
+        "{picked:?}"
+    );
+    for (_, area) in &picked {
+        assert!((area - 100.0).abs() < 1.0, "{picked:?}");
+    }
+    // A projection the sketch does not have: the extrude fails with the
+    // reason.
+    let failed = report
+        .features
+        .iter()
+        .find(|f| f.name == "Extrude2")
+        .unwrap();
+    assert_eq!(failed.outcome, Outcome::Failed, "{:?}", failed.notes);
+    assert!(
+        failed
+            .notes
+            .iter()
+            .any(|n| n.contains("no projection of the face")),
+        "{:?}",
+        failed.notes
+    );
+}
+
+/// A face pick named after another component's feature is that
+/// component's face, also where a body of the picking component has a face
+/// at the same place (mitcad#5088; GitHub #1686's design, format 91: two
+/// components' plates lie one on the other, and an extrude of the second
+/// runs up to the first's start face, keeping that body apart and joining
+/// its own). The picks are as format 91 saves them, with their `anchor`;
+/// the name decides, then the point, as before.
+#[test]
+fn a_named_pick_on_another_components_face_is_not_taken_by_an_own_face_there() {
+    // A face pick at the plates' common top (z 2), named or not; the
+    // anchor is the one the file keeps beside the pick. The plates stand
+    // on the XY plane, so the import makes no hidden helper planes, whose
+    // automatic names would take the planes' names below.
+    let pick = |name: Option<&str>, component: u64, occurrence: u64, body: &str| {
+        let mut face = json!({"type": "face", "at": [10, 5, 2],
+            "plane": {"origin": [10, 5, 2], "x_dir": [1, 0, 0], "y_dir": [0, 1, 0]},
+            "anchor": {"author_path": [203], "component": component, "coordinates": [0.0, 0.0],
+                       "path": [occurrence], "x_axis": [1.0, 0.0],
+                       "target": {"body": body, "certificate": {"kind": "lineage"},
+                                  "point": [10, 5, 2]}}});
+        if let Some(name) = name {
+            face["name"] = json!(name);
+            face["anchor"]["target"]["name"] = json!(name);
+        }
+        face
+    };
+    let design = json!({"format": "solidcraft/91", "name": "Stack", "units": "mm", "params": [],
+        "components": [{"id": 102, "name": "Plate"}, {"id": 103, "name": "Cover"}],
+        "occurrences": [{"id": 202, "component": 102, "name": "Plate:1"},
+                        {"id": 203, "component": 103, "name": "Cover:1"}],
+        "features": [
+        {"id": 2, "name": "Box2", "type": "box", "component": 102, "body_names": ["Plate"],
+         "corner": [0, 0, 0], "length": "20", "width": "10", "height": "2",
+         "operation": "new_body"},
+        {"id": 3, "name": "Box3", "type": "box", "component": 103, "body_names": ["Cover"],
+         "corner": [0, 0, 0], "length": "20", "width": "10", "height": "2",
+         "operation": "new_body"},
+        // The Cover's planes: on the Plate's top by its name, on its own
+        // top by its name, and by the point alone (its own).
+        {"id": 4, "name": "Plane1", "type": "construction_plane", "component": 103,
+         "plane": pick(Some("F2:+z"), 102, 202, "Plate")},
+        {"id": 5, "name": "Plane2", "type": "construction_plane", "component": 103,
+         "plane": pick(Some("F3:+z"), 103, 203, "Cover")},
+        {"id": 6, "name": "Plane3", "type": "construction_plane", "component": 103,
+         "plane": pick(None, 103, 203, "Cover")},
+        // The root's plane 0.3 above the Cover's top, by its name (the
+        // Plate's top is at the same place).
+        {"id": 7, "name": "Plane4", "type": "construction_plane", "param_names": ["d7"],
+         "plane": {"type": "offset", "base": pick(Some("F3:+z"), 103, 203, "Cover"),
+                   "distance": ".3"}}
+    ]});
+    let file = mitcad_solidcraft::SolidcraftFile::from_value(design).unwrap();
+    let mut doc = Document::new(MockKernel::default());
+    // The mock's box sides are planes found by a point.
+    doc.kernel().box_faces.set(true);
+    doc.kernel().box_face_outlines.set(true);
+    let report = import_solidcraft_file(
+        &mut doc,
+        file,
+        "s.solidcraft",
+        &SolidcraftOptions::default(),
+    )
+    .unwrap();
+    let body = |name: &str| {
+        doc.bodies()
+            .iter()
+            .find(|b| b.name == name)
+            .unwrap_or_else(|| panic!("no body {name}"))
+            .uid
+    };
+    let (plate, cover) = (body("Plate"), body("Cover"));
+    // Each plane: the body its face is on, and whether it links it as
+    // another component's.
+    for (name, on, linked) in [
+        ("Plane1", plate, true),
+        ("Plane2", cover, false),
+        ("Plane3", cover, false),
+        ("Plane4", cover, true),
+    ] {
+        let entry = report
+            .features
+            .iter()
+            .find(|f| f.name == name)
+            .unwrap_or_else(|| panic!("no record of {name}"));
+        assert_ne!(entry.outcome, Outcome::Failed, "{name}: {:?}", entry.notes);
+        assert_eq!(
+            entry.notes.iter().any(|n| n == CROSS_PICK_NOTE),
+            linked,
+            "{name}: {:?}",
+            entry.notes
+        );
+        let e = doc.features().find(|f| f.name == name).unwrap();
+        assert!(doc.status(e.uid).is_some_and(|s| s.is_ok()), "{name}");
+        let FeatureDef::ConstructionPlane(def) = &e.def else {
+            panic!("{name}: {:?}", e.def)
+        };
+        match &def.definition {
+            mitcad_model::features::construction::PlaneDefinition::Offset {
+                plane: mitcad_model::GeomRef::Face { body, .. },
+                ..
+            } => assert_eq!(*body, on, "{name}: {:?}", def.definition),
+            other => panic!("{name}: {other:?}"),
+        }
+        assert_eq!(
+            def.links.contains_key(&on),
+            linked,
+            "{name}: {:?}",
+            def.links
+        );
+    }
+}
+
+/// A sketch of a component on a construction plane of the root, and a
+/// construction plane of the component offset from it, link the root's
+/// plane (mitcad#5088; GitHub #1686's design, format 91: a component's
+/// sketch on a plane the root keeps above another component's face). Each
+/// is where the root's plane is, seen from the component.
+#[test]
+fn a_components_sketch_on_a_root_plane_links_the_plane() {
+    let design = json!({"format": "solidcraft/91", "name": "Lid", "units": "mm", "params": [],
+        "components": [{"id": 102, "name": "Lid"}],
+        "occurrences": [{"id": 202, "component": 102, "name": "Lid:1",
+             "transform": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, -3, 1]]}],
+        "features": [
+        {"id": 2, "name": "Plane1", "type": "construction_plane", "param_names": ["d1"],
+         "plane": {"type": "offset", "base": {"type": "origin", "name": "XY"}, "distance": "5"}},
+        {"id": 3, "name": "Sketch1", "type": "sketch", "component": 102,
+         "plane": {"type": "construction", "feature": 2},
+         "sketch": {"points": [{"id": "origin", "pos": [0, 0], "fixed": true},
+                               {"id": "c1.center", "pos": [0, 0], "fixed": true}],
+                    "curves": [{"id": "c1", "type": "circle", "c": 1, "r": 2.0}]}},
+        {"id": 4, "name": "Plane2", "type": "construction_plane", "component": 102,
+         "param_names": ["d2"],
+         "plane": {"type": "offset", "base": {"type": "construction", "feature": 2},
+                   "distance": "1"}}
+    ]});
+    let file = mitcad_solidcraft::SolidcraftFile::from_value(design).unwrap();
+    let mut doc = Document::new(MockKernel::default());
+    let report = import_solidcraft_file(
+        &mut doc,
+        file,
+        "l.solidcraft",
+        &SolidcraftOptions::default(),
+    )
+    .unwrap();
+    let feature = |name: &str| {
+        doc.features()
+            .find(|f| f.name == name)
+            .unwrap_or_else(|| panic!("no {name}"))
+    };
+    let root_plane = feature("Plane1").uid;
+    for name in ["Sketch1", "Plane2"] {
+        let entry = report
+            .features
+            .iter()
+            .find(|f| f.name == name)
+            .unwrap_or_else(|| panic!("no record of {name}"));
+        assert_ne!(entry.outcome, Outcome::Failed, "{name}: {:?}", entry.notes);
+        assert!(
+            entry.notes.iter().any(|n| n == CROSS_DATUM_NOTE),
+            "{name}: {:?}",
+            entry.notes
+        );
+        let e = feature(name);
+        assert!(doc.status(e.uid).is_some_and(|s| s.is_ok()), "{name}");
+        match &e.def {
+            FeatureDef::Sketch(d) => {
+                let link = d.plane_link.as_ref().expect("the sketch links its plane");
+                assert!(link.source.is_empty(), "{link:?}");
+            }
+            FeatureDef::ConstructionPlane(d) => {
+                assert!(d.datum_links.contains_key(&root_plane), "{d:?}");
+            }
+            other => panic!("{name}: {other:?}"),
+        }
+    }
+    // The root's plane at z 5 is at z 8 in the component, placed 3 lower.
+    let sketch = feature("Sketch1").uid;
+    let origin = doc
+        .sketch_output(sketch)
+        .expect("the sketch evaluates")
+        .frame
+        .origin;
+    assert!((origin[2] - 8.0).abs() < 1e-6, "{origin:?}");
+    match doc.datum(feature("Plane2").uid) {
+        Some(mitcad_model::Datum::Plane(p)) => {
+            assert!((-p.distance_to([0.0; 3]) - 9.0).abs() < 1e-6, "{p:?}");
+        }
+        other => panic!("Plane2: {other:?}"),
+    }
+}

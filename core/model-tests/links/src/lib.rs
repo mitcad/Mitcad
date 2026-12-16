@@ -170,3 +170,9 @@ mod linked_properties_4504_tests;
 // An assembly's computed Volume, Area and Mass as the totals of its
 // components, linked and copied, each placement counted (mitcad#4789).
 mod assembly_totals_4789_tests;
+// A linked design's mount frames on its own parts and motion-study keys
+// of a flexible occurrence's joints (mitcad#4955).
+mod tree_frames_ride_4955_tests;
+// A library design with components cut to length offers its length on
+// insert and in its options at every library version (mitcad#5168).
+mod cut_length_trees_5168_tests;

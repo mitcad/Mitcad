@@ -801,7 +801,9 @@ CommandDef filletCommand(const CommandContext& context) {
                      .withVisible(pickedEdges),
                  allEdgesBody(),
                  choiceInput(QStringLiteral("size"), QObject::tr("Radius Type"), kFilletSizes,
-                             QStringLiteral("constant")),
+                             QStringLiteral("constant"))
+                     .withTooltip(QObject::tr("One radius, a chord length, radii along the chain or a distance "
+                                              "per face; Full Round: worked out")),
                  valueInput(QStringLiteral("radius"), QObject::tr("Radius"), ValueKind::Length,
                             QStringLiteral("2 mm"))
                      .withStepMinimumAboveWhen(0.0, aboveZero) // a radius above 0 (mitcad#1254)
@@ -866,6 +868,8 @@ CommandDef filletCommand(const CommandContext& context) {
                              {{QStringLiteral("tangent"), QStringLiteral("Tangent (G1)")},
                               {QStringLiteral("curvature"), QStringLiteral("Curvature (G2)")}},
                              QStringLiteral("tangent"))
+                     .withTooltip(QObject::tr("Tangent: a circular rounding. Curvature: it also bends as little "
+                                              "as the faces where it touches them"))
                      // A full round is a circle's arc (G1).
                      .withVisible([](const CommandState& row) { return !fullRound(row); }),
                  valueInput(QStringLiteral("weight"), QObject::tr("Tangency Weight"), ValueKind::Unitless,
@@ -887,7 +891,8 @@ CommandDef filletCommand(const CommandContext& context) {
                             QStringLiteral("0.5"))
                      .withTooltip(QObject::tr("Where along the chain, 0 at the start to 1 at the end")),
                  valueInput(QStringLiteral("radius"), QObject::tr("Radius"), ValueKind::Length,
-                            QStringLiteral("3 mm")).withStepMinimum(0.0, true)},
+                            QStringLiteral("3 mm")).withStepMinimum(0.0, true)
+                     .withTooltip(QObject::tr("The rounding's radius at that position along the chain"))},
                 QObject::tr("Add Mid Radius"), QObject::tr("Mid %1"), 0)
           .withVisible(anyVariable),
       // The control radii of spline sets between the first and the last
@@ -896,7 +901,9 @@ CommandDef filletCommand(const CommandContext& context) {
                 {valueInput(QStringLiteral("set"), QObject::tr("Set"), ValueKind::Unitless, QStringLiteral("1"))
                      .withTooltip(QObject::tr("The spline set (1, 2, …) the control radius is of")),
                  valueInput(QStringLiteral("radius"), QObject::tr("Radius"), ValueKind::Length,
-                            QStringLiteral("3 mm")).withStepMinimum(0.0, true)},
+                            QStringLiteral("3 mm")).withStepMinimum(0.0, true)
+                     .withTooltip(QObject::tr("A control radius between the set's Radius and End Radius, in "
+                                              "order along the chain"))},
                 QObject::tr("Add Control Radius"), QObject::tr("Control %1"), 0)
           .withVisible(anySpline),
       checkInput(QStringLiteral("tangent_chain"), QObject::tr("Tangent Chain"), true)
@@ -905,6 +912,8 @@ CommandDef filletCommand(const CommandContext& context) {
                   {{QStringLiteral("rolling_ball"), QStringLiteral("Rolling Ball")},
                    {QStringLiteral("setback"), QStringLiteral("Setback")}},
                   QStringLiteral("rolling_ball"))
+          .withTooltip(QObject::tr("How roundings meet at a corner: as a rolling ball, or stopped short and "
+                                   "closed by a smooth patch"))
           // G2 roundings meet in a free-form patch with either corner type
           // (mitcad#2332).
           .withRowNote([](const CommandState& state, const CommandContext&) -> QString {
@@ -1492,7 +1501,9 @@ CommandDef chamferCommand(const CommandContext& context) {
                      .withVisible(pickedEdges),
                  allEdgesBody(),
                  choiceInput(QStringLiteral("type"), QObject::tr("Chamfer Type"), kChamferTypes,
-                             QStringLiteral("equal_distance")),
+                             QStringLiteral("equal_distance"))
+                     .withTooltip(QObject::tr("The bevel's size: one distance on both faces, a distance on each, "
+                                              "or a distance and an angle")),
                  // Each distance has an arrow in the view (mitcad#534); the
                  // angle is typed only.
                  valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length,
@@ -1532,7 +1543,9 @@ CommandDef chamferCommand(const CommandContext& context) {
                      .withVisible(notEqual)},
                 QObject::tr("Add Set"), QObject::tr("Set %1"))
           .withVisible(edgeForm),
-      checkInput(QStringLiteral("tangent_chain"), QObject::tr("Tangent Chain"), true).withVisible(edgeForm),
+      checkInput(QStringLiteral("tangent_chain"), QObject::tr("Tangent Chain"), true)
+          .withTooltip(QObject::tr("Also bevel the edges that continue the selected ones smoothly"))
+          .withVisible(edgeForm),
       choiceInput(QStringLiteral("corner"), QObject::tr("Corner Type"),
                   {{QStringLiteral("chamfer"), QStringLiteral("Chamfer")},
                    {QStringLiteral("miter"), QStringLiteral("Miter")},
@@ -1552,7 +1565,9 @@ CommandDef chamferCommand(const CommandContext& context) {
                 {selectionInput(QStringLiteral("vertex"), QObject::tr("Vertex"), SelectKind::Vertex, 1, 1)
                      .withTooltip(QObject::tr("A corner of three straight edges and three flat faces")),
                  choiceInput(QStringLiteral("distances"), QObject::tr("Distances"), kVertexSizes,
-                             QStringLiteral("equal")),
+                             QStringLiteral("equal"))
+                     .withTooltip(QObject::tr("One distance along all three edges of the corner, or one along "
+                                              "each edge")),
                  vertexDistance("distance", QObject::tr("Distance"),
                                 QObject::tr("Along each of the vertex's three edges; its arrow drags it"), 0,
                                 equalDistance),

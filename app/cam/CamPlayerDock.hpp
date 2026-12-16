@@ -81,7 +81,8 @@ public:
   // The problems on the timeline (after setTimeline, which clears them).
   // `checked`: the simulation looks for them (a milling setup's): with
   // none found, a green line says so (S6-4).
-  void setProblems(const std::vector<cam::PlayerProblem>& problems, bool checked = true);
+  // `fixtures`: the setup has some, checked too (FX2): the all-clear says so.
+  void setProblems(const std::vector<cam::PlayerProblem>& problems, bool checked = true, bool fixtures = false);
   const std::vector<cam::PlayerProblem>& problems() const { return m_problems; }
   // Whether play stops at each problem, kept per user (on by default).
   bool stopAtProblems() const;
@@ -102,6 +103,9 @@ public:
     bool holder = true;
     bool seeThrough = false;
     bool point = true;
+    bool table = true;
+    bool fixtures = true;
+    bool fixturesSeeThrough = false;
   };
   Display display() const;
   // How fine Simulate's stock is (simulation S4c), kept per user: Coarse
@@ -156,6 +160,7 @@ private:
   cam::PlayerTimeline m_timeline;
   std::vector<cam::PlayerProblem> m_problems;
   bool m_problemsChecked = false;
+  bool m_fixturesChecked = false;
   double m_time = 0.0;
   QSlider* m_slider = nullptr;
   QToolButton* m_previousProblem = nullptr;
@@ -168,6 +173,9 @@ private:
   QComboBox* m_speed = nullptr;
   QAction* m_showTool = nullptr;
   QAction* m_showHolder = nullptr;
+  QAction* m_showTable = nullptr;
+  QAction* m_showFixtures = nullptr;
+  QAction* m_seeThroughFixtures = nullptr;
   QAction* m_seeThrough = nullptr;
   QAction* m_point = nullptr;
   QLabel* m_timeLabel = nullptr;

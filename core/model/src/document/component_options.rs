@@ -537,8 +537,9 @@ impl<K: Kernel> Document<K> {
         // components and joints, read in the options (mitcad#2948), as
         // without options (mitcad#2911).
         if options.link && parts.is_empty() {
+            // A design cut to length with its length an option at any
+            // library version (mitcad#4462, mitcad#5168).
             let design = source
-                .design
                 .state()
                 .map_err(|e| invalid(format!("{}: {e}", source.label())))?;
             if super::link_tree::library_keeps_components(&design) {
@@ -645,7 +646,6 @@ impl<K: Kernel> Document<K> {
         } = insert;
         source.id = source_id(&self.state, &source);
         let design = source
-            .design
             .state()
             .map_err(|e| invalid(format!("{}: {e}", source.label())))?;
         let (values, pinned) = self.trial_values(&design, &source.label(), parameters)?;
@@ -957,7 +957,6 @@ impl<K: Kernel> Document<K> {
         })?;
         let label = source.label();
         let design = source
-            .design
             .state()
             .map_err(|e| invalid(format!("{label}: {e}")))?;
         for (option, value) in &change.parameters {
@@ -1304,7 +1303,7 @@ impl<K: Kernel> Document<K> {
         };
         let Some(design) = source
             .and_then(|id| state.library_sources.get(id))
-            .and_then(|source| source.design.state().ok())
+            .and_then(|source| source.state().ok())
         else {
             return false;
         };
@@ -1357,7 +1356,6 @@ impl<K: Kernel> Document<K> {
         })?;
         let label = source.label();
         let design = source
-            .design
             .state()
             .map_err(|e| invalid(format!("{label}: {e}")))?;
         // The row tried, one the source has (mitcad#2695).

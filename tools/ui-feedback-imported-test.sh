@@ -3,6 +3,8 @@
 # check-all sources: app/report app/files/MainWindowFiles.cpp app/MainWindow.cpp core/cloud tools/cli
 # check-all sources: tools/ui-scripts/feedback-imported.mitcad-ui tools/ui-scripts/feedback-imported-errors.mitcad-ui
 # check-all sources: tools/ui-scripts/feedback-imported-none.mitcad-ui tools/ui-scripts/feedback-imported-cloud.mitcad-ui
+# check-all sources: tools/ui-scripts/feedback-imported-limit.mitcad-ui
+# check-all sources: tools/ui-scripts/feedback-imported-noaccount.mitcad-ui
 # check-all sources: core/model/src/document/design_package.rs core/ipt core/tests
 # Send Feedback with the file the open design was imported from
 # (mitcad#4670), through the real UI, on the in-tree test files
@@ -16,10 +18,23 @@
 #   2. --open of top.iam (--write-iam, one file missing: an error row):
 #      both start on; the zip carries top.iam byte for byte.
 #   3. --open of a MitCad design: no imported file offered.
-#   4. designed.ipt again, signed in to the stand-in for MitCad Cloud
-#      (mitcad-cli cloud test-server --scenario feedback): the file is sent
-#      as a private attachment of the design's part; the stand-in's copy is
-#      the file byte for byte, and the file itself is left where it was.
+#   4. designed.ipt on the e-mail route, the issue's limit lowered below
+#      its size (MITCAD_TEST_ATTACHMENT_LIMIT, mitcad#5115), the design
+#      left out: the preview and the last step say it is too large to
+#      attach, with the issue's text, to e-mail it.
+#   5. designed.ipt again, signed in to the stand-in for MitCad Cloud
+#      (mitcad-cli cloud test-server --scenario feedback), the same lowered
+#      issue limit and the stand-in's limit 50 MB: the file is checked
+#      against MitCad Cloud's limit, not the issue's (mitcad#5115), and is
+#      sent as a private attachment of the design's part; the stand-in's
+#      copy is the file byte for byte, and the file itself is left where it
+#      was.
+#   6. The same without an account (Send Without an Account, mitcad#5149):
+#      the preview, before anything may be asked, checks the file against
+#      MitCad Cloud's own default limit (200 MiB), not the issue's; Send
+#      registers this computer, then reads the stand-in's policy with that
+#      identity, so its 50 MB holds at Send; the stand-in holds the file
+#      byte for byte, private.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-feedback-imported-test.sh
@@ -119,7 +134,21 @@ MITCAD_TEST_INPUT=$here/ui-scripts/feedback-imported-none.mitcad-ui \
 wait_driver 'block.mitcad'
 ui_expect_log 'TestDriver: done' 'a MitCad design: no imported file offered'
 
-echo "--- 4. To MitCad Cloud: a private attachment, byte for byte"
+# The issue's limit below the file's size, the stand-in's far above it: a
+# file between the two limits (mitcad#5115).
+SOURCE_BYTES=$(stat -c %s "$work/designed.ipt")
+ISSUE_LIMIT=$((SOURCE_BYTES / 2))
+CLOUD_LIMIT=50000000
+[ "$ISSUE_LIMIT" -gt 0 ] && [ "$SOURCE_BYTES" -lt "$CLOUD_LIMIT" ] ||
+  { ui_fail "designed.ipt ($SOURCE_BYTES bytes) does not fit between the limits"; exit 1; }
+
+echo "--- 4. The e-mail route: larger than the issue's limit, to be e-mailed"
+MITCAD_TEST_ATTACHMENT_LIMIT=$ISSUE_LIMIT MITCAD_TEST_INPUT=$here/ui-scripts/feedback-imported-limit.mitcad-ui \
+  ui_start_app --ui=qt --no-mcp --no-native-dialogs --open "$work/designed.ipt"
+wait_driver 'designed.ipt by e-mail'
+ui_expect_log 'TestDriver: done' 'designed.ipt: over the issue limit, to be e-mailed'
+
+echo "--- 5. To MitCad Cloud: MitCad Cloud's limit, a private attachment, byte for byte"
 "$CLI" cloud test-server --address-file "$work/address" --scenario feedback > "$work/server.log" 2>&1 &
 SERVER=$!
 for _ in $(seq 1 100); do
@@ -128,29 +157,50 @@ for _ in $(seq 1 100); do
 done
 [ -s "$work/address" ] || { cat "$work/server.log"; ui_fail "the stand-in service did not start"; exit 1; }
 SERVICE=$(cat "$work/address")
+curl -s -X POST -H 'Content-Type: application/json' -d "{\"max_report_bytes\": $CLOUD_LIMIT}" \
+  "$SERVICE/fake/feedback-policy" > /dev/null || ui_fail "the stand-in's control feedback-policy"
 SOURCE_SHA=$(sha256 "$work/designed.ipt")
-MITCAD_CLOUD_SERVICE=$SERVICE MITCAD_TEST_CLOUD_ENABLED=1 MITCAD_TEST_KEYCHAIN=off \
+MITCAD_TEST_ATTACHMENT_LIMIT=$ISSUE_LIMIT \
+  MITCAD_CLOUD_SERVICE=$SERVICE MITCAD_TEST_CLOUD_ENABLED=1 MITCAD_TEST_KEYCHAIN=off \
   MITCAD_TEST_CLOUD_BROWSER="curl -s -L -o /dev/null" \
   MITCAD_TEST_INPUT=$here/ui-scripts/feedback-imported-cloud.mitcad-ui \
   ui_start_app --ui=qt --no-mcp --no-native-dialogs --open "$work/designed.ipt"
 wait_driver 'designed.ipt to MitCad Cloud'
 ui_expect_log 'TestDriver: done' 'designed.ipt: sent to MitCad Cloud with the imported file'
-curl -s -X POST -H 'Content-Type: application/json' -d '{}' "$SERVICE/fake/feedback" > "$work/fake.json" ||
-  ui_fail "the stand-in's control feedback"
-python3 -I -c 'import json, sys
+
+# stand_in_holds title: the stand-in's one submitted report of that title
+# carries designed.ipt byte for byte, private, in the design's part.
+stand_in_holds() {
+  curl -s -X POST -H 'Content-Type: application/json' -d '{}' "$SERVICE/fake/feedback" > "$work/fake.json" ||
+    ui_fail "the stand-in's control feedback"
+  python3 -I -c 'import json, sys
 s = json.load(open(sys.argv[1]))
-report = [r for r in s["reports"] if r["title"] == "Bug: Imported part to the cloud"]
+report = [r for r in s["reports"] if r["title"] == sys.argv[3]]
 assert len(report) == 1 and report[0]["submitted"], "one report submitted"
 files = [a for a in report[0]["attachments"] if a["name"] == "designed.ipt"]
 assert len(files) == 1, "the imported file attached once"
 a = files[0]
 assert a["section"] == "design" and a["visibility"] == "private" and a["stored"], "private in the design part"
 assert a["sha256"] == sys.argv[2], "the stored copy is the file byte for byte"
-assert "designed.ipt" not in report[0]["text"], "the text does not name the file"' "$work/fake.json" "$SOURCE_SHA" ||
-  { cat "$work/fake.json"; echo; ui_fail "the stand-in's report with the imported file"; }
-echo "ok   the stand-in holds the imported file whole and private, in the design's part"
-[ "$(sha256 "$work/designed.ipt")" = "$SOURCE_SHA" ] || ui_fail "the imported file changed or moved"
-echo "ok   the imported file is left where it was, unchanged"
+assert "designed.ipt" not in report[0]["text"], "the text does not name the file"' "$work/fake.json" "$SOURCE_SHA" "$1" ||
+    { cat "$work/fake.json"; echo; ui_fail "the stand-in's report '$1' with the imported file"; }
+  echo "ok   '$1': the stand-in holds the imported file whole and private, in the design's part"
+  [ "$(sha256 "$work/designed.ipt")" = "$SOURCE_SHA" ] || ui_fail "the imported file changed or moved"
+  echo "ok   the imported file is left where it was, unchanged"
+}
+stand_in_holds 'Bug: Imported part to the cloud'
+
+# The sign-in above is kept for its run only (MITCAD_TEST_KEYCHAIN=off):
+# this run starts without an account.
+echo "--- 6. To MitCad Cloud without an account: MitCad Cloud's default, then its stated limit"
+MITCAD_TEST_ATTACHMENT_LIMIT=$ISSUE_LIMIT \
+  MITCAD_CLOUD_SERVICE=$SERVICE MITCAD_TEST_CLOUD_ENABLED=1 MITCAD_TEST_KEYCHAIN=off \
+  MITCAD_TEST_CLOUD_BROWSER="curl -s -L -o /dev/null" \
+  MITCAD_TEST_INPUT=$here/ui-scripts/feedback-imported-noaccount.mitcad-ui \
+  ui_start_app --ui=qt --no-mcp --no-native-dialogs --open "$work/designed.ipt"
+wait_driver 'designed.ipt to MitCad Cloud without an account'
+ui_expect_log 'TestDriver: done' 'designed.ipt: sent to MitCad Cloud without an account with the imported file'
+stand_in_holds 'Bug: Imported part without an account'
 stop_server
 
 ui_finish 'UI Send Feedback with the imported file'

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "SpaceMouse3DxWare.hpp"
 
+#include "../SpaceMouseDriverReports.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -195,6 +197,19 @@ bool DriverSession::open() {
   }
   setButtonMask(m_client, std::numeric_limits<std::uint32_t>::max());
   qDebug("3D mouse: registered a 3DxWare client");
+  // Every axis and the driver's own Dominant off (mitcad#5095): with it on
+  // the driver sends only the axis moved most, and the 3D Mouse tab's
+  // Dominant axis only and Ignore weaker axes had no say. A refusal leaves
+  // the tab's hint to turn it off in the driver's settings.
+  std::int32_t switched = 0;
+  const auto switches = static_cast<std::int32_t>(spaceMouseConnexionSwitches());
+  const bool every = m_control(m_client, kConnexionCtlSetSwitches, switches, &switched) == 0;
+  spaceMouseDriverDominantKept() = !every;
+  if (every) {
+    qDebug("3D mouse: asked 3DxWare for every axis, its Dominant off");
+  } else {
+    qWarning("3D mouse: 3DxWare's Dominant could not be turned off for MitCad");
+  }
   return true;
 }
 

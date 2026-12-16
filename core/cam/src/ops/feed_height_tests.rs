@@ -60,6 +60,8 @@ fn face_op(feed: Option<f64>) -> FaceOp {
         cutting: cutting(),
         direction: Direction::Climb,
         adaptive: None,
+        along_y: false,
+        one_way: false,
     }
 }
 

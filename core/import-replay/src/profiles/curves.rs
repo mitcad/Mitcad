@@ -1039,6 +1039,26 @@ pub(super) fn joins(
     Some(lines.into_iter().map(|l| (l, 0.0, 1.0)).collect())
 }
 
+/// The whole closed curves among `pieces` (circles listed whole), where
+/// every other piece's curve meets none of them (mitcad#5059: a loop of a
+/// circle and a projected edge's arc that crossed it when the profile was
+/// made, the edge moved off the circle since by a later change of the
+/// model). None where there are no such curves, no others, or one of the
+/// others still meets one of them.
+pub(super) fn closed_apart(pieces: &[(Curve, f64, f64)]) -> Option<Vec<(Curve, f64, f64)>> {
+    let whole = |(c, t0, t1): &(Curve, f64, f64)| c.is_closed() && t1 - t0 >= 1.0 - 1e-9;
+    let (closed, open): (Vec<_>, Vec<_>) = pieces.iter().cloned().partition(whole);
+    if closed.is_empty() || open.is_empty() {
+        return None;
+    }
+    let apart = open.iter().all(|(o, ..)| {
+        closed
+            .iter()
+            .all(|(c, ..)| crossings(o, c).is_empty() && o.ends().iter().all(|p| !c.passes(*p)))
+    });
+    apart.then_some(closed)
+}
+
 /// Whether the pieces close up into loops: every end of a piece lies
 /// within a few tolerances of the end of exactly one other piece. A piece
 /// that is a whole closed curve (a circle) closes on its own. No pieces do
@@ -1063,4 +1083,67 @@ pub(super) fn closes(pieces: &[(Curve, f64, f64)]) -> bool {
             .count()
             == 1
     })
+}
+
+/// Points along a piece, its ends included (the middle first, where two
+/// pieces that do not lie on each other part soonest).
+fn along_piece(c: &Curve, t0: f64, t1: f64) -> impl Iterator<Item = P> + '_ {
+    [4usize, 0, 8, 2, 6, 1, 3, 5, 7]
+        .into_iter()
+        .map(move |k| c.point(t0 + (t1 - t0) * k as f64 / 8.0))
+}
+
+/// Whether the piece `(c, t0, t1)` lies on the piece `(o, u0, u1)`: every
+/// point along it within a few tolerances of `o` between `u0` and `u1`.
+fn lies_on(c: &Curve, t0: f64, t1: f64, o: &Curve, u0: f64, u1: f64) -> bool {
+    let tol = 5.0 * TOL;
+    let whole = o.is_closed() && u1 - u0 >= 1.0 - 1e-9;
+    along_piece(c, t0, t1).all(|p| {
+        let u = o.param(p);
+        let at = if whole {
+            u
+        } else if o.is_closed() {
+            // (A closed curve's piece may run past its start: `u1` > 1.)
+            let span = u1 - u0;
+            let from = (u - u0).rem_euclid(1.0);
+            if from <= span {
+                u0 + from
+            } else if from - span < 1.0 - from {
+                u1
+            } else {
+                u0
+            }
+        } else {
+            u.clamp(u0.min(u1), u0.max(u1))
+        };
+        dist(o.point(at), p) <= tol
+    })
+}
+
+/// The pieces less those that lie on another of them (mitcad#4920): a loop
+/// that lists a curve and a shorter curve along it (a projected edge on a
+/// circle of the sketch, a line drawn over part of another) walks their
+/// shared stretch once, and the shorter piece has no ends of its own that
+/// the loop must close. Of two pieces that lie on each other the first is
+/// kept. The even-odd rule ([`inside`]) counts such crossings once anyway.
+pub(super) fn uncovered(pieces: &[(Curve, f64, f64)]) -> Vec<(Curve, f64, f64)> {
+    let on = |i: usize, j: usize| {
+        let (c, t0, t1) = &pieces[i];
+        let (o, u0, u1) = &pieces[j];
+        lies_on(c, *t0, *t1, o, *u0, *u1)
+    };
+    (0..pieces.len())
+        .filter(|&i| !(0..pieces.len()).any(|j| j != i && on(i, j) && (j < i || !on(j, i))))
+        .map(|i| pieces[i].clone())
+        .collect()
+}
+
+/// Whether every point along the piece lies on one of `curves` (the
+/// sketch's): a line closing a loop's gap where a curve of the profile was
+/// that runs along curves the sketch has now (mitcad#4920: the profile's
+/// bottom line made again under a new id) closes it with the sketch's own
+/// curves.
+pub(super) fn along_curves(piece: &(Curve, f64, f64), curves: &[&Curve]) -> bool {
+    let (c, t0, t1) = piece;
+    along_piece(c, *t0, *t1).all(|p| curves.iter().any(|o| o.passes(p)))
 }

@@ -369,6 +369,25 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
   if (selection.size() == 1 && !editableFeatureOf(first, &name).isEmpty()) {
     addCall(QStringLiteral("edit"), tr("Edit %1").arg(name), [this, feature] { editFeature(feature); });
   }
+  // The sketch of the feature that made a face or a body (mitcad#5089), as
+  // Shift+double-click opens it: Edit Sketch, or with several sketches a
+  // submenu Edit Sketch of their names. A sketch's own items keep their
+  // Edit Sketch below (sketchesOfItem offers nothing for them).
+  if (selection.size() == 1) {
+    const QStringList sketches = sketchesOfItem(first);
+    if (sketches.size() == 1) {
+      const QString sketch = sketches.front();
+      addCall(QStringLiteral("sketch"), tr("Edit Sketch"), [this, sketch] { editFeature(sketch); });
+    } else if (sketches.size() > 1) {
+      Submenu submenu(tr("Edit Sketch"), &menu);
+      submenu.menu()->setIcon(themeIcon(QStringLiteral("sketch")));
+      for (const QString& sketch : sketches) {
+        submenu.addCall(sketchNameOf(sketch), [this, sketch] { editFeature(sketch); });
+      }
+      addSubmenu(submenu);
+      submenu.log(QStringLiteral("Edit Sketch"));
+    }
+  }
   // A hole placed by a sketch's points (mitcad#4777): that sketch, whose
   // points move, add and take away its holes.
   if (const DocumentSnapshot::Feature* made = m_snapshot.feature(feature);
@@ -446,19 +465,14 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
       materialBound = materialBound || !bodyState.materialExpr.isEmpty();
     }
     QStringList bound;
-    const auto addBound = [&menu, &entries, &bound](const QString& icon, const QString& text,
-                                                    std::function<void()> call, bool fx) {
-      QAction* action = new QAction(fx ? boundIcon(themeIcon(icon)) : themeIcon(icon),
-                                    fx ? text + QStringLiteral("\tfx") : text, &menu);
-      connect(action, &QAction::triggered, &menu, std::move(call));
-      menu.addAction(action);
-      entries << text;
-      if (fx) {
-        bound << text;
-      }
-    };
-    addBound(QStringLiteral("appearance"), tr("Appearance…"), [this, targets] { m_controller->openAppearances(targets); },
-             appearanceBound);
+    // Appearance ▸ (mitcad#4924): the design's, the recent and the
+    // library's appearances, picked at once (a face's own for a face);
+    // More… starts the Appearance tool with the targets.
+    menu.addMenu(m_controller->appearanceMenu(&menu, targets, appearanceBound));
+    entries << tr("Appearance");
+    if (appearanceBound) {
+      bound << tr("Appearance");
+    }
     // Material ▸ (mitcad#1046): the design's materials, the library ones
     // assigned last, More… (the Material tool, mitcad#1059).
     menu.addMenu(m_controller->materialMenu(&menu, bodies, QString(), materialBound));
@@ -771,6 +785,13 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
   if (selection.size() == 1 && onBody(first) && !first.owner.isEmpty()) {
     const QString body = first.owner;
     addCall(QStringLiteral("export"), tr("Save as Holder…"), [this, body] { saveBodyAsHolder(body); });
+  }
+  // Save as Fixture… (FX2): the bodies and components selected, what holds
+  // the stock, into the user's fixture library.
+  if (!selection.isEmpty() && std::all_of(selection.begin(), selection.end(), [](const SelectionItem& item) {
+        return onBody(item) ? !item.owner.isEmpty() : item.kind == SelectKind::Component && !item.occurrence.isEmpty();
+      })) {
+    addCall(QStringLiteral("export"), tr("Save as Fixture…"), [this, selection] { saveAsFixture(selection); });
   }
   // Save As Mesh (mitcad#734): the bodies of the bodies, faces, edges,
   // vertices and components selected to mesh files; disabled with the

@@ -12,8 +12,8 @@
 #   exactly one part, a row without a check time counted at the default;
 #   no part left with one design while another has more than two; the
 #   lab-queued designs (and their copies outside) left out of the deal;
-#   each part's limit from its longest design or half its sum, a quarter
-#   more and 60 s; the repository's rows into the eight parts of
+#   each part's limit from its longest design or half its sum, half as
+#   much more and 60 s (mitcad#5073); the repository's rows into the eight parts of
 #   f3d.corpus_designs.1 to .8 with each design once, every part's limit
 #   under the former 1500 s of the whole test;
 # - the final bodies' checks (f3d_design_body_checks, mitcad#4794) on
@@ -229,16 +229,16 @@ if(NOT f3d_part_1 STREQUAL "000000d1|#0|||||||100;000000d4|#0|||||||40;000000d5|
                        "(${f3d_part_2_seconds} s)")
 endif()
 # Their limits: the longest design decides both (100 and 90 s against half
-# of 170 s): ceil(1.25 * 100) + 60 and ceil(1.25 * 90) + 60.
+# of 170 s): ceil(1.5 * 100) + 60 and ceil(1.5 * 90) + 60 (mitcad#5073).
 if(NOT f3d_part_1_longest EQUAL 100 OR NOT f3d_part_2_longest EQUAL 90
-   OR NOT f3d_part_1_timeout EQUAL 185 OR NOT f3d_part_2_timeout EQUAL 173)
+   OR NOT f3d_part_1_timeout EQUAL 210 OR NOT f3d_part_2_timeout EQUAL 195)
   list(APPEND failures "two parts' longest designs ${f3d_part_1_longest} and ${f3d_part_2_longest} s, "
-                       "limits ${f3d_part_1_timeout} and ${f3d_part_2_timeout} s, not 100 and 90 s, 185 and 173 s")
+                       "limits ${f3d_part_1_timeout} and ${f3d_part_2_timeout} s, not 100 and 90 s, 210 and 195 s")
 endif()
 f3d_design_parts(1 ${timed})
 # One part: half the sum (170 s) decides over the longest (100 s).
 if(NOT f3d_part_1 STREQUAL "000000d1|#0|||||||100;000000d2|#0|||||||90;000000d3|#0|||||||50;000000d4|#0|||||||40;000000d5|#0|||||||;000000d6|#0|||||||30"
-   OR NOT f3d_part_1_seconds EQUAL 340 OR NOT f3d_part_1_longest EQUAL 100 OR NOT f3d_part_1_timeout EQUAL 273)
+   OR NOT f3d_part_1_seconds EQUAL 340 OR NOT f3d_part_1_longest EQUAL 100 OR NOT f3d_part_1_timeout EQUAL 315)
   list(APPEND failures "one part dealt as \"${f3d_part_1}\" (${f3d_part_1_seconds} s, longest ${f3d_part_1_longest} s, "
                        "limit ${f3d_part_1_timeout} s)")
 endif()
@@ -260,7 +260,7 @@ if(NOT f3d_part_1 STREQUAL "000000e1|#0|||||||300;000000e6|#0|||||||6"
    OR NOT f3d_part_2 STREQUAL "000000e2|#0|||||||10;000000e5|#0|||||||7"
    OR NOT f3d_part_3 STREQUAL "000000e3|#0|||||||9;000000e4|#0|||||||8;000000e7|#0|||||||5"
    OR NOT f3d_part_1_seconds EQUAL 306 OR NOT f3d_part_2_seconds EQUAL 17 OR NOT f3d_part_3_seconds EQUAL 22
-   OR NOT f3d_part_1_timeout EQUAL 435 OR NOT f3d_part_2_timeout EQUAL 73 OR NOT f3d_part_3_timeout EQUAL 74)
+   OR NOT f3d_part_1_timeout EQUAL 510 OR NOT f3d_part_2_timeout EQUAL 75 OR NOT f3d_part_3_timeout EQUAL 77)
   list(APPEND failures "three parts with one long design dealt as \"${f3d_part_1}\" (${f3d_part_1_seconds} s, "
                        "${f3d_part_1_timeout} s), \"${f3d_part_2}\" (${f3d_part_2_seconds} s, ${f3d_part_2_timeout} s), "
                        "\"${f3d_part_3}\" (${f3d_part_3_seconds} s, ${f3d_part_3_timeout} s)")
@@ -295,9 +295,9 @@ if(NOT f3d_queued_rows STREQUAL "000000e1|#0|||||||300;000000e1-outside|#0||||||
                        "and \"${f3d_part_2}\"")
 endif()
 
-# The limit itself, rounded up to whole seconds: 1.25 * 3 = 3.75 -> 4,
-# 1.25 * 16 / 2 = 10, 1.25 * 1 = 1.25 -> 2.
-foreach(case IN ITEMS "5 3 64" "16 3 70" "1 1 62" "0 0 60")
+# The limit itself, rounded up to whole seconds: 1.5 * 3 = 4.5 -> 5,
+# 1.5 * 16 / 2 = 12, 1.5 * 1 = 1.5 -> 2 (mitcad#5073).
+foreach(case IN ITEMS "5 3 65" "16 3 72" "1 1 62" "0 0 60")
   string(REPLACE " " ";" case "${case}")
   list(GET case 0 sum)
   list(GET case 1 longest)
@@ -378,6 +378,23 @@ f3d_design_body_checks("{\"designs\":[{\"bodies\":[]}]}" d2 0.01 "")
 if(NOT f3d_body_problems STREQUAL "d2: no stored body compared")
   list(APPEND failures "a report without bodies and a surface deviation in the row gave \"${f3d_body_problems}\"")
 endif()
+# (A body whose comparison ran out of time, mitcad#4992: with the row's
+# surface deviation, measured when every face of both had a point measured,
+# not otherwise; without it, its distances are checked as measured.)
+string(CONCAT part_report "{\"designs\":[{\"geometric_tolerance\":0.01,\"bodies\":["
+       "{\"file\":\"B1\",\"file_faces\":31,\"mitcad_faces\":31,\"max_deviation\":0.0625,"
+       "\"deviation_in_part\":{\"measured\":560,\"points\":1350,\"every_face\":true}},"
+       "{\"file\":\"B2\",\"file_faces\":59,\"mitcad_faces\":59,\"max_deviation\":0.000005,"
+       "\"deviation_in_part\":{\"measured\":561,\"points\":1350,\"every_face\":false}}"
+       "]}]}")
+f3d_design_body_checks("${part_report}" d3 0.07 "")
+if(NOT f3d_body_problems STREQUAL "d3: the stored body B2 was measured in part only (561 of 1350 points, not every face) before the comparison's time ran out")
+  list(APPEND failures "bodies measured in part with a surface deviation in the row gave \"${f3d_body_problems}\"")
+endif()
+f3d_design_body_checks("${part_report}" d3 "" "")
+if(NOT f3d_body_problems STREQUAL "d3: the body of B1 lies up to 0.0625 mm from the stored one, more than 0.01 mm (the import's geometric tolerance, as the row gives no surface deviation)")
+  list(APPEND failures "bodies measured in part without a surface deviation in the row gave \"${f3d_body_problems}\"")
+endif()
 
 # The runner's table of the designs' expected times and peaks (mitcad#4837):
 # the test runner's lines as given (the last one ended), then a line for
@@ -440,8 +457,8 @@ else()
             -P "${script}"
     RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE out)
   # (Its one design without a check time counts 30 s: its limit is
-  # ceil(1.25 * 30) + 60 = 98 s.)
-  if(status EQUAL 0 OR NOT out MATCHES "f3d designs: part 1 of 2: 1 designs, 30 s of check time \\(limit 98 s\\): ${good}"
+  # ceil(1.5 * 30) + 60 = 105 s, mitcad#5073.)
+  if(status EQUAL 0 OR NOT out MATCHES "f3d designs: part 1 of 2: 1 designs, 30 s of check time \\(limit 105 s\\): ${good}"
      OR NOT out MATCHES "f3d designs \\(part 1 of 2\\):" OR NOT out MATCHES "run-rows/0000000b.txt line 2: "
      OR NOT out MATCHES "${good}: import-f3d failed")
     list(APPEND failures "part 1 of 2 did not check its design and fail with its part and the broken row file named "

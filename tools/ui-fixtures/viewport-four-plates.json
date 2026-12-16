@@ -1,0 +1,11 @@
+[
+  {"cmd": "add_feature", "name": "Plate 1", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+   "length": 200, "width": 150, "height": 3, "symmetric": false, "operation": "new_body", "participants": []}},
+  {"cmd": "add_feature", "name": "Plate 2", "def": {"type": "box", "plane": "xy", "corner": [220, 0],
+   "length": 200, "width": 150, "height": 3, "symmetric": false, "operation": "new_body", "participants": []}},
+  {"cmd": "add_feature", "name": "Plate 3", "def": {"type": "box", "plane": "xy", "corner": [0, 170],
+   "length": 200, "width": 150, "height": 3, "symmetric": false, "operation": "new_body", "participants": []}},
+  {"cmd": "add_feature", "name": "Plate 4", "def": {"type": "box", "plane": "xy", "corner": [220, 170],
+   "length": 200, "width": 150, "height": 3, "symmetric": false, "operation": "new_body", "participants": []}},
+  {"expect": {"bodies": 4}}
+]

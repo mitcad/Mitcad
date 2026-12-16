@@ -86,7 +86,8 @@ fn setup_fields(description: &str) -> Value {
         "description": format!("{description}; each field optional, those given are set ({SECTION})"),
         "properties": {
             "name": text("Its name; default Setup <n>"),
-            "bodies": {"type": "array", "description": "The bodies it machines: a body id (\"F2.b0\") or {\"body\", \"occurrence\"}; empty: every body but the stock body"},
+            "bodies": {"type": "array", "description": "The bodies it machines: a body id (\"F2.b0\") or {\"body\", \"occurrence\"}; empty: every body but the stock body and the fixtures"},
+            "fixtures": {"type": "array", "description": "The bodies that hold the stock (a vise, clamps, a plate), each as in bodies; never machined, and cam_generate and cam_playback tell where the cutter, shank, holder or spindle runs into one; [] clears them; not on a lathe"},
             "stock": object("{\"kind\": \"around_bodies\", \"side\", \"top\", \"bottom\"} (margins) or {\"kind\": \"body\", \"body\", \"occurrence\"}"),
             "wcs": object("The work coordinates: origin ({\"kind\": \"stock\", \"corner\"} or {\"kind\": \"point\", \"at\"}), z (a face, plane or axis reference), x (an axis reference), z_occurrence, x_occurrence; on a mill orientation (z_and_x, the default; z_and_y; x_and_y: the two axes given, the third follows), y (an axis reference), y_occurrence, flip_x, flip_y, flip_z (a given axis turned the other way, the axis that follows with it)"),
             "work_offset": {"type": "integer", "minimum": 1, "maximum": 6, "description": "The work offset, 1-6 (G54-G59); default 1"},
@@ -209,7 +210,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "properties": {
                 "machine": {
                     "type": "object",
-                    "description": format!("The machine: id (letters, digits, _ and -), machine {{name, controller (grbl, grblhal, reprapfirmware, millenniumos, mach3, mach4, linuxcnc, carvera, carvera_air, estlcam, haas_pre_ngc), travel {{min, max}} (mm, machine coordinates), spindle {{min_rpm, max_rpm, spin_up_seconds, nose_diameter, nose_length, power_kw}}, max_feed, rapid_feed (mm/min), rigidity (router, small, medium, heavy: the speeds and feeds calculator's cut sizes), zones, tool_changer, park, lathe}}, tools {{tools}} ({SECTION}). A lathe has lathe {{turret_stations (1 to 99), chuck_diameter, chuck_length (mm), axes}} and a turning controller (fanuc_turning, linuxcnc_turning, linuxcnc_turning_t_station_offset, linuxcnc_turning_t_offset_station; cam_dialects lists them with lathe true); its travel and zones are in the lathe's axes: X the distance from the spindle axis (a radius, Y unused), Z along the spindle ({TURNING})"),
+                    "description": format!("The machine: id (letters, digits, _ and -), machine {{name, controller (grbl, grblhal, reprapfirmware, millenniumos, mach3, mach4, linuxcnc, carvera, carvera_air, estlcam, haas_pre_ngc), travel {{min, max}} (mm, machine coordinates), spindle {{min_rpm, max_rpm, spin_up_seconds, nose_diameter, nose_length, power_kw}}, max_feed, rapid_feed (mm/min), rigidity (router, small, medium, heavy: the speeds and feeds calculator's cut sizes), zones, tool_changer, park, table (optional, drawn in the simulation only: {{kind t_slot with slots, pitch, width; or grid_plate with pitch, first [x, y], hole_diameter, counterbore [diameter, depth]; or bed; size [x, y, thickness], position [x, y, z] of its top front left corner in machine coordinates}}), lathe}}, tools {{tools}} ({SECTION}). A lathe has lathe {{turret_stations (1 to 99), chuck_diameter, chuck_length (mm), axes}} and a turning controller (fanuc_turning, linuxcnc_turning, linuxcnc_turning_t_station_offset, linuxcnc_turning_t_offset_station; cam_dialects lists them with lathe true); its travel and zones are in the lathe's axes: X the distance from the spindle axis (a radius, Y unused), Z along the spindle ({TURNING})"),
                     "properties": {
                         "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"},
                         "machine": {"type": "object"},
@@ -280,10 +281,11 @@ pub(super) fn spec(name: &str) -> Option<Value> {
         "cam_generate" => json!({
             "description": "Computes the toolpaths of a setup (every setup when left out) and records each operation's fingerprint. Result: setups (each with its operations' state, cut_length, duration, moves and error, resolved_bottom and bottom_source for milling contours and drilling, optional warnings, and the machine check's findings).",
             "properties": {
-                "setup": setup_ref("The setup; every setup when left out")
+                "setup": setup_ref("The setup; every setup when left out, the one the operations are in when they are given"),
+                "operations": {"type": "array", "items": {"type": "integer", "minimum": 0}, "minItems": 1, "description": "Only these operations of one milling setup (their ids), each with every earlier operation of it; the later ones are not computed. Refused on a lathe setup or with an unknown operation"}
             },
             "required": [],
-            "examples": [{"cmd": "cam_generate"}, {"cmd": "cam_generate", "setup": 1}],
+            "examples": [{"cmd": "cam_generate"}, {"cmd": "cam_generate", "setup": 1}, {"cmd": "cam_generate", "operations": [4]}],
             "restrictions": ["Toolpaths are not saved; the cam_toolpaths and cam_post queries compute them again."]
         }),
         "cam_my_post_put" => json!({
@@ -387,10 +389,14 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "renumbered": [{"machine": "router", "from": 1, "to": 5}]}]
         }),
         "cam_operation_duplicate" => json!({
-            "description": "Copies a CAM operation with its values and references right after it in its setup, named with the next free number (\" (2)\", \" (3)\"…) and not generated yet. Result: operation (the copy's id).",
-            "properties": {"operation": operation_id("The operation's id")},
+            "description": "Copies a CAM operation with its values and references right after it in its setup (or into another setup at index, checked as a move into it is: its tool on that machine, the flips), named with the next free number (\" (2)\", \" (3)\"…) and not generated yet. Result: operation (the copy's id).",
+            "properties": {
+                "operation": operation_id("The operation's id"),
+                "setup": setup_ref("Another setup to put the copy in; right after the operation when left out"),
+                "index": index("The copy's place in that setup's order, from 0; last when past the end")
+            },
             "required": ["operation"],
-            "examples": [{"cmd": "cam_operation_duplicate", "operation": 4}]
+            "examples": [{"cmd": "cam_operation_duplicate", "operation": 4}, {"cmd": "cam_operation_duplicate", "operation": 4, "setup": 2, "index": 0}]
         }),
         "cam_setup_sort_by_tool" => json!({
             "description": "Sorts a mill setup's operations by tool, as one undo step, so the program changes tools fewer times: never one ahead of an operation it depends on (an earlier one cutting where it cuts with another tool, the one a rest machining follows, an earlier one of its tool). Nothing moves past an operation with manual G-code after it, a suppressed one or a rest machining of the previous operations; a pattern's operations move together. Needs the setup's toolpaths (refused when one fails). Result: changed, tool_changes, tool_changes_before, kept (each operation left apart from the others of its tool: operation, after (the operation it stays after) and why: cuts_there, rest, manual_code, suppressed or rest_previous).",

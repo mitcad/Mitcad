@@ -1,0 +1,90 @@
+# SPDX-License-Identifier: MIT
+# The post gate (hole-making plan H8; docs/cam.md "The post gate"), the
+# input script of tools/ui-cam-post-gate-test.sh on
+# tools/ui-scripts/cam-post-gate.json (Setup 1: a Facing that cuts 1.5 mm
+# into the block):
+#
+#   1. Generate, then Post Process…: not written, the problem listed;
+#      Cancel writes nothing;
+#   2. Post Process… again: Show in Simulate plays the program at its
+#      first problem, nothing written;
+#   3. Post Process… again: Write Anyway…, asked a second time, writes
+#      anyway.nc with the problem listed at its start;
+#   4. the Facing up to the block's top: Post Process… writes clean.nc
+#      without asking.
+wait-idle
+
+mark
+# Make's workspace first in the Floating toolbar panel (mitcad#1990).
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. Not written; Cancel.
+mark
+command make.cam_generate
+wait-log '^CAM states: Setup 1: .*up_to_date$' 60
+expect-never 'CAM generate .* failed'
+
+mark
+command make.cam_post
+focus-dialog '^Post Process$'
+wait-log '^CAM post dialog: setup Setup 1, linuxcnc, millimetres$'
+button '^Post'
+wait-log '^CAM post held: Setup 1, 1 problem[(]s[)]: Facing 1: the tool cuts into the part, 1[.]50 mm deep' 60
+focus-dialog '^Post Process$'
+screenshot-dialog ${MITCAD_TEST_WORK}/post-gate-held.png
+key Escape
+wait-log '^CAM post held: cancelled$'
+expect-no-log '^CAM post written|^CAM post recorded|^CAM post compared'
+
+# 2. Show in Simulate.
+mark
+command make.cam_post
+focus-dialog '^Post Process$'
+button '^Post'
+wait-log '^CAM post held: Setup 1, 1 problem[(]s[)]: ' 60
+focus-dialog '^Post Process$'
+button '.*' camPostHeldShow
+wait-log '^CAM post held: show in simulate$'
+wait-log '^CAM post held: Simulate at the first problem, [0-9.]+ s: Facing 1: the tool cuts into the part' 60
+expect-no-log '^CAM post written'
+
+# 3. Write Anyway…, then yes.
+mark
+command make.cam_post
+focus-dialog '^Post Process$'
+button '^Post'
+wait-log '^CAM post held: Setup 1, 1 problem[(]s[)]: ' 60
+focus-dialog '^Post Process$'
+button '.*' camPostHeldWrite
+focus-dialog '^Write Anyway$'
+button '^Yes$'
+wait-log '^CAM post held: written anyway$'
+focus-dialog '^Save G-code$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/anyway.ngc"
+key Return
+wait-log '^CAM post written: .*anyway[.]ngc: linuxcnc, millimetres, [1-9][0-9]* lines$' 30
+wait-log '^CAM post written anyway: 1 problem[(]s[)] listed at its start$'
+expect-file "${MITCAD_TEST_WORK}/anyway.ngc"
+
+# 4. Without the problem: written without asking.
+mark
+model-command '{"cmd": "cam_operation_edit", "operation": 2, "changes": {"depths": {"bottom": -1}}}'
+command make.cam_generate
+wait-log '^CAM states: Setup 1: .*up_to_date$' 60
+mark
+command make.cam_post
+focus-dialog '^Post Process$'
+button '^Post'
+focus-dialog '^Save G-code$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/clean.ngc"
+key Return
+wait-log '^CAM post written: .*clean[.]ngc: linuxcnc, millimetres, [1-9][0-9]* lines$' 30
+expect-no-log '^CAM post held|^CAM post written anyway'
+expect-file "${MITCAD_TEST_WORK}/clean.ngc"
+expect-never 'TestDriver: FAIL|CAM post refused'

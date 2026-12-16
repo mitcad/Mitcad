@@ -1360,6 +1360,7 @@ impl<S: Clone> Recomputed<S> {
             machined: self.machined.clone(),
             preview_tool: self.preview_tool.clone(),
             resume: None,
+            position_reads: self.position_reads.clone(),
         }
     }
 
@@ -1667,6 +1668,12 @@ pub struct Recomputed<S> {
     /// (mitcad#2131): the document shows their pieces in place of the
     /// bodies they stand for.
     pub machined: crate::assembly_cut::Machined,
+    /// What the features of each saved Position's evaluation read, by the
+    /// Position's id (mitcad#5094, `recompute/positions.rs`): a parameter
+    /// edit keeps these results without going through the timeline also
+    /// where features see geometry in Positions, when none of those reads
+    /// changed either (`document/history_reuse.rs`).
+    pub(crate) position_reads: Arc<positions::PositionReads>,
 }
 
 /// Where a recompute ended, for one that goes on after its features
@@ -1707,11 +1714,24 @@ impl<S> Default for Recomputed<S> {
             preview_tool: None,
             resume: None,
             machined: crate::assembly_cut::Machined::default(),
+            position_reads: Arc::default(),
         }
     }
 }
 
 impl<S> Recomputed<S> {
+    /// The parameters this recompute's driven dimensions and bound lengths
+    /// measured (mitcad#5094, `document/history_reuse.rs`): those that
+    /// differ from their reference parameters, and with a resume point
+    /// every one of them.
+    pub(crate) fn measured_params(&self) -> impl Iterator<Item = ParamId> + '_ {
+        self.measured.iter().map(|(id, _)| *id).chain(
+            self.resume
+                .iter()
+                .flat_map(|point| point.measured.iter().map(|(id, _)| *id)),
+        )
+    }
+
     pub fn result(&self, uid: FeatureUid) -> Option<&FeatureResult<S>> {
         self.results.iter().find(|r| r.uid == uid)
     }
@@ -1791,7 +1811,7 @@ impl<S> Recomputed<S> {
     /// when it goes through the timeline from the start (tests).
     #[cfg(test)]
     pub(crate) fn resumes_after(&self, state: &DocState) -> Option<usize> {
-        resume_point(self, state).map(|point| point.features.len())
+        resume_point(self, state, None).map(|point| point.features.len())
     }
 }
 
@@ -1832,12 +1852,13 @@ pub(crate) fn recompute_after<K: Kernel>(
     // The saved Positions the features see geometry in, each evaluated as
     // the design with its values (mitcad#3395); none and no work without
     // such features.
-    let positions = Arc::new(positions::evaluate(kernel, state, cache, monitor)?);
+    let (positions, position_reads) = positions::evaluate(kernel, state, cache, monitor)?;
+    let positions = Arc::new(positions);
     // (A copy: the evaluations below borrow it while the cache changes.)
     let written_from = cache.written_from.clone();
     let resumed = match before {
         Some(before) if cache.preview.is_none() => {
-            resume_point(before, state).map(|point| (before, point))
+            resume_point(before, state, Some(positions.as_ref())).map(|point| (before, point))
         }
         _ => None,
     };
@@ -2012,6 +2033,8 @@ pub(crate) fn recompute_after<K: Kernel>(
         }
     };
     done.bodies = Arc::new(all);
+    // What the Positions' evaluations read (mitcad#5094).
+    done.position_reads = Arc::new(position_reads);
     // The joints' frames and values where the occurrences are at the
     // marker.
     crate::joints::finish(&mut done.joints, &done.placements);
@@ -2279,6 +2302,9 @@ fn step<K: Kernel>(
         Err(def_fp) => {
             if let Some(monitor) = monitor {
                 monitor.evaluating(&entry.name);
+                // Its time, where the monitor gives it one (mitcad#4929,
+                // `RecomputeMonitor::limit_evaluations`).
+                monitor.evaluating_feature(entry.uid);
             }
             // A worker's result where one evaluated the feature ahead
             // and what it read holds here (mitcad#842).
@@ -2305,6 +2331,9 @@ fn step<K: Kernel>(
                 && !out_of_memory
             {
                 monitor.evaluation_done()?;
+            }
+            if let Some(monitor) = monitor {
+                monitor.evaluated_feature(entry.uid);
             }
             // Nor is a failure for lack of memory: the feature may
             // build once memory is free again (mitcad#80).
@@ -2774,7 +2803,17 @@ impl<'s, S: Clone + Send + Sync> Walk<'s, S> {
 /// pieces of their splits. A recompute from the start then finds each of
 /// their results in the cache (their reads match, by induction over the
 /// timeline) and does with them what the earlier recompute did.
-fn resume_point<'b, S>(before: &'b Recomputed<S>, state: &DocState) -> Option<&'b ResumePoint<S>> {
+///
+/// `positions` are the saved Positions as this recompute evaluated them
+/// (mitcad#5094): a read in a Position holds when the Position still
+/// places and builds what the read saw there, so that a design with
+/// Positions goes on after its features too. None: such a read does not
+/// hold.
+fn resume_point<'b, S>(
+    before: &'b Recomputed<S>,
+    state: &DocState,
+    positions: Option<&PositionStates<S>>,
+) -> Option<&'b ResumePoint<S>> {
     let point = before.resume.as_ref()?;
     let count = point.features.len();
     if before.results.len() != count || state.features.len() < count || state.marker < count {
@@ -2796,51 +2835,111 @@ fn resume_point<'b, S>(before: &'b Recomputed<S>, state: &DocState) -> Option<&'
     {
         return None;
     }
-    let reads_hold = before
+    reads_hold(before, state, positions).then_some(point)
+}
+
+/// Whether every read of the features `before` evaluated still holds in
+/// `state`, judged from the state alone (see [`resume_point`]): the
+/// parameters they read, the join tolerance, the library sources, the
+/// pieces of their splits, the print settings, the gravity, the flange
+/// walls and corner reliefs that later features may name, the tables and
+/// the suppression conditions. What earlier features made and the
+/// assembly are taken as the same: the caller compares them. A read in a
+/// saved Position holds against `positions` (mitcad#5094), never without
+/// them.
+pub(crate) fn reads_hold<S>(
+    before: &Recomputed<S>,
+    state: &DocState,
+    positions: Option<&PositionStates<S>>,
+) -> bool {
+    before
         .results
         .iter()
         .filter_map(|r| r.output.as_ref())
         .flat_map(|output| &output.reads)
-        .all(|read| match read {
-            Read::Param(id, bits) => params.read_bits(*id) == *bits,
-            Read::JoinTolerance(bits) => state.join_tolerance.map(f64::to_bits) == *bits,
-            Read::Source(id, version) => state.library_sources.version(*id) == *version,
-            Read::Pieces(uid, fits) => fits.contains(&crate::features::pieces::fingerprint(
-                state.split_pieces.get(uid),
-            )),
-            Read::PrintBed(uid, face) => print_bed_of(&state.body_attributes, *uid) == *face,
-            Read::PrintLayer(bits) => state.design_layer_height().map(f64::to_bits) == *bits,
-            Read::Gravity(bits) => gravity_bits(state) == *bits,
-            Read::PrintVolume(bits) => print_volume_bits(state) == *bits,
-            // A flange appended after the features may name a profile on a
-            // flange-wall plane among them (mitcad#1776).
-            Read::WallFlange(plane, key) => {
-                crate::sheet::folded::wall_flange_key(
-                    &state.features,
-                    &state.feature_index,
-                    params,
-                    *plane,
-                ) == *key
-            }
-            // A Corner Relief appended after the features may name a
-            // flange's corner among them (mitcad#2342).
-            Read::CornerReliefs(flange, key) => {
-                crate::sheet::folded::corner_reliefs_key(&state.features, *flange) == *key
-            }
-            // A table's cells (a table pattern's rows, mitcad#2691).
-            Read::Table(name, key) => crate::tables::fingerprint(state.tables.get(name)) == *key,
-            // A feature's suppression condition (a table pattern's rows,
-            // mitcad#2691).
-            Read::Condition(uid, key) => {
-                condition_key(state.bindings.suppressed_when.get(uid).map(String::as_str)) == *key
-            }
-            // A saved Position (mitcad#3395) may have changed with the
-            // state: gone through again.
-            Read::InPosition(..) | Read::PositionProblem(..) => false,
-            // What earlier features made and the assembly: the same.
-            _ => true,
-        });
-    reads_hold.then_some(point)
+        .all(|read| read_holds(read, state, positions))
+}
+
+/// Whether one read holds in `state` as [`reads_hold`] judges it.
+pub(crate) fn read_holds<S>(
+    read: &Read,
+    state: &DocState,
+    positions: Option<&PositionStates<S>>,
+) -> bool {
+    let params = &state.parameters;
+    match read {
+        Read::Param(id, bits) => params.read_bits(*id) == *bits,
+        Read::JoinTolerance(bits) => state.join_tolerance.map(f64::to_bits) == *bits,
+        Read::Source(id, version) => state.library_sources.version(*id) == *version,
+        Read::Pieces(uid, fits) => fits.contains(&crate::features::pieces::fingerprint(
+            state.split_pieces.get(uid),
+        )),
+        Read::PrintBed(uid, face) => print_bed_of(&state.body_attributes, *uid) == *face,
+        Read::PrintLayer(bits) => state.design_layer_height().map(f64::to_bits) == *bits,
+        Read::Gravity(bits) => gravity_bits(state) == *bits,
+        Read::PrintVolume(bits) => print_volume_bits(state) == *bits,
+        // A flange appended after the features may name a profile on a
+        // flange-wall plane among them (mitcad#1776).
+        Read::WallFlange(plane, key) => {
+            crate::sheet::folded::wall_flange_key(
+                &state.features,
+                &state.feature_index,
+                params,
+                *plane,
+            ) == *key
+        }
+        // A Corner Relief appended after the features may name a
+        // flange's corner among them (mitcad#2342).
+        Read::CornerReliefs(flange, key) => {
+            crate::sheet::folded::corner_reliefs_key(&state.features, *flange) == *key
+        }
+        // A table's cells (a table pattern's rows, mitcad#2691).
+        Read::Table(name, key) => crate::tables::fingerprint(state.tables.get(name)) == *key,
+        // A feature's suppression condition (a table pattern's rows,
+        // mitcad#2691).
+        Read::Condition(uid, key) => {
+            condition_key(state.bindings.suppressed_when.get(uid).map(String::as_str)) == *key
+        }
+        // A saved Position (mitcad#3395), evaluated with the state
+        // before the features are gone through: what the read saw
+        // there, where it is now (mitcad#5094).
+        Read::InPosition(id, read) => match positions.and_then(|p| p.get(id)) {
+            Some(Ok(position)) => holds_in_position(read, position),
+            _ => false,
+        },
+        Read::PositionProblem(id, key) => {
+            positions.is_some_and(|p| position_problem_key(p, *id) == *key)
+        }
+        // What earlier features made and the assembly: the same.
+        _ => true,
+    }
+}
+
+/// Whether a read a feature made in a saved Position (the placements,
+/// placements inside flexible occurrences and bodies of other components
+/// that `EvalContext::linked` reads there) holds in the Position as it is
+/// evaluated now. Any other read does not.
+fn holds_in_position<S>(read: &Read, position: &PositionState<S>) -> bool {
+    match read {
+        Read::Placement(uid, bits) => position.placements.get(uid).map(placement_bits) == *bits,
+        Read::Flexed(key, bits) => position.flexed.get(key).map(placement_bits) == *bits,
+        Read::BodyIn(component, uid, version) => {
+            position
+                .components
+                .get(component)
+                .and_then(|bodies| bodies.get(uid))
+                .map(|b| b.version)
+                == *version
+        }
+        Read::BodiesIn(component, bodies) => position
+            .components
+            .get(component)
+            .into_iter()
+            .flat_map(|b| b.iter())
+            .map(|(uid, b)| (*uid, b.version))
+            .eq(bodies.iter().copied()),
+        _ => false,
+    }
 }
 
 /// Keeps the pieces of splits up to date after a feature that succeeded

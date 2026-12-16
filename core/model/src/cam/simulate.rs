@@ -125,6 +125,23 @@ pub struct PlaybackCompare {
     pub point: Option<[f64; 3]>,
 }
 
+/// The post gate's choices (hole-making plan H8): asked, a milling program
+/// is written only when the problems Simulate finds in it (simulation S5)
+/// are none, unless the user writes it anyway (which checks it too).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PostGate {
+    /// Checked first (Post Process asks; scripts and tests may leave it
+    /// out and post as before).
+    pub check: bool,
+    /// Written in spite of the problems, which the program then lists at
+    /// its start.
+    pub write_anyway: bool,
+    /// The grid the program is checked on, as `cam_playback`'s: Simulate's
+    /// Stock Detail, so that Post finds what Simulate shows.
+    pub resolution: Option<f64>,
+    pub max_nodes: Option<usize>,
+}
+
 /// The stock a selection's playback starts from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]

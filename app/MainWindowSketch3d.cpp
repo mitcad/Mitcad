@@ -118,7 +118,11 @@ const char* spatialPatternOf(const QString& id) {
 bool spatialPatternCommand(const QString& id) {
   return spatialPatternOf(id) != nullptr || id == QLatin1String(kSketch3dMirrorCommand) ||
          id == QLatin1String(kSketch3dRectangularPatternCommand) ||
-         id == QLatin1String(kSketch3dCircularPatternCommand);
+         id == QLatin1String(kSketch3dCircularPatternCommand) ||
+         // Their Edit Pattern panels (mitcad#5038).
+         id == QLatin1String(kSketch3dEditMirrorCommand) ||
+         id == QLatin1String(kSketch3dEditRectangularPatternCommand) ||
+         id == QLatin1String(kSketch3dEditCircularPatternCommand);
 }
 
 // Cycling the drawing-tool families (mitcad#4711): a family with a variant
@@ -648,6 +652,17 @@ const CommandDef* MainWindow::sketch3dPatternCommand(const QString& id) const {
     return nullptr;
   }
   return m_registry->find(QString::fromLatin1(spatial));
+}
+
+const CommandDef* MainWindow::sketch3dPatternEdit(const SelectionItem& item) const {
+  if (m_mode != Mode::Sketch || m_sketch3d == nullptr || !m_sketch3d->isActive() ||
+      item.owner != m_sketch3d->uid() ||
+      (item.kind != SelectKind::SketchCurve && item.kind != SelectKind::SketchPoint)) {
+    return nullptr;
+  }
+  const sketch::Sketch3dPattern* pattern = m_sketch3d->model().patternOf(item.name);
+  const char* edit = pattern != nullptr ? sketch3dEditPatternCommand(pattern->type) : nullptr;
+  return edit != nullptr ? m_registry->find(QString::fromLatin1(edit)) : nullptr;
 }
 
 bool MainWindow::runSketch3dClipboard(const QString& id) {

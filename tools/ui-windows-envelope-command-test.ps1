@@ -47,7 +47,7 @@ New-Item -ItemType Directory -Force $work | Out-Null
 # tools/ui-windows-component-combine-test.ps1).
 function Run-Cli([string]$Script, [string]$Design) {
   $ErrorActionPreference = 'Continue'
-  $output = & $Cli run $Script --save $Design 2>&1
+  $output = Ui-Run $Cli run $Script --save $Design
   if ($LASTEXITCODE -ne 0 -or -not (Test-Path $Design)) { Ui-Fail "mitcad-cli: $($output -join ' / ')" }
 }
 

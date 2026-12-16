@@ -14,10 +14,18 @@
 # 14.12.2026): 148 faces against 140, up to 0.18 mm off. The roundings #3,
 # #5 and #11 matched their states only within 1.9e-5, 1.4e-4 and 1.1e-4 by
 # volume and were taken (mitcad#4830); their corners are splines where the
-# file has spheres (mitcad#4834).
-# Out of the test on main for 0.90.0 (owner 15.12.2026): the row entered
-# after 0.89.0 and Fillet4 (#6) falls back on main, which lacks the final
-# port patch 4585 (fix-4932, on dev); it returns with mitcad#5010.
+# file has spheres (mitcad#4834). The notch corners of #4 are the file's
+# since mitcad#4932: the side chain's ball rolls on past the resting ball
+# to the mitre, cut by the notch chain's torus run on (OCCT alone on the
+# file's state before #4: within 0.0003 mm of its state after #4). The
+# deviation left is at the bar's end, where #4's notch chain ends at the
+# top and end faces (mitcad#5010). The later roundings' corners are fitted
+# as spheres within 1e-5 about a neighbour's axis, but the converted body
+# did not check valid and they kept their splines: the vertices kept the
+# kernel's tolerance where the new curves may end up to that far from
+# them, and now cover it (mitcad#4927).
+# Out of the test for 0.90.0 (owner 15.12.2026): Fillet4 (#6) fell back on
+# main; it returns with mitcad#5010.
 face difference: 8
 surface deviation: 0.18
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13

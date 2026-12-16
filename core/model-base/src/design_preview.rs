@@ -14,8 +14,9 @@
 //! breaks); `width` and `height` are its size in pixels, for readers of the
 //! file: the PNG's own header is what counts. Fields a later MitCad adds
 //! to the object are ignored. A design whose file was saved before MitCad
-//! kept a preview, or that only a program without a 3D view saved (the
-//! command line tool, an import), has none.
+//! kept a preview, or that only a program without a 3D view saved before
+//! the command line tool drew one (mitcad#5009: its saves draw the bodies
+//! from the isometric view when the design has none), has none.
 //!
 //! Like the design's statistics the preview is no part of the definition:
 //! the model keeps it beside the document's state (not undone, not in a

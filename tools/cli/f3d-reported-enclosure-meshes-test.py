@@ -26,7 +26,7 @@ check of 14.12.2026):
   Convert Mesh, verified against the history; the enclosure's Extrude6,
   Extrude19 and Sketch15, which the report of GitHub #930 named, too),
   except the face-grouping rows, skipped with their note (a mesh body
-  brought in keeps no face groups), and R-Pattern1 below.
+  brought in keeps no face groups).
 - Every body stored in the file is matched by a replayed one of the same
   volume (relative difference at most 1e-3): the replay, or the
   stored-geometry safeguard where a step cannot be replayed faithfully.
@@ -37,18 +37,25 @@ original, and numbers the suppressed elements alternately ahead and behind
 it. R-Pattern2 (12 x 11, 95 elements suppressed) is parametric with the
 file's 37 copies (before: 9658 mm3 removed against the file's 11432 mm3).
 
-Still open, allowed to fall back: R-Pattern1 (3 x 4, nothing suppressed).
-Its copies now lie where the file's do, but the file's optimized compute
-leaves out the four copies of its second slot that would run over the
-inner edge of a wall (the file removes nine times its extrusion's volume,
-eleven copies less those four slots); MitCad's optimized compute cuts
-them (mitcad#5012). Each item that is not parametric must say why in its
-note (an accurate report); their outcomes and notes are printed.
+R-Pattern1 (3 x 4, nothing suppressed, optimized compute) is parametric
+(mitcad#5012): its feature's tool is two slots, and the four copies of the
+second slot that would run over the inner edge of a wall leave a floor of
+the tool on the wall where the original slot leaves none; the optimized
+compute leaves them out, so the pattern removes nine times its
+extrusion's volume, eleven copies less those four slots, as the file
+does. Before, MitCad cut them and the item fell back to the stored
+geometry. Each item that is not parametric must say why in its note (an
+accurate report); their outcomes and notes are printed.
 
 The backplate's converted bodies keep more faces than the file's (213
-against 100, 62 against 23): MitCad's Convert Mesh rebuilds a rounded
-corner as chords, the file's as one curved face (mitcad#5013); the face
-counts are printed, not checked.
+against 100, 62 against 23); the face counts are printed, not checked.
+The first one's mesh has four rounded corners and four slots with round
+ends whose chords lie 0.031 and 0.028 mm off the rounds. Convert Mesh
+makes such a run of chords one arc only within its tolerance (mitcad#5013),
+and the import converts within 0.01 mm. Within 0.05 mm the body came in
+within 0.000012 mm of the file's, with 101 faces, but the enclosure's
+Extrude6 was then no longer confirmed by the history (mitcad#5072). The
+second one is the faceted mode's, whose curved regions stay planar facets.
 
 Skipped when the folder or a design is not there.
 
@@ -81,9 +88,6 @@ NAMED = ("Extrude6", "R-Pattern1", "R-Pattern2", "Sketch15", "Extrude19")
 EXPECTED = {
     "enclosure": (56, {
         "GenerateFaceGroups1": ("skipped",),
-        # Open (mitcad#5012): the file's optimized compute leaves out
-        # four copies that MitCad's cuts.
-        "R-Pattern1": ("fallback", "parametric"),
     }),
     "backplate": (18, {
         "GenerateFaceGroups1": ("skipped",),
@@ -208,7 +212,8 @@ def check_design(cli, work, label, design, failures):
         for body in bodies:
             print(f"note {label}: body {body.get('file')} -> {body.get('mitcad')}: volume "
                   f"{body.get('file_volume')} / {body.get('mitcad_volume')}, deviation "
-                  f"{body.get('max_deviation')} mm, centres {body.get('center_distance')} mm")
+                  f"{body.get('max_deviation')} mm, centres {body.get('center_distance')} mm, "
+                  f"faces {body.get('file_faces')} / {body.get('mitcad_faces')}")
             difference = body.get("volume_difference")
             if body.get("mitcad") is None or difference is None:
                 failures.append(f"{label}: the file's body {body.get('file')} has no replayed body")

@@ -39,6 +39,24 @@ $ErrorActionPreference = 'Stop'
 # string ("wall 3600 ${Times} 2400 mm").
 $Times = [string][char]0x00D7
 
+# Ui-Run program arguments...: runs a program (the tests run mitcad-cli so)
+# and gives its output with its standard error merged in, as plain text
+# lines; $LASTEXITCODE is the program's. With $ErrorActionPreference Stop,
+# Windows PowerShell 5.1 turns every standard error line of a redirected
+# program (2>&1, *>, 2>$null) into a NativeCommandError that ends the
+# script: a warning the command line tool printed on a successful save
+# ("the design is saved without a preview", mitcad#5009) stopped the tests
+# that save a design without bodies before the app started, and left
+# those whose app was running to their timeout (0.91.0-rc3). Here the
+# lines are kept as text; the exit code decides, as on Linux.
+function Ui-Run {
+  $program, $rest = $args
+  $ErrorActionPreference = 'Continue'
+  & $program @rest 2>&1 | ForEach-Object {
+    if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.ToString() } else { $_ }
+  }
+}
+
 Add-Type -TypeDefinition @'
 using System;
 using System.Collections.Generic;
@@ -779,12 +797,50 @@ function Ui-MenuSkipped([int]$Index) {
   return 0
 }
 
+# Ui-RibbonMenuRows "entries": the rows of a menu as the ribbon logs its
+# entries ("A | Mirror > [Plane | Line] | B", menuEntries in
+# app/framework/Ribbon.cpp), one name each ("A", "Mirror", "B"; a separator
+# is "-"), the twin of ui_ribbon_menu_rows in tools/ui-test-lib.sh
+# (mitcad#4010, mitcad#4017). A submenu is one row, named without its
+# entries: the bracketed part after " > [" is left out, with the submenus
+# nested in it, whose entries are joined by " | " too (split on every
+# " | ", each of them counted as a row, and every entry below the submenu
+# got too many Down presses). A caller wraps the result in @(): a menu of
+# one row comes back as that one name.
+function Ui-RibbonMenuRows([string]$Entries) {
+  $rows = New-Object System.Collections.Generic.List[string]
+  $row = New-Object System.Text.StringBuilder
+  $depth = 0
+  $i = 0
+  while ($i -lt $Entries.Length) {
+    if ([string]::CompareOrdinal($Entries, $i, ' > [', 0, 4) -eq 0) {
+      $depth++
+      $i += 4
+    } elseif ($depth -gt 0) {
+      if ($Entries[$i] -eq [char]']') { $depth-- }
+      $i++
+    } elseif ([string]::CompareOrdinal($Entries, $i, ' | ', 0, 3) -eq 0) {
+      $rows.Add($row.ToString())
+      [void]$row.Clear()
+      $i += 3
+    } else {
+      [void]$row.Append($Entries[$i])
+      $i++
+    }
+  }
+  $rows.Add($row.ToString())
+  return $rows.ToArray()
+}
+
 # Ui-RibbonMenuSkipped path row: how many of the first `row` rows (separators
 # left out) of the toolbar group menu `path` logged last ("Ribbon menu
 # DRAWING/CREATE: a | b | c") cannot be chosen, as the ribbon logs them just
 # before it ("Ribbon menu disabled DRAWING/CREATE: b", mitcad#2446). The
 # arrow keys pass over them, so a test that chooses a row by its place
-# presses Down that many times fewer.
+# presses Down that many times fewer. Both lists are split into rows by
+# Ui-RibbonMenuRows, a submenu being one row (mitcad#4017), so a disabled
+# row matches its menu row by its whole name, and a disabled entry inside a
+# submenu does not hide a row of the same name.
 function Ui-RibbonMenuSkipped([string]$Path, [int]$Row) {
   $lines = @(Ui-LogLines)
   $menuTag = "Ribbon menu ${Path}: "
@@ -792,18 +848,15 @@ function Ui-RibbonMenuSkipped([string]$Path, [int]$Row) {
   for ($i = $lines.Count - 1; $i -ge 0; $i--) {
     $at = $lines[$i].IndexOf($menuTag)
     if ($at -lt 0) { continue }
-    $rows = @($lines[$i].Substring($at + $menuTag.Length) -split ' \| ' | Where-Object { $_ -ne '-' })
+    $rows = @(Ui-RibbonMenuRows ($lines[$i].Substring($at + $menuTag.Length)) | Where-Object { $_ -ne '-' })
     $disabled = @()
     if ($i -gt 0) {
       $off = $lines[$i - 1].IndexOf($disabledTag)
-      if ($off -ge 0) { $disabled = @($lines[$i - 1].Substring($off + $disabledTag.Length) -split ' \| ') }
+      if ($off -ge 0) { $disabled = @(Ui-RibbonMenuRows ($lines[$i - 1].Substring($off + $disabledTag.Length))) }
     }
     $skipped = 0
     for ($k = 0; $k -lt [Math]::Min($Row, $rows.Count); $k++) {
-      $name = $rows[$k]
-      $sub = $name.IndexOf(' > [')
-      if ($sub -ge 0) { $name = $name.Substring(0, $sub) }
-      if ($disabled -contains $name) { $skipped++ }
+      if ($disabled -contains $rows[$k]) { $skipped++ }
     }
     return $skipped
   }

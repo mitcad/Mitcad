@@ -41,6 +41,7 @@
 #include "framework/CommandRegistry.hpp"
 #include "OcctViewer.hpp"
 #include "files/BoardModelFolders.hpp"
+#include "files/OwnDesignPresets.hpp"
 #include "files/F3dImport.hpp"
 #include "files/FileOpenFilter.hpp"
 #include "framework/AppSettings.hpp"
@@ -497,6 +498,8 @@ int runApplication(int argc, char* argv[]) {
   // The folders for the variables of circuit boards' 3D model paths
   // (mitcad#3110).
   mitcad::applyBoardModelFolders();
+  // The user's own design presets (mitcad#4973).
+  mitcad::applyOwnDesignPresets();
 
   // UI tests: MITCAD_TEST_INPUT=<script> runs the script in this process with
   // synthesised events (framework/TestDriver.hpp); inert without it. Before

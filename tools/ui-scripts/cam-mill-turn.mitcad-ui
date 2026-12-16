@@ -69,7 +69,9 @@ mark
 model-command '{"cmd":"cam_operation_add","setup":1,"operation":{"kind":{"type":"pocket"},"tool":6,"live":"face","inputs":[{"kind":"region","sketch":"F1","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],"depths":{"top":"0 mm","bottom":"-1 mm"}}}'
 wait-idle
 model-command '{"cmd":"cam_operation_add","setup":1,"operation":{"kind":{"type":"drill"},"tool":7,"live":"diameter","inputs":[{"kind":"point","at":{"point":[40,15,5]}}],"depths":{"bottom":"30 mm"}}}'
-wait-log '^CAM states: Setup 1: Turn Facing 1 not_generated, Drill 1 not_generated, Pocket 1 not_generated, Drill 2 not_generated$' 30
+# Drill 1's Finish computed its toolpath, and on a lathe setup the whole setup's
+# (Turn Facing 1 too); the operations added by command wait for Generate.
+wait-log '^CAM states: Setup 1: Turn Facing 1 up_to_date, Drill 1 up_to_date, Pocket 1 not_generated, Drill 2 not_generated$' 30
 
 # 5. Generate: up to date, the live tools' toolpaths drawn too.
 mark

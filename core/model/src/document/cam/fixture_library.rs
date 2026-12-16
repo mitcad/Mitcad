@@ -1,0 +1,385 @@
+// SPDX-License-Identifier: MIT
+//! The user's fixture library (FX2, docs/cam.md "The fixture library"): a
+//! fixture is a design file of its own in the CAM library's folder
+//! `cam/fixtures`, named as its file. Save as Fixture… writes bodies of a
+//! design there as they are, without their features; any design put in the
+//! folder is a fixture too. Inserting one copies it into the design (no
+//! link, so the job stays as it was made) and can add it to a setup's
+//! fixtures.
+//!
+//! Where a fixture sits is its file's origin. Bodies saved out of a setup
+//! that has them as fixtures keep their place to the stock: the middle of
+//! the stock's underside is the origin and the setup's axes are the axes.
+//! Other bodies keep their component's coordinates. Inserted for a setup,
+//! the origin goes to the middle of that setup's stock's underside, along
+//! its axes, so that a vise saved from one job holds the next one's stock
+//! in the same way.
+
+use std::collections::BTreeSet;
+
+use serde_json::{Value, json};
+
+use super::super::{Document, InsertOptions, ModelError, invalid};
+use super::SetupFrame;
+use crate::cam::library::{self, CamLibrary, FixtureFile};
+use crate::cam::{CamBody, CamSetup, CamSetupInput, SetupRef};
+use crate::exchange::{BodyKind, ImportBody, MeshTolerance};
+use crate::features::OccurrencePath;
+use crate::ids::{BodyUid, FeatureUid, OccurrenceUid};
+use crate::kernel::Kernel;
+use crate::transform::Transform;
+
+/// The deviation of a library fixture's picture (mm).
+const PICTURE_DEVIATION: f64 = 0.2;
+
+/// Why a lathe setup takes none.
+pub(super) const ON_LATHE: &str =
+    "Fixtures are for mill setups: a lathe holds the stock in its chuck.";
+
+/// From a fixture's coordinates to the design's, at a setup's stock: the
+/// middle of its underside, along the setup's axes.
+fn seat(sf: &SetupFrame) -> Transform {
+    let f = &sf.frame;
+    let at = [
+        f64::midpoint(sf.stock_min[0], sf.stock_max[0]),
+        f64::midpoint(sf.stock_min[1], sf.stock_max[1]),
+        sf.stock_min[2],
+    ];
+    Transform {
+        linear: [0, 1, 2].map(|i| [f.x[i], f.y[i], f.z[i]]),
+        translation: [0, 1, 2]
+            .map(|i| f.origin[i] + f.x[i] * at[0] + f.y[i] * at[1] + f.z[i] * at[2]),
+    }
+}
+
+impl<K: Kernel> Document<K> {
+    /// Whether a setup's machine is a lathe.
+    fn cam_setup_on_lathe(&self, setup: &CamSetup) -> bool {
+        setup
+            .machine
+            .as_ref()
+            .and_then(|m| self.state.cam.machine(m))
+            .is_some_and(|m| m.machine.lathe.is_some())
+    }
+
+    /// The visible solid and mesh bodies under an occurrence path, as a
+    /// setup names them.
+    fn cam_bodies_under(&self, path: &[OccurrenceUid]) -> Vec<CamBody> {
+        self.instances()
+            .into_iter()
+            .filter(|i| i.visible && i.path.starts_with(path))
+            .filter(|i| {
+                self.body_shape(i.body).is_some_and(|shape| {
+                    matches!(
+                        self.kernel().body_kind(shape),
+                        Ok(BodyKind::Solid | BodyKind::Mesh)
+                    )
+                })
+            })
+            .map(|i| CamBody {
+                body: i.body,
+                occurrence: OccurrencePath(i.path),
+            })
+            .collect()
+    }
+
+    /// From a fixture's own coordinates to the design's, for bodies about
+    /// to be saved (the module's documentation).
+    fn cam_fixture_origin(&self, bodies: &[(BodyUid, Vec<OccurrenceUid>)]) -> Transform {
+        let held = self.state.cam.setups.iter().find_map(|setup| {
+            let paths = self.cam_fixture_paths(setup).ok()?;
+            paths
+                .iter()
+                .any(|f| bodies.contains(f))
+                .then(|| self.cam_setup_frame(setup).ok())
+                .flatten()
+        });
+        if let Some(sf) = held {
+            return seat(&sf);
+        }
+        let path = &bodies[0].1;
+        if bodies.iter().all(|(_, p)| p == path) {
+            self.path_transform(path)
+        } else {
+            Transform::IDENTITY
+        }
+    }
+
+    /// Saves bodies as a fixture of the user's library
+    /// (`cam_fixture_save`): `bodies`, and every visible body under
+    /// the occurrences `components`. A fixture of that name is replaced
+    /// only with `replace`. The design is unchanged.
+    pub fn save_cam_fixture(
+        &self,
+        bodies: &[CamBody],
+        components: &[Vec<OccurrenceUid>],
+        name: &str,
+        replace: bool,
+    ) -> Result<Value, ModelError> {
+        let name = library::fixture_name(name).map_err(invalid)?;
+        let mut all = bodies.to_vec();
+        for path in components {
+            all.extend(self.cam_bodies_under(path));
+        }
+        let mut placed: Vec<(BodyUid, Vec<OccurrenceUid>)> = Vec::new();
+        for b in &all {
+            let path = self
+                .cam_path(self.body_component(b.body), &b.occurrence)
+                .map_err(invalid)?;
+            if !placed.contains(&(b.body, path.clone())) {
+                placed.push((b.body, path));
+            }
+        }
+        if placed.is_empty() {
+            return Err(invalid("There is no solid body to save as a fixture."));
+        }
+        let into = crate::assembly::inverse(&self.cam_fixture_origin(&placed));
+        let mut shapes = Vec::with_capacity(placed.len());
+        for (body, path) in &placed {
+            let own = self.body_name(*body);
+            let shape = self.body_shape(*body).ok_or_else(|| {
+                invalid("A body to save as a fixture is not in the design at the timeline marker.")
+            })?;
+            let kind = self.kernel().body_kind(shape);
+            if !matches!(kind, Ok(BodyKind::Solid | BodyKind::Mesh)) {
+                return Err(invalid(format!(
+                    "{own} is no solid body: a fixture is made of solid bodies."
+                )));
+            }
+            let to = into.after(&self.path_transform(path));
+            let shape = if to.is_identity() {
+                shape.clone()
+            } else {
+                self.kernel()
+                    .transform_shape(shape, &to, None)
+                    .map_err(|e| invalid(format!("{own} could not be placed: {e}")))?
+            };
+            shapes.push(ImportBody {
+                name: Some(own),
+                color: None,
+                shape,
+                face_colors: Vec::new(),
+            });
+        }
+        let folder = library::library_folder(CamLibrary::User, None).map_err(invalid)?;
+        let same = library::find_fixture(&folder, &name);
+        if same.is_some() && !replace {
+            return Err(invalid(format!(
+                "Your library has a fixture named {name}: replace it, or give this one another name."
+            )));
+        }
+        let path = match &same {
+            Some(f) => f.path.clone(),
+            None => library::fixture_path(&folder, &name),
+        };
+        let design = self.design_of_bodies(&shapes, &self.state.assembly.root_name)?;
+        library::write_fixture(&path, &crate::file::single_file(&design)).map_err(invalid)?;
+        Ok(json!({
+            "name": same.as_ref().map_or(&name, |f| &f.name),
+            "path": path.display().to_string(),
+            "bodies": shapes.len(),
+            "replaced": same.is_some(),
+        }))
+    }
+
+    /// The user's fixture of a name.
+    fn cam_library_fixture(&self, name: &str) -> Result<FixtureFile, ModelError> {
+        let folder = library::library_folder(CamLibrary::User, None).map_err(invalid)?;
+        library::find_fixture(&folder, name).ok_or_else(|| {
+            invalid(format!(
+                "Your library has no fixture named {}.",
+                name.trim()
+            ))
+        })
+    }
+
+    /// The `cam_fixture_library` query: the user's fixtures by name, and
+    /// with `name` that one's size and bodies with their meshes, in its
+    /// own coordinates.
+    pub fn cam_fixture_library_json(&self, name: Option<&str>) -> Result<Value, ModelError> {
+        let folder = library::library_folder(CamLibrary::User, None).ok();
+        let fixtures = folder
+            .as_deref()
+            .map(library::read_fixtures)
+            .unwrap_or_default();
+        let mut out = json!({
+            "folder": folder.map(|f| f.join(library::FIXTURES_DIR).display().to_string()),
+            "fixtures": fixtures
+                .iter()
+                .map(|f| json!({"name": f.name, "path": f.path.display().to_string()}))
+                .collect::<Vec<_>>(),
+        });
+        let Some(name) = name else {
+            return Ok(out);
+        };
+        let fixture = self.cam_library_fixture(name)?;
+        let text = library::fixture_text(&fixture).map_err(invalid)?;
+        let (source, _) = crate::file::load_state_at(&text, &fixture.path)
+            .map_err(|e| invalid(format!("The fixture {} cannot be read: {e}", fixture.name)))?;
+        let (bodies, _) = self.design_shapes(&source, &fixture.name)?;
+        let tolerance = MeshTolerance {
+            deviation: PICTURE_DEVIATION,
+            angle: 15.0_f64.to_radians(),
+            face_triangles: 0,
+            max_edge: 0.0,
+        };
+        let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+        let mut shown = Vec::new();
+        for body in &bodies {
+            let mesh = self
+                .kernel()
+                .triangle_mesh(&body.shape, &tolerance)
+                .map_err(|_| invalid(format!("The fixture {} cannot be meshed.", fixture.name)))?;
+            for p in &mesh.vertices {
+                for k in 0..3 {
+                    lo[k] = lo[k].min(p[k]);
+                    hi[k] = hi[k].max(p[k]);
+                }
+            }
+            #[allow(clippy::cast_possible_truncation)]
+            let vertices: Vec<f32> = mesh.vertices.iter().flatten().map(|c| *c as f32).collect();
+            let triangles: Vec<u32> = mesh.triangles.iter().flatten().copied().collect();
+            shown.push(json!({
+                "name": body.name,
+                "mesh": {"vertices": vertices, "triangles": triangles},
+            }));
+        }
+        out["fixture"] = json!({
+            "name": fixture.name,
+            "min": lo,
+            "max": hi,
+            "bodies": shown,
+        });
+        Ok(out)
+    }
+
+    /// Puts a fixture of the user's library into the design
+    /// (`cam_fixture_insert`): a copy, a component of its own. With
+    /// `setup` it sits at that setup's stock (the module's documentation)
+    /// and is added to the setup's fixtures; without, at the design's
+    /// origin. One undo step.
+    pub fn insert_cam_fixture(
+        &mut self,
+        name: &str,
+        setup: Option<&SetupRef>,
+    ) -> Result<Value, ModelError> {
+        let fixture = self.cam_library_fixture(name)?;
+        let text = library::fixture_text(&fixture).map_err(invalid)?;
+        let (source, _) = crate::file::load_state_at(&text, &fixture.path)
+            .map_err(|e| invalid(format!("The fixture {} cannot be read: {e}", fixture.name)))?;
+        let index = setup.map(|s| self.cam_setup_index(s)).transpose()?;
+        let placed = match index {
+            Some(i) => {
+                let setup = &self.state.cam.setups[i];
+                if self.cam_setup_on_lathe(setup) {
+                    return Err(invalid(ON_LATHE));
+                }
+                seat(&self.cam_setup_frame(setup).map_err(invalid)?)
+            }
+            None => Transform::IDENTITY,
+        };
+        // In the active component, where every insert goes.
+        let active = self.state.assembly.active;
+        let mut parent = if active.is_root() {
+            Vec::new()
+        } else {
+            let mut paths = self.state.assembly.paths_to(active);
+            if paths.len() != 1 {
+                return Err(invalid(
+                    "Activate the design's root to insert a fixture: the active component is not placed once.",
+                ));
+            }
+            paths.remove(0)
+        };
+        let transform = crate::assembly::inverse(&self.path_transform(&parent)).after(&placed);
+        let depth = self.undo_depth();
+        let before: BTreeSet<FeatureUid> = self.state.features.iter().map(|f| f.uid).collect();
+        let path = fixture.path.display().to_string();
+        let (component, occurrence) = self.insert_component(
+            &path,
+            &InsertOptions {
+                link: false,
+                transform,
+                show_origins: Some(false),
+                ..InsertOptions::default()
+            },
+        )?;
+        // Its bodies keep their names ("Fixed jaw"): the copy has the
+        // file's features in their order.
+        let copied: Vec<FeatureUid> = self
+            .state
+            .features
+            .iter()
+            .map(|f| f.uid)
+            .filter(|uid| !before.contains(uid))
+            .collect();
+        let names: Vec<(BodyUid, String)> = if copied.len() == source.features.len() {
+            source
+                .body_names
+                .iter()
+                .filter_map(|(body, name)| {
+                    let at = source.features.iter().position(|f| f.uid == body.feature)?;
+                    Some((BodyUid::new(copied[at], body.index), name.clone()))
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        if !names.is_empty() {
+            self.apply(|state| {
+                state.body_names.extend(names);
+                Ok(("Insert Fixture".to_owned(), ()))
+            })?;
+        }
+        parent.push(occurrence);
+        let bodies = self.cam_bodies_under(&parent);
+        let added = if bodies.is_empty() {
+            Err(invalid(format!(
+                "The fixture {} shows no solid body.",
+                fixture.name
+            )))
+        } else if let Some(i) = index {
+            let setup = &self.state.cam.setups[i];
+            let id = setup.id;
+            let mut fixtures = setup.fixtures.clone();
+            fixtures.extend(bodies.iter().cloned());
+            self.edit_cam_setup(
+                &SetupRef::Id(id),
+                CamSetupInput {
+                    fixtures: Some(fixtures),
+                    ..CamSetupInput::default()
+                },
+            )
+        } else {
+            Ok(())
+        };
+        if let Err(e) = added {
+            // Nothing of it stays, not even a step to redo.
+            while self.undo_depth() > depth && self.undo().is_some() {}
+            self.redo.clear();
+            return Err(e);
+        }
+        self.merge_undo(depth, &format!("Insert Fixture {}", fixture.name));
+        // A setup that names no bodies machines every body: the fixture too.
+        let takes: Vec<&str> = self
+            .state
+            .cam
+            .setups
+            .iter()
+            .enumerate()
+            .filter(|(i, s): &(usize, &CamSetup)| {
+                Some(*i) != index && !self.cam_setup_on_lathe(s) && s.bodies.is_empty()
+            })
+            .map(|(_, s)| s.name.as_str())
+            .collect();
+        Ok(json!({
+            "name": fixture.name,
+            "component": component,
+            "component_name": self.state.assembly.name(component),
+            "occurrence": occurrence,
+            "bodies": bodies,
+            "setup": index.map(|i| self.state.cam.setups[i].id),
+            "machined_by": takes,
+        }))
+    }
+}

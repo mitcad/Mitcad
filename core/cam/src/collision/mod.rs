@@ -44,6 +44,7 @@
 //! line in the posted program ([`CollisionReport::set_lines`]) and the tip's
 //! position `at` (work coordinates).
 
+pub mod fixtures;
 mod gjk;
 #[cfg(test)]
 mod tests;
@@ -212,6 +213,13 @@ pub struct CollisionOptions {
     /// The most nodes of the stock's height map.
     #[serde(default = "default_max_nodes")]
     pub max_nodes: usize,
+    /// How close the shank, and the holder or the spindle, may come to an
+    /// obstacle (mm, idea HA1): closer is a problem, "comes within"; 0: only
+    /// a touch (as before).
+    #[serde(default)]
+    pub shank_clearance: f64,
+    #[serde(default)]
+    pub holder_clearance: f64,
 }
 
 fn default_arc_tolerance() -> f64 {
@@ -229,7 +237,23 @@ impl Default for CollisionOptions {
             stock: StockModel::default(),
             resolution: None,
             max_nodes: default_max_nodes(),
+            shank_clearance: 0.0,
+            holder_clearance: 0.0,
         }
+    }
+}
+
+impl CollisionOptions {
+    /// The clearance asked of a part (idea HA1): the shank's, the holder's
+    /// for the holder and spindle parts; none for the cutter.
+    fn clearance_of(&self, part: &crate::spindle::SpindlePart) -> f64 {
+        let c = match part.kind {
+            _ if part.cutting => 0.0,
+            PartKind::Cutter => 0.0,
+            PartKind::Shank => self.shank_clearance,
+            _ => self.holder_clearance,
+        };
+        if c.is_finite() { c.max(0.0) } else { 0.0 }
     }
 }
 
@@ -672,6 +696,8 @@ struct PreparedPart {
     name: String,
     cutting: bool,
     margin: f64,
+    /// The clearance asked of it, included in `margin` (idea HA1).
+    clearance: f64,
     pieces: Vec<PartPiece>,
     /// A point inside the part (tip frame), for the inside test.
     anchor: P3,
@@ -906,6 +932,7 @@ fn prepare_part(p: &crate::spindle::SpindlePart) -> PreparedPart {
         name: p.name.clone(),
         cutting: p.cutting,
         margin: p.margin.max(0.0),
+        clearance: 0.0,
         pieces,
         anchor,
     }
@@ -1096,6 +1123,54 @@ pub fn check_collisions_per_operation(
     options: &CollisionOptions,
     stock: Option<HeightMap>,
 ) -> CollisionReport {
+    // With clearances (idea HA1): a part that touches says so ("runs
+    // into", where it touches, from the plain check); only a part that
+    // comes close without touching is reported by its clearance.
+    let plain_options = CollisionOptions {
+        shank_clearance: 0.0,
+        holder_clearance: 0.0,
+        ..*options
+    };
+    if plain_options == *options {
+        return check_once(program, models, obstacles, options, stock);
+    }
+    let mut report = check_once(program, models, obstacles, &plain_options, stock.clone());
+    let close = check_once(program, models, obstacles, options, stock);
+    let same = |a: &Collision, b: &Collision| {
+        a.operation == b.operation
+            && a.part == b.part
+            && a.part_name == b.part_name
+            && a.obstacle_index == b.obstacle_index
+            && a.change.is_some() == b.change.is_some()
+    };
+    let extra: Vec<Collision> = close
+        .collisions
+        .into_iter()
+        .filter(|c| !report.collisions.iter().any(|p| same(p, c)))
+        .collect();
+    if !extra.is_empty() {
+        report.collisions.extend(extra);
+        report.collisions.sort_by(|a, b| {
+            a.operation
+                .cmp(&b.operation)
+                .then(a.move_index.cmp(&b.move_index))
+        });
+    }
+    report
+}
+
+/// How much closer than its clearance a part must come to be reported
+/// (mm, idea HA1).
+const CLEARANCE_SLACK: f64 = 0.01;
+
+/// [`check_collisions_per_operation`] with the clearances as asked.
+fn check_once(
+    program: &Program,
+    models: &[SpindleModel],
+    obstacles: &[Obstacle],
+    options: &CollisionOptions,
+    stock: Option<HeightMap>,
+) -> CollisionReport {
     let mut stock = stock;
     let tolerance = if options.arc_tolerance.is_finite() && options.arc_tolerance > 0.0 {
         options.arc_tolerance
@@ -1143,7 +1218,19 @@ pub fn check_collisions_per_operation(
             continue;
         };
         let assembly = SpindleAssembly::new(model, &op.tool);
-        let parts: Vec<PreparedPart> = assembly.parts.iter().map(prepare_part).collect();
+        // Each part grown by the clearance asked of it (idea HA1).
+        let parts: Vec<PreparedPart> = assembly
+            .parts
+            .iter()
+            .map(|p| {
+                let mut prepared = prepare_part(p);
+                prepared.clearance = options.clearance_of(p);
+                // Closer than the clearance, not at it: a part passing
+                // exactly 1 mm off is clear of a 1 mm clearance.
+                prepared.margin += (prepared.clearance - CLEARANCE_SLACK).max(0.0);
+                prepared
+            })
+            .collect();
         let cutter = Cutter::of(&op.tool);
         let mut done = vec![vec![false; prepared.len()]; parts.len()];
         let mut plunges: Vec<Plunge> = Vec::new();
@@ -1408,6 +1495,15 @@ fn check_leg(
             format!(
                 "{}: a rapid move takes the cutter into {}.",
                 op.name, obstacle.name
+            )
+        } else if part.clearance > 0.0 {
+            // Within its clearance (idea HA1): touching or close to it.
+            format!(
+                "{}: {} comes within {} mm of {}.",
+                op.name,
+                part.kind.words(),
+                (part.clearance * 100.0).round() / 100.0,
+                obstacle.name
             )
         } else {
             format!(

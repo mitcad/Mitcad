@@ -56,6 +56,7 @@ use crate::kernel::Kernel;
 use crate::library::{LibraryRef, LibraryRequest};
 use crate::parameters::Parameter;
 use crate::part_options::{self, BrokenRule, OptionMove, PartValue};
+use crate::transform::Transform;
 use mitcad_model_base::internal::values::split_named;
 
 /// What makes an inserted configured component the product it is: its
@@ -508,20 +509,47 @@ impl<K: Kernel> Document<K> {
     ) -> Result<Inserted, ModelError> {
         // (The parent is editable: neither it nor one of its components.)
         let name = self.state.assembly.name(made);
-        // Its mount frames, its own joint origins on them.
+        // Its mount frames, its own joint origins on them, and those that
+        // ride on the components made for a linked design's components
+        // (mitcad#4955), each in its coordinates as the design places it.
+        let tree = self
+            .state
+            .assembly
+            .component(made)
+            .and_then(|c| c.link.as_ref())
+            .and_then(|l| l.tree.clone());
         let own: Vec<_> = self
             .frames_under(made)
             .into_iter()
-            .filter(|f| f.frame.path.is_empty())
+            .filter(|f| {
+                f.frame.path.is_empty()
+                    || tree.as_ref().is_some_and(|t| {
+                        self.state
+                            .entry(f.frame.feature)
+                            .is_some_and(|e| t.holds(e.component))
+                    })
+            })
             .collect();
         let frames: Vec<MountFrame> = own.iter().map(|f| f.frame.clone()).collect();
+        let a = &self.state.assembly;
         let mut mounts: Vec<SourceMount> = own
             .iter()
             .map(|f| SourceMount {
                 spec: f.frame.spec.clone(),
                 feature: f.frame.feature,
-                frame: f.local,
+                frame: f
+                    .frame
+                    .path
+                    .iter()
+                    .fold(Transform::IDENTITY, |t, o| {
+                        t.after(
+                            &a.occurrence(*o)
+                                .map_or(Transform::IDENTITY, |x| x.transform),
+                        )
+                    })
+                    .after(&f.local),
                 part_height: None,
+                inside: None,
             })
             .collect();
         // How high it reaches above its feet (mitcad#2912): measured in its
@@ -594,8 +622,9 @@ impl<K: Kernel> Document<K> {
                 ))
             })?;
         let label = source.label();
+        // A part cut to length with its length an option at any library
+        // version, as the component itself is configured (mitcad#5168).
         let design = source
-            .design
             .state()
             .map_err(|e| invalid(format!("{label}: {e}")))?;
         let mut texts = options.parameters.clone();
@@ -1101,8 +1130,8 @@ impl<K: Kernel> Document<K> {
                 ))
             })?;
         let label = source.label();
+        // As its options read it (mitcad#5168).
         let design = source
-            .design
             .state()
             .map_err(|e| invalid(format!("{label}: {e}")))?;
         let per = per_occurrence_names(&design);
@@ -1246,7 +1275,6 @@ impl<K: Kernel> Document<K> {
         let source = LibrarySourceDef::from_library(SourceId(0), &read).map_err(invalid)?;
         let label = source.label();
         let design = source
-            .design
             .state()
             .map_err(|e| invalid(format!("{label}: {e}")))?;
         if let Some(row) = &part.config

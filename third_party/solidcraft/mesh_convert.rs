@@ -14,7 +14,10 @@
 // fitted loops is certified geometrically (raw loops may not meet, a fitted
 // circle may not reach across another loop) instead of by planar booleans;
 // polygons come out counter-clockwise for outer loops and clockwise for holes,
-// each from its lowest corner.
+// each from its lowest corner. A loop that is no whole circle gets arcs where
+// a run of its corners lies on one circle (a rounded corner, a slot's round
+// end; mitcad#5013): `SectionLoop::Outline`, fitted, measured and certified by
+// Mitcad's own `core/model/src/features/mesh_convert/outline.rs`.
 //
 // Used under the MIT licence; see `LICENSE-MIT` and `README.md` here.
 
@@ -27,13 +30,16 @@
 //! them; so twisted, tapered and stepped meshes are refused before any
 //! fitting. A loop of at least 12 corners on one circle, each chord at most
 //! 30 degrees and within the tolerance of the arc, is that circle; other
-//! loops lose their corners that lie in a straight line. Nothing is
+//! loops lose their corners that lie in a straight line, and a run of their
+//! corners on one circle (three chords or more, each within the same limits)
+//! becomes one arc of the loop. Nothing is
 //! converted unless the section's volume agrees with the mesh's within the
 //! tolerance along its boundary.
 
 use std::collections::BTreeMap;
 use std::f64::consts::{PI, TAU};
 
+use super::outline::{self, Curve, OutlineEdge};
 use crate::exchange::TriangleMesh;
 use crate::profile::SketchFrame;
 
@@ -60,6 +66,10 @@ pub enum SectionLoop {
     Polygon(Vec<P2>),
     /// A whole circle.
     Circle { center: P2, radius: f64 },
+    /// Corners in order around the loop, each edge from its corner to the
+    /// next straight or an arc, at least one an arc (mitcad#5013): a loop
+    /// with rounded corners or round ends.
+    Outline(Vec<OutlineEdge>),
 }
 
 impl SectionLoop {
@@ -68,6 +78,7 @@ impl SectionLoop {
         match self {
             Self::Polygon(points) => signed_area(points).abs(),
             Self::Circle { radius, .. } => PI * radius * radius,
+            Self::Outline(edges) => outline::signed_area(edges).abs(),
         }
     }
 
@@ -79,6 +90,7 @@ impl SectionLoop {
                 (0..n).map(|i| dist2(points[i], points[(i + 1) % n])).sum()
             }
             Self::Circle { radius, .. } => TAU * radius,
+            Self::Outline(edges) => outline::length(edges),
         }
     }
 
@@ -87,6 +99,25 @@ impl SectionLoop {
         match self {
             Self::Polygon(points) => polygon_contains(points, point),
             Self::Circle { center, radius } => dist2(*center, point) < *radius,
+            Self::Outline(edges) => outline::contains(edges, point),
+        }
+    }
+
+    /// A point on the loop.
+    fn point(&self) -> P2 {
+        match self {
+            Self::Polygon(points) => points.first().copied().unwrap_or([0.0; 2]),
+            Self::Circle { center, radius } => [center[0] + radius, center[1]],
+            Self::Outline(edges) => edges.first().map_or([0.0; 2], |e| e.start),
+        }
+    }
+
+    /// The loop's curves, for the distances between loops.
+    fn curves(&self) -> Vec<Curve> {
+        match self {
+            Self::Polygon(points) => outline::polygon_curves(points),
+            Self::Circle { center, radius } => vec![Curve::circle(*center, *radius)],
+            Self::Outline(edges) => outline::outline_curves(edges),
         }
     }
 
@@ -95,6 +126,7 @@ impl SectionLoop {
     fn oriented(&self, counter_clockwise: bool) -> Self {
         match self {
             Self::Circle { .. } => self.clone(),
+            Self::Outline(edges) => Self::Outline(outline::oriented(edges, counter_clockwise)),
             Self::Polygon(points) => {
                 let mut points = points.clone();
                 if (signed_area(&points) > 0.0) != counter_clockwise {
@@ -621,11 +653,11 @@ pub(super) fn certify_nesting(
                 return Err("a fitted loop is missing".to_owned());
             };
             let kept = if ab {
-                loop_inside(fb, fa)
+                loop_inside(fb, fa, epsilon)
             } else if ba {
-                loop_inside(fa, fb)
+                loop_inside(fa, fb, epsilon)
             } else {
-                loops_apart(fa, fb)
+                loops_apart(fa, fb, epsilon)
             };
             if !kept {
                 return Err(crossing());
@@ -636,9 +668,15 @@ pub(super) fn certify_nesting(
 }
 
 /// Whether the fitted `inner` lies inside the fitted `outer`. Two polygons
-/// are their raw loops less corners in a line, which do not meet.
-fn loop_inside(inner: &SectionLoop, outer: &SectionLoop) -> bool {
+/// are their raw loops less corners in a line, which do not meet. A loop
+/// with arcs may not come within epsilon of the other, and lies inside it
+/// when a point of it does.
+fn loop_inside(inner: &SectionLoop, outer: &SectionLoop, epsilon: f64) -> bool {
     match (inner, outer) {
+        (SectionLoop::Outline(_), _) | (_, SectionLoop::Outline(_)) => {
+            !outline::curves_meet(&inner.curves(), &outer.curves(), epsilon)
+                && outer.contains(inner.point())
+        }
         (SectionLoop::Polygon(_), SectionLoop::Polygon(_)) => true,
         (
             SectionLoop::Circle {
@@ -660,8 +698,13 @@ fn loop_inside(inner: &SectionLoop, outer: &SectionLoop) -> bool {
 }
 
 /// Whether the fitted loops lie outside each other.
-fn loops_apart(a: &SectionLoop, b: &SectionLoop) -> bool {
+fn loops_apart(a: &SectionLoop, b: &SectionLoop, epsilon: f64) -> bool {
     match (a, b) {
+        (SectionLoop::Outline(_), _) | (_, SectionLoop::Outline(_)) => {
+            !outline::curves_meet(&a.curves(), &b.curves(), epsilon)
+                && !a.contains(b.point())
+                && !b.contains(a.point())
+        }
         (SectionLoop::Polygon(_), SectionLoop::Polygon(_)) => true,
         (
             SectionLoop::Circle {
@@ -697,7 +740,8 @@ fn polygons_meet(a: &[P2], b: &[P2], epsilon: f64) -> bool {
 /// A loop's corners as a circle when there are enough of them (12) to tell
 /// it from a polygon, all on one circle, each chord at most 30 degrees and
 /// its deviation from the arc within the tolerance; else the polygon less
-/// its corners that lie in a line.
+/// its corners that lie in a line, with its runs of corners on one circle
+/// as arcs (`outline::fit_arcs`, mitcad#5013).
 pub(super) fn fit_loop(points: &[P2], tolerance: f64, epsilon: f64) -> SectionLoop {
     let n = points.len();
     if n >= 12 {
@@ -753,7 +797,10 @@ pub(super) fn fit_loop(points: &[P2], tolerance: f64, epsilon: f64) -> SectionLo
         };
         points.remove(index);
     }
-    SectionLoop::Polygon(points)
+    match outline::fit_arcs(&points, tolerance, epsilon) {
+        Some(edges) => SectionLoop::Outline(edges),
+        None => SectionLoop::Polygon(points),
+    }
 }
 
 /// The volume a closed mesh encloses (negative when its triangles face

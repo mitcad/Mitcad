@@ -283,7 +283,7 @@ fn a_tangent_tie_at_an_end_moves_to_the_spline_or_is_refused_with_position() {
         .convert_to_curve_with(&[b.a, b.arc], &asked)
         .unwrap_err();
     assert!(
-        shown(&error).contains("tangent constraint ties the path"),
+        shown(&error).contains("a Tangent constraint at an end of the path ties it"),
         "{error}"
     );
     assert_eq!(edit.def, before);

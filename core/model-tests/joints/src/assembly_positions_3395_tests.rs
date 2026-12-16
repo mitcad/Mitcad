@@ -686,3 +686,51 @@ fn a_five_axis_mechanism_keeps_its_positions_without_copies() {
         first["id"]
     );
 }
+
+/// A parameter that only the carriage's appearance follows (mitcad#5094),
+/// in a design whose chassis sketch sees the carriage in a saved Position:
+/// changing it evaluates no feature and no Position, and the projection
+/// stays; the carriage's width, which its block reads, still recomputes.
+#[test]
+fn a_look_parameter_evaluates_nothing_where_a_sketch_sees_a_position() {
+    let mut rig = carriage();
+    rig.drive(40.0);
+    rig.run(json!({"cmd": "capture_assembly_position", "name": "Low"}));
+    rig.drive(0.0);
+    rig.project(Some("Low"));
+    let in_low = rig.points(0);
+    rig.run(json!({"cmd": "add_parameter", "name": "Finish", "expression": "'Black'"}));
+    rig.run(
+        json!({"cmd": "set_body_appearance", "uid": rig.carriage_body.to_string(),
+                   "expression": "if(Finish = 'Black'; 'paint_black'; 'paint_red')"}),
+    );
+    let look = |rig: &Carriage| rig.doc.body_attributes(rig.carriage_body).appearance;
+    assert_eq!(look(&rig).as_deref(), Some("paint_black"));
+
+    let recomputes = rig.doc.recompute_count();
+    rig.run(json!({"cmd": "set_parameter", "name": "Finish", "expression": "'Red'"}));
+    assert_eq!(
+        rig.doc.recompute_count(),
+        recomputes,
+        "a change of looks only recomputed"
+    );
+    let evaluated = rig.doc.stats().evaluated;
+    assert!(evaluated.is_empty(), "{evaluated:?}");
+    assert_eq!(look(&rig).as_deref(), Some("paint_red"));
+    assert_near(&rig.points(0), &in_low, "Low kept");
+    assert_eq!(rig.doc.status(rig.sketch), Some(&FeatureStatus::Ok));
+    // Undo: the same.
+    rig.doc.undo().unwrap();
+    assert_eq!(rig.doc.recompute_count(), recomputes);
+    assert_eq!(look(&rig).as_deref(), Some("paint_black"));
+
+    // The width the carriage's block reads recomputes, and the projection
+    // in Low follows it.
+    *rig.doc.kernel().curves.borrow_mut() = square(20.0);
+    rig.run(json!({"cmd": "set_parameter", "name": "carriage_width", "expression": "20 mm"}));
+    assert!(rig.doc.recompute_count() > recomputes);
+    let wide = rig.points(0);
+    let width = wide.iter().map(|p| p[0]).fold(f64::MIN, f64::max)
+        - wide.iter().map(|p| p[0]).fold(f64::MAX, f64::min);
+    assert!((width - 20.0).abs() < 1e-6, "{wide:?}");
+}

@@ -134,6 +134,13 @@ fn link_side(description: &str) -> Value {
     })
 }
 
+/// A study key's flexible occurrence (mitcad#4955).
+fn key_occurrence() -> Value {
+    text(
+        "A joint of a flexible occurrence's component: that occurrence (uid or name), which the key moves alone; left out: the design's own joint",
+    )
+}
+
 /// A key of a motion study.
 fn key() -> Value {
     json!({
@@ -141,6 +148,7 @@ fn key() -> Value {
         "properties": {
             "joint": joint(),
             "motion": motion("The joint's motion"),
+            "occurrence": key_occurrence(),
             "points": {"type": "array", "items": {"type": "array", "minItems": 2, "maxItems": 2, "prefixItems": [{"type": "number"}, {"type": ["number", "string"]}]},
                        "description": "[step, value] points: the value (mm or radians, or an expression) at that step"}
         },
@@ -340,11 +348,12 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "examples": [{"cmd": "delete_motion_study", "name": "Swing"}]
         }),
         "set_study_key" => json!({
-            "description": "Keys a joint's motion at a step of a study (Add Key). Result: joint, motion, step, value.",
+            "description": "Keys a joint's motion at a step of a study (Add Key). Result: joint, motion, step, value; occurrence for a flexible occurrence's key.",
             "properties": {
                 "study": study(),
                 "joint": joint(),
                 "motion": motion("The joint's motion"),
+                "occurrence": key_occurrence(),
                 "step": {"type": "number", "description": "The step"},
                 "value": value_input("The value; where the joint is when left out")
             },
@@ -357,6 +366,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "study": study(),
                 "joint": joint(),
                 "motion": motion("The joint's motion"),
+                "occurrence": key_occurrence(),
                 "step": {"type": "number", "description": "The step; every key of the motion when left out"}
             },
             "required": ["study", "joint", "motion"],

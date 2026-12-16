@@ -1,0 +1,128 @@
+# SPDX-License-Identifier: MIT
+# Line in a view: its second end's angles, its ends on a hole's axis, its
+# end handles and dimensions to it (mitcad#5003), on
+# drawing-line-handles.json: a plate with a sloped back edge and a hole,
+# its top view (view 1: the model's (x, y) at (80 + x, 180 + y), the
+# sloped edge from (140, 220) to (80, 200), about 18.4 degrees) and its
+# front view with hidden lines (view 2: (x, z) at (80 + x, 90 + z), the
+# hole's axis upright at x 120 from y 90 to 110).
+#   1. Line in the top view: a free first end at (95, 195); the pointer
+#      over the sloped edge lends its direction; the second click 2 degrees
+#      off it lands on it (line 1).
+#   2. Line in the front view: the first click beside the hole's axis
+#      snaps onto it and keeps the point by its distance along the axis
+#      (`along`); the second, beyond the part and a little off upright,
+#      turns onto 90 degrees (line 2).
+#   3. Line 2 selected: marked along its path with handles on its ends; its
+#      second end's handle dragged up turns upright too: one edit with the
+#      first end's reference kept; Undo gives it back.
+#   4. Dimension (Auto): the pointer over line 2's first end says "End of
+#      Line in View"; that end and the plate's lower left corner, placed
+#      below: 40 between them (annotation 3).
+#   5. hole_x made 45: line 2's first end follows the axis, the dimension
+#      reads 45.
+# Run by tools/ui-drawing-line-handles-test.sh (Linux).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 2 at '
+wait-idle
+
+# 1. A line along the sloped edge's direction.
+mark
+command drawing.line
+wait-log '^Drawing tool: Line'
+wait-idle
+drawing-sheet-click 95 195
+# A free click lands on its pixel's place: a few tenths off.
+wait-log '^Drawing point 1 at (94[.][5-9]|95[.][0-5]),(194[.][5-9]|195[.][0-5])$'
+wait-idle
+mark
+drawing-sheet-move 125 215
+wait-log '^Drawing line direction from an edge: (18[.]4|-161[.]6) degrees$'
+wait-idle
+mark
+drawing-sheet-click 123.2 205.3
+wait-log '^Drawing point 2 at [0-9.]+,[0-9.]+ [(]at 18 degrees[)]$'
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"type":"line")'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+
+# 2. A line from the hole's axis up beyond the part, upright.
+mark
+command drawing.line
+wait-log '^Drawing tool: Line'
+wait-idle
+drawing-sheet-click 120.4 97
+wait-log '^Drawing point snapped to .*"along"'
+wait-log '^Drawing point 1 at 120[.]0,(96[.][5-9]|97[.][0-5]) [(]snapped[)]$'
+drawing-sheet-click 120.3 125
+wait-log '^Drawing point 2 at 120[.]0,12[45][.][0-9] [(]at 90 degrees[)]$'
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"type":"line")(?=.*"refs":\[\{[^]]*"along":)'
+wait-log '^Drawing line 2 from 120[.]00,'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+
+# 3. Line 2 selected: along itself with its ends' handles; its second end
+# dragged up, upright from its first; undone.
+mark
+drawing-sheet-click 120 118
+wait-log '^Drawing annotation 2 selected$'
+wait-log '^Drawing annotation 2 marked along its path, handles at 120[.]0,(96[.][5-9]|97[.][0-5]) and 120[.]0,12[45][.][0-9]$'
+wait-idle
+mark
+drawing-sheet-drag 120 125 120.4 135
+wait-log '^Drawing annotation 2 end 1 dragged to 120[.]0,13[45][.][0-9] [(]at 90 degrees[)]$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"points")(?=.*"refs":\[\{[^]]*"along":[^]]*\},null\])'
+wait-log '^Drawing line 2 from 120[.]00,(96[.][5-9]|97[.][0-5])[0-9] to 120[.]00,13[45][.][0-9]{2}$'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+command edit.undo
+wait-log '^Drawing line 2 from 120[.]00,(96[.][5-9]|97[.][0-5])[0-9] to 120[.]00,12[45][.][0-9]{2}$'
+wait-idle
+key Escape
+wait-idle
+
+# 4. A dimension from line 2's first end to the plate's corner.
+mark
+command drawing.dimension
+wait-log '^Drawing tool: Dimension'
+wait-idle
+mark
+drawing-sheet-move 120.3 96.7
+wait-log '^Drawing hover words: End of Line in View$'
+wait-idle
+mark
+drawing-sheet-click 120.3 96.7
+wait-log '^Drawing picked point [(]1[)]: .*"view_line"'
+wait-idle
+drawing-sheet-click 80.3 90.3
+wait-log '^Drawing picked point [(]2[)]'
+wait-log '^Drawing placing view'
+wait-idle
+mark
+drawing-sheet-click 100 78
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"view_line")'
+wait-log '^Drawing annotations drawn: .*[|: ]3 = 40([.,]0+)?( [|].*)?$'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+
+# 5. The hole moved: the line's first end and the dimension follow it.
+mark
+model-command '{"cmd":"set_parameter","name":"hole_x","value":45}'
+wait-log '^Drawing line 2 from 125[.]00,'
+wait-log '^Drawing annotations drawn: .*[|: ]3 = 45([.,]0+)?( [|].*)?$'
+expect-no-log '^Drawing annotations drawn: .*broken'
+wait-idle
+expect-never 'TestDriver: FAIL'

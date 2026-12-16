@@ -182,28 +182,42 @@ CommandDef routerEdgeCommand(const CommandContext& context) {
       selectionInput(QStringLiteral("face"), QObject::tr("Face"), SelectKind::Face, 1, 1)
           .withoutMeshes()
           .withTooltip(QObject::tr("The planar face the router sits on: the bit's axis is square to it"))
-          .withAccepts(isPlanar),
+          .withAccepts(isPlanar)
+          .withRefusedHint([](const SelectionItem&, const CommandState&) {
+            return QObject::tr("Select a planar face: the router sits on it.");
+          }),
       choiceInput(kAlong, QObject::tr("Along"), kAlongs, kEdges)
           .withTooltip(QObject::tr("Edges: the bearing runs along them. A Path: the bit's center follows sketch "
                                    "curves")),
-      selectionInput(kEdges, QObject::tr("Edges"), SelectKind::Edge, 0, 0)
+      // Required while shown (mitcad#4890): the row reads "Select", never
+      // "None (all)", and the panel's grey hint says what to pick in the
+      // command's words before any build runs.
+      selectionInput(kEdges, QObject::tr("Edges"), SelectKind::Edge, 1, 0)
           .withoutMeshes()
           .withTooltip(QObject::tr("Straight or round edges of the face"))
+          .withMissingText([](const CommandState&, const CommandContext&) {
+            return QObject::tr("Select edges of the face.");
+          })
           .withVisible(alongEdges),
-      selectionInput(kPath, QObject::tr("Path"), SelectKind::SketchCurve, 0, 0)
+      selectionInput(kPath, QObject::tr("Path"), SelectKind::SketchCurve, 1, 0)
           .withTooltip(QObject::tr("Sketch lines and arcs in a plane parallel to the face"))
+          .withMissingText([](const CommandState&, const CommandContext&) {
+            return QObject::tr("Select the sketch curves the bit follows.");
+          })
           .withVisible(alongPath),
       choiceInput(kBit, QObject::tr("Bit"), {}, kTyped)
           .withChoices(bitChoices)
           .withOnChange(fillFromBit)
           .withTooltip(QObject::tr("A router bit of the design's machines fills the profile and its sizes")),
-      choiceInput(kProfile, QObject::tr("Profile"), kProfiles, QStringLiteral("roundover")),
+      choiceInput(kProfile, QObject::tr("Profile"), kProfiles, QStringLiteral("roundover"))
+          .withTooltip(QObject::tr("The shape the bit cuts; Custom: sketch lines of its half profile")),
       selectionInput(kProfileCurves, QObject::tr("Profile Curves"), SelectKind::SketchCurve, 0, 0)
           .withTooltip(QObject::tr("Sketch lines of the bit's half profile: its axis the sketch's Y axis, from "
                                    "its lowest point up"))
           .withVisible(profileIn({QStringLiteral("custom")})),
       valueInput(QStringLiteral("radius"), QObject::tr("Radius"), ValueKind::Length, QStringLiteral("6 mm"))
           .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The radius of the profile's round: a roundover's, a cove's, an ogee's or a bead's"))
           .withVisible(profileIn(kByRadius)),
       valueInput(QStringLiteral("diameter"), QObject::tr("Diameter"), ValueKind::Length, QStringLiteral("12 mm"))
           .withStepMinimum(0.0, true)
@@ -221,10 +235,12 @@ CommandDef routerEdgeCommand(const CommandContext& context) {
           .withVisible(profileIn({QStringLiteral("bead")})),
       valueInput(QStringLiteral("length"), QObject::tr("Cutting Length"), ValueKind::Length, QStringLiteral("25 mm"))
           .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("How long the bit's cutting edge is: the deepest cut it makes"))
           .withVisible(profileIn({QStringLiteral("straight"), QStringLiteral("dovetail")})),
       valueInput(QStringLiteral("tip_diameter"), QObject::tr("Tip Diameter"), ValueKind::Length, QString())
           .withAuto([](const CommandState&, const CommandContext&) { return QString(); })
           .withStepMinimum(0.0)
+          .withTooltip(QObject::tr("The cutting diameter at the bottom of the profile; Auto: the bearing's"))
           .withVisible(profileIn(kByRadius + QStringList{QStringLiteral("chamfer")})),
       valueInput(QStringLiteral("bearing"), QObject::tr("Bearing Diameter"), ValueKind::Length,
                  QStringLiteral("12.7 mm"))

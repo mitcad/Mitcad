@@ -727,20 +727,21 @@ impl<'a> SpatialEdit<'a> {
     /// one. A source point is refused (a point is attached to it).
     pub fn include(&mut self, source: SpatialSource, projected: bool) -> Result<EntityUid, String> {
         if !source.is_curve() {
-            // One whole message per kind (mitcad#1644).
-            let said = if source.is_face() {
-                "the source is a face, not a curve: put a point on it"
+            // One whole message per kind (mitcad#1644), the agents' detail
+            // too: no kind as a value (mitcad#5051); the id in the detail.
+            return Err(if source.is_face() {
+                said_at(
+                    "the source is a face, not a curve: put a point on it",
+                    format!("{source} is a face, not a curve: put a point on it"),
+                    source.places(),
+                )
             } else {
-                "the source is a point, not a curve: attach a point to it"
-            };
-            return Err(said_at(
-                said,
-                format!(
-                    "{source} is a {}, not a curve: attach a point to it",
-                    source.kind_name()
-                ),
-                source.places(),
-            ));
+                said_at(
+                    "the source is a point, not a curve: attach a point to it",
+                    format!("{source} is a point, not a curve: attach a point to it"),
+                    source.places(),
+                )
+            });
         }
         if let Some(id) = self.def.reference_of(&source, projected) {
             return Ok(id);
@@ -818,10 +819,11 @@ impl<'a> SpatialEdit<'a> {
                 if source.is_curve() || source.is_face() {
                     return Err(said_at(
                         "an attachment's new source is a point (Replace Reference keeps the kind)",
+                        // What is wanted, without the kind found as a
+                        // value (mitcad#5051).
                         format!(
-                            "{source} is a {}: an attachment's new source is a point (Replace \
-                             Reference keeps the kind)",
-                            source.kind_name()
+                            "{source} is not a point: an attachment's new source is a point \
+                             (Replace Reference keeps the kind)"
                         ),
                         source.places(),
                     ));
@@ -834,9 +836,8 @@ impl<'a> SpatialEdit<'a> {
                         "an On Face relation's new source is a face (Replace Reference keeps the \
                          kind)",
                         format!(
-                            "{source} is a {}: an On Face relation's new source is a face (Replace \
-                             Reference keeps the kind)",
-                            source.kind_name()
+                            "{source} is not a face: an On Face relation's new source is a face \
+                             (Replace Reference keeps the kind)"
                         ),
                         source.places(),
                     ));
@@ -871,9 +872,8 @@ impl<'a> SpatialEdit<'a> {
             return Err(said_at(
                 "a reference curve's new source is a curve (Replace Reference keeps the kind)",
                 format!(
-                    "{source} is a {}: a reference curve's new source is a curve (Replace \
-                     Reference keeps the kind)",
-                    source.kind_name()
+                    "{source} is not a curve: a reference curve's new source is a curve (Replace \
+                     Reference keeps the kind)"
                 ),
                 source.places(),
             ));
@@ -1496,13 +1496,9 @@ impl<'a> SpatialEdit<'a> {
         for p in curve.points() {
             self.position(p)?;
         }
-        check_curve(&curve).map_err(|e| {
-            said_after(
-                "",
-                &format!("{} {}: ", curve.type_name(), curve_name(id)),
-                &e,
-            )
-        })?;
+        // The lead-in names the curve by its id only, no kind as a value
+        // (mitcad#5071).
+        check_curve(&curve).map_err(|e| said_after("", &format!("{}: ", curve_name(id)), &e))?;
         self.def.curves.push(curve);
         self.report.curves.push(id);
         Ok(id)
@@ -2901,11 +2897,12 @@ impl SpatialEdit<'_> {
                         return Err(said(
                             "Mirror and the patterns copy points, lines, arcs, circles and \
                              splines",
+                            // What is copied, without the curve's kind as
+                            // a value (mitcad#5051).
                             format!(
-                                "{} is a {}; Mirror and the patterns copy points, lines, arcs, \
-                                 circles and splines",
-                                curve_name(*c),
-                                curve.type_name()
+                                "{} is not a line, an arc, a circle or a spline; Mirror and the \
+                                 patterns copy points, lines, arcs, circles and splines",
+                                curve_name(*c)
                             ),
                         ));
                     }
@@ -2967,10 +2964,22 @@ impl SpatialEdit<'_> {
             )
         );
         if !same_kind {
-            return Err(said(
-                "a mirror stays a mirror and a pattern its kind",
-                format!("{id} is a {}; it keeps its kind", old.type_name()),
-            ));
+            // One literal per kind (mitcad#5051): the kind is no value; the
+            // id in the detail.
+            let stays = "a mirror stays a mirror and a pattern its kind";
+            return Err(match old.kind {
+                SpatialPatternKind::Mirror { .. } => {
+                    said(stays, format!("{id} is a mirror; it stays a mirror"))
+                }
+                SpatialPatternKind::Rectangular { .. } => said(
+                    stays,
+                    format!("{id} is a rectangular pattern; it stays a rectangular pattern"),
+                ),
+                SpatialPatternKind::Circular { .. } => said(
+                    stays,
+                    format!("{id} is a circular pattern; it stays a circular pattern"),
+                ),
+            });
         }
         let olds: Vec<ParamId> = old.values().into_iter().copied().collect();
         let kind = self.pattern_values(id, kind, &olds)?;
@@ -3093,12 +3102,19 @@ impl SpatialEdit<'_> {
                     copies.push(SpatialPatternCopy {
                         index: *index,
                         entities: BTreeMap::new(),
+                        deleted: Vec::new(),
                     });
                     copies.len() - 1
                 }
             };
             let mut point_map: BTreeMap<EntityUid, EntityUid> = BTreeMap::new();
+            // A copy deleted stays deleted while its instance stays
+            // (mitcad#5038).
+            let deleted = copies[k].deleted.clone();
             for p in &points {
+                if deleted.contains(&Ref::Point(*p)) {
+                    continue;
+                }
                 let existing = match copies[k].entities.get(&Ref::Point(*p)) {
                     Some(Ref::Point(q)) if self.def.point(*q).is_some() => Some(*q),
                     _ => None,
@@ -3119,10 +3135,14 @@ impl SpatialEdit<'_> {
                     copies[k].entities.get(&Ref::Curve(*c)),
                     Some(Ref::Curve(d)) if self.def.curve(*d).is_some()
                 );
-                if exists {
+                if exists || deleted.contains(&Ref::Curve(*c)) {
                     continue;
                 }
                 let original = self.require_curve(*c)?.clone();
+                // A curve whose point's copy was deleted went with it.
+                if original.points().iter().any(|q| !point_map.contains_key(q)) {
+                    continue;
+                }
                 let new_id = self.def.next_entity();
                 let curve = copied_curve(&original, new_id, &map, &point_map).ok_or_else(|| {
                     said(
@@ -3181,22 +3201,35 @@ impl SpatialEdit<'_> {
                     let mut p = pattern.clone();
                     p.originals.retain(&exists);
                     let (points, curves) = p.patterned(def);
+                    let is_patterned = |from: &Ref| match from {
+                        Ref::Point(a) => points.contains(a),
+                        Ref::Curve(a) | Ref::Mid(a) => curves.contains(a),
+                    };
                     for copy in &mut p.copies {
+                        // A copy deleted of an original that stays is
+                        // kept as deleted (mitcad#5038): the pattern does
+                        // not make it again.
+                        let mut deleted: Vec<Ref> = Vec::new();
                         copy.entities.retain(|from, to| {
+                            let patterned = is_patterned(from);
                             if !exists(to) {
+                                if patterned {
+                                    deleted.push(*from);
+                                }
                                 return false;
                             }
-                            let patterned = match from {
-                                Ref::Point(a) => points.contains(a),
-                                Ref::Curve(a) | Ref::Mid(a) => curves.contains(a),
-                            };
                             if !patterned {
                                 gone.push(*to);
                             }
                             patterned
                         });
+                        copy.deleted.extend(deleted);
+                        copy.deleted.retain(&is_patterned);
+                        copy.deleted.sort();
+                        copy.deleted.dedup();
                     }
-                    p.copies.retain(|c| !c.entities.is_empty());
+                    p.copies
+                        .retain(|c| !c.entities.is_empty() || !c.deleted.is_empty());
                     if p.originals.is_empty() {
                         removed.push(p.id);
                     } else {

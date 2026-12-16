@@ -813,6 +813,7 @@ mod tests {
             threads: 20,
             load,
             cores: 20.0,
+            full_cores: 20.0,
         })
     }
 
@@ -940,6 +941,7 @@ mod tests {
             threads: 20,
             load,
             cores: 20.0,
+            full_cores: 20.0,
         })
     }
 

@@ -85,12 +85,16 @@ CommandDef knurlCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("Across the grooves; the teeth are rounded to close round the face")),
       valueInput(QStringLiteral("pitch"), QObject::tr("Custom Pitch"), ValueKind::Length, QStringLiteral("1 mm"))
           .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("A pitch outside the series, across the grooves"))
           .withVisible(custom),
-      checkInput(QStringLiteral("full_length"), QObject::tr("Full Length"), true),
+      checkInput(QStringLiteral("full_length"), QObject::tr("Full Length"), true)
+          .withTooltip(QObject::tr("The knurl covers the whole face; cleared: a band of Length")),
       valueInput(QStringLiteral("length"), QObject::tr("Length"), ValueKind::Length, QStringLiteral("10 mm"))
+          .withTooltip(QObject::tr("How long the knurled band is along the shaft's axis"))
           .withStepMinimum(0.0, true)
           .withVisible(partial),
       valueInput(QStringLiteral("offset"), QObject::tr("Offset"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withTooltip(QObject::tr("How far the band starts from the face's end chosen in Measured From"))
           .withStepMinimum(0.0)
           .withVisible(partial),
       choiceInput(QStringLiteral("location"), QObject::tr("Measured From"),

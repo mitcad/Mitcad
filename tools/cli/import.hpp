@@ -74,8 +74,13 @@ void warn_dropped_fields(const mitcad::Document& document, const std::string& pa
 
 // Writes the design file whole or not at all: version 3 in a project
 // (P12a; the B-rep data in the project's store), else a single file, after
-// warn_dropped_fields. Throws rust::Error when it cannot be written.
-void save_document(const mitcad::Document& document, const std::string& path);
+// warn_dropped_fields. A design without a preview is computed and gets one
+// drawn by the model's software renderer, the bodies it shows from the
+// isometric view (mitcad#5009); one with a preview keeps it; when none can
+// be drawn, a warning on stderr. `format` is save_design's ("auto",
+// "single", "project"). Returns the text written. Throws rust::Error when
+// it cannot be written.
+std::string save_document(mitcad::Document& document, const std::string& path, const std::string& format = "auto");
 
 // `mitcad-cli import ...` (args[0] is the mode, as for the others); the exit
 // status.

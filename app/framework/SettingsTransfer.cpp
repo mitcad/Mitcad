@@ -66,6 +66,7 @@ const SettingsRule kRules[] = {
     {"view/turntableSpeed", "navigation", PathKind::None}, // View › Turntable (mitcad#3249)
     {"mouseGestures/", "navigation", PathKind::None},      // the mouse gestures (mitcad#3225)
     {"view/middleClickAccepts", "navigation", PathKind::None}, // Middle click accepts (mitcad#4136)
+    {"view/orbitEdgeRoll", "navigation", PathKind::None},      // Roll near the edge (mitcad#5006)
 
     // Folders and programs on this machine (off by default).
     {"textures/folders", "folders", PathKind::Folders},
@@ -89,6 +90,7 @@ const SettingsRule kRules[] = {
     {"documents/quitOnLastClose", "preferences", PathKind::None},
     {"documents/newDesignSave", "preferences", PathKind::None},
     {"documents/newDesignPreset", "preferences", PathKind::None}, // mitcad#3547
+    {"designPolicy/ownPresets", "preferences", PathKind::None},   // own design presets, mitcad#4973
     {"documents/startAction", "preferences", PathKind::None},     // mitcad#3546
     {"documents/designSwitchOrder", "preferences", PathKind::None}, // Ctrl+Tab switches, mitcad#4515
     {"interface/language", "preferences", PathKind::None},
@@ -202,6 +204,7 @@ const SettingsRule kRules[] = {
     {"sketch/projectFaceOnCreate", "preferences", PathKind::None},
     {"sketch/hideUsedSketches", "preferences", PathKind::None},
     {"sketch/fitOnEdit", "preferences", PathKind::None},
+    {"sketch/lookAtOnOpen", "preferences", PathKind::None}, // mitcad#5163
     {"sketch/fitZoom", "preferences", PathKind::None},
     {"sketch/circleDimension", "preferences", PathKind::None},
     {"sketch/constrainedCustomStyle", "preferences", PathKind::None}, // mitcad#3201

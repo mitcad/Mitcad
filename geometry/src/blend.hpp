@@ -54,8 +54,14 @@ ShapePtr blend_bevels(const std::string& feature, const Shape& body, const Shape
 // off the contact lines where three faces meet are those of their
 // surfaces: the rolling ball result re-cut. For blends that meet one another past
 // what a chamfer's bevels can take (three roundings meeting past a consumed
-// tip, port patch 4821).
+// tip, port patch 4821). A blend's contact line may lie on a face other
+// than its edge's own two (the ball rolled off a narrow face beside the
+// edge onto a face further on, rolled_past.hpp), and a blend around a
+// closed edge closes on its seam (mitcad#5074); the ball must touch both
+// faces tangentially (not rest on an edge). `others`, where given, is the
+// cross-section of the blends of edges `sections` does not name (edges a
+// tangent chain brought in).
 ShapePtr reweight_blends(const std::string& feature, const Shape& body, const Shape& rolled,
-                         const std::map<std::string, BlendSection>& sections);
+                         const std::map<std::string, BlendSection>& sections, const BlendSection* others = nullptr);
 
 } // namespace mitcad::geometry::detail

@@ -162,6 +162,43 @@ inline const char* touchpadScrollEvidenceName(const TouchpadScrollEvidence& evid
                                    : "none";
 }
 
+// Where the view sends a scroll (mitcad#4327, OcctViewer::wheelEvent):
+// - Table: a trackpad's two-finger scroll in a scheme whose scroll follows
+//   the table (navigationScrollFollowsTable) pans, orbits or zooms as the
+//   Two-finger scroll row of its keys says;
+// - DefaultPan: the default mapping's recognized two-finger scroll without
+//   keys pans (navigationPansRecognizedTouchpad, mitcad#3794);
+// - WheelZoom: everything else zooms as a mouse wheel does.
+// A trackpad's scroll is one with a phase or pixel deltas, or from a
+// touchpad on xcb (`trackpadScroll`, OcctViewer's isTrackpadScroll), or
+// one the view recognizes (recognizedTouchpadScroll): on Windows a
+// precision touchpad's two-finger scroll comes as wheel messages without a
+// phase or pixel deltas, and only two fingers on the pad tell it from a
+// mouse wheel's, with any keys held.
+enum class ScrollRoute { Table, DefaultPan, WheelZoom };
+
+// Whether the route needs the scroll's evidence (touchpadScrollEvidence),
+// asked at most once per scroll event as the precision touchpad's watch
+// counts the answers: in a table scheme for a scroll that is not plainly a
+// trackpad's, in the default mapping for one without keys.
+inline bool navigationScrollNeedsEvidence(NavigationScheme scheme, bool trackpadScroll, bool anyKey) {
+  if (navigationScrollFollowsTable(scheme)) {
+    return !trackpadScroll;
+  }
+  return navigationPansRecognizedTouchpad(scheme) && !anyKey;
+}
+
+inline ScrollRoute navigationScrollRoute(NavigationScheme scheme, bool trackpadScroll, bool anyKey,
+                                         const TouchpadScrollEvidence& evidence) {
+  if (navigationScrollFollowsTable(scheme)) {
+    return trackpadScroll || recognizedTouchpadScroll(evidence) ? ScrollRoute::Table : ScrollRoute::WheelZoom;
+  }
+  if (navigationPansRecognizedTouchpad(scheme) && !anyKey && recognizedTouchpadScroll(evidence)) {
+    return ScrollRoute::DefaultPan;
+  }
+  return ScrollRoute::WheelZoom;
+}
+
 // What a mouse orbit turns about (mitcad#1791, `view/orbitCenter`): the
 // middle of what is shown, or the model point under the cursor where the
 // orbit starts (the middle when the cursor is over empty space). A fixed
@@ -350,6 +387,11 @@ struct NavigationSettings {
   // tool (OcctViewer::setMiddleClickAccepts); outside them the mapping's
   // own middle click (navigationMiddleClick) as before.
   bool middleClickAccepts = false;
+  // Roll near the edge (mitcad#5006, GitHub mitcad/Mitcad#1650;
+  // `view/orbitEdgeRoll`), off by default: a mouse orbit drag pressed in the
+  // band along the 3D view's edges (view/OrbitRoll.hpp) rolls the view about
+  // its centre instead; nothing with Constrained orbit on.
+  bool orbitEdgeRoll = false;
 };
 
 // The preset in effect: the settings' one while its scheme is chosen, and
@@ -667,6 +709,8 @@ inline void loadNavigationDetails(const QSettings& store, NavigationSettings& se
   settings.keepZoomOnFaces = store.value(prefix + QStringLiteral("keepZoomOnFaces"), false).toBool();
   // Middle click accepts (mitcad#4136), off unless saved on.
   settings.middleClickAccepts = store.value(prefix + QStringLiteral("middleClickAccepts"), false).toBool();
+  // Roll near the edge (mitcad#5006), off unless saved on.
+  settings.orbitEdgeRoll = store.value(prefix + QStringLiteral("orbitEdgeRoll"), false).toBool();
   // View › Turntable's speed (mitcad#3249), 30 degrees a second unless saved.
   bool turntableOk = false;
   const double turntable =
@@ -726,6 +770,7 @@ inline void saveNavigationDetails(QSettings& store, const NavigationSettings& se
   store.setValue(prefix + QStringLiteral("reverseScrollOrbit"), settings.reverseScrollOrbit);
   store.setValue(prefix + QStringLiteral("keepZoomOnFaces"), settings.keepZoomOnFaces);
   store.setValue(prefix + QStringLiteral("middleClickAccepts"), settings.middleClickAccepts); // mitcad#4136
+  store.setValue(prefix + QStringLiteral("orbitEdgeRoll"), settings.orbitEdgeRoll);           // mitcad#5006
   store.setValue(prefix + QStringLiteral("turntableSpeed"), sanitizeTurntableSpeed(settings.turntableSpeed));
   if (const NavigationPresetSpec* preset = navigationPresetSpec(navigationPresetInEffect(settings))) {
     store.setValue(prefix + QStringLiteral("navigationPreset"), QLatin1String(preset->id)); // mitcad#3138

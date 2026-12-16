@@ -342,6 +342,27 @@ fn removed_and_converted_patterns_keep_their_copies_and_refusals_say_why() {
         refused.contains("lines, arcs, circles and splines"),
         "{refused}"
     );
+    // What is copied, not the curve's kind as a value (mitcad#5051).
+    assert!(
+        refused.contains("is not a line, an arc, a circle or a spline"),
+        "{refused}"
+    );
+    assert!(!refused.contains("ellipse"), "{refused}");
+    // A mirror given directions: one whole message for a mirror, its kind
+    // no value (mitcad#5051).
+    let mirror = sketch(&doc, "F1")["patterns"][0]["id"].clone();
+    let refused = rejected(
+        &mut doc,
+        json!({"cmd": "sketch3d.edit_pattern", "sketch": "F1", "pattern": mirror,
+               "directions": [{"along": {"frame": "x"}, "count": 2, "distance": "5 mm"}]}),
+    );
+    assert!(refused.contains("a mirror takes a plane"), "{refused}");
+    // The agents' detail, its quotes unescaped.
+    let plain = refused.replace('\\', "");
+    assert!(
+        plain.contains(r#"is a mirror: a mirror takes "plane", not "directions" or "axes""#),
+        "{refused}"
+    );
     // In its plane, it converts to 2D: the copy stays, unbound.
     let converted = command(
         &mut doc,

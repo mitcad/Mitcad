@@ -8,6 +8,7 @@
 #include <QPoint>
 #include <QHash>
 #include <QJsonArray>
+#include <QJsonObject>
 #include <QPointer>
 #include <QRect>
 #include <QString>
@@ -19,6 +20,7 @@
 #include "BindingList.hpp"
 #include "BrowserPanel.hpp"
 #include "DocumentSnapshot.hpp"
+#include "EyeSwipe.hpp"
 #include "FindInDesign.hpp"
 #include "MountCard.hpp"
 #include "../print/MaterialsDialog.hpp"
@@ -218,6 +220,14 @@ public:
   // (`set_component_color`, one undo step), its variants' family's first
   // component for a variant, so that every place shows it.
   QMenu* colorMenu(QWidget* owner, const QString& component);
+  // Appearance ▸ of the view's and the Browser's menus of bodies and faces
+  // (mitcad#4924, BrowserAppearanceMenu.cpp): a submenu of `owner` with the
+  // design's appearances (the one every target shows checked), the recent
+  // ones, the library's by class and More… (the Appearance tool with
+  // `targets`); filled when it opens. A pick gives the bodies among
+  // `targets` the appearance and the faces among them their own, in one
+  // undo step. `bound` marks it with fx as materialMenu does.
+  QMenu* appearanceMenu(QWidget* owner, const Selection& targets, bool bound = false);
   // The Printers or the Processes manager (mitcad#655, mitcad#1135;
   // Make › 3D Print › Printers… and Processes…, Edit… of 3D Print's and
   // Property Sets' Printer and Process rows): the manager of `kind`
@@ -706,6 +716,12 @@ private:
   // Its Delete (the menu's and the Delete key's) is deleteNodes'.
   void moveCamManualCode(const BrowserNode& node, const BrowserNode& target, BrowserDrop place);
   void toggleVisibility(const BrowserNode& node);
+  // The commands of a row's eye that set it to `show` (a body's, an
+  // occurrence's, a sketch's, a folder's, a joint's, a CAM row's ...), and
+  // the undo step's name when it is not the model's own; false for a row
+  // without one. toggleVisibility's after its rules for Isolate, the hidden
+  // occurrences above and the joint origins; the eye swipe's (mitcad#5167).
+  bool eyeCommands(const BrowserNode& node, bool show, QJsonArray& commands, QString& label);
   // Assembly Pose (mitcad#3494): a placed component's turned off or on for
   // the session (`set_assembly_pose`), from its row's marker or its menu;
   // logged "Assembly Pose on Arm:1" ("off"). No undo step.
@@ -744,6 +760,13 @@ private:
   // Show When condition are left to it (mitcad#863). One item: its own
   // row's eye.
   void toggleSetVisibility(const BrowserNode& set);
+  // The commands of a set's eye that set the light bulbs of its rows
+  // (BrowserPanel::setEyeRows) to `show`, as toggleSetVisibility runs them;
+  // the names of the rows they set, and those left to Show When. Rows left
+  // out by Isolate join it: their items added to `joining` when given (the
+  // eye swipe during a command's panel), else an isolation command.
+  void setEyeCommands(const QVector<BrowserNode>& rows, bool show, QJsonArray& commands, QStringList& names,
+                      QStringList& kept, Selection* joining = nullptr) const;
   // The Browser row's Hide/Show: the selected rows' items when the row is
   // one of several selected (Hide/Show on all of them), else the row's eye.
   void rowVisibility(const BrowserNode& node);
@@ -926,6 +949,9 @@ private:
   void assignMaterialFromMenu(const LibraryItem& item, const QStringList& bodies, const QString& component,
                               const QString& appearance = QString(),
                               const ComponentsMaterial& several = ComponentsMaterial());
+  // Appearance ▸ (mitcad#4924): its entries when it opens, and a pick.
+  void fillAppearanceMenu(QMenu* submenu, QAction* more, const Selection& targets);
+  void assignAppearanceFromMenu(const Selection& targets, const QString& id);
   const DocumentSnapshot::Occurrence* occurrence(const QString& path) const;
   // Whether a component has joints or constraint sets of its own, which a
   // flexible occurrence of it moves in its parent (mitcad#1793).
@@ -953,6 +979,11 @@ private:
   QPointer<FindDialog> m_find;
   QToolButton* m_findButton = nullptr;
   QString m_loggedFindButton;
+  // Replaced by refresh() inside every model command the controller runs
+  // (m_host.runModelCommand, runVisibilityCommands): a pointer or reference
+  // into it (feature(), component(), occurrence()) is not read after one;
+  // copy what is needed first (mitcad#4110: a name read so ended 0.85.0
+  // with std::bad_alloc).
   DocumentSnapshot m_snapshot;
   bool m_shown = false;      // something was shown
   bool m_originShown = false; // as the browser shows it
@@ -1084,6 +1115,60 @@ public:
     m_invertedBefore.clear();
     m_invertedIsolation.clear();
   }
+  // Copy of CAM operations (idea C2): their ids, pasted into a setup of
+  // this design as copies (cam_operation_duplicate with setup and index).
+  void pasteCamOperations(int setup, int index);
+  void camClipboardKeyed(const BrowserNode& node, bool paste);
+  QList<int> camChosenOperations(const BrowserNode& node) const;
+  QList<int> m_camCopied;
+
+private:
+  // The eye swipe (mitcad#5167, GitHub mitcad/Mitcad#1700;
+  // BrowserEyeSwipe.cpp, the signals BrowserPanel::eyeSwipeStarted ...): a
+  // press on a row's eye toggles it as a click (eyePressed, the undo depth
+  // before it remembered); moved past the drag distance, every further row
+  // whose eye the pointer passes is set to the first row's new state, each
+  // through its own eye's commands. Left as they are: rows already so, rows
+  // dimmed by Isolate, rows hidden by an occurrence above, rows that follow
+  // Show When (eye_swipe::pass). Outside a command's panel each row changes
+  // at once (the view shows it) and the release makes them one undo step
+  // named as Hide/Show's (Hide Bodies, Show Components, Hide Selection),
+  // logged "Eye swipe Root/Bodies/Pin 1: hidden 3 (Pin 2, Pin 3, Pin 4)";
+  // Esc takes every row back, logged "Eye swipe ...: taken back 4". During
+  // a command's panel the rows' eyes show the change and their light bulbs
+  // change at the release, outside the command's undo range.
+  void eyePressed(const BrowserNode& node);
+  void eyeSwipeStarted(const BrowserNode& first, const QString& key);
+  void eyeSwipePassed(const QString& key);
+  void eyeSwipeEnded(bool cancelled);
+  // A row as the swipe reads it.
+  eye_swipe::Row swipeRow(const BrowserNode& node) const;
+  // The commands that set a passed row to `show` (BrowserController.cpp):
+  // its eye's (eyeCommands), a selection set's rows' (setEyeCommands), a
+  // joint origin's Show Origins; a hidden row left out by Isolate joins the
+  // isolation: its items added to `joining` when given (the swipe during a
+  // command's panel, one isolation command at its end), else a command of
+  // its own. False when the row has none.
+  bool swipeRowCommands(const BrowserNode& node, bool show, QJsonArray& commands, QString& label,
+                        Selection* joining);
+  // The command that isolates `items` (set_isolation).
+  static QJsonObject swipeIsolationCommand(const Selection& items);
+  struct EyeSwipe {
+    bool active = false;
+    bool show = false;
+    int mark = -1; // the undo depth before the first row's press; -1: at the release
+    BrowserNode first;
+    QString firstKey;
+    QVector<eye_swipe::Kind> kinds; // of the first row and the rows set
+    QStringList set;                // the names of the rows set after the first
+    QStringList left;               // those left for Isolate, a parent, Show When
+    QJsonArray deferred;            // the commands run at the release
+    Selection joining;              // the items joining the isolation then
+  };
+  EyeSwipe m_swipe;
+  // The undo depth before the last eye press, and its row's path.
+  int m_eyeMark = -1;
+  QString m_eyeMarkPath;
 };
 
 } // namespace mitcad

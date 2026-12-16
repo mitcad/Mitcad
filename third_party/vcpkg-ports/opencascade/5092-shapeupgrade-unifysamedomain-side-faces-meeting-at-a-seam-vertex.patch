@@ -1,0 +1,172 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+ShapeUpgrade_UnifySameDomain: a group whose merged face would be pinched
+to a point, its wire running along a seam of the surface and reaching one
+vertex twice at one point of the 2D space where a wire explorer does not
+follow it round, is given up (mitcad#5092, follow-up of mitcad#5052).
+
+A Join of a flange as wide as a revolved pillar onto the pillar (the case
+of port patch 5052): the two cylinders of one radius cross in two
+ellipses that meet on the pillar's silhouette at z = 36, and with the
+pillar's seam on the silhouette the join leaves the pillar's side as two
+faces meeting at the seam's vertex there. The seam below the vertex is
+shared by the two (the corner piece under the flange's footprint and the
+rest of the side); the seam above it bounds the rest on both sides. The
+face merge after the join (SimplifyResult) groups the two. In six of the
+eight orientations (the pillar made upwards or downwards, its seam at +x
+or -x, the flange from +y or -y) it built their merged face's wire
+without a fault: up the lower seam out of the corner piece, on up the
+upper seam, over the top, down both seams on the other side of the
+period, round the footprint and down its edge into the corner piece, to
+the vertex at the point it had reached before. The face, with its seam
+from the foot to the top, is pinched to that point: two loops of the wire
+meet there. A wire explorer (BRepCheck's closure check, the mesher's)
+goes on there along the loop it came by, the turn nearest back along the
+edge it came by, closes that loop and never reaches the other one: the
+wire was not closed (BRepCheck_NotClosed), the shell not orientable, and
+MitCad's boolean made the whole join again without the merge (mitcad#4925),
+losing every face the merge had joined. In the other two orientations the
+wire's building failed and the group was given up (port patch 5052).
+
+The wire's building now records the point of the 2D space at which the
+wire reaches each vertex (ReachedAgain, within the wire's coordinate
+tolerance). A wire that runs along a seam of the surface (one that would
+bound a face of its own), reaches a vertex twice at one point, and is not
+followed round through all its edges by a wire explorer on the surface
+(IsFollowedRound, BRepTools_WireExplorer as BRepCheck uses it) gives the
+group up: its faces stay as they were, their edges' curves put back by
+patch 5052's GroupEdgeCurves. A pinched wire the explorer follows round
+makes its face as before (a boss's side through the point where a notch's
+ellipse meets its rim, mitcad#3897, the lab's case
+3897-mirror-of-a-boss-notched-to-its-rim); a wire that may be a hole is
+split at such a vertex as before (SplitWire); groups whose wires reach no
+vertex twice at one point are merged as before.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 5092.
+
+diff --git a/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx b/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
+index c9c1df0..af7ec72 100644
+--- a/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
++++ b/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
+@@ -88,6 +88,7 @@
+ #include <BRepAdaptor_Surface.hxx>
+ #include <gp_Vec2d.hxx>
+ #include <BRepTools.hxx>
++#include <BRepTools_WireExplorer.hxx>
+ #include <BRepTopAdaptor_FClass2d.hxx>
+ #include <ElCLib.hxx>
+ #include <BRepBuilderAPI_MakeEdge.hxx>
+@@ -1119,6 +1120,62 @@ static bool FindClosestPoints(const TopoDS_Edge&
+ typedef NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<int>, TopTools_ShapeMapHasher>
+   VertexEdgeIndices;
+ 
++// The points of the 2D space of the merged face at which a wire being built
++// reaches each vertex, by vertex (MitCad, mitcad#5092).
++typedef NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<gp_Pnt2d>, TopTools_ShapeMapHasher>
++  VertexPoints2d;
++
++// Records that the wire reaches theVertex at thePoint; true where it reached
++// that vertex at that point before (within theTol in u and in v): the wire
++// passes the vertex twice there, the face it bounds pinched to a point.
++static bool ReachedAgain(VertexPoints2d&     theReached,
++                         const TopoDS_Shape& theVertex,
++                         const gp_Pnt2d&     thePoint,
++                         const double        theTol)
++{
++  int anIndex = theReached.FindIndex(theVertex);
++  if (anIndex == 0)
++  {
++    anIndex = theReached.Add(theVertex, NCollection_List<gp_Pnt2d>());
++  }
++  NCollection_List<gp_Pnt2d>& aPoints = theReached.ChangeFromIndex(anIndex);
++  for (NCollection_List<gp_Pnt2d>::Iterator anIt(aPoints); anIt.More(); anIt.Next())
++  {
++    if (std::abs(anIt.Value().X() - thePoint.X()) <= theTol
++        && std::abs(anIt.Value().Y() - thePoint.Y()) <= theTol)
++    {
++      return true;
++    }
++  }
++  aPoints.Append(thePoint);
++  return false;
++}
++
++// Whether a wire explorer on theFace follows theWire round through all its
++// edges (MitCad, mitcad#5092), as BRepCheck's closure check of a wire and
++// the mesher explore it. At a vertex the wire reaches twice at one point
++// the explorer takes the edge turning nearest back along the one it came
++// by: where that closes the loop it came by before the wire's other loop
++// through the point is reached, it never reaches that loop.
++static bool IsFollowedRound(const TopoDS_Wire& theWire, const TopoDS_Face& theFace)
++{
++  int aNbEdges = 0;
++  for (TopoDS_Iterator anIt(theWire); anIt.More(); anIt.Next())
++  {
++    const TopAbs_Orientation anOri = anIt.Value().Orientation();
++    if (anOri == TopAbs_FORWARD || anOri == TopAbs_REVERSED)
++    {
++      ++aNbEdges;
++    }
++  }
++  int aNbFound = 0;
++  for (BRepTools_WireExplorer anExp(theWire, theFace); anExp.More(); anExp.Next())
++  {
++    ++aNbFound;
++  }
++  return aNbFound == aNbEdges;
++}
++
+ static void ReconstructMissedSeam(const NCollection_Sequence<TopoDS_Shape>& theRemovedEdges,
+                                   VertexEdgeIndices&                        theRemovedEdgesAtVertex,
+                                   const TopoDS_Face&                        theFrefFace,
+@@ -4584,6 +4641,10 @@ void ShapeUpgrade_UnifySameDomain::IntUnifyFaces(
+         gp_Pnt2d CurPoint   = StartPCurve->Value(CurParam);
+ 
+         TopoDS_Edge CurEdge = StartEdge;
++        // Where the wire reaches each vertex in 2D, and whether it reaches one
++        // vertex twice at one point (MitCad, mitcad#5092, ReachedAgain).
++        VertexPoints2d aReached;
++        bool           isPinched = ReachedAgain(aReached, CurVertex, CurPoint, CoordTol);
+         // A wire runs along each of the edges left at most once and along
+         // each removed seam at most twice (mitcad#235): a longer one repeats
+         // itself, going back and forth over seams found again and again by
+@@ -4815,6 +4876,10 @@ void ShapeUpgrade_UnifySameDomain::IntUnifyFaces(
+           CurPoint  = NextPoint;
+           CurEdge   = NextEdge;
+           CurVertex = TopExp::LastVertex(CurEdge, true); // with orientation
++          if (ReachedAgain(aReached, CurVertex, CurPoint, CoordTol))
++          {
++            isPinched = true;
++          }
+           BB.Add(aNewWire, CurEdge);
+           UsedEdges.Add(CurEdge);
+           RemoveEdgeFromMap(CurEdge, VEmap);
+@@ -4854,6 +4919,26 @@ void ShapeUpgrade_UnifySameDomain::IntUnifyFaces(
+             break;
+           }
+         }
++        if (EdgeOnBoundOfSurfFound && isPinched && !IsFollowedRound(aNewWire, F_RefFace))
++        {
++          // The wire, running along a seam of the surface, reaches one vertex
++          // twice at one point of the 2D space (MitCad, mitcad#5092): the face
++          // it bounds is pinched to that point, two loops of the wire meeting
++          // there, and a wire explorer (BRepCheck's closure check, the mesher)
++          // goes on there along the loop it came by, closes it and never
++          // reaches the other one, so the face would not be closed. The two
++          // faces of a cylinder's side split at its seam's vertex, the seam
++          // below the vertex shared by the two and above it bounding one of
++          // them on both sides, make such a wire: up the seam from the foot,
++          // round the corner piece below the vertex, back to it at the same
++          // point, and on up the seam. (A pinched wire the explorer follows
++          // round, a boss's side through the point where a notch meets its
++          // rim, mitcad#3897, makes its face as before.) The group is given
++          // up; its faces stay as they were, their edges' curves put back
++          // (GroupEdgeCurves).
++          isWireBuildingFailed = true;
++          break;
++        }
+         if (EdgeOnBoundOfSurfFound) // this wire can not be a hole
+         {
+           TopLoc_Location           aLoc;

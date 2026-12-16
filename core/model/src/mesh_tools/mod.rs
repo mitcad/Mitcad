@@ -31,7 +31,9 @@
 //!   booleans themselves are the kernel's, on faceted solids;
 //! - [`print_regions`] (mitcad#3837): areas picked by height bands, angle
 //!   growths, lassos and brushes for multicolour printing, or split into
-//!   closed pieces at flat borders.
+//!   closed pieces at flat borders;
+//! - [`support_marks`] (mitcad#4406): the triangles faces and projected
+//!   sketch profiles mark as support enforcers or blockers.
 //!
 //! The features (`features/mesh_tools.rs`) make new mesh and surface bodies
 //! of their results; the mesh they start from stays as it was.
@@ -55,6 +57,8 @@ pub mod smooth;
 // Print Regions: areas painted for multicolour printing or split into
 // closed pieces (mitcad#3837).
 pub mod print_regions;
+// Support regions' marks: support enforcers and blockers (mitcad#4406).
+pub mod support_marks;
 
 #[cfg(test)]
 mod shape_tests;

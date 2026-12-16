@@ -46,11 +46,28 @@ void CommandSession::valueFocused(const QString& key, bool focused) {
     return;
   }
   m_valueTyped = false; // nothing typed in the field with the keyboard now (mitcad#1421)
+  // The preview of the field with the keyboard (CommandDef::previewFocused,
+  // mitcad#5096): it shows the field's value while the field has it, and
+  // what the panel has once it lost it (another field, a click elsewhere).
+  // Not a field the keyboard went to by itself (as the panel opened, after
+  // a pick) until it is typed into (setPresenter's textEdited).
+  if (focused) {
+    setFocusedValue(!m_autoFocusing && !m_openFocusPending ? key : QString());
+  } else if (key == m_focusedValue) {
+    setFocusedValue(QString());
+  }
   if (focused && !slot->list.isEmpty()) {
     // Its row is the one being edited (mitcad#4639): the handles of the
     // row's inputs shown there only go there.
     setEditedRow(slot->list, slot->row);
   }
+  // The field in use, for what the command draws (CAM height planes).
+  if (focused) {
+    m_state.setFocusedValue(key);
+  } else if (m_state.focusedValue() == key) {
+    m_state.setFocusedValue(QString());
+  }
+  updateViewZones();
   if (focused) {
     m_valueKeyboard = true;
     const bool onOpen = std::exchange(m_openFocusPending, false);
@@ -85,6 +102,49 @@ void CommandSession::valueFocused(const QString& key, bool focused) {
       hideParameterLabels();
     }
   });
+}
+
+void CommandSession::setFocusedValue(const QString& key) {
+  if (key == m_focusedValue) {
+    return;
+  }
+  m_focusedValue = key;
+  if (m_def.previewFocused) {
+    schedulePreview(0);
+  }
+}
+
+QJsonObject CommandSession::focusedPreview(const QJsonObject& def) const {
+  if (m_focusedValue.isEmpty() || !m_def.previewFocused || def.isEmpty()) {
+    return def;
+  }
+  const auto slot = slotOf(m_focusedValue);
+  if (!slot || slot->def->type != InputDef::Type::Value || !isShown(*slot)) {
+    return def;
+  }
+  try {
+    return m_def.previewFocused(def, slot->def->id, scopeOf(*slot));
+  } catch (const std::exception& e) {
+    qWarning().noquote() << QStringLiteral("Preview %1: the focused field's preview failed: %2")
+                                .arg(m_def.name, QString::fromUtf8(e.what()));
+    return def;
+  }
+}
+
+QString CommandSession::previewFocus() const {
+  if (m_done || m_focusedValue.isEmpty() || !m_def.previewFocused || !m_def.build) {
+    return QString();
+  }
+  Built built;
+  try {
+    built = m_def.build(m_state, m_host);
+  } catch (const std::exception&) {
+    return QString();
+  }
+  if (!built.error.isEmpty()) {
+    return QString();
+  }
+  return focusedPreview(built.def) != built.def ? m_focusedValue : QString();
 }
 
 int CommandSession::editedRow(const QString& list) const {

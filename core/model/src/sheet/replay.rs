@@ -129,13 +129,15 @@ pub(crate) fn repeat<K: Kernel>(
                 (changed, next)
             }
             _ => {
+                // Re-derived as the adapter does, also across the bends the
+                // copy cuts (a developed cut across bends, mitcad#4914).
                 let changed = repeat_change(ctx, copy, body, &shape)?;
-                let derived =
-                    super::rederive::rederive_from(ctx, state.clone(), &rules, &shape, &changed)
+                let (derived, rebuilt) =
+                    super::rederive::rederive_change(ctx, state.clone(), &rules, &shape, &changed)
                         .map_err(|e| {
                             format!("the copy of {} is not a sheet change: {e}", entry.name)
                         })?;
-                (changed, derived)
+                (rebuilt.unwrap_or(changed), derived)
             }
         };
         shape = next_shape;

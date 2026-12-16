@@ -510,4 +510,37 @@ bool CommandDef::completedBy(const Selection& selection, bool creation) const {
   return !(creation && places);
 }
 
+bool builtAsks(const QVector<InputDef>& inputs, const CommandState& state, const Built& built) {
+  if (built.asks) {
+    return true;
+  }
+  if (built.error.isEmpty() || built.input.isEmpty()) {
+    return false;
+  }
+  const auto waits = [&state, &built](const InputDef& input) {
+    return input.type == InputDef::Type::Selection && state.items(built.input).isEmpty();
+  };
+  for (const InputDef& input : inputs) {
+    if (input.visible && !input.visible(state)) {
+      continue; // a hidden row is not one the user can pick in
+    }
+    if (input.type != InputDef::Type::List) {
+      if (input.id == built.input) {
+        return waits(input);
+      }
+      continue;
+    }
+    for (int i = 0; i < state.rows(input.id); ++i) {
+      for (const InputDef& child : input.children) {
+        if (CommandState::rowKey(input.id, i, child.id) != built.input) {
+          continue;
+        }
+        const CommandState row = state.row(input.id, i);
+        return (!child.visible || child.visible(row)) && waits(child);
+      }
+    }
+  }
+  return false;
+}
+
 } // namespace mitcad

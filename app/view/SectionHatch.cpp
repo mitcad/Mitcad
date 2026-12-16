@@ -30,7 +30,15 @@
 
 namespace mitcad {
 
-TopoDS_Shape sectionHatch(const TopoDS_Shape& caps, const gp_Ax3& plane, bool mirrored) {
+double sectionHatchSpacing(const Bnd_Box& shown) {
+  if (shown.IsVoid() || shown.IsOpen()) {
+    return 0.0;
+  }
+  const double diagonal = std::sqrt(shown.SquareExtent());
+  return std::isfinite(diagonal) && diagonal > 0.0 ? diagonal / 150.0 : 0.0;
+}
+
+TopoDS_Shape sectionHatch(const TopoDS_Shape& caps, const gp_Ax3& plane, bool mirrored, double spacing) {
   if (caps.IsNull()) {
     return TopoDS_Shape();
   }
@@ -40,6 +48,15 @@ TopoDS_Shape sectionHatch(const TopoDS_Shape& caps, const gp_Ax3& plane, bool mi
     return TopoDS_Shape();
   }
   const double size = std::sqrt(box.SquareExtent());
+  if (!(size > 0.0) || !std::isfinite(size)) {
+    return TopoDS_Shape();
+  }
+  // One spacing for every face (mitcad#5023): the section's, else the
+  // caps' own; never so fine that the lines could not be counted.
+  if (!(spacing > 0.0) || !std::isfinite(spacing)) {
+    spacing = size / 150.0;
+  }
+  spacing = std::max(spacing, size / 2000.0);
   const gp_Vec x(plane.XDirection());
   const gp_Vec y(plane.YDirection());
   const gp_Vec along = mirrored ? (x - y) / std::sqrt(2.0) : (x + y) / std::sqrt(2.0);
@@ -60,13 +77,6 @@ TopoDS_Shape sectionHatch(const TopoDS_Shape& caps, const gp_Ax3& plane, bool mi
   }
   for (TopExp_Explorer faces(caps, TopAbs_FACE); faces.More(); faces.Next()) {
     const TopoDS_Face& face = TopoDS::Face(faces.Current());
-    Bnd_Box faceBox;
-    BRepBndLib::Add(face, faceBox, false);
-    if (faceBox.IsVoid()) {
-      continue;
-    }
-    const double spacing =
-        std::max(size / 400.0, std::min(std::sqrt(faceBox.SquareExtent()) / 8.0, size / 40.0));
     // Per line k at (k + 0.5) * spacing across: its pieces along, from every
     // triangle of the face it crosses. The triangles' nodes are read in the
     // plane's own coordinates (across, along); their distance from the

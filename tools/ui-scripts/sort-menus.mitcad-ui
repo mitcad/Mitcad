@@ -59,7 +59,7 @@ expect-no-log '^Menu sorted '
 # The navigation bar's Visual Style as configured (mitcad#3635).
 mark
 click-logged '^Navigation bar Visual Style at '
-wait-log '^Context menu: Shaded [|] Shaded with Visible Edges Only [|] Shaded with Hidden Edges [|] Translucent [|] '
+wait-log '^Context menu: Shaded [|] Shaded with Visible Edges Only [|] Shaded with Hidden Edges [|] Shaded with Hidden Edges on Hover [|] Translucent [|] '
 key Escape
 wait-idle
 expect-no-log '^Menu (sorted|in configured order) '
@@ -156,8 +156,8 @@ wait-idle
 # bar's tooltip follow from either menu.
 mark
 click-logged '^Navigation bar Visual Style at '
-wait-log '^Menu sorted navigation bar Visual Style: (Rendered [|] )?Shaded [|] Shaded with Hidden Edges [|] Shaded with Visible Edges Only [|] Translucent [|] Wireframe [|] Wireframe with Hidden Edges [|] Wireframe with Visible Edges Only$'
-wait-log '^Context menu: (Rendered [|] )?Shaded [|] Shaded with Hidden Edges [|] Shaded with Visible Edges Only [|] Translucent [|] '
+wait-log '^Menu sorted navigation bar Visual Style: (Rendered [|] )?Shaded [|] Shaded with Hidden Edges [|] Shaded with Hidden Edges on Hover [|] Shaded with Visible Edges Only [|] Translucent [|] Wireframe [|] Wireframe with Hidden Edges [|] Wireframe with Visible Edges Only$'
+wait-log '^Context menu: (Rendered [|] )?Shaded [|] Shaded with Hidden Edges [|] Shaded with Hidden Edges on Hover [|] Shaded with Visible Edges Only [|] Translucent [|] '
 popup 'Shaded with Hidden Edges'
 wait-log '^Visual style Shaded with Hidden Edges$' 10
 wait-log '^Navigation bar states: .*Visual Style Shaded with Hidden Edges' 10
@@ -165,7 +165,7 @@ wait-log '^Navigation bar tooltips: .*[|] Visual Style: Shaded with Hidden Edges
 wait-idle
 mark
 menu 'View/Visual Style/Shaded with Visible Edges Only'
-wait-log '^Menu sorted VIEW/VISUAL STYLE: (.*[|] )?Shaded [|] Shaded with Hidden Edges [|] Shaded with Visible Edges Only [|] Translucent [|] Wireframe [|] Wireframe with Hidden Edges [|] Wireframe with Visible Edges Only$'
+wait-log '^Menu sorted VIEW/VISUAL STYLE: (.*[|] )?Shaded [|] Shaded with Hidden Edges [|] Shaded with Hidden Edges on Hover [|] Shaded with Visible Edges Only [|] Translucent [|] Wireframe [|] Wireframe with Hidden Edges [|] Wireframe with Visible Edges Only$'
 wait-log '^Visual style Shaded with Visible Edges Only$' 10
 wait-log '^Navigation bar states: .*Visual Style Shaded with Visible Edges Only' 10
 wait-log '^Navigation bar tooltips: .*[|] Visual Style: Shaded with Visible Edges Only [|] ' 10

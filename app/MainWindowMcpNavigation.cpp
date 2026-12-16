@@ -359,7 +359,8 @@ QJsonObject MainWindow::mcpBounds(const QJsonObject& arguments) {
 }
 
 void MainWindow::mcpAddNavigationState(QJsonObject& state) const {
-  // Lock Rotation in force (mitcad#1910): in a sketch until it is freed for
+  // Lock Rotation in force (mitcad#1910): in a sketch as it started (locked
+  // unless Lock rotation in sketches is off, mitcad#4963) and toggled for
   // that sketch, elsewhere Preferences' Lock rotation. Reported only: the
   // camera calls do not keep to it.
   const bool locked = m_spaceMouse != nullptr && m_spaceMouse->rotationLocked();

@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: MIT
+# An end cap assembly with a tube holder, the last of three versions of
+# one design (151 items, mitcad#4233 and mitcad#4245; its documents of
+# other designs in the reference folder beside it). Nothing is grounded.
+# Two relationship sets of the end plate component, #95 (an axis of the
+# tube holder concentric with an axis of the end cap) and #96 (a plane of
+# the tube holder on a plane of the end cap), were skipped: the joint
+# solver moved the end cap (the row's `a`) and the part held with it by
+# 1.417 mm and 6.348 mm with a quarter turn, where the file moves only the
+# tube holder. The solver now moves the side whose move takes fewer of the
+# earlier constraints off, and the bodies its placing moved first
+# (mitcad#4245, core/solver rigid.rs): the holder slides along its plane
+# onto the axis and turns about it, both sets parametric. The skipped
+# items (#0, #13, #16, #38, #53, #62, #90, #98, #99, #101, #103, #112,
+# #131, #139) place occurrences or group items and build nothing.
+# Inputs not read: the five relationship sets #91-#93, #95 and #96 find
+# each side's geometry by the file's frame (inferred, as every set's);
+# the extrudes #29, #46, #64, #82 and #120 take the decoded profiles; the
+# sweep #27's inputs are not known.
+# Final bodies against the stored ones (mitcad#4794; the import lab of
+# 14.12.2026 on dev, mitcad#4245): the volumes within 1.5e-5, the centres
+# within 1.4e-6 mm. Four bodies have more faces than the file's, 31 in all
+# (38/37, 50/47, 39/38 and 143/117): faces of one surface the merge
+# leaves in pieces and rounding pieces not joined into one surface. One
+# of them, a wedge part's body, keeps a plane piece of its extrude's top
+# (63 mm2 at 15 mm) and two side planes of a later cut where the file has
+# other faces; a point of that top lies 0.122 mm from the stored body
+# (the stored body's points within 0.00001 mm of the replay's), so the
+# row's surface deviation is 0.13 mm (mitcad#4245; a follow-up ticket for
+# the face merge).
+parametric: #1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#14,#15,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#31,#32,#33,#34,#35,#36,#37,#39,#40,#41,#42,#43,#44,#45,#46,#47,#48,#49,#50,#51,#52,#54,#55,#56,#57,#58,#59,#60,#61,#63,#64,#65,#66,#67,#68,#69,#70,#71,#72,#73,#74,#75,#76,#77,#78,#79,#80,#81,#82,#83,#84,#85,#86,#87,#88,#89,#91,#92,#93,#94,#95,#96,#97,#100,#102,#104,#105,#106,#107,#108,#109,#110,#111,#113,#114,#115,#116,#117,#118,#119,#120,#121,#122,#123,#124,#125,#126,#127,#128,#129,#130,#132,#133,#134,#135,#136,#137,#138,#140,#141,#142,#143,#144,#145,#146,#147,#148,#149,#150
+inferred: #27,#29,#46,#64,#82,#91,#92,#93,#95,#96,#120
+volume tolerance: 1e-4
+surface deviation: 0.13
+face difference: 31

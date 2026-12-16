@@ -119,7 +119,7 @@ impl<K: Kernel> Document<K> {
                 finest,
                 max_nodes,
             ),
-            Stock::AroundBodies { .. } => HeightMap::of_box(
+            Stock::AroundBodies { .. } | Stock::Fixed { .. } => HeightMap::of_box(
                 &Bounds {
                     min: sf.stock_min,
                     max: sf.stock_max,

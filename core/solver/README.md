@@ -600,10 +600,12 @@ A 3D sketch's mirror and pattern copies (mitcad#4707,
 `core/sketch/src/spatial_pattern.rs`) are bound to their originals by
 `SpatialMap` (`src/spatial/map.rs`: `x' = L x + t`, a translation, a
 reflection across a plane or a turn about an axis, composed with
-`after`). `Image { a, b, map, across }` holds a copy point at its
-original's image, three linear rows `n.b - (Lᵀn).a = n.t` (two, across a
-radius, for an arc copy's end, which the arc's own rows already hold
-along it); `ImageNormal` holds a round copy's free normal at the image of
+`after`). `Image { a, b, map, along }` holds a copy point at its
+original's image, three linear rows `n.b - (Lᵀn).a = n.t` (`ImageAlong`:
+`Whole`; `Across`, two across a radius, for an arc copy's end, which the
+arc's own rows already hold along it; `Square`, one square to two radii,
+for the end of two arc copies, mitcad#5038, whose rows hold it along
+both); `ImageNormal` holds a round copy's free normal at the image of
 its original's (the `TanAxis` rows with `Tan::Mapped`); `ImageTangent`
 holds a fitted spline copy's free end tangent at the image of its
 original's (`RowKind::DerivImage`). The maps are fixed during a solve, so

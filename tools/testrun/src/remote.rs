@@ -37,6 +37,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
+use crate::ctest;
 use crate::processor::{self, Processor};
 use crate::scratch::{self, Scratch};
 use crate::sys::{self, Exit, Spec, Usage};
@@ -479,6 +480,19 @@ fn run_job(job: &Job, ended: Arc<AtomicBool>) -> Answer {
     let cgroup = job.cgroup && sys::cgroups_available();
     let mut spec = job.spec(cgroup);
     spec.env.extend(scratch.vars());
+    // A ctest's `Testing/` in that folder too, not in the build tree on the
+    // shared file system (mitcad#5011: each run replaced its files there,
+    // and the server kept an open state of each for good).
+    match ctest::own_test_dir(&spec.program, &spec.args, &job.cwd, scratch.path()) {
+        Ok(Some(args)) => spec.args = args,
+        Ok(None) => {}
+        Err(e) => {
+            return Answer::error(format!(
+                "cannot make the test's ctest folder in {}: {e}",
+                scratch.path().display()
+            ));
+        }
+    }
     let mut process = match sys::spawn(&spec) {
         Ok(process) => process,
         Err(e) => return Answer::error(format!("cannot start {}: {e}", job.program)),
@@ -1162,6 +1176,73 @@ mod tests {
                 .starts_with(scratch::PREFIX)
         );
         assert!(!used.exists(), "stopped: {} left", used.display());
+        let _ = scratch::remove_tree(&dir);
+    }
+
+    /// mitcad#5011: a ctest on a node runs with a test folder in the test's
+    /// own temporary folder (its `Testing/` there, gone with it), which
+    /// reads the build tree's tests; the build tree gets no `Testing/`.
+    #[cfg(unix)]
+    #[test]
+    fn a_nodes_ctest_runs_in_a_test_folder_of_its_own() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = scratch("own-test-dir");
+        let build = dir.join("build");
+        fs::create_dir_all(&build).unwrap();
+        fs::write(build.join("DartConfiguration.tcl"), "BuildDirectory: x\n").unwrap();
+        // A stand-in for ctest: writes the test folder it was given and
+        // what that folder holds, and makes `Testing/Temporary` there as
+        // ctest does.
+        let bin = dir.join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        let program = bin.join("ctest");
+        let given_file = dir.join("given.txt");
+        let given_word = shell_word(&given_file.to_string_lossy());
+        fs::write(
+            &program,
+            format!(
+                "#!/bin/sh\n\
+                 echo \"$2\" > {given_word}\n\
+                 cat \"$2/CTestTestfile.cmake\" \"$2/DartConfiguration.tcl\" >> {given_word}\n\
+                 mkdir -p \"$2/Testing/Temporary\" && echo x > \"$2/Testing/Temporary/CTestCostData.txt\"\n"
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        let job = Job {
+            program: program.to_string_lossy().into_owned(),
+            args: ctest::run_args("build", None, "x.y"),
+            ..shell_job(&dir, "", 1)
+        };
+        let answer = run_job(&job, Arc::new(AtomicBool::new(false)));
+        assert_eq!(answer.error, None);
+        assert!(answer.success, "{answer:?}");
+        let given = fs::read_to_string(&given_file).unwrap();
+        let used = PathBuf::from(given.lines().next().unwrap());
+        assert_eq!(
+            used.file_name().unwrap().to_string_lossy(),
+            ctest::OWN_TEST_DIR
+        );
+        let folder = used.parent().unwrap();
+        assert!(
+            folder
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with(scratch::PREFIX),
+            "{given}"
+        );
+        assert!(
+            given.contains(&format!("subdirs([=[{}]=])", build.display())),
+            "{given}"
+        );
+        assert!(
+            given.contains(&format!("BuildDirectory: {}", used.display())),
+            "{given}"
+        );
+        // Gone with the test's temporary folder; nothing in the build tree.
+        assert!(!folder.exists(), "{} left", folder.display());
+        assert!(!build.join("Testing").exists());
         let _ = scratch::remove_tree(&dir);
     }
 }

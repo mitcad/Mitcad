@@ -23,6 +23,10 @@ mod holes_h1b_tests;
 #[path = "holes_h1c_tests.rs"]
 mod holes_h1c_tests;
 
+// The setup sheet (idea A9).
+#[path = "setup_sheet_a9_tests.rs"]
+mod setup_sheet_a9_tests;
+
 /// A cylindrical face of the plate: its axis from `low` along `direction`.
 #[allow(clippy::too_many_arguments)]
 fn wall(

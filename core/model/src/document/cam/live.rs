@@ -76,6 +76,7 @@ impl<K: Kernel> Document<K> {
             stock_min: [-r, -r, tf.stock_back],
             stock_max: [r, r, tf.part.stock_face],
             bodies_top: tf.part.face_z(),
+            model_box: None,
             safe_z: tf.part.stock_face + safe,
             nest: None,
         })
@@ -483,6 +484,7 @@ impl<K: Kernel> Document<K> {
             stock_min: lo,
             stock_max: hi,
             bodies_top: hi[2],
+            model_box: None,
             safe_z: hi[2] + safe,
             nest: None,
         })
@@ -753,6 +755,7 @@ impl<K: Kernel> Document<K> {
                     stock_min: [lo, tf.stock_back, floor.min(stock)],
                     stock_max: [hi.max(lo + 1e-3), tf.part.stock_face, stock],
                     bodies_top: stock,
+                    model_box: None,
                     safe_z: stock + safe,
                     nest: None,
                 };

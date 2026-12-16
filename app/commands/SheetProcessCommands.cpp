@@ -195,20 +195,26 @@ CommandDef tNutSlotCommand(const CommandContext& context) {
           .withoutMeshes()
           .withActiveAfterPreselection(), // after an end face selected before (mitcad#3168)
       valueInput(QStringLiteral("screw_diameter"), QObject::tr("Screw Diameter"), ValueKind::Length, QStringLiteral("3 mm"))
-          .withStepMinimum(0.0, true),
+          .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The slot's width and the mating plate's hole, with the clearance")),
       valueInput(QStringLiteral("slot_length"), QObject::tr("Slot Length"), ValueKind::Length, QStringLiteral("12 mm"))
-          .withStepMinimum(0.0, true),
+          .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("How deep the slot goes into the plate from the end face")),
       valueInput(QStringLiteral("nut_width"), QObject::tr("Nut Width"), ValueKind::Length, QStringLiteral("5.5 mm"))
           .withStepMinimum(0.0, true)
           .withTooltip(QObject::tr("Across the nut's flats")),
       valueInput(QStringLiteral("nut_thickness"), QObject::tr("Nut Thickness"), ValueKind::Length, QStringLiteral("2.4 mm"))
-          .withStepMinimum(0.0, true),
+          .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The nut's thickness: how deep its pocket is along the slot")),
       valueInput(QStringLiteral("nut_distance"), QObject::tr("Nut Distance"), ValueKind::Length, QStringLiteral("6 mm"))
           .withStepMinimum(0.0)
           .withTooltip(QObject::tr("From the end face to the nut's pocket")),
       valueInput(QStringLiteral("clearance"), QObject::tr("Clearance"), ValueKind::Length, QStringLiteral("0.1 mm"))
-          .withStepMinimum(0.0),
-      valueInput(QStringLiteral("count"), QObject::tr("Count"), ValueKind::Unitless, QStringLiteral("1")).withStepMinimum(1),
+          .withStepMinimum(0.0)
+          .withTooltip(QObject::tr("Room added on each side of the slot and the nut's pocket")),
+      valueInput(QStringLiteral("count"), QObject::tr("Count"), ValueKind::Unitless, QStringLiteral("1"))
+          .withStepMinimum(1)
+          .withTooltip(QObject::tr("How many slots, each in the middle of an equal share of the face's length")),
   };
   filtered(def, context, [&context] { return hasBody(context); });
   def.build = [](const CommandState& state, const CommandContext&) {
@@ -272,12 +278,15 @@ CommandDef kerfBendCommand(const CommandContext& context) {
   def.inputs << valueInput(QStringLiteral("slit_length"), QObject::tr("Slit Length"), ValueKind::Length,
                            QStringLiteral("20 mm"))
                     .withStepMinimum(0.0, true)
+                    .withTooltip(QObject::tr("How long each slit is, along the bend line"))
                     .withHeading(QObject::tr("Slit lattice"))
              << valueInput(QStringLiteral("slit_gap"), QObject::tr("Slit Gap"), ValueKind::Length, QStringLiteral("3 mm"))
                     .withStepMinimum(0.0, true)
+                    .withTooltip(QObject::tr("The uncut sheet between two slits of a row"))
              << valueInput(QStringLiteral("slit_pitch"), QObject::tr("Row Pitch"), ValueKind::Length,
                            QStringLiteral("1.5 mm"))
                     .withStepMinimum(0.0, true)
+                    .withTooltip(QObject::tr("The distance between two rows of slits, across the bend line"))
              << valueInput(QStringLiteral("slit_width"), QObject::tr("Slit Width"), ValueKind::Length,
                            QStringLiteral("0.2 mm"))
                     .withStepMinimum(0.0, true)
@@ -340,21 +349,26 @@ CommandDef flatPackCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("A rectangular block along the component's axes"))
           .withoutMeshes(),
       valueInput(QStringLiteral("thickness"), QObject::tr("Sheet Thickness"), ValueKind::Length, QStringLiteral("6 mm"))
-          .withStepMinimum(0.0, true),
+          .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The thickness of the six plates")),
       checkInput(QStringLiteral("inside"), QObject::tr("Inside Size"), false)
           .withTooltip(QObject::tr("The box is the room inside the plates")),
       valueInput(QStringLiteral("finger_width"), QObject::tr("Finger Width"), ValueKind::Length, QStringLiteral("15 mm"))
-          .withStepMinimum(0.0, true),
+          .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The fingers' width at every edge; about 2 to 3 times the sheet's thickness")),
       valueInput(QStringLiteral("clearance"), QObject::tr("Clearance"), ValueKind::Length, QStringLiteral("0.1 mm"))
-          .withStepMinimum(0.0),
+          .withStepMinimum(0.0)
+          .withTooltip(QObject::tr("How much wider each slot is on each side of its finger")),
       valueInput(QStringLiteral("sheet_width"), QObject::tr("Cut Sheet Width"), ValueKind::Length,
                  QStringLiteral("1000 mm"))
           .withStepMinimum(0.0, true)
           .withHeading(QObject::tr("Cut sheet"))
+          .withTooltip(QObject::tr("The width of the cut sheet the plates are laid out on"))
           .withVisible(adding),
       valueInput(QStringLiteral("sheet_height"), QObject::tr("Cut Sheet Height"), ValueKind::Length,
                  QStringLiteral("600 mm"))
           .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The height of the cut sheet the plates are laid out on"))
           .withVisible(adding),
   };
   filtered(def, context, [&context] { return hasBody(context); });
@@ -488,14 +502,17 @@ CommandDef standardBoxCommand(const CommandContext& context) {
                    {QStringLiteral("fefco_0427"), QStringLiteral("FEFCO 0427 Folder with Lid Ears")},
                    {QStringLiteral("fefco_0470"), QStringLiteral("FEFCO 0470 Folder, Ends on the Back Wall")},
                    {QStringLiteral("fefco_0471"), QStringLiteral("FEFCO 0471 Folder, Ends on the Back, Front Flap")}},
-                  QStringLiteral("fefco_0201")),
+                  QStringLiteral("fefco_0201"))
+          .withTooltip(QObject::tr("The standard box style: its blank, flaps, creases and folds")),
       valueInput(QStringLiteral("length"), QObject::tr("Length"), ValueKind::Length, QStringLiteral("300 mm"))
           .withStepMinimum(0.0, true)
           .withTooltip(QObject::tr("Inside")),
       valueInput(QStringLiteral("width"), QObject::tr("Width"), ValueKind::Length, QStringLiteral("200 mm"))
-          .withStepMinimum(0.0, true),
+          .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The box's inside width, measured between its long side panels")),
       valueInput(QStringLiteral("height"), QObject::tr("Height"), ValueKind::Length, QStringLiteral("150 mm"))
-          .withStepMinimum(0.0, true),
+          .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The box's inside height, measured between its closed flaps")),
       choiceInput(QStringLiteral("board"), QObject::tr("Board"),
                   {{QStringLiteral("c_flute"), QStringLiteral("Corrugated C flute 4 mm")},
                    {QStringLiteral("b_flute"), QStringLiteral("Corrugated B flute 3 mm")},
@@ -510,6 +527,7 @@ CommandDef standardBoxCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("The board and a crease deduction to start with; calibrate it from a folded sample")),
       valueInput(QStringLiteral("thickness"), QObject::tr("Board Thickness"), ValueKind::Length, QStringLiteral("4 mm"))
           .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The custom board's thickness"))
           .withVisible(custom),
       valueInput(QStringLiteral("deduction"), QObject::tr("Crease Deduction"), ValueKind::Length, QStringLiteral("4 mm"))
           .withTooltip(QObject::tr("The measured deduction of a 90° crease of this board"))
@@ -517,6 +535,7 @@ CommandDef standardBoxCommand(const CommandContext& context) {
       // A folder (FEFCO 04) has no glue flap (mitcad#2226).
       valueInput(QStringLiteral("glue_flap"), QObject::tr("Glue Flap"), ValueKind::Length, QStringLiteral("30 mm"))
           .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The flap after the last side panel, glued to the first to close the box"))
           .withVisible([isFolder](const CommandState& s) { return !isFolder(s); }),
       // A tuck end's tuck and a folder's lid and tabs (mitcad#2269): empty
       // leaves the style's.

@@ -127,6 +127,17 @@ int camPatternsTests() {
                      {QStringLiteral("tool_changes_before"), 5},
                      {QStringLiteral("kept"), QJsonArray{}}};
   CHECK(cam::sortByToolWords(sorted, s) == QStringLiteral("Sorted by tool: 3 tool changes, was 5."));
+  {
+    // The time saved (A4): moves only, tool changes not counted.
+    QJsonObject timed = sorted;
+    timed.insert(QStringLiteral("seconds_before"), 140.4);
+    timed.insert(QStringLiteral("seconds_after"), 66.2);
+    CHECK(cam::sortByToolWords(timed, s) ==
+          QStringLiteral("Sorted by tool: 3 tool changes, was 5. About 1 min 14 s less per run (moves only, tool "
+                         "change time not counted)."));
+    timed.insert(QStringLiteral("seconds_after"), 140.2);
+    CHECK(cam::sortByToolWords(timed, s) == QStringLiteral("Sorted by tool: 3 tool changes, was 5."));
+  }
   sorted.insert(QStringLiteral("kept"), QJsonArray{keptOne(10, 8, "cuts_there"), keptOne(9, 7, "rest")});
   CHECK(cam::sortByToolWords(sorted, s) ==
         QStringLiteral("Sorted by tool: 3 tool changes, was 5. Chamfer 1 stays after Contour 1: it cuts where "

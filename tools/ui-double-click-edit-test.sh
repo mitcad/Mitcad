@@ -12,7 +12,10 @@
 # click on the box's top face only selects it; a double-click there opens
 # Extrude's edit panel, one on the fillet's face Fillet's, and Esc closes
 # each with the model unchanged; a double-click on the Flex item still
-# opens its own edit session.
+# opens its own edit session. Shift+double-click opens the sketch of the
+# feature that made a face (mitcad#5089): Sketch1 from the top face, a
+# menu of the sweep's two sketches, nothing from the fillet's face; the
+# context menu offers Edit Sketch on them.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-double-click-edit-test.sh
@@ -29,7 +32,7 @@ export MITCAD_TEST_INPUT=$here/ui-scripts/double-click-edit.mitcad-ui
 "$cli" run "$here/ui-scripts/double-click-edit.json" --save "$work/double-click-edit.mitcad" || exit 1
 ui_start_display
 ui_start_app --ui=qt --no-mcp --open "$work/double-click-edit.mitcad"
-for _ in $(seq 1 900); do
+for _ in $(seq 1 1500); do
   kill -0 "$UI_RUNNER" 2> /dev/null || break
   sleep 0.2
 done
@@ -40,6 +43,11 @@ ui_expect_log 'Editing F2 with Extrude' 'Extrude'"'"'s edit panel opened'
 ui_expect_log 'Double-click on an item of F3 opens Edit Fillet1' 'a double-click on the fillet'"'"'s face opened Fillet'
 ui_expect_log 'Editing F3 with Fillet' 'Fillet'"'"'s edit panel opened'
 ui_expect_log 'Flex: double-click on F4 opens its edit session' 'the Flex item opened its own session'
+ui_expect_log 'Shift+double-click on an item of F2 opens sketch F1' 'Shift+double-click on the top face opened Sketch1'
+ui_expect_log 'Editing sketch F1 (Sketch1)' 'Sketch1 opened in sketch mode'
+ui_expect_log 'Shift+double-click on an item of F3: no sketch to open' 'Shift+double-click on the fillet'"'"'s face opened nothing'
+ui_expect_log 'Shift+double-click on an item of F7 opens sketch F6' 'the sweep'"'"'s sketch chosen from its menu opened'
+ui_expect_log 'Context menu Edit Sketch: Sketch2 | Sketch3' 'the context menu listed the sweep'"'"'s sketches'
 ui_expect_log 'TestDriver: done' 'a double-click in the view edits the feature'
 # Exactly one edit of each (anchored: the driver echoes its own script lines).
 for uid in F2 F3; do

@@ -1816,7 +1816,9 @@ impl<K: Kernel> Document<K> {
             let mut read = self.design_tree(&source, path, &origin, None, None, single.as_ref())?;
             let bodies = std::mem::take(&mut read.root);
             let looks = std::mem::take(&mut read.root_looks);
-            let mounts = std::mem::take(&mut read.mounts);
+            // Kept in the read too: the frames of its parts ride on the
+            // components built for them (mitcad#4955).
+            let mounts = read.mounts.clone();
             tree = Some(read);
             (Some((bodies, looks)), mounts)
         } else if options.link {
@@ -1914,11 +1916,13 @@ impl<K: Kernel> Document<K> {
                         Some(read) => Some(state.add_link_references(made, read)?),
                         None => None,
                     };
-                    let frames = super::mounts::add_linked_mounts(state, made, &mounts)?;
+                    let mut frames = super::mounts::add_linked_mounts(state, made, &mounts)?;
                     let tree = match &tree {
                         Some(read) => Some(state.build_link_tree(made, read, &file_label(path))?),
                         None => None,
                     };
+                    // Frames of the design's parts ride on them (mitcad#4955).
+                    super::mounts::frame_paths(state, made, &mut frames);
                     state.assembly.component_mut(made).expect("made").link = Some(ExternalLink {
                         path: recorded_link_path(path, &resolved, options.base.as_deref()),
                         digest: digest(&text),

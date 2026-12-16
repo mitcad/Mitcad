@@ -5087,6 +5087,14 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             let mapped = self.mapped_first(&mut sets, &d.other, sketch);
             (sets, mapped)
         };
+        if crate::tracing() {
+            eprintln!(
+                "import: [{:.2}] {}: {} region sets",
+                crate::trace_clock(),
+                crate::item_name(item),
+                sets.len()
+            );
+        }
         let spatial_sets = off_plane.as_ref().map_or(0, Vec::len);
         // Keep the other candidates too when they were requested together.
         sets.splice(
@@ -5185,6 +5193,14 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             operation,
             self.sketches[&sketch].uid,
         );
+        if crate::tracing() {
+            eprintln!(
+                "import: [{:.2}] {}: {} participant options",
+                crate::trace_clock(),
+                crate::item_name(item),
+                participant_options.len()
+            );
+        }
         let decoded_flip = self.decoded_flip(raw, self.sketches[&sketch].uid);
         // A join whose tool touches no body makes a new body (the .f3d rule):
         // when the history's state has more bodies, that too.
@@ -5975,7 +5991,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             // another document, mitcad#4212), else the one the component has.
             let path = if owner == component {
                 None
-            } else if let Some(path) = self.hinted_path(*body) {
+            } else if let Some(path) = self.seen_path(*body) {
                 Some(path)
             } else {
                 match self.doc.assembly().paths_to(owner).as_slice() {
@@ -6022,7 +6038,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             let owner = self.doc.body_component(*body)?;
             let into = if owner == component {
                 Transform::IDENTITY
-            } else if let Some(path) = self.hinted_path(*body) {
+            } else if let Some(path) = self.seen_path(*body) {
                 // (The occurrence of [`Importer::project_faces`].)
                 inverse(&self.doc.path_transform(&path))
                     .after(&self.placement_at(component, index)?)
@@ -6962,7 +6978,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         {
             // The occurrence the file's reference found the face in, else
             // the component's one (as [`Importer::project_faces`] takes it).
-            let path = match self.hinted_path(*body) {
+            let path = match self.seen_path(*body) {
                 Some(path) => path,
                 None => match self.doc.assembly().paths_to(owner).as_slice() {
                     [path] => path.clone(),
@@ -8251,6 +8267,17 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     // (A suppressed item's placeholder says it, mitcad#180.)
                     self.suppressed.named_error = Some(e.clone());
                     named_error = Some(e);
+                    // The components of their bodies, for a suppressed
+                    // item's retry with the closed runs (mitcad#4929).
+                    let own = self.component;
+                    let components = &self.components;
+                    let on: Vec<Option<ComponentUid>> = fingerprints
+                        .iter()
+                        .flatten()
+                        .filter_map(|fp| fp.f3d.as_ref())
+                        .map(|f| f.component.map_or(Some(own), |c| components.of_object(c)))
+                        .collect();
+                    self.suppressed.named_edges_on(on);
                     // Edges the file names that its history no longer has
                     // are no input of the file's operation: the other edges
                     // come first (the history checks them).

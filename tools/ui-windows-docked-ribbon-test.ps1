@@ -41,7 +41,7 @@ $env:MITCAD_LIBRARIES_DIR = Join-Path $work 'cache'
 $library = Join-Path $work 'test-ribbon'
 
 function Run-Cli([string]$What, [string[]]$Arguments) {
-  $output = & $Cli @Arguments 2>&1
+  $output = Ui-Run $Cli @Arguments
   if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli ${What}: $($output -join ' / ')" }
 }
 function Run-Git([string[]]$Arguments) {

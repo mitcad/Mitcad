@@ -890,6 +890,18 @@ The fields of the block:
   length itself: its component picker leaves the length out of the
   options and makes no tiles of the rows that set only the length, unless
   a row has its own part number. Test: `cli.profile-length-options`.
+  A library version written before its parts cut to length had the
+  option (the parts library 2.11.0 and older) is read with it all the
+  same (mitcad#4462): MitCad makes `parameter` an option of the design's
+  table when the table neither has it nor sets it in its rows, with `min`
+  and `max` as its limits, so Insert from Library and Derived Component
+  offer the length at any version
+  ([commands.md](../core/model-api/src/commands.md#a-part-cut-to-length-offers-its-length-at-every-library-version-mitcad4462)).
+  A design with components joined by joints that is cut to length (a
+  piano hinge, a rail with its carriage) is read the same way when it is
+  linked with its components and options (mitcad#5168): its insert, Edit
+  Options and another version offer the length too. The parts library
+  has no such design up to 2.13.0; a library of your own may.
 - `length.pitch`: for rails and racks,
   `{"distance": "60 mm", "first": "20 mm"}`. It is the hole spacing,
   kept from end A. The design's holes are a pattern that starts at
@@ -1912,7 +1924,9 @@ folder of the parts library's designs`. Such a folder given with
 `--designs` is refused before anything is made. Thus a new folder of
 designs that is published elsewhere never goes into the parts
 repository by default. The Gridfinity designs are such a folder: MitCad
-Cloud's Community library publishes them under the MitCad account.
+Cloud's Community library publishes them under the MitCad account. So
+are the pneumatic cylinder designs (`tools/libraries/pneumatic-cylinders`,
+mitcad#4955).
 Test: `cli.parts-library-folders`
 (`tools/cli/parts-library-folders-test.py`): a folder outside the list,
 and the Gridfinity folder, are left out and refused with `--designs`.
@@ -2075,6 +2089,106 @@ for a flat base, and for the carry case a print orientation for the lid, a
 hinge that moves (a joint between the shell and the lid) and the pins and
 magnets in a bill of materials. The ticket mitcad#2691 tracks them.
 
+### The pneumatic cylinder designs
+
+MitCad has configurable designs of the standard pneumatic cylinders,
+kept as command scripts in `tools/libraries/pneumatic-cylinders`
+(mitcad#4955) and published, as the Gridfinity designs are, as a library
+of MitCad Cloud's Community library (not the parts library:
+`PARTS_DESIGN_FOLDERS` leaves the folder out). `generate.py` writes the
+scripts; `SOURCES.md` lists the standards, which values are theirs and
+which are MitCad's own; the folder's `LICENSE` is MIT.
+The Community library's `pneumatic-cylinders` 0.1.0 (mitcad#5111) is
+built as Gridfinity's: `mitcad-cli library init <dir> --id
+pneumatic-cylinders --name "Pneumatic cylinders" --license MIT`, then
+`script_designs.py --designs tools/libraries/pneumatic-cylinders` with a
+render worker; the folder's `LICENSE` and `SOURCES.md` are copied into
+the library folder, and the manifest's `sources` names the standards.
+The designs refer to no stored B-rep files (they are built from
+primitives), so the folder has no `.mitcad/brep` to send.
+
+| Design | Script | Designation | Bores | Frames |
+|---|---|---|---|---|
+| ISO 15552 Cylinder | `iso15552-cylinder.json` | `ISO 15552 cylinder {Bore}x{Stroke}` | 32 to 125 | `front`, `rear` (face), `rod` (shaft, on the Rod) |
+| ISO 6432 Cylinder | `iso6432-cylinder.json` | `ISO 6432 cylinder {Bore}x{Stroke}` | 8 to 25 | `front` (face), `clevis` (hole, revolute), `rod` |
+| ISO 21287 Compact Cylinder | `iso21287-cylinder.json` | `ISO 21287 compact cylinder {Bore}x{Stroke}` | 20 to 100 | `front`, `rear`, `rod` |
+| ISO 15552 Foot Mounting | `iso15552-foot.json` | `ISO 15552 foot mounting {Bore}` | 32 to 125 | `cylinder`, `base` (face) |
+| ISO 15552 Flange Mounting | `iso15552-flange.json` | `ISO 15552 flange mounting {Bore}` | 32 to 125 | `cylinder`, `mount` (face) |
+| ISO 15552 Rear Clevis | `iso15552-rear-clevis.json` | `ISO 15552 rear clevis {Bore}` | 32 to 125 | `cylinder` (face), `pin` (hole, revolute) |
+| ISO 15552 Rod Clevis (ISO 8140) | `iso15552-rod-clevis.json` | `ISO 15552 rod clevis {Bore}` | 32 to 125 | `rod` (hole), `pin` (hole, revolute) |
+| ISO 15552 Rod Eye (ISO 8139) | `iso15552-rod-eye.json` | `ISO 15552 rod eye {Bore}` | 32 to 125 | `rod` (hole), `eye` (hole, revolute) |
+
+- **The standard as data.** Each design has its standard's table
+  (`ISO_15552`, `ISO_6432`, `ISO_21287`, `ISO_15552_Mountings`), one row
+  per bore, and every dimension is an `XLOOKUP` of the option Bore, whose
+  `values` are the table's bores. A cylinder's other option is Stroke (a
+  length, 1 to 2000 mm, default 100 mm); its rows are each bore at 100 mm
+  and the smallest at 50 mm, an open table. A mounting's rows are its
+  bores, a closed table.
+- **The motion.** A cylinder's root holds no bodies of its own, the
+  components Barrel (grounded) and Rod, and the slider `Rod stroke` along
+  z from the Barrel's origin plane to the Rod's, `limits: {tz: {min: 0,
+  max: "Stroke", rest: 0}}`. It has no `parts`, so that it is inserted as
+  a design linked with its components and options ([Joints of library
+  parts with options](../core/model-api/src/commands-2.md#joints-of-library-parts-with-options-and-between-parts-mitcad2948)):
+  one component, read only, a Purchased line in the bill of materials
+  when it comes from the library, Flexible by default; its rod is driven
+  by Drive Joint, drags, Animate and motion study keys for the flexible
+  occurrence, within the Stroke its options give.
+- **The frames.** The covers' face frames are the root's, `front` first
+  (the one Place Component takes by default); the rod end's `rod` frame
+  is the Rod's, at the shoulder, z towards the tip, so that, inserted, it
+  rides on the Rod ([commands.md](../core/model-api/src/commands.md#a-linked-designs-part-frames-and-study-keys-of-flexible-occurrences-mitcad4955)):
+  a rod clevis or a rod eye joined to it follows the rod. The mountings'
+  frames meet the cylinder's face to face (a mounting's `cylinder` frame
+  on a cover's frame, a rod clevis's `rod` hole frame on the `rod` shaft
+  frame).
+- **The values checked** (mitcad#5108): every table value was checked
+  against the standards' dimension tables (ISO 15552, ISO 21287, ISO 6432,
+  ISO 8140, ISO 8139) and the ISO 15552 mountings' against makers'
+  catalogue tables; where a standard gives only a largest or a least value
+  the table holds one within it, and `SOURCES.md` names what was checked,
+  what changed and what is MitCad's own. The slider moves the rod out of
+  the front cover along +z as its value grows from 0 to Stroke; the
+  covers' face frames point out of their faces, the `rod` frame towards
+  the rod's tip, and the turning frames (the ISO 6432 `clevis`, the
+  mountings' `pin` and `eye`) along their pins: a frame on a sketch point
+  has the component's axes, so these are turned by a frame override to
+  the sketch plane's normal, the axis a revolute joint turns about.
+- **The geometry** is box and cylinder primitives whose places and sizes
+  are expressions (no sketches but a hexagon nut's and single points for
+  the turning frames): the covers or the body with the mounting holes'
+  core holes, the bore, the rod's hole, a port in each cover; a piston
+  that leaves the stroke and 1 mm in the bore, the rod and its thread.
+  The pictures show the cylinders with the rod half out (`preview`'s
+  commands drive the slider to half the stroke) in their aluminium and
+  steel finishes.
+
+**Test.** `cli.pneumatic_cylinders_library`
+(`tools/cli/pneumatic-cylinders-library-test.cmake`, the scripts in
+`tools/cli/tests/pneumatic-cylinders`) builds the eight designs and every
+row into a library and checks it; in the library's folder it inserts each
+cylinder with its options, finds its frames (the rod end's on
+`Cylinder:1/Rod:1`) with their places and directions, checks the Rod's
+box retracted and at the stroke (out of the front along +z, mitcad#5108),
+drives the rod to the stroke, is refused 1 mm past
+it, and after a longer stroke drives it further (`stroke-15552.json`,
+`stroke-6432.json`, `stroke-21287.json`). It places an ISO 15552 cylinder
+on a plate by its rear frame and inserts a rod clevis and a flange
+(`mount-a.json`, which also checks the rod clevis's `rod` and `pin`
+frames), reads the frames' joint origins from the inserts'
+answers, joins the clevis to the rod end's frame and the flange to the
+front frame without overlaps, and drives the rod: the clevis follows it
+to the stroke and back (`mount-b.json.in`); a motion study keyed for the
+flexible occurrence moves the clevis and holds at the stroke
+(`study.json.in`).
+
+Not in these designs yet: bores of ISO 15552 over 125 mm, ISO 15552's
+other mountings (trunnions, clevis brackets), cushioning screws, sensor
+slots and tie rods, threads as thread features, the ISO 6432 front
+mounting parts, and the cylinders' joints between their parts when
+inserted with `parts`.
+
 ### Previews
 
 This section tells how the library's pictures are made.
@@ -2090,7 +2204,18 @@ The studio turns a copy of the design so that the component's axis is Z,
 with its head up. The axis goes along a long component's longest extent, or
 across a flat component's thinnest. The head is on the side that the component's
 mass lies on. A group file's `"preview": {"up": [x, y, z]}` names the
-axis instead. The camera sees the component in perspective from three times
+axis instead. A design made of components (a pneumatic cylinder: its Barrel
+and its Rod on a slider) is measured where its occurrences place its
+bodies, a rod driven out by the entry's `preview` commands included, and
+turned by a move of the occurrences placed in its root (the grounded ones
+too), its root's own bodies by a move of them (mitcad#5111). Before, the
+turn of its bodies failed, as a feature moves only the bodies of its own
+component, and the camera was fitted to the bodies in their components'
+coordinates: the cylinder stood on end, cut off. Test:
+`cli.pneumatic_cylinders_preview`
+(`tools/cli/pneumatic-cylinders-preview-test.py`, no render worker
+needed: each cylinder staged, lying after the turn, the camera on the
+middle of what is staged). The camera sees the component in perspective from three times
 its size away, from the front right and above: 25 degrees for a long
 component, 35 for a compact one, 50 for a nut or a washer. A component at least
 2.2 times longer than wide lies across the tile.

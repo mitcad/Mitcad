@@ -166,6 +166,10 @@ QString kindName(SolidPart::Kind kind) {
     return QStringLiteral("insert");
   case SolidPart::Kind::LatheHolder:
     return QStringLiteral("lathe holder");
+  case SolidPart::Kind::Table:
+    return QStringLiteral("table");
+  case SolidPart::Kind::Fixture:
+    return QStringLiteral("fixture");
   }
   return QString();
 }

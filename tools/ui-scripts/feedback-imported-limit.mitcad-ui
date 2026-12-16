@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: MIT
+# Send Feedback with the imported file on the e-mail route (no MitCad
+# Cloud), the file larger than the issue's limit (mitcad#5115; the wrapper
+# lowers it below the file's size with MITCAD_TEST_ATTACHMENT_LIMIT, as it
+# does for the MitCad Cloud run, where the same file is sent): the
+# application started with --open of test_exchange's part with a design
+# (--write-ipt-design):
+#   1. The Import Report closed.
+#   2. Send Feedback: The imported file turned on, The design left off, so
+#      the file does not go into a zip.
+#   3. The preview checks it against the issue's limit and says it is too
+#      large to attach; Send copies it and says, with the issue's text, to
+#      e-mail it.
+# Run by tools/ui-feedback-imported-test.sh (Linux) and
+# tools/ui-windows-feedback-imported-test.ps1 (Windows).
+wait-log '^Import report verdict: designed\.ipt: ok: ' 180
+focus-dialog '^Import Report$' 30
+key Escape
+wait-idle 30
+focus-main
+
+# 2. The form: only the imported file.
+mark
+command help.send_feedback
+focus-dialog '^Send Feedback$'
+wait-log '^Send Feedback: the form shows$'
+expect-widget-property feedbackImported visible true
+expect-widget-property feedbackImported checked false
+expect-widget-property feedbackDesign checked false
+focus-widget feedbackSummary
+type Imported part by e-mail
+button '^The imported file$' feedbackImported
+wait-log '^Feedback imported file on$'
+
+# 3. The preview against the issue's limit, and Send.
+mark
+button '^Preview$'
+focus-dialog '^Review Report$' 30
+wait-log '^Report size limit: [0-9]+ bytes, the issue$' 60
+wait-log '^Report section imported: [0-9]+ bytes, over the attachment limit$' 60
+mark
+button '^Send$'
+wait-log "^Report sent: 'Bug: Imported part by e-mail'" 60
+wait-log '^Report imported file: copied, \.ipt file, [0-9]+ bytes, over the attachment limit: to be e-mailed$' 60
+wait-log '^Report imported file note: The imported file is copied to .*, open in your file manager\. It is larger than the 25 MB an issue takes: e-mail it to testfile@mitcad\.org and write its name in the issue\.$'
+focus-dialog '^Report$' 30
+key Return
+focus-main
+wait-idle
+expect-never 'TestDriver: FAIL'

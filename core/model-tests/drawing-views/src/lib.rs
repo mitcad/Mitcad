@@ -164,3 +164,9 @@ mod flat_pattern_flip_drawn_4827_tests;
 // A view's picks kept between picks, the hidden lines of the bodies near a
 // pick, failed projections not asked again (mitcad#4888).
 mod pick_reuse_4888_tests;
+// A drawn line's ends on a hole's axis, dimensions to a drawn line and its
+// ends (mitcad#5003).
+mod view_line_axis_5003_tests;
+// A view's picks' build a cancel stopped, finished by the next
+// (mitcad#5041).
+mod pick_build_cancel_5041_tests;

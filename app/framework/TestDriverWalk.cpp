@@ -272,7 +272,9 @@ void TestDriver::walkClose(qint64 notBefore, qint64 until, int line) {
   }
   if (window != nullptr && window->activeCommandName() != m_walkCommand) {
     // Esc as the user cancels a command; once more each tick until it ends.
-    sendKey(KeyPress{Qt::Key_Escape, Qt::NoModifier, QString()});
+    KeyPress escape;
+    escape.key = Qt::Key_Escape;
+    sendKey(escape);
     again();
   }
 }

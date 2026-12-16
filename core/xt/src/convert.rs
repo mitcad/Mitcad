@@ -265,6 +265,10 @@ struct Conv<'a> {
     /// exactly refined and continued past its chart (mitcad#4516: three
     /// parts converted them again for each, most of 14 minutes of reading).
     cliff_edges: HashMap<(u32, u32), Curve>,
+    /// Blends' supports continued past their ranges, by support node
+    /// ([`Conv::continued_support`]; the same for each blend face on the
+    /// support, read, continued and converted again for each: mitcad#4693).
+    continued_supports: HashMap<u32, Option<Surface>>,
     issues: Vec<String>,
     unknown_edges: usize,
     /// The exact evaluation of what the file defines implicitly
@@ -288,6 +292,7 @@ pub fn edges(file: &XtFile, options: &Options) -> (Body, Vec<String>) {
         surfaces: HashMap::new(),
         spines: HashMap::new(),
         cliff_edges: HashMap::new(),
+        continued_supports: HashMap::new(),
         issues: Vec::new(),
         unknown_edges: 0,
         exact: Exact::new(file),
@@ -312,6 +317,7 @@ fn convert_body(file: &XtFile, b: NodeRef<'_>, options: &Options) -> XtBody {
         surfaces: HashMap::new(),
         spines: HashMap::new(),
         cliff_edges: HashMap::new(),
+        continued_supports: HashMap::new(),
         issues: Vec::new(),
         unknown_edges: 0,
         exact: Exact::new(file),
@@ -1577,7 +1583,18 @@ impl Conv<'_> {
     /// there where another face cuts the blend obliquely (the import lab,
     /// mitcad#2929: by up to 0.1 mm along the spine), and the builder's walk
     /// stops where a support ends. None for other surfaces, and for a
-    /// rational B-surface, which is kept as it is.
+    /// rational B-surface, which is kept as it is. Once per support node
+    /// ([`Conv::continued_support`] the first time; an error is not kept).
+    fn continued_support_once(&mut self, n: NodeRef<'_>) -> Result<Option<Surface>, String> {
+        if let Some(s) = self.continued_supports.get(&n.index()) {
+            return Ok(s.clone());
+        }
+        let s = self.continued_support(n)?;
+        self.continued_supports.insert(n.index(), s.clone());
+        Ok(s)
+    }
+
+    /// [`Conv::continued_support_once`], built anew.
     fn continued_support(&self, n: NodeRef<'_>) -> Result<Option<Surface>, String> {
         let half = |(a, b): (f64, f64)| 0.5 * (b - a);
         match n.node_type() {
@@ -1723,7 +1740,7 @@ impl Conv<'_> {
             // A B-surface or a swept surface goes on past its ranges as the
             // file continues it: the ball touches it there where the face
             // ends obliquely (another face cutting the blend across).
-            if let Some(continued) = self.continued_support(sn)? {
+            if let Some(continued) = self.continued_support_once(sn)? {
                 return Ok(BlendSupport::Surface(continued));
             }
             Ok(BlendSupport::Surface(self.surface_geometry(sn, within)?.0))
@@ -1987,6 +2004,7 @@ pub(crate) fn surface_for_test(file: &XtFile, index: u32) -> Result<(Surface, Pa
         surfaces: HashMap::new(),
         spines: HashMap::new(),
         cliff_edges: HashMap::new(),
+        continued_supports: HashMap::new(),
         issues: Vec::new(),
         unknown_edges: 0,
         exact: Exact::new(file),
@@ -2070,6 +2088,7 @@ pub(crate) fn curve_for_test(file: &XtFile, index: u32) -> Result<Curve, String>
         surfaces: HashMap::new(),
         spines: HashMap::new(),
         cliff_edges: HashMap::new(),
+        continued_supports: HashMap::new(),
         issues: Vec::new(),
         unknown_edges: 0,
         exact: Exact::new(file),
@@ -2092,6 +2111,7 @@ pub(crate) fn ring_edge_along_for_test(file: &XtFile, index: u32) -> Result<bool
         surfaces: HashMap::new(),
         spines: HashMap::new(),
         cliff_edges: HashMap::new(),
+        continued_supports: HashMap::new(),
         issues: Vec::new(),
         unknown_edges: 0,
         exact: Exact::new(file),
@@ -2120,6 +2140,7 @@ pub(crate) fn edge_range_for_test(
         surfaces: HashMap::new(),
         spines: HashMap::new(),
         cliff_edges: HashMap::new(),
+        continued_supports: HashMap::new(),
         issues: Vec::new(),
         unknown_edges: 0,
         exact: Exact::new(file),

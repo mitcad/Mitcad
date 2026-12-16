@@ -11,18 +11,25 @@
 #      the scroll position stays where it was.
 #   4. Five light bulbs clicked quickly with a small mouse move during each
 #      press (mitcad#344): each toggles once and the selection is unchanged
-#      (the Linux test is a part of tools/ui-browser-test.sh).
-#   5. Material > More... and Appearance... of Body60's row, Body1 and
-#      Body60 selected, start the Material and the Appearance tool for both
-#      bodies (mitcad#703, mitcad#1059; the Linux test, which assigns, is
-#      tools/ui-material-test.sh). Material > Acme PETG, a
+#      (the Linux test is a part of tools/ui-browser-test.sh). The eye
+#      swipe (mitcad#5167): a press on Body2's eye dragged to Body5's hides
+#      the four in one undo step, the selection unchanged; Esc during a
+#      swipe up takes every row back.
+#   5. Material > More... and Appearance > More... of Body60's row, Body1
+#      and Body60 selected, start the Material and the Appearance tool for
+#      both bodies (mitcad#703, mitcad#1059; the Linux test, which assigns,
+#      is tools/ui-material-test.sh). Material > Acme PETG, a
 #      material of the design, assigns it to both without a window and
 #      Ctrl+Z takes it back in one step (mitcad#1046; the Linux test is
-#      tools/ui-material-menu-test.sh).
+#      tools/ui-material-menu-test.sh). Appearance > Metal > Brass -
+#      Polished gives both that appearance at once, one undo step
+#      (mitcad#4924; the Linux test is tools/ui-appearance-menu-test.sh).
 #   6. In a small assembly, the pointer over a body's and a component's row
 #      highlights their bodies in the view and the highlight goes with the
 #      pointer; nothing is meshed, the selection stays (mitcad#1022; a step
-#      of tools/ui-browser-test.sh).
+#      of tools/ui-browser-test.sh). A shown and a hidden sketch's row draw
+#      their sketch and it goes with the pointer (mitcad#4947; the Linux
+#      test is tools/ui-browser-hover-test.sh).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-browser-test.ps1 [-App build\dev\mitcad.exe] [-Out dir] [-QtBin dir]
 param(
@@ -133,6 +140,43 @@ Ui-Step 'click them again' { Quick-Eyes $quick }
 foreach ($path in $quick) { Ui-ExpectNew "Visibility ${path}: shown" "$path shown again" }
 if ((Ui-LastMatch '^Browser selected: (.*)$') -ne $selected) { Ui-Fail 'the second round changed the selection' }
 
+Write-Host '--- Eye swipe (mitcad#5167, GitHub mitcad/Mitcad#1700)'
+# A press on Body2's eye dragged to Body5's hides the four, one press, the
+# selection unchanged, one undo step; Esc during a swipe takes every row
+# back (the Linux test is a part of tools/ui-browser-test.sh).
+$from = Ui-LoggedAt 'Browser eye Root/Bodies/Body2'
+$to = Ui-LoggedAt 'Browser eye Root/Bodies/Body5'
+Ui-Mark
+Ui-Step 'swipe Body2''s eye to Body5''s' { Ui-Drag $from[0] $from[1] $to[0] $to[1] }
+Ui-ExpectNew 'Eye swipe Root/Bodies/Body2: hidden 3 (Body3, Body4, Body5)' 'one swipe hid the four bodies'
+$presses = @(Ui-LogLines | Select-Object -Skip $script:UiMark | Where-Object { $_ -match '^Eye click .* \(press\)$' }).Count
+if ($presses -ne 1) { Ui-Fail "the swipe was logged as $presses eye clicks" }
+if ((Ui-LastMatch '^Browser selected: (.*)$') -ne $selected) { Ui-Fail 'the swipe changed the selection' }
+Write-Host "ok   one eye press, the selection unchanged ($selected)"
+Ui-Mark
+Ui-Step 'undo (Ctrl+Z)'                  { Ui-Key 'ctrl+z' }
+Ui-ExpectNew 'Undo: Hide Bodies' 'the swipe is one undo step'
+# Up from Body5 to Body2, Esc with the button still down, then let go.
+$from = Ui-LoggedAt 'Browser eye Root/Bodies/Body5'
+$to = Ui-LoggedAt 'Browser eye Root/Bodies/Body2'
+Ui-Mark
+Ui-Apart $script:UiWindow $from[0] $from[1]
+[UiInput]::Move($script:UiWindow, $from[0], $from[1], 0)
+Start-Sleep -Milliseconds 80
+[UiInput]::Button($script:UiWindow, 0x201, $from[0], $from[1], 0x01)
+for ($i = 1; $i -le 8; $i++) {
+  Start-Sleep -Milliseconds 80
+  [UiInput]::Move($script:UiWindow, [int]($from[0] + ($to[0] - $from[0]) * $i / 8),
+    [int]($from[1] + ($to[1] - $from[1]) * $i / 8), 0x01)
+}
+Ui-ExpectNew 'Eye swipe row Root/Bodies/Body2: hidden' 'the swipe up reached Body2'
+Ui-Step 'Esc, the button still down'     { Ui-Key 'Escape' }
+Ui-ExpectNew 'Eye swipe Root/Bodies/Body5: taken back 4' 'Esc took the swipe back'
+[UiInput]::Button($script:UiWindow, 0x202, $to[0], $to[1], 0)
+Ui-Sync
+if (Ui-NewLines | Where-Object { $_ -match '^Eye swipe Root/Bodies/Body5: hidden' }) { Ui-Fail 'the cancelled swipe still ended' }
+Write-Host 'ok   the release after Esc changes nothing'
+
 # Body60's row wheeled into sight (Ui-BrowserReveal, which Ui-LoggedAt runs too).
 Ui-BrowserReveal 'Browser Root/Bodies/Body60'
 if (-not (Ui-PlaceValid 'Browser Root/Bodies/Body60')) { Ui-Fail "Body60's row cannot be scrolled into sight" }
@@ -162,9 +206,30 @@ Write-Host '--- Material... and Appearance... of a selected row are for every se
 # menu opens with nothing active (the labels' ellipsis matches three dots);
 # with a second entry the first opens a submenu (Return, its first entry
 # active), whose entries are logged as "Context menu <entry>: C | D" when
-# it opens (Material >, mitcad#1046).
+# it opens (Material >, mitcad#1046); with a third the second opens a
+# submenu of the submenu, logged "Context menu <entry> <entry>: E | F"
+# (Appearance > Metal > Brass - Polished, mitcad#4924).
 $ellipsis = [string][char]0x2026
-function Menu-Choose([string]$Entry, [string]$Sub = '') {
+# Submenu-Choose "path" "entry" from: in the submenu just opened, whose
+# entries are logged "Context menu <path>: ..." after log line `from`, the
+# entry chosen with the keys (the submenu opens with its first entry
+# active).
+function Submenu-Choose([string]$Path, [string]$Wanted, [int]$From) {
+  $line = $null
+  for ($i = 0; $i -lt 30 -and -not $line; $i++) {
+    $line = Ui-LogLines | Select-Object -Skip $From | Where-Object { $_.StartsWith("Context menu ${Path}: ") } |
+      Select-Object -Last 1
+    if (-not $line) { Start-Sleep -Milliseconds 200 }
+  }
+  if (-not $line) { Ui-Fail "the submenu $Path did not open" }
+  $subEntries = @("$line".Substring("Context menu ${Path}: ".Length) -split ' \| ' |
+    ForEach-Object { $_.Replace($ellipsis, '...') })
+  $subIndex = [array]::IndexOf($subEntries, $Wanted)
+  if ($subIndex -lt 0) { Ui-Fail "'$Wanted' is not in the submenu ${Path}: $($subEntries -join ' | ')" }
+  for ($i = 0; $i -lt $subIndex; $i++) { Ui-Key 'Down' }
+  Ui-Key 'Return'
+}
+function Menu-Choose([string]$Entry, [string]$Sub = '', [string]$Leaf = '') {
   $entries = @("$(Ui-LastMatch '^Context menu: (.*)$')" -split ' \| ' | ForEach-Object { $_.Replace($ellipsis, '...') })
   $index = [array]::IndexOf($entries, $Entry)
   if ($index -lt 0) { Ui-Fail "'$Entry' is not in the context menu: $($entries -join ' | ')" }
@@ -172,19 +237,9 @@ function Menu-Choose([string]$Entry, [string]$Sub = '') {
   for ($i = 0; $i -le $index; $i++) { Ui-Key 'Down' }
   Ui-Key 'Return'
   if (-not $Sub) { return }
-  $line = $null
-  for ($i = 0; $i -lt 30 -and -not $line; $i++) {
-    $line = Ui-LogLines | Select-Object -Skip $from | Where-Object { $_.StartsWith("Context menu ${Entry}: ") } |
-      Select-Object -Last 1
-    if (-not $line) { Start-Sleep -Milliseconds 200 }
-  }
-  if (-not $line) { Ui-Fail "the submenu $Entry did not open" }
-  $subEntries = @("$line".Substring("Context menu ${Entry}: ".Length) -split ' \| ' |
-    ForEach-Object { $_.Replace($ellipsis, '...') })
-  $subIndex = [array]::IndexOf($subEntries, $Sub)
-  if ($subIndex -lt 0) { Ui-Fail "'$Sub' is not in the submenu ${Entry}: $($subEntries -join ' | ')" }
-  for ($i = 0; $i -lt $subIndex; $i++) { Ui-Key 'Down' }
-  Ui-Key 'Return'
+  Submenu-Choose $Entry $Sub $from
+  if (-not $Leaf) { return }
+  Submenu-Choose "$Entry $Sub" $Leaf $from
 }
 # Expect-NewMatch "regex" "description": Ui-ExpectNew with a regular
 # expression (the two bodies in either order).
@@ -225,7 +280,7 @@ Select-Both
 Ui-Mark
 Ui-Step 'right-click Body60 again'       { Ui-ClickLogged 'Browser Root/Bodies/Body60' 3 }
 Ui-ExpectNew 'Context menu: ' 'the body''s context menu'
-Ui-Step 'choose Appearance...'           { Menu-Choose 'Appearance...' }
+Ui-Step 'choose Appearance > More...'           { Menu-Choose 'Appearance' 'More...' }
 Expect-NewMatch "^Appearance tool for $both$" 'the Appearance tool for both selected bodies'
 Ui-Step 'cancel the Appearance tool (Escape)' { Ui-Key 'Escape' }
 Select-Both
@@ -252,6 +307,22 @@ Ui-Step 'open Material'                  { Menu-Choose 'Material' }
 Ui-ExpectNew 'Context menu Material checked: Steel' 'both are Steel again'
 Ui-Step 'close the submenu and the menu' { Ui-Key 'Escape'; Ui-Key 'Escape' }
 
+Write-Host '--- Appearance > Metal > Brass - Polished: both selected bodies, one undo step (mitcad#4924)'
+Select-Both
+Ui-Mark
+Ui-Step 'right-click Body60 for Appearance' { Ui-ClickLogged 'Browser Root/Bodies/Body60' 3 }
+Ui-ExpectNew 'Context menu: ' 'the body''s context menu'
+Ui-Step 'choose Appearance > Metal > Brass - Polished' { Menu-Choose 'Appearance' 'Metal' 'Brass - Polished' }
+Ui-ExpectNew 'Context menu Appearance checked: Steel - Satin' 'Steel - Satin, what both bodies show, is checked'
+Ui-ExpectNew 'Appearance assigned from menu: Brass - Polished to 2 bodies' 'one pick gives both bodies Brass - Polished'
+if (Ui-LogLines | Select-Object -Skip $script:UiMark | Where-Object { $_.StartsWith('Appearance tool for ') }) {
+  Ui-Fail 'the pick started the Appearance tool'
+}
+Write-Host 'ok   no tool started'
+Ui-Mark
+Ui-Step 'undo the appearance (Ctrl+Z)'   { Ui-Key 'ctrl+z' }
+Ui-ExpectNew 'Undo: Appearance' 'one undo step takes both back'
+
 if (Ui-LogLines | Where-Object { $_.Contains('Recompute failed') }) { Ui-Fail 'a recompute failed' }
 
 Write-Host '--- The pointer over a row highlights its bodies in the view (mitcad#1022)'
@@ -266,6 +337,10 @@ $componentLine = '  {"cmd": "add_feature", "def": {"type": "extrude", "profiles"
 $assembly = @('[', '  {"cmd": "sketch.create"},',
   '  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 30, "height": 20},',
   $bodyLine, $componentLine,
+  '  {"cmd": "sketch.create", "plane": "xy"},',
+  '  {"cmd": "sketch.add_rectangle", "sketch": "F4", "corner": [0, 30], "width": 10, "height": 8},',
+  '  {"cmd": "rename_feature", "uid": "F4", "name": "Hidden"},',
+  '  {"cmd": "set_feature_visible", "uid": "F4", "visible": false},',
   '  {"cmd": "set_occurrence_transform", "occurrence": "Component1:1", "transform": {"translation": [40, 0, 0]}}',
   ']')
 $assemblyScript = Join-Path $work 'assembly.json'
@@ -309,6 +384,36 @@ $selected = Ui-LastMatch '^Browser selected: (.*)$'
 $from = (Ui-LogLines).Count
 Hover-Row 'Browser Root/Bodies/Body1' 'Root/Bodies/Body1' 'the body''s row highlights it'
 Hover-Row 'Browser Root/Component1:1' 'Root/Component1:1' 'the component''s row highlights its body'
+# Hover-Sketch "<path>" "<uid>" "description": the pointer over a sketch's
+# row draws the sketch, shown or hidden (mitcad#4947): its rectangle's 4
+# curves, as one hover place, gone with the pointer.
+function Hover-Sketch([string]$Row, [string]$Uid, [string]$Description) {
+  Ui-BrowserReveal "Browser $Row"
+  Ui-Mark
+  Ui-Step "point at $Row" {
+    $at = Ui-LoggedAt "Browser $Row"
+    [UiInput]::Move($script:UiWindow, $at[0], $at[1], 0x04)
+  }
+  Ui-ExpectNew "Browser hover sketch: $Row (4 curves, " $Description
+  Ui-ExpectNew "Notice hover highlighted: browser: sketch $Uid (1 drawn)" 'drawn in the view'
+  for ($i = 0; $i -lt 30; $i++) {
+    $lines = @(Ui-LogLines | Select-Object -Skip $script:UiMark)
+    $shown = @(0..($lines.Count - 1) | Where-Object { $lines[$_].StartsWith("Browser hover sketch: $Row ") })
+    if ($shown.Count -gt 0 -and @($lines | Select-Object -Skip ($shown[0] + 1) |
+        Where-Object { $_ -eq 'Browser hover sketch: none' }).Count -gt 0) {
+      Write-Host 'ok   the sketch goes with the pointer'
+      return
+    }
+    Start-Sleep -Milliseconds 200
+  }
+  Ui-Fail "the sketch $Row does not go with the pointer: no 'Browser hover sketch: none' after it"
+}
+if (-not (Ui-PlaceValid 'Browser Root/Sketches/Hidden')) {
+  Ui-Step 'open Sketches'                { Ui-ClickLogged 'Browser arrow Root/Sketches' }
+  Ui-ExpectLog 'Browser Root/Sketches/Hidden at' 'the sketches listed'
+}
+Hover-Sketch 'Root/Sketches/Sketch1' 'F1' 'the shown sketch''s row draws it'
+Hover-Sketch 'Root/Sketches/Hidden' 'F4' 'the hidden sketch''s row draws it too'
 Ui-Sync
 $new = @(Ui-LogLines | Select-Object -Skip $from)
 if ($new | Where-Object { $_ -match '^Browser hover highlight: .*, [1-9][0-9]* faces meshed$' }) { Ui-Fail 'a hover meshed faces' }

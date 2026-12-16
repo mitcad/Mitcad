@@ -114,4 +114,50 @@ private:
   QImage m_previous;
 };
 
+// The rows `rows` of `canvas` (premultiplied ARGB32, as the layer paints)
+// converted to `format` (straight ARGB32, B, G, R, A in memory on
+// little-endian machines, or RGBA8888) and written into `picture` in place
+// (mitcad#2997, mitcad#4675): `picture` is the picture the view draws, of
+// the canvas's size and in `format`, and `wrapped` the memory the view's
+// texture reads (the picture's own pixels, which the layer gave OCCT).
+//
+// False, with `picture` untouched, where it cannot take them, so that the
+// layer sends the whole picture instead: no canvas or picture, another size
+// or format, rows not packed, rows outside the picture, a picture whose
+// pixels are shared or are not the memory the view reads (writing them
+// would copy them first, and the view would go on reading the old ones),
+// or a conversion that gave no image. That last one is the case of
+// mitcad#4675: a conversion that cannot allocate its image gives a null
+// one, whose rows are null pointers, and copying from them faulted inside
+// the repaint (an access violation in the C runtime's memory copy).
+inline bool writeRows(const QImage& canvas, const PictureRows& rows, QImage::Format format, QImage& picture,
+                      const uchar* wrapped) {
+  if (canvas.isNull() || canvas.format() != QImage::Format_ARGB32_Premultiplied || picture.isNull() ||
+      picture.size() != canvas.size() || picture.format() != format || picture.depth() != 32 ||
+      picture.bytesPerLine() != static_cast<qsizetype>(picture.width()) * 4 || rows.empty() || rows.top < 0 ||
+      rows.bottom > picture.height() || !picture.isDetached() || wrapped == nullptr ||
+      picture.constBits() != wrapped) {
+    return false;
+  }
+  const QImage band(canvas.constScanLine(rows.top), canvas.width(), rows.count(), canvas.bytesPerLine(),
+                    QImage::Format_ARGB32_Premultiplied);
+  const QImage straight = band.convertToFormat(format);
+  const auto bytes = static_cast<std::size_t>(picture.width()) * 4;
+  if (straight.isNull() || straight.size() != band.size() || straight.format() != format ||
+      static_cast<std::size_t>(straight.bytesPerLine()) < bytes) {
+    return false;
+  }
+  // Not shared and not read-only: bits() copies nothing, so these are the
+  // pixels the view reads.
+  uchar* const pixels = picture.bits();
+  if (pixels != wrapped) {
+    return false;
+  }
+  const auto rowBytes = static_cast<std::size_t>(picture.bytesPerLine());
+  for (int row = 0; row < rows.count(); ++row) {
+    std::memcpy(pixels + static_cast<std::size_t>(rows.top + row) * rowBytes, straight.constScanLine(row), bytes);
+  }
+  return true;
+}
+
 } // namespace mitcad

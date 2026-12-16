@@ -35,6 +35,14 @@ pub struct FaceOp {
     /// a limit, instead of the rows.
     #[serde(default)]
     pub adaptive: Option<Adaptive>,
+    /// The rows along Y instead of X (idea I2: along the long side).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub along_y: bool,
+    /// Every row cut the same way (idea I2): after each the tool lifts to
+    /// the retract height and goes back across the faced area above it,
+    /// coming down again beside the area; else back and forth.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub one_way: bool,
 }
 
 /// The toolpath of a facing operation.
@@ -53,8 +61,11 @@ pub fn face(op: &FaceOp, tool: &Tool) -> Result<Toolpath, CamError> {
             "The stepover must be more than zero and not more than the tool's diameter.",
         ));
     }
-    let (x0, x1) = (op.min[0].min(op.max[0]), op.min[0].max(op.max[0]));
-    let (y0, y1) = (op.min[1].min(op.max[1]), op.min[1].max(op.max[1]));
+    // Along Y: worked out along X with the axes swapped, then swapped back.
+    let swap = |p: [f64; 3]| if op.along_y { [p[1], p[0], p[2]] } else { p };
+    let (ax, ay) = if op.along_y { (1, 0) } else { (0, 1) };
+    let (x0, x1) = (op.min[ax].min(op.max[ax]), op.min[ax].max(op.max[ax]));
+    let (y0, y1) = (op.min[ay].min(op.max[ay]), op.min[ay].max(op.max[ay]));
     if x1 - x0 <= 0.0 || y1 - y0 <= 0.0 {
         return Err(CamError::new("The area to face is empty."));
     }
@@ -82,16 +93,28 @@ pub fn face(op: &FaceOp, tool: &Tool) -> Result<Toolpath, CamError> {
             ys.iter().rev().copied().collect()
         };
         let mut forward = true;
-        let start = [left, rows_here[0]];
-        b.retract_to(start, op.heights.clearance);
+        let start = swap([left, rows_here[0], 0.0]);
+        b.retract_to([start[0], start[1]], op.heights.clearance);
         b.rapid([start[0], start[1], op.heights.approach()]);
         b.line([start[0], start[1], z], op.cutting.plunge_feed);
         for (i, &y) in rows_here.iter().enumerate() {
-            let here = b.at().expect("the tool is placed");
             if i > 0 {
-                b.line([here[0], y, z], op.cutting.feed);
+                if op.one_way {
+                    // Up to the retract height (above all the stock), back
+                    // beside the area at the next row, and down there.
+                    let here = b.at().expect("the tool is placed");
+                    b.rapid([here[0], here[1], op.heights.retract]);
+                    let back = swap([left, y, op.heights.retract]);
+                    b.rapid(back);
+                    b.rapid([back[0], back[1], op.heights.approach()]);
+                    b.line([back[0], back[1], z], op.cutting.plunge_feed);
+                } else {
+                    let here = swap(b.at().expect("the tool is placed"));
+                    b.line(swap([here[0], y, z]), op.cutting.feed);
+                }
             }
-            b.line([if forward { right } else { left }, y, z], op.cutting.feed);
+            let across = if forward || op.one_way { right } else { left };
+            b.line(swap([across, y, z]), op.cutting.feed);
             forward = !forward;
         }
         let end = b.at().expect("the tool is placed");
@@ -129,6 +152,8 @@ mod tests {
             },
             direction: Direction::Climb,
             adaptive: None,
+            along_y: false,
+            one_way: false,
         };
         let p = face(&op, &tool).unwrap();
         let rows: Vec<f64> = p
@@ -146,5 +171,89 @@ mod tests {
             vec![0.0, 0.0, 5.0, 5.0, 10.0, 10.0, 15.0, 15.0, 20.0, 20.0]
         );
         assert!(p.moves.iter().all(|m| m.to()[2] >= 0.0));
+    }
+
+    fn op(along_y: bool, one_way: bool) -> FaceOp {
+        FaceOp {
+            min: [0.0, 0.0],
+            max: [20.0, 100.0],
+            depths: Depths {
+                top: 1.0,
+                bottom: 0.0,
+                step_down: 1.0,
+            },
+            heights: Heights {
+                clearance: 10.0,
+                retract: 3.0,
+                feed: None,
+            },
+            stepover: None,
+            cutting: Cutting {
+                spindle_rpm: 12000.0,
+                feed: 2000.0,
+                plunge_feed: 500.0,
+            },
+            direction: Direction::Climb,
+            adaptive: None,
+            along_y,
+            one_way,
+        }
+    }
+
+    #[test]
+    fn rows_along_y_run_the_long_side_of_a_tall_area() {
+        let tool = Tool::flat_end_mill(1, 10.0);
+        let p = face(&op(true, false), &tool).unwrap();
+        // Rows from -6 to 106 along Y, stepped across X (0 .. 20).
+        let ends: Vec<f64> = p
+            .moves
+            .iter()
+            .filter_map(|m| match m {
+                Move::Line { to, .. } if to[2] == 0.0 => Some(to[1]),
+                _ => None,
+            })
+            .collect();
+        assert!(ends.iter().all(|y| *y == 106.0 || *y == -6.0), "{ends:?}");
+        let cuts = p
+            .moves
+            .iter()
+            .filter(|m| matches!(m, Move::Line { .. }))
+            .count();
+        // Along X the same area takes 17 rows; along Y five.
+        assert!(cuts < 12, "{cuts}");
+    }
+
+    #[test]
+    fn one_way_cuts_every_row_the_same_way_and_goes_back_above_the_retract() {
+        let tool = Tool::flat_end_mill(1, 10.0);
+        let mut area = op(false, true);
+        area.max = [100.0, 20.0];
+        let p = face(&area, &tool).unwrap();
+        // Every cut along a row goes towards +X.
+        let mut last = [0.0f64; 3];
+        for m in &p.moves {
+            let to = m.to();
+            if let Move::Line { .. } = m
+                && to[2] == 0.0
+                && last[2] == 0.0
+                && (to[1] - last[1]).abs() < 1e-9
+            {
+                assert!(to[0] > last[0], "{last:?} -> {to:?}");
+            }
+            last = to;
+        }
+        // The way back is at the retract height or higher, never at the cut.
+        for w in p.moves.windows(2) {
+            if let (_, Move::Rapid { to, .. }) = (&w[0], &w[1])
+                && to[0] == -6.0
+            {
+                assert!(to[2] >= 0.0, "{to:?}");
+            }
+        }
+        assert!(
+            p.moves
+                .iter()
+                .any(|m| matches!(m, Move::Rapid { to, .. } if to[2] == 3.0))
+        );
     }
 }

@@ -348,6 +348,8 @@ impl Drawn {
             Self::Centerline { .. } | Self::AxisCenterline { .. } => {
                 matches!(point, PickPoint::Start | PickPoint::End)
             }
+            // A line drawn in the view by either end (mitcad#5003).
+            Self::ViewLine { .. } => matches!(point, PickPoint::Start | PickPoint::End),
             _ => false,
         }
     }
@@ -355,9 +357,24 @@ impl Drawn {
 
 /// Whether a pick is the outer end of a center mark's line or an end of a
 /// centreline the view draws (mitcad#4289, [`Drawn::takes_end`]): a point
-/// a linear or an ordinate dimension measures from.
+/// a linear or an ordinate dimension measures from. An end of a line drawn
+/// in the view is not (mitcad#5003, [`is_view_line_end`]).
 pub fn is_center_end(pick: &ViewPick) -> bool {
-    matches!((pick.drawn, pick.point), (Some(drawn), Some(point)) if drawn.takes_end(point))
+    !matches!(pick.drawn, Some(Drawn::ViewLine { .. }))
+        && matches!((pick.drawn, pick.point), (Some(drawn), Some(point)) if drawn.takes_end(point))
+}
+
+/// Whether a pick is an end of a line drawn in its view (mitcad#5003,
+/// [`Drawn::ViewLine`] with `point` `start` or `end`): a point a linear or
+/// an ordinate dimension measures from.
+pub fn is_view_line_end(pick: &ViewPick) -> bool {
+    matches!(
+        (pick.drawn, pick.point),
+        (
+            Some(Drawn::ViewLine { .. }),
+            Some(PickPoint::Start | PickPoint::End)
+        )
+    )
 }
 
 /// Which line of a centre mark, from the circle's centre: toward the
@@ -513,6 +530,15 @@ pub struct ViewPick {
     /// longer cross so.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crossing: Option<Box<EdgeCrossing>>,
+    /// A point on a centre line (mitcad#5003): the pick names the line
+    /// whole (a round face seen from the side, by its axis; a centre mark's
+    /// line or a centreline, by `drawn`) and this is how far along it the
+    /// point lies from the line's start as the view sees it, view mm
+    /// (the model's), negative before it. Found again on every draw from
+    /// the line, so it follows the model. Only what a line or an arc drawn
+    /// in a view refers to takes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub along: Option<f64>,
 }
 
 /// The second edge of a pick where two edges a view draws cross
@@ -608,8 +634,48 @@ impl ViewPick {
                  end"
                 .to_owned()
             }
+            Drawn::ViewLine { .. } => {
+                "a line drawn in the view is picked whole or by its start or its end".to_owned()
+            }
             _ => "a center line or a center pattern's circle is picked whole: no point".to_owned(),
         })
+    }
+
+    /// Whether a point along a centre line (mitcad#5003, [`ViewPick::along`])
+    /// is one: a finite distance on a round face picked whole (its axis) or
+    /// on a centre mark's line or a centreline, nothing more (Ok for any
+    /// other pick).
+    pub fn check_along(&self) -> Result<(), String> {
+        let Some(along) = self.along else {
+            return Ok(());
+        };
+        if !along.is_finite() {
+            return Err("a point along a center line needs its distance along it".to_owned());
+        }
+        let line = match self.drawn {
+            None => self.face.is_some() && self.edge.is_none(),
+            Some(
+                Drawn::CenterMark { .. } | Drawn::Centerline { .. } | Drawn::PatternLine { .. },
+            ) => true,
+            Some(_) => false,
+        };
+        if !line
+            || self.point.is_some()
+            || self.on_face.is_some()
+            || self.on_cut.is_some()
+            || self.side.is_some()
+            || self.outline.is_some()
+            || self.extreme.is_some()
+            || self.bend.is_some()
+            || self.crossing.is_some()
+        {
+            return Err(
+                "a point along a center line is picked by the line alone: a round face's axis, a \
+                 center mark's line or a centerline"
+                    .to_owned(),
+            );
+        }
+        Ok(())
     }
 
     /// Whether a pick where two edges cross (mitcad#4626) is one: its first
@@ -708,10 +774,15 @@ impl ViewPick {
                     .to_owned(),
             );
         }
+        // A point along a centre line (mitcad#5003).
+        if self.along.is_some() {
+            return self.check_along();
+        }
         // An edge extension's line or a line drawn in the view
-        // (mitcad#4500): picked whole, by its edge or face alone.
+        // (mitcad#4500): picked whole, by its edge or face alone; a line
+        // drawn in the view by an end too (mitcad#5003).
         if self.drawn_sheet_line()
-            && (self.point.is_some()
+            && ((self.point.is_some() && !is_view_line_end(self))
                 || self.on_face.is_some()
                 || self.on_cut.is_some()
                 || self.side.is_some()
@@ -1850,11 +1921,39 @@ impl ViewAnnotation {
             return Err("only an angle dimension measures another corner of its lines".to_owned());
         }
         // A line drawn in the view or an edge extension's line as a
-        // reference (mitcad#4500): what an angle measures from.
-        if kind != AnnotationType::Angle && self.picks.iter().any(|p| p.drawn_sheet_line()) {
-            return Err(
+        // reference (mitcad#4500): what an angle measures from; a line
+        // drawn in the view also what a linear dimension measures from or
+        // to, and its ends points a linear or an ordinate dimension
+        // measures from (mitcad#5003).
+        let sheet_line_taken = |p: &ViewPick| match p.drawn {
+            Some(Drawn::ViewLine { .. }) if is_view_line_end(p) => {
+                matches!(kind, AnnotationType::Linear | AnnotationType::Ordinate)
+            }
+            Some(Drawn::ViewLine { .. }) => {
+                matches!(kind, AnnotationType::Angle | AnnotationType::Linear)
+            }
+            _ => kind == AnnotationType::Angle || !p.drawn_sheet_line(),
+        };
+        if let Some(p) = self.picks.iter().find(|p| !sheet_line_taken(p)) {
+            return Err(if is_view_line_end(p) {
+                "the end of a line drawn in the view is a point a linear or an ordinate \
+                 dimension measures from"
+                    .to_owned()
+            } else if matches!(p.drawn, Some(Drawn::ViewLine { .. })) {
+                "a line drawn in the view is a reference of an angle or a linear dimension only"
+                    .to_owned()
+            } else {
                 "a line drawn in the view or an edge extension's line is a reference of an \
                  angle dimension only"
+                    .to_owned()
+            });
+        }
+        // A point along a centre line (mitcad#5003) is what a line or an
+        // arc drawn in the view refers to, not an annotation's pick.
+        if self.picks.iter().any(|p| p.along.is_some()) {
+            return Err(
+                "a point along a center line is what a line drawn in the view refers to, not a \
+                 pick of an annotation"
                     .to_owned(),
             );
         }

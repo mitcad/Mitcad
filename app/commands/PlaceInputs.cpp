@@ -1138,6 +1138,8 @@ QVector<InputDef> placeInputs(const PlacePanel& panel) {
                            logPlace(state, panel, context);
                          }
                        })
+                       .withTooltip(QObject::tr("The edge or line Distance 1 is measured from; the nearest straight "
+                                                "edge until you pick one"))
                        .withVisible(onFace);
   first.itemsText = referenceText;
   // The references in the same colours whatever comes before them (Check
@@ -1152,6 +1154,8 @@ QVector<InputDef> placeInputs(const PlacePanel& panel) {
                             logPlace(state, panel, context);
                           }
                         })
+                        .withTooltip(QObject::tr("The edge or line Distance 2 is measured from; the nearest straight "
+                                                 "edge until you pick one"))
                         .withVisible(onFace);
   second.itemsText = referenceText;
   second.color = kReference2Color;
@@ -1186,6 +1190,8 @@ QVector<InputDef> placeInputs(const PlacePanel& panel) {
             }
           })
           .withItemsText(fixedText)
+          .withTooltip(QObject::tr("Where it goes: a shaft's or hole's round edge or side, an axis, a point, or a "
+                                   "face or plane"))
           .withVisible(offered),
       // A point's plane (mitcad#656), the guess shown and re-picked at will.
       selectionInput(kOnPlane, QObject::tr("Plane"), SelectKind::Plane | SelectKind::Face, 0, 1)
@@ -1206,6 +1212,8 @@ QVector<InputDef> placeInputs(const PlacePanel& panel) {
             logPlace(state, panel, context);
           })
           .withItemsText(fixedText)
+          .withTooltip(QObject::tr("The plane or flat face the feature lies on at the point; first the origin "
+                                   "plane facing you"))
           .withVisible([panel](const CommandState& state) {
             return placeForm(state, panel) == PlaceForm::Point && !state.object(kPlane).isEmpty();
           }),
@@ -1215,12 +1223,14 @@ QVector<InputDef> placeInputs(const PlacePanel& panel) {
           .withManipulator(dimension(0))
           .withOnChange(pointMoved)
           .withBesidePrevious()
+          .withTooltip(QObject::tr("How far the point lies from Reference 1"))
           .withVisible(onFace),
       second,
       valueInput(kOffset2, QObject::tr("Distance 2"), ValueKind::Length, QStringLiteral("0 mm"))
           .withManipulator(dimension(1))
           .withOnChange(pointMoved)
           .withBesidePrevious()
+          .withTooltip(QObject::tr("How far the point lies from Reference 2"))
           .withVisible(onFace),
   };
   if (panel.along || panel.turns) {
@@ -1254,6 +1264,7 @@ QVector<InputDef> placeInputs(const PlacePanel& panel) {
               return m;
             })
             .withHandleWhenHidden()
+            .withTooltip(QObject::tr("Moves the feature along its axis from where it is placed"))
             .withVisible(alongShown),
         flipInput(kFlip, QObject::tr("Flip")).withBesidePrevious().withVisible(alongShown),
     };
@@ -1273,6 +1284,8 @@ QVector<InputDef> placeInputs(const PlacePanel& panel) {
                            state.setObject(kNoAlignSide, QJsonObject());
                            state.setObject(kNoAlign, QJsonObject());
                          })
+                         .withTooltip(QObject::tr("The edge, line or flat face Angle is measured from; empty on a "
+                                                  "face: Reference 1"))
                          .withVisible(alignShown);
     // Empty on a face it is Reference 1 (mitcad#656: never a hidden axis),
     // and its button says so in Reference 1's colour; an origin plane's
@@ -1313,6 +1326,7 @@ QVector<InputDef> placeInputs(const PlacePanel& panel) {
               return m;
             })
             .withHandleWhenHidden()
+            .withTooltip(QObject::tr("Turns the feature about its axis, from the line Align to gives"))
             .withVisible(angleShown),
         align,
     };
@@ -1320,6 +1334,7 @@ QVector<InputDef> placeInputs(const PlacePanel& panel) {
   if (panel.clearance) {
     InputDef clearance =
         valueInput(kClearance, QObject::tr("Bore Clearance"), ValueKind::Length, QStringLiteral("0 mm"))
+            .withTooltip(QObject::tr("Added to the shaft's diameter for the bore on the shaft"))
             .withVisible([panel](const CommandState& state) { return onShaft(state, panel); });
     if (!panel.printedFit.isEmpty()) {
       clearance.withPrintedFit(panel.printedFit);

@@ -16,15 +16,22 @@
 // the patch the corner of the two blends fails (LProp_NotDefined) and the
 // rounding has no result.
 //
+// The corner is the rolling ball's, as the reported design's stored body
+// has it (mitcad#4932): the side chain's ball rolls on past O on P and on
+// the notch's wall until its contact with P reaches the mitre (at M); the
+// notch chain's torus runs on past its section through O until it meets
+// that rolling (from the wall's end to Qt on its contact with C); the
+// rolling, cut by the torus and by C, closes the corner.
+//
 // Checks, each size, one notch corner and both, the edges given each way
 // round: valid and closed; at each corner one face on the ball's sphere,
 // as large as the side chain's piece over Y when the side is rounded
 // alone (the sphere covers the whole of Y's top), Y's faces ending at the
-// ball's equator; the mitre's end (the patch's corner on it) at the point
-// of the mitre nearest the middle of the ball's contacts with P and C; the
-// patch tangent to the notch chain's torus along their edge and to the
-// sphere where the sphere meets the torus; the same change of volume both
-// ways round.
+// ball's equator; the mitre's end (the patch's corner on it) at M, the
+// point where the rolling's contact with P reaches the mitre; the torus's
+// end on C at Qt, where its contact with C leaves the rolling; the patch on
+// the rolling (r from the curve of its centres) and tangent to the sphere
+// along their edge; the same change of volume both ways round.
 
 #include <algorithm>
 #include <cmath>
@@ -38,6 +45,7 @@
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepClass_FaceClassifier.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
@@ -60,6 +68,7 @@
 #include <gp_Ax2.hxx>
 #include <gp_Cylinder.hxx>
 #include <gp_Pnt.hxx>
+#include <gp_Pnt2d.hxx>
 #include <gp_Vec.hxx>
 
 #include "port_test.hpp"
@@ -230,26 +239,84 @@ double top_of_cylinder(const TopoDS_Shape& shape, double x, double y, double r) 
   return top;
 }
 
-// The point of the mitre (the plane y + z = 20 - c against the cone) on
-// the side sign of the notch nearest to p.
-gp_Pnt mitre_nearest(const Size& s, double sign, const gp_Pnt& p) {
-  const double zf = 10. - s.c;
-  const auto   at = [&](double z) {
-    const double y   = 20. - s.c - z;
-    const double rho = s.rn + z - zf;
-    return gp_Pnt(30. + sign * std::sqrt(std::max(0., rho * rho - (10. - y) * (10. - y))), y, z);
-  };
-  double lo = zf, hi = 10.;
-  for (int i = 0; i < 200; ++i) {
-    const double a = lo + (hi - lo) / 3., b = hi - (hi - lo) / 3.;
-    if (at(a).Distance(p) < at(b).Distance(p)) {
-      hi = b;
-    } else {
-      lo = a;
-    }
+// The rolling on the side sign of the notch: the ball of r touching P
+// (y + z = 20 - c) and the notch's wall (radius rn about x = 30, y = 10),
+// its centre at the angle psi below the side's line seen from the notch's
+// axis, from O's (psi_o) to the notch's bottom (pi / 2).
+struct Rolling {
+  Size   s;
+  double sign;
+  double rho;   // the centres' distance from the notch's axis
+  double psi_o; // O's angle
+
+  Rolling(const Size& size, double side)
+      : s(size), sign(side), rho(size.rn + size.r), psi_o(std::asin(size.r / (size.rn + size.r))) {}
+
+  gp_Pnt centre(double psi) const {
+    const double y = 10. - rho * std::sin(psi);
+    return gp_Pnt(30. + sign * rho * std::cos(psi), y, 20. - s.c - s.r * std::sqrt(2.) - y);
   }
-  return at(0.5 * (lo + hi));
-}
+
+  // The contact with P.
+  gp_Pnt on_plane(double psi) const {
+    return centre(psi).Translated(gp_Vec(0., 1., 1.) * (s.r / std::sqrt(2.)));
+  }
+
+  // The distance from p to the centres' curve, less r.
+  double off(const gp_Pnt& p) const {
+    const int n    = 400;
+    double    best = 1e9, at = psi_o;
+    for (int i = 0; i <= n; ++i) {
+      const double psi = psi_o + (0.5 * test::kPi - psi_o) * i / n;
+      const double d   = p.Distance(centre(psi));
+      if (d < best) {
+        best = d;
+        at   = psi;
+      }
+    }
+    const double step = (0.5 * test::kPi - psi_o) / n;
+    double       lo = std::max(psi_o, at - step), hi = std::min(0.5 * test::kPi, at + step);
+    for (int i = 0; i < 100; ++i) {
+      const double a = lo + (hi - lo) / 3., b = hi - (hi - lo) / 3.;
+      if (p.Distance(centre(a)) < p.Distance(centre(b))) {
+        hi = b;
+      } else {
+        lo = a;
+      }
+    }
+    return std::min(best, p.Distance(centre(0.5 * (lo + hi)))) - s.r;
+  }
+
+  // M: where the contact with P reaches the cone (the mitre).
+  gp_Pnt mitre_end() const {
+    const auto beyond = [&](double psi) {
+      const gp_Pnt p = on_plane(psi);
+      return std::hypot(p.X() - 30., p.Y() - 10.) - (s.rn + p.Z() - (10. - s.c));
+    };
+    double lo = psi_o, hi = 0.5 * test::kPi;
+    for (int i = 0; i < 200; ++i) {
+      const double m = 0.5 * (lo + hi);
+      (beyond(m) > 0. ? lo : hi) = m;
+    }
+    return on_plane(0.5 * (lo + hi));
+  }
+
+  // Qt: where the notch chain's contact with the cone, run on past its
+  // section through O, leaves the rolling.
+  gp_Pnt torus_end() const {
+    const double zo  = 10. - s.c + s.r * (1. - std::sqrt(2.));
+    const double rq  = rho - s.r / std::sqrt(2.);
+    const auto   at  = [&](double psi) {
+      return gp_Pnt(30. + sign * rq * std::cos(psi), 10. - rq * std::sin(psi), zo + s.r / std::sqrt(2.));
+    };
+    double lo = psi_o - 1., hi = psi_o;
+    for (int i = 0; i < 200; ++i) {
+      const double m = 0.5 * (lo + hi);
+      (off(at(m)) < 0. ? hi : lo) = m;
+    }
+    return at(0.5 * (lo + hi));
+  }
+};
 
 bool has_vertex_at(const TopoDS_Shape& shape, const gp_Pnt& p, double tol) {
   for (TopExp_Explorer v(shape, TopAbs_VERTEX); v.More(); v.Next()) {
@@ -283,19 +350,15 @@ bool on_ball(const TopoDS_Face& f, const gp_Pnt& centre, double radius) {
          && std::abs(s.Value(u0, v0).Distance(centre) - radius) <= 1e-4;
 }
 
-// The patch's tangency to the stripes it closes: its edges with the face
-// on the sphere and with the notch chain's torus whose section through the
-// ball's centre it meets, and the angles (degrees) between the two faces'
-// normals at tenths along them: along the torus the largest, along the
-// sphere the smaller of the two at its ends (the patch lets go of the
-// tangency towards the chamfer's faces, which meet at the mitre's angle,
-// as the stored patch of the reported design does; it is tangent to the
-// sphere where the sphere meets the torus).
+// The patch's edges with the face on the sphere and with the notch chain's
+// torus, and the largest angle (degrees) between the two faces' normals at
+// tenths along those with the sphere: the rolling goes on from the ball,
+// tangent to it all along (the torus meets the rolling at an angle, save
+// at the notch's wall).
 struct Tangency {
   int    ball_edges  = 0;
-  double ball_end    = 0.;
+  double ball        = 0.;
   int    torus_edges = 0;
-  double torus       = 0.;
 };
 
 void patch_tangency(const TopoDS_Shape& shape, const gp_Pnt& centre, double radius, Tangency& t) {
@@ -318,25 +381,64 @@ void patch_tangency(const TopoDS_Shape& shape, const gp_Pnt& centre, double radi
     if (!is_patch(b) || !(on_ball(a, centre, radius) || is_torus(a))) {
       continue;
     }
+    // (At this corner: the edge with the sphere on the ball, the one with
+    // the torus from the ball's contact with the notch's wall.)
     const BRepAdaptor_Curve c(TopoDS::Edge(map.FindKey(i)));
     const gp_Pnt            m = c.Value(0.5 * (c.FirstParameter() + c.LastParameter()));
-    if (std::abs(m.Distance(centre) - radius) > 1e-4) {
+    const double            e = std::min(std::abs(c.Value(c.FirstParameter()).Distance(centre) - radius),
+                              std::abs(c.Value(c.LastParameter()).Distance(centre) - radius));
+    if (is_torus(a) ? (e > 1e-4 || m.Distance(centre) > 2. * radius) : std::abs(m.Distance(centre) - radius) > 1e-4) {
       continue;
-    }
-    std::vector<double> angles;
-    for (int k = 1; k < 10; ++k) {
-      const gp_Pnt p     = c.Value(c.FirstParameter() + (c.LastParameter() - c.FirstParameter()) * k / 10.);
-      const double cosab = std::abs(normal_near(a, p).Dot(normal_near(b, p)));
-      angles.push_back(std::acos(std::min(1., cosab)) * 180. / test::kPi);
     }
     if (is_torus(a)) {
       ++t.torus_edges;
-      t.torus = std::max(t.torus, *std::max_element(angles.begin(), angles.end()));
-    } else {
-      ++t.ball_edges;
-      t.ball_end = std::max(t.ball_end, std::min(angles.front(), angles.back()));
+      continue;
+    }
+    ++t.ball_edges;
+    for (int k = 1; k < 10; ++k) {
+      const gp_Pnt p     = c.Value(c.FirstParameter() + (c.LastParameter() - c.FirstParameter()) * k / 10.);
+      const double cosab = std::abs(normal_near(a, p).Dot(normal_near(b, p)));
+      t.ball             = std::max(t.ball, std::acos(std::min(1., cosab)) * 180. / test::kPi);
     }
   }
+}
+
+// The corner's patch (the face not on the sphere with a vertex at M): the
+// largest distance of its points from the rolling (an 8 x 8 grid of its
+// parameters, the points inside it, and tenths along its edges); the
+// number of such faces.
+double patch_off_rolling(const TopoDS_Shape& shape, const gp_Pnt& centre, const Rolling& rolling, int& count) {
+  const gp_Pnt m     = rolling.mitre_end();
+  double       worst = 0.;
+  count              = 0;
+  for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next()) {
+    const TopoDS_Face face = TopoDS::Face(f.Current());
+    if (BRepAdaptor_Surface(face).GetType() != GeomAbs_BSplineSurface || on_ball(face, centre, rolling.s.r)
+        || !has_vertex_at(face, m, 1e-4)) {
+      continue;
+    }
+    ++count;
+    double u0 = 0., u1 = 0., v0 = 0., v1 = 0.;
+    BRepTools::UVBounds(face, u0, u1, v0, v1);
+    const BRepAdaptor_Surface s(face);
+    for (int i = 0; i <= 8; ++i) {
+      for (int j = 0; j <= 8; ++j) {
+        const gp_Pnt2d          uv(u0 + (u1 - u0) * i / 8., v0 + (v1 - v0) * j / 8.);
+        BRepClass_FaceClassifier inside(face, uv, 1e-7);
+        if (inside.State() == TopAbs_IN) {
+          worst = std::max(worst, std::abs(rolling.off(s.Value(uv.X(), uv.Y()))));
+        }
+      }
+    }
+    for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+      const BRepAdaptor_Curve c(TopoDS::Edge(e.Current()));
+      for (int k = 0; k <= 10; ++k) {
+        const gp_Pnt p = c.Value(c.FirstParameter() + (c.LastParameter() - c.FirstParameter()) * k / 10.);
+        worst          = std::max(worst, std::abs(rolling.off(p)));
+      }
+    }
+  }
+  return worst;
 }
 
 void test_two_roundings_meeting_on_one_ball() {
@@ -400,28 +502,35 @@ void test_two_roundings_meeting_on_one_ball() {
           const double y_top = top_of_cylinder(result, o.X(), o.Y(), s.r);
           std::printf("  the corner's cylinder up to z %.6f, the ball's centre at %.6f\n", y_top, zo);
           CHECK(std::abs(y_top - zo) <= 1e-5);
-          // The mitre's end: its point nearest the middle of the ball's
-          // contacts with P and C.
-          const gp_Vec rho = gp_Vec(o.X() - 30., o.Y() - 10., 0.).Normalized();
-          const gp_Pnt qp  = o.Translated(gp_Vec(0., 1., 1.) * (s.r / std::sqrt(2.)));
-          const gp_Pnt qc  = o.Translated((gp_Vec(0., 0., 1.) - rho) * (s.r / std::sqrt(2.)));
-          const gp_Pnt m   = mitre_nearest(s, sign, gp_Pnt((qp.XYZ() + qc.XYZ()) / 2.));
-          std::printf("  the mitre's end expected at (%.5f %.5f %.5f)\n", m.X(), m.Y(), m.Z());
+          // The mitre's end: where the rolling's contact with P reaches
+          // it; the torus's end on C: where its contact leaves the rolling.
+          const Rolling rolling(s, sign);
+          const gp_Pnt  m  = rolling.mitre_end();
+          const gp_Pnt  qt = rolling.torus_end();
+          std::printf("  the mitre's end expected at (%.5f %.5f %.5f), the torus's at (%.5f %.5f %.5f)\n",
+                      m.X(),
+                      m.Y(),
+                      m.Z(),
+                      qt.X(),
+                      qt.Y(),
+                      qt.Z());
           CHECK(has_vertex_at(result, m, 1e-4));
-          // The patch tangent to the torus and, where it meets the torus,
-          // to the sphere.
+          CHECK(has_vertex_at(result, qt, 1e-4));
+          // The patch on the rolling, tangent to the sphere.
+          int          n_patch = 0;
+          const double off     = patch_off_rolling(result, o, rolling, n_patch);
+          std::printf("  %d patch(es) at the corner, within %.6f of the rolling\n", n_patch, off);
+          CHECK(n_patch == 1);
+          CHECK(off <= 2e-4);
           patch_tangency(result, o, s.r, tangency);
         }
-        std::printf("  the patch: %d edge(s) with the ball, normals within %.4f degrees at their torus end; "
-                    "%d with the torus, within %.4f degrees\n",
+        std::printf("  the patch: %d edge(s) with the ball, normals within %.4f degrees; %d with the torus\n",
                     tangency.ball_edges,
-                    tangency.ball_end,
-                    tangency.torus_edges,
-                    tangency.torus);
+                    tangency.ball,
+                    tangency.torus_edges);
         CHECK(tangency.ball_edges == static_cast<int>(signs.size()));
         CHECK(tangency.torus_edges == static_cast<int>(signs.size()));
-        CHECK(tangency.ball_end <= 0.5);
-        CHECK(tangency.torus <= 0.5);
+        CHECK(tangency.ball <= 0.5);
       }
     }
   }

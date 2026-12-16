@@ -396,18 +396,100 @@ impl<'de> Deserialize<'de> for ScaleChoice {
         match scale {
             Some(s) if s.is_finite() && s > 0.0 => Ok(Self::Fixed(s)),
             _ => Err(D::Error::custom(format!(
-                "a scale is \"fit\", \"1:2\", \"2:1\" or a positive number, not {value}"
+                "a scale is \"fit\", \"1:2\", \"2:1\", an architectural scale such as 3/4\" = 1' \
+                 or a positive number, not {value}"
             ))),
         }
     }
 }
 
-/// `"1:2"` as 0.5, `"2:1"` as 2.
+/// `"1:2"` as 0.5, `"2:1"` as 2; an architectural scale (mitcad#5022,
+/// [`parse_architectural_scale`]) as its ratio, `3/4" = 1'` as 1/16.
 pub fn parse_scale(text: &str) -> Option<f64> {
-    let (a, b) = text.split_once(':')?;
+    let Some((a, b)) = text.split_once(':') else {
+        return parse_architectural_scale(text).map(|(scale, _)| scale);
+    };
     let a: f64 = a.trim().parse().ok()?;
     let b: f64 = b.trim().parse().ok()?;
     (a > 0.0 && b > 0.0).then_some(a / b)
+}
+
+/// The architectural scales a drawing on an inch or foot sheet offers
+/// after ISO 5455's ratios (mitcad#5022), largest first, as the drawing
+/// writes them.
+pub const ARCHITECTURAL_SCALES: [&str; 11] = [
+    "3\" = 1'-0\"",
+    "1 1/2\" = 1'-0\"",
+    "1\" = 1'-0\"",
+    "3/4\" = 1'-0\"",
+    "1/2\" = 1'-0\"",
+    "3/8\" = 1'-0\"",
+    "1/4\" = 1'-0\"",
+    "3/16\" = 1'-0\"",
+    "1/8\" = 1'-0\"",
+    "3/32\" = 1'-0\"",
+    "1/16\" = 1'-0\"",
+];
+
+/// An architectural scale (mitcad#5022): `a" = b'`, `a` inches on the
+/// sheet for `b` feet of the model (`3/4" = 1'`, `1 1/2" = 1'-0"`,
+/// `5/8" = 1'`, `1" = 10'`). `a` is a whole number, a decimal, a fraction
+/// or a mixed number (`1 1/2`, `1-1/2`), `b` a positive number, an inch
+/// mark of nothing after its feet allowed (`1'-0"`, `1' 0"`). Its scale,
+/// `a / 12 b`, and its text as the drawing writes it, `5/8" = 1'-0"`
+/// (`a` in lowest terms where it is a whole count of 1/64 inch); None for
+/// anything else.
+pub fn parse_architectural_scale(text: &str) -> Option<(f64, String)> {
+    let (paper, model) = text.split_once('=')?;
+    let paper = paper.trim().strip_suffix('"')?;
+    let model = model.trim();
+    let model = ["-0\"", " 0\"", "0\""]
+        .into_iter()
+        .find_map(|nothing| {
+            model
+                .strip_suffix(nothing)
+                .filter(|feet| feet.trim_end().ends_with('\''))
+        })
+        .unwrap_or(model);
+    let feet: f64 = model.trim_end().strip_suffix('\'')?.trim().parse().ok()?;
+    let inches = mixed_number(paper)?;
+    if !(inches.is_finite() && feet.is_finite() && inches > 0.0 && feet > 0.0) {
+        return None;
+    }
+    let scale = inches / (12.0 * feet);
+    if !(scale.is_finite() && scale > 0.0) {
+        return None;
+    }
+    let steps = inches * f64::from(crate::DEFAULT_FRACTION_PRECISION);
+    let paper_text = if (steps - steps.round()).abs() < 1e-9 {
+        crate::fractional_length_text(
+            inches * 25.4,
+            crate::LengthDisplay::FractionalInches,
+            crate::DEFAULT_FRACTION_PRECISION,
+        )?
+    } else {
+        format!("{}\"", trim_number(inches, 6))
+    };
+    let model_text = trim_number(feet, 6);
+    Some((scale, format!("{paper_text} = {model_text}'-0\"")))
+}
+
+/// A positive number written as a whole number, a decimal, a fraction or
+/// a mixed number (`1 1/2`, `1-1/2`).
+fn mixed_number(text: &str) -> Option<f64> {
+    let text = text.trim();
+    let Some((left, denominator)) = text.split_once('/') else {
+        return text.parse().ok();
+    };
+    let denominator: f64 = denominator.trim().parse().ok()?;
+    let left = left.trim();
+    let (whole, numerator) = match left.rsplit_once([' ', '-']) {
+        Some((whole, numerator)) => (whole.trim().parse::<f64>().ok()?, numerator),
+        None => (0.0, left),
+    };
+    let numerator: f64 = numerator.trim().parse().ok()?;
+    (denominator > 0.0 && whole >= 0.0 && numerator >= 0.0)
+        .then_some(whole + numerator / denominator)
 }
 
 /// `1:2` for 0.5, `2:1` for 2, `1:2.5` for 0.4.
@@ -507,6 +589,14 @@ pub struct Units {
     /// The drawing's decimal separator (mitcad#4118): its numbers written
     /// with a point or a comma.
     pub separator: DecimalSeparator,
+    /// The drawing's Length Display on an inch or foot sheet (mitcad#5022):
+    /// its lengths as decimals of the unit, fractional inches (`122 1/2"`)
+    /// or feet and fractional inches (`10' 2 1/2"`); decimals on every
+    /// other sheet.
+    pub display: crate::LengthDisplay,
+    /// The drawing's Fraction Precision (mitcad#5022): the denominator its
+    /// fractions are rounded to, 2 to 64.
+    pub fraction: u8,
 }
 
 impl Units {
@@ -515,6 +605,8 @@ impl Units {
         mm: 1.0,
         standard: Standard::Iso,
         separator: DecimalSeparator::Point,
+        display: crate::LengthDisplay::Decimal,
+        fraction: crate::DEFAULT_FRACTION_PRECISION,
     };
 
     pub fn of(unit: crate::expr::LengthUnit) -> Self {
@@ -523,6 +615,8 @@ impl Units {
             mm: unit.millimetres(),
             standard: Standard::Iso,
             separator: DecimalSeparator::Point,
+            display: crate::LengthDisplay::Decimal,
+            fraction: crate::DEFAULT_FRACTION_PRECISION,
         }
     }
 
@@ -532,13 +626,27 @@ impl Units {
     }
 
     /// The same unit as a drawing writes its numbers: under its standard
-    /// (mitcad#2047) and with its decimal separator (mitcad#4118).
+    /// (mitcad#2047), with its decimal separator (mitcad#4118), and on an
+    /// inch or foot sheet in its Length Display at its Fraction Precision
+    /// (mitcad#5022; a metric sheet stays decimal).
     pub fn for_drawing(self, defaults: &def::DrawingDefaults) -> Self {
         Self {
             standard: defaults.standard,
             separator: defaults.decimal_separator,
+            display: if self.imperial() {
+                defaults.length_display
+            } else {
+                crate::LengthDisplay::Decimal
+            },
+            fraction: defaults.fraction_precision(),
             ..self
         }
+    }
+
+    /// Whether it is inches or feet, the units a drawing's Length Display
+    /// applies to (mitcad#5022).
+    pub fn imperial(&self) -> bool {
+        self.symbol == "in" || self.symbol == "ft"
     }
 
     /// A number with at most `decimals` decimals, without trailing zeros,
@@ -562,8 +670,12 @@ impl Units {
 
     /// A length (mm) in this unit as the drawing writes it: at most two
     /// decimals in millimetres, three in larger units, without trailing
-    /// zeros; with the drawing's decimal separator (mitcad#4118).
+    /// zeros; with the drawing's decimal separator (mitcad#4118). In its
+    /// fractional display as fractions (mitcad#5022): `1 5/8"`.
     pub fn length(&self, mm: f64) -> String {
+        if let Some(text) = crate::fractional_length_text(mm, self.display, self.fraction) {
+            return text;
+        }
         let decimals = if self.mm < 5.0 { 2 } else { 3 };
         let text = trim_number(mm / self.mm, decimals);
         let text = if self.no_leading_zero() {

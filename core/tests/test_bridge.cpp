@@ -507,7 +507,7 @@ void test_preview_and_profile_handles() {
 void test_rejected_commands() {
   auto document = mitcad::new_demo_document();
   CHECK(throws_with([&] { document->command(sketch_rectangle("F1", 0, 0, 0, 5)); },
-                    "length must be greater than zero"));
+                    "a dimension's value must be greater than zero"));
   CHECK(throws_with([&] { document->command(extrude("F1", kRectangle, 0, "new_body")); },
                     "extrude distance must not be zero"));
   CHECK(throws_with([&] { document->command(fillet("", 1)); }, "no edges selected"));
@@ -1962,6 +1962,27 @@ void test_segment_crossings() {
   // Within the material, and in the hole.
   CHECK(crossings({1, 1, 1, 1, 1, 9}).empty());
   CHECK(crossings({3, 7, 0, 3, 7, 10}).empty());
+}
+
+// A body meshed for display (as every body in the window is): a face's box
+// is its geometry's, not its mesh's, whose corners lie inside a curve. A
+// cylinder of radius 75.55 meshed coarsely, a probe straight down 0.05 mm
+// inside it at an angle between the mesh's corners still meets its top
+// (the contour side check on a customer's bend, 2026-12-12).
+void test_segment_crossings_of_a_meshed_body() {
+  TopoDS_Shape cylinder = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp::DZ()), 75.55, 7.5).Shape();
+  BRepMesh_IncrementalMesh(cylinder, 0.5, false, 0.5);
+  const mitcad::geometry::Shape body(cylinder);
+  int met = 0;
+  for (int k = 0; k < 360; ++k) {
+    const double a = k * M_PI / 180.0 + 0.0123;
+    const double r = 75.55 - 0.05;
+    std::array<double, 6> segment{r * std::cos(a), r * std::sin(a), 7.55, r * std::cos(a), r * std::sin(a), -1.0};
+    const rust::Vec<double> c =
+        mitcad::bridge::analysis_segment_crossings(body, rust::Slice<const double>(segment.data(), segment.size()));
+    met += !c.empty() && c[1] < 0.0 ? 1 : 0;
+  }
+  CHECK(met == 360);
 }
 
 void set_env(const char* name, const char* value) {
@@ -4178,6 +4199,7 @@ MITCAD_BUNDLED_TEST_ARGS(bridge) {
   test_panic_note();
   test_reader_panic_is_an_error();
   test_segment_crossings();
+  test_segment_crossings_of_a_meshed_body();
   test_out_of_memory_in_an_operation();
   test_memory_guard_in_a_shared_slice();
   test_live_hub();

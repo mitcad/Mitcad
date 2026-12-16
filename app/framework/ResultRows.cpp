@@ -519,6 +519,7 @@ void ResultRows::paintEvent(QPaintEvent* event) {
 }
 
 void ResultRows::set(const Inspection& result) {
+  const bool shown = m_content != nullptr;
   if (m_content != nullptr) {
     // Later: a row's menu may be open (its own event loop) as the answer
     // changes.
@@ -533,6 +534,11 @@ void ResultRows::set(const Inspection& result) {
   m_highlighted.clear(); // with the rows it was on
   if (result.values.empty() && result.groups.empty()) {
     setVisible(false);
+    // The rows gone, for the UI tests (mitcad#5069: Measure's picks cleared
+    // by a click on empty space).
+    if (shown) {
+      qDebug().noquote() << QStringLiteral("Panel %1 result none").arg(m_command);
+    }
     return;
   }
   m_content = new QWidget(this);

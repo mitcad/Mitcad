@@ -1495,15 +1495,18 @@ bool MainWindow::importDrawing(const QString& path, bool interactive, QString* e
   // An SVG drawing (mitcad#473) or a DXF one.
   const bool svg = isSvgDrawing(path);
   const auto report = [this, &path, svg](const QJsonObject& result, const QString& sketch) {
-    const QJsonObject model = queryObject({{QStringLiteral("query"), QStringLiteral("sketch")},
-                                           {QStringLiteral("uid"), sketch}});
+    // The sketch's name from the snapshot the refresh read and its profiles
+    // counted by the command (mitcad#4966): a whole `sketch` query, read
+    // and parsed on this thread for these two, took long after a drawing of
+    // tens of thousands of curves.
+    const DocumentSnapshot::Feature* feature = m_snapshot.feature(sketch);
     qInfo().noquote() << QStringLiteral("Inserted %1 into %2: %3 curves, %4 points, %5 texts, %6 profiles, "
                                         "%7 warnings%8")
-                             .arg(QFileInfo(path).fileName(), model.value(QStringLiteral("name")).toString())
+                             .arg(QFileInfo(path).fileName(), feature != nullptr ? feature->name : sketch)
                              .arg(result.value(QStringLiteral("curves")).toInt())
                              .arg(result.value(QStringLiteral("points")).toInt())
                              .arg(result.value(QStringLiteral("text_count")).toInt())
-                             .arg(model.value(QStringLiteral("regions")).toArray().size())
+                             .arg(result.value(QStringLiteral("region_count")).toInt())
                              .arg(result.value(QStringLiteral("warnings")).toArray().size())
                              .arg(svg ? QStringLiteral(", %1 filled, %2 bands")
                                             .arg(result.value(QStringLiteral("filled")).toArray().size())
@@ -1861,8 +1864,14 @@ void MainWindow::insertComponent(const QString& given, const QJsonValue& at) {
     options.otherText = tr("&Another File…");
     options.root = m_project.root;
     options.ownFile = m_filePath;
+    // Several designs at once (mitcad#5090).
+    options.multiple = true;
     const std::optional<ProjectPickerResult> picked = pickInProjects(this, options);
     if (!picked) {
+      return;
+    }
+    if (!picked->other && picked->paths.size() > 1) {
+      insertComponents(picked->paths);
       return;
     }
     if (!picked->other) {
@@ -2115,6 +2124,249 @@ void MainWindow::insertComponent(const QString& given, const QJsonValue& at) {
       m_viewer->fitAll();
     }
   }
+}
+
+void MainWindow::insertComponents(const QStringList& paths) {
+  if (!canChangeModel()) {
+    return;
+  }
+  // A design that would make this design a component of itself
+  // (mitcad#2428) is skipped and named; the others go in.
+  QStringList refusals;
+  QStringList designs;
+  for (const QString& path : paths) {
+    const QString refusal = insertRefusal(path);
+    if (refusal.isEmpty()) {
+      designs << path;
+    } else {
+      refusals << refusal;
+    }
+  }
+  qInfo().noquote() << QStringLiteral("Insert Component of %1 designs: %2 refused").arg(paths.size()).arg(refusals.size());
+  const auto tellRefused = [this, &refusals] {
+    if (!refusals.isEmpty()) {
+      showStatus(refusals.join(QLatin1Char(' ')), NoticeLevel::Warning);
+    }
+  };
+  if (designs.size() < 2) {
+    // One left: inserted as one design is, with Choose parts….
+    if (!designs.isEmpty()) {
+      insertComponent(designs.first());
+    }
+    tellRefused();
+    return;
+  }
+  const QString base = m_filePath.isEmpty() ? QString() : QFileInfo(m_filePath).absolutePath();
+  // What each design becomes, asked before anything goes in: Cancel in any
+  // question inserts none of them.
+  struct Planned {
+    QString path; // absolute
+    QString name; // its file's name
+    bool outside = false;
+    bool linked = false;
+    bool copyIntoProject = false;
+    QString row; // a linked design's configuration row ("" none)
+  };
+  std::vector<Planned> planned;
+  // The parts folder the copies of designs outside the project go to.
+  QString copyFolder;
+  const auto cancelled = [this](const QString& name) {
+    endJobBatch();
+    qDebug().noquote() << QStringLiteral("Insert Component: canceled while reading %1").arg(name);
+  };
+  // The reads and the inserts behind one progress dialog with Cancel.
+  beginJobBatch(tr("Reading the designs"));
+  for (const QString& path : std::as_const(designs)) {
+    Planned plan;
+    plan.path = QFileInfo(path).absoluteFilePath();
+    plan.name = QFileInfo(path).fileName();
+    if (!base.isEmpty()) {
+      // A link to a file outside the design's project would not be
+      // followed (mitcad#929, mitcad#1719).
+      const QString stage = tr("Reading %1").arg(plan.name);
+      setJobBatchStage(stage);
+      try {
+        const QJsonObject check = jobQuery({{QStringLiteral("query"), QStringLiteral("link_check")},
+                                            {QStringLiteral("path"), plan.path},
+                                            {QStringLiteral("base"), base}},
+                                           stage);
+        if (check.value(QStringLiteral("followed")) == QJsonValue(false)) {
+          plan.outside = true;
+          if (copyFolder.isEmpty()) {
+            copyFolder = check.value(QStringLiteral("folder")).toString();
+          }
+        }
+      } catch (const ComputationCancelled&) {
+        cancelled(plan.name);
+        return;
+      } catch (const std::exception& e) {
+        qWarning().noquote() << QStringLiteral("Insert Component: the link of %1 not checked: %2")
+                                    .arg(plan.name, errorText(e));
+      }
+    }
+    planned.push_back(plan);
+  }
+  QStringList inside;
+  QStringList outside;
+  for (const Planned& plan : planned) {
+    (plan.outside ? outside : inside) << plan.path;
+  }
+  // Linked or Copy once for those in the project.
+  bool insideLinked = false;
+  if (!inside.isEmpty()) {
+    pauseJobBatch();
+    const std::optional<bool> how = askLinkedSeveral(this, inside);
+    if (!how) {
+      endJobBatch();
+      return;
+    }
+    insideLinked = *how;
+  }
+  // The outside-link question once for those outside it.
+  bool copyIntoProject = false;
+  if (!outside.isEmpty()) {
+    pauseJobBatch();
+    const QString root = QFileInfo(copyFolder).absolutePath();
+    const bool inProject = QFileInfo::exists(QDir(root).filePath(QStringLiteral(".mitcad/project.json")));
+    const std::optional<OutsideLinkChoice> choice = askOutsideLinks(this, outside, inProject);
+    if (!choice) {
+      endJobBatch();
+      return;
+    }
+    copyIntoProject = *choice == OutsideLinkChoice::CopyIntoProject;
+  }
+  // A design linked whole with configuration rows is linked in one of them
+  // (mitcad#2695; the copy in the project too, mitcad#4254): its row asked.
+  for (Planned& plan : planned) {
+    plan.copyIntoProject = plan.outside && copyIntoProject;
+    plan.linked = plan.outside ? copyIntoProject : insideLinked;
+    if (!plan.linked) {
+      continue;
+    }
+    const QString stage = tr("Reading %1").arg(plan.name);
+    setJobBatchStage(stage);
+    QJsonObject tree;
+    try {
+      QJsonObject request{{QStringLiteral("query"), QStringLiteral("link_parts")}, {QStringLiteral("path"), plan.path}};
+      if (!base.isEmpty()) {
+        request.insert(QStringLiteral("base"), base);
+      }
+      tree = jobQuery(request, stage);
+    } catch (const ComputationCancelled&) {
+      cancelled(plan.name);
+      return;
+    } catch (const std::exception& e) {
+      qWarning().noquote() << QStringLiteral("Insert Component: the rows of %1 not read: %2").arg(plan.name, errorText(e));
+      continue;
+    }
+    if (tree.value(QStringLiteral("occurrences")).toArray().isEmpty() &&
+        tree.value(QStringLiteral("bodies")).toArray().isEmpty()) {
+      continue;
+    }
+    QStringList rows;
+    for (const QJsonValue& value : tree.value(QStringLiteral("rows")).toArray()) {
+      rows << value.toString();
+    }
+    if (rows.isEmpty()) {
+      continue;
+    }
+    pauseJobBatch();
+    const std::optional<InsertLinkChoice> how =
+        askLinked(this, plan.path, rows, tree.value(QStringLiteral("default_row")).toString(),
+                  !tree.value(QStringLiteral("closed")).toBool(), true, plan.copyIntoProject);
+    if (!how) {
+      endJobBatch();
+      return;
+    }
+    plan.row = how->row;
+  }
+  // One after another, the first at the origin of the active component,
+  // each after it beside the ones before; one undo step.
+  const int depth = undoDepth();
+  std::optional<double> right;
+  QStringList inserted;
+  QStringList copied;
+  QStringList failed;
+  bool stopped = false;
+  const auto total = static_cast<int>(planned.size());
+  int index = 0;
+  for (const Planned& plan : planned) {
+    ++index;
+    if (jobBatchCancelled()) {
+      stopped = true;
+      break;
+    }
+    setJobBatchStage(tr("Inserting %1 (%2 of %3)").arg(plan.name).arg(index).arg(total));
+    QJsonObject command =
+        cmd("insert_component", {{QStringLiteral("path"), plan.path}, {QStringLiteral("link"), plan.linked}});
+    if (!base.isEmpty()) {
+      command.insert(QStringLiteral("base"), base);
+    }
+    if (!plan.row.isEmpty()) {
+      command.insert(QStringLiteral("config"), plan.row);
+    }
+    if (plan.copyIntoProject) {
+      command.insert(QStringLiteral("copy_into_project"), true);
+    }
+    QJsonObject result;
+    if (!runModelCommand(command, &result)) {
+      if (m_lastCancelled) {
+        stopped = true;
+        break;
+      }
+      qWarning().noquote() << QStringLiteral("Insert Component: %1 not inserted: %2").arg(plan.name, m_lastError);
+      failed << plan.name;
+      continue;
+    }
+    for (const QJsonValue& value : result.value(QStringLiteral("copied")).toArray()) {
+      const QJsonObject copy = value.toObject();
+      qInfo().noquote() << QStringLiteral("Insert Component: copied %1 into the project as %2")
+                               .arg(QFileInfo(copy.value(QStringLiteral("from")).toString()).fileName(),
+                                    QDir(QFileInfo(copyFolder).absolutePath())
+                                        .relativeFilePath(copy.value(QStringLiteral("to")).toString()));
+    }
+    qInfo().noquote() << QStringLiteral("Inserted component %1 (%2) from %3")
+                             .arg(result.value(QStringLiteral("name")).toString(),
+                                  plan.linked ? QStringLiteral("linked") : QStringLiteral("copy"), plan.name);
+    placeBesideInserted(result.value(QStringLiteral("occurrence")).toString(), right,
+                        QStringLiteral("Insert Component"), plan.name);
+    inserted << plan.name;
+    if (plan.copyIntoProject) {
+      copied << plan.name;
+    }
+  }
+  endJobBatch();
+  const auto count = static_cast<int>(inserted.size());
+  if (count > 1 && undoDepth() > depth + 1) {
+    const QString label = tr("Insert %n components", nullptr, count);
+    runCommand(cmd("merge_undo", {{QStringLiteral("depth"), depth}, {QStringLiteral("label"), label}}));
+    qInfo().noquote() << QStringLiteral("Insert Component: one undo step: %1").arg(label);
+  }
+  qInfo().noquote() << QStringLiteral("Insert Component: %1 of %2 designs in: %3%4%5")
+                           .arg(count)
+                           .arg(paths.size())
+                           .arg(inserted.isEmpty() ? QStringLiteral("none") : inserted.join(QStringLiteral(", ")),
+                                failed.isEmpty() ? QString()
+                                                 : QStringLiteral("; not in: %1").arg(failed.join(QStringLiteral(", "))),
+                                stopped ? QStringLiteral("; stopped") : QString());
+  if (count > 0) {
+    m_viewer->fitAll();
+  }
+  if (copied.size() == 1) {
+    showStatus(tr("%1 is copied into the project and linked; changes to the copy come in with Update Link.")
+                   .arg(copied.first()),
+               NoticeLevel::Information);
+  } else if (copied.size() > 1) {
+    showStatus(tr("%n designs are copied into the project and linked; changes to the copies come in with Update "
+                  "Link.",
+                  nullptr, static_cast<int>(copied.size())),
+               NoticeLevel::Information);
+  }
+  if (stopped && count < total) {
+    showStatus(tr("Insert Component stopped: the designs after the canceled one were not inserted."),
+               NoticeLevel::Information);
+  }
+  tellRefused();
 }
 
 void MainWindow::startF3dImport(const QString& path, const QJsonObject& rerun, bool ask) {
@@ -2483,57 +2735,8 @@ void MainWindow::insertImportedDesign(const QString& path, const QByteArray& des
   const QString occurrence = inserted.value(QStringLiteral("occurrence")).toString();
   const QString component = inserted.value(QStringLiteral("component")).toString();
   const QString componentName = inserted.value(QStringLiteral("name")).toString();
-  // Beside what came in before it, along X, so that they do not overlap:
-  // its placed bodies' box from 10 mm past theirs.
-  double low = std::numeric_limits<double>::infinity();
-  double high = -std::numeric_limits<double>::infinity();
-  try {
-    const QJsonArray instances = query({{QStringLiteral("query"), QStringLiteral("instances")},
-                                        {QStringLiteral("properties"), true}})
-                                     .toArray();
-    for (const QJsonValue& value : instances) {
-      const QJsonObject instance = value.toObject();
-      if (!instance.value(QStringLiteral("path")).toArray().contains(QJsonValue(occurrence))) {
-        continue;
-      }
-      const QJsonObject box = instance.value(QStringLiteral("bbox")).toObject();
-      if (box.isEmpty()) {
-        continue;
-      }
-      low = std::min(low, box.value(QStringLiteral("min")).toArray().at(0).toDouble());
-      high = std::max(high, box.value(QStringLiteral("max")).toArray().at(0).toDouble());
-    }
-  } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Import into this design: the box of %1 not known: %2")
-                                .arg(name, errorText(e));
-  }
-  if (low <= high) {
-    if (batch->right) {
-      const double move = *batch->right + kImportGapMm - low;
-      // Along the design's X, given in the active component's coordinates
-      // (its occurrence is placed there, at the identity until now).
-      gp_Trsf active;
-      try {
-        active = activePlacement(queryObject({{QStringLiteral("query"), QStringLiteral("components")}}));
-      } catch (const std::exception& e) {
-        qDebug().noquote() << QStringLiteral("components: %1").arg(errorText(e));
-      }
-      const gp_Vec local = gp_Vec(move, 0.0, 0.0).Transformed(active.Inverted());
-      const QJsonObject placed =
-          cmd("set_occurrence_transform",
-              {{QStringLiteral("occurrence"), occurrence},
-               {QStringLiteral("transform"),
-                QJsonObject{{QStringLiteral("translation"), QJsonArray{local.X(), local.Y(), local.Z()}}}}});
-      if (runModelCommand(placed)) {
-        low += move;
-        high += move;
-      } else {
-        qWarning().noquote() << QStringLiteral("Import into this design: %1 not moved beside the others: %2")
-                                    .arg(name, m_lastError);
-      }
-    }
-    batch->right = batch->right ? std::max(*batch->right, high) : high;
-  }
+  // Beside what came in before it, along X, so that they do not overlap.
+  placeBesideInserted(occurrence, batch->right, QStringLiteral("Import into this design"), name);
   // Its features (the history it came with) and bodies, for the log.
   int features = 0;
   try {
@@ -2558,6 +2761,60 @@ void MainWindow::insertImportedDesign(const QString& path, const QByteArray& des
                            .arg(features)
                            .arg(batch->linked ? QStringLiteral(", saved as %1").arg(QFileInfo(file).fileName())
                                               : QString());
+}
+
+void MainWindow::placeBesideInserted(const QString& occurrence, std::optional<double>& right, const QString& what,
+                                     const QString& name) {
+  // Its placed bodies' box from 10 mm past theirs (mitcad#1894; Insert
+  // Component of several designs, mitcad#5090).
+  double low = std::numeric_limits<double>::infinity();
+  double high = -std::numeric_limits<double>::infinity();
+  try {
+    const QJsonArray instances = query({{QStringLiteral("query"), QStringLiteral("instances")},
+                                        {QStringLiteral("properties"), true}})
+                                     .toArray();
+    for (const QJsonValue& value : instances) {
+      const QJsonObject instance = value.toObject();
+      if (!instance.value(QStringLiteral("path")).toArray().contains(QJsonValue(occurrence))) {
+        continue;
+      }
+      const QJsonObject box = instance.value(QStringLiteral("bbox")).toObject();
+      if (box.isEmpty()) {
+        continue;
+      }
+      low = std::min(low, box.value(QStringLiteral("min")).toArray().at(0).toDouble());
+      high = std::max(high, box.value(QStringLiteral("max")).toArray().at(0).toDouble());
+    }
+  } catch (const std::exception& e) {
+    qWarning().noquote() << QStringLiteral("%1: the box of %2 not known: %3").arg(what, name, errorText(e));
+  }
+  if (low > high) {
+    return;
+  }
+  if (right) {
+    const double move = *right + kImportGapMm - low;
+    // Along the design's X, given in the active component's coordinates
+    // (its occurrence is placed there, at the identity until now).
+    gp_Trsf active;
+    try {
+      active = activePlacement(queryObject({{QStringLiteral("query"), QStringLiteral("components")}}));
+    } catch (const std::exception& e) {
+      qDebug().noquote() << QStringLiteral("components: %1").arg(errorText(e));
+    }
+    const gp_Vec local = gp_Vec(move, 0.0, 0.0).Transformed(active.Inverted());
+    const QJsonObject placed =
+        cmd("set_occurrence_transform",
+            {{QStringLiteral("occurrence"), occurrence},
+             {QStringLiteral("transform"),
+              QJsonObject{{QStringLiteral("translation"), QJsonArray{local.X(), local.Y(), local.Z()}}}}});
+    if (runModelCommand(placed)) {
+      low += move;
+      high += move;
+    } else {
+      qWarning().noquote() << QStringLiteral("%1: %2 not moved beside the others: %3").arg(what, name, m_lastError);
+    }
+  }
+  right = right ? std::max(*right, high) : high;
 }
 
 void MainWindow::finishDesignImport(const QString& stopped, bool cancelled) {

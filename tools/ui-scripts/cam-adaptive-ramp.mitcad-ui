@@ -34,6 +34,10 @@ qt-choice input_setup 'Setup 1'
 click-pick 'face F1[.]b0/F2:bottom at '
 wait-log '^Adaptive Clearing Areas: 1 '
 wait-log '^Panel Adaptive Clearing input max_engagement at ' 10
+# The Entry section starts folded (operation panel order): opened first.
+button '^Entry$' headingButton_entry
+wait-log '^Panel Adaptive Clearing section Entry shown$' 10
+wait-idle
 expect-widget-property label_entry text 'Ramp Type'
 qt-choice input_entry 'Helix'
 wait-idle

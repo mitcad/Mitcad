@@ -221,4 +221,15 @@ inline const char* const kSketch3dCircularPatternCommand = "sketch.circular_patt
 void registerSketch3dPatternCommands(CommandRegistry& registry,
                                      std::function<sketch::Sketch3dController*()> controller);
 
+// Edit Pattern of a 3D sketch's Mirror or pattern (mitcad#5038, registered
+// with the panels above): the same panel with the pattern's stored inputs,
+// opened from the context menu of one of its originals or copies, and
+// `sketch3d.edit_pattern` on OK. sketch3dEditPatternCommand gives the
+// panel for a pattern's `type` (mirror, rectangular,
+// circular); null for another.
+inline const char* const kSketch3dEditMirrorCommand = "sketch.edit_mirror_3d";
+inline const char* const kSketch3dEditRectangularPatternCommand = "sketch.edit_rectangular_pattern_3d";
+inline const char* const kSketch3dEditCircularPatternCommand = "sketch.edit_circular_pattern_3d";
+const char* sketch3dEditPatternCommand(const QString& type);
+
 } // namespace mitcad

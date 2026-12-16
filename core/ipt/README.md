@@ -1964,6 +1964,17 @@ no geometry, and the files hold none. The import says so: the part line
 and the report's `translation` give what the report says, and a warning
 names how many parts it says it of.
 
+Such a part imported alone (mitcad#5113) has nothing to replay either:
+its definitions segment holds only the origin's three planes, three axes
+and centre point and the empty folders of solid and surface bodies (no
+feature, sketch or parameter), so the design is not taken and the part
+comes in without bodies, the report's `geometry` `none`, with the warning
+that its B-rep record holds none, it lists none and it has no mesh
+features. `cli.ipt_converted_empty_part`
+([tools/cli/ipt-converted-empty-part-test.cmake](../../tools/cli/ipt-converted-empty-part-test.cmake))
+checks it on one of the owner's parts, found by its content id under
+`MITCAD_IPT_CORPUS` or `MITCAD_IAM_CORPUS`.
+
 A part whose result list names bodies that neither its B-rep records nor
 its mesh features hold would be geometry kept where the reader does not
 look: the `.ipt` import says so in a warning of its own, and the corpus

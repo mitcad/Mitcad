@@ -288,7 +288,38 @@ Sketch3dModel Sketch3dModel::read(const QJsonObject& sketch) {
     model.warnings << userText(warning.isString() ? warning.toString()
                                                   : warning.toObject().value(QStringLiteral("message")).toString());
   }
+  // Mirrors and patterns (mitcad#5038: Edit Pattern opens their panels).
+  for (const QJsonValue& value : sketch.value(QStringLiteral("patterns")).toArray()) {
+    const QJsonObject p = value.toObject();
+    Sketch3dPattern pattern;
+    pattern.id = p.value(QStringLiteral("id")).toString();
+    pattern.type = p.value(QStringLiteral("type")).toString();
+    pattern.originals = strings(p.value(QStringLiteral("originals")));
+    for (const QJsonValue& copy : p.value(QStringLiteral("copies")).toArray()) {
+      const QJsonObject entities = copy.toObject().value(QStringLiteral("entities")).toObject();
+      for (auto it = entities.begin(); it != entities.end(); ++it) {
+        pattern.copies << it.value().toString();
+      }
+    }
+    pattern.json = p;
+    model.patterns.push_back(pattern);
+  }
   return model;
+}
+
+const Sketch3dPattern* Sketch3dModel::patternOf(const QString& id) const {
+  for (const Sketch3dPattern& pattern : patterns) {
+    if (pattern.originals.contains(id) || pattern.copies.contains(id)) {
+      return &pattern;
+    }
+    // A point of an original curve is copied with it.
+    for (const QString& original : pattern.originals) {
+      if (const Sketch3dCurve* c = curve(original); c != nullptr && c->points.contains(id)) {
+        return &pattern;
+      }
+    }
+  }
+  return nullptr;
 }
 
 const Sketch3dPoint* Sketch3dModel::point(const QString& id) const {

@@ -80,6 +80,7 @@
 #include "ChatController.hpp"
 #include "ChatLogic.hpp"
 #include "ChatReferences.hpp"
+#include "ChatRowText.hpp"
 #include "ChatSettings.hpp"
 #include "SignInCommands.hpp"
 #include "SignInTerminal.hpp"
@@ -1812,23 +1813,14 @@ void ChatPanel::fillRow(QWidget* row, const QJsonObject& entry) {
   // The pictures that went with a message of the user's (mitcad#3312): the
   // history keeps how many, not the pictures, and the row says so, also
   // when the design's history is opened again.
-  const int pictures = entry.value(QStringLiteral("pictures")).toInt();
-  QString shown = text;
+  // The delivery state on a line of its own, with real line breaks
+  // (mitcad#4958): agent/ChatRowText.hpp.
   if (role(entry) == QStringLiteral("user")) {
-    if (pictures > 0) {
-      shown += QStringLiteral("\\n\\n") +
-               tr("%n picture(s) went with this message; the history does not keep them.", nullptr, pictures);
-    }
-    const QString delivery = entry.value(QStringLiteral("delivery")).toString();
-    if (delivery == QStringLiteral("uncertain")) {
-      shown += QStringLiteral("\\n") + tr("Delivery uncertain");
-    } else if (delivery == QStringLiteral("accepted")) {
-      shown += QStringLiteral("\\n") + tr("Correction accepted");
-    } else if (delivery == QStringLiteral("sent")) {
-      shown += QStringLiteral("\\n") + tr("Sent");
-    }
+    label->setText(userRowText(text, entry.value(QStringLiteral("pictures")).toInt(),
+                               entry.value(QStringLiteral("delivery")).toString()));
+    return;
   }
-  label->setText(shown);
+  label->setText(text);
 }
 
 void ChatPanel::addRow(int index, const QJsonObject& group) {

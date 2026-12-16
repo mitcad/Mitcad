@@ -179,7 +179,9 @@ pub struct MillTemplate {
     pub preload: Vec<String>,
     /// The move up before the first tool change, in machine coordinates
     /// (`G53 G0 Z0`). Empty (a copy saved before it, and the copies of the dialects
-    /// that have none): up to the safe height in the work offset.
+    /// that have none): up to the safe height in the work offset. A G53 move
+    /// is also written before every later tool change and at the end, and
+    /// after such a change the tool moves across first (2026-12-13).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub first_retract: Vec<String>,
     // No first move up, and the first tool's clearance (mitcad#4319).
@@ -668,6 +670,20 @@ impl PostProcessor for MillPost<'_> {
             let _ = emit_all(out, &self.0.first_retract, &Values::default());
             out.forget_position();
         }
+    }
+    /// A first move up in machine coordinates (G53, as the copies of
+    /// LinuxCNC and Mach): written before every tool change and at the
+    /// end too, as the built-in posts do (2026-12-13); its own lines, so
+    /// the machine's tool change Z is the post's to write.
+    fn rises_in_machine_coordinates(&self) -> bool {
+        self.0
+            .first_retract
+            .iter()
+            .any(|l| l.trim_start().to_ascii_uppercase().starts_with("G53"))
+    }
+    fn rise(&self, out: &mut Output, _z: f64) {
+        let _ = emit_all(out, &self.0.first_retract, &Values::default());
+        out.forget_position();
     }
     fn keeps_length_offset(&self) -> bool {
         !self.0.first_retract.is_empty() && !self.0.header.iter().any(|l| l.contains("G49"))

@@ -18,7 +18,8 @@
 //!
 //! - a copy point is the image of its original (three rows), an arc
 //!   copy's end only across its radius (two rows: the arc keeps the
-//!   rest);
+//!   rest), the end of two arc copies only square to both radii (one row,
+//!   mitcad#5038: each arc keeps its distance);
 //! - a circle copy's radius equals its original's and its normal is the
 //!   image of the original's normal;
 //! - an open fit-point spline's copy has free ends whose tangents are the
@@ -43,7 +44,7 @@ use std::f64::consts::TAU;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use mitcad_solver::SpatialMap;
+use mitcad_solver::{ImageAlong, SpatialMap};
 use mitcad_vec3::{cross, norm, sub};
 
 use crate::ids::EntityUid;
@@ -199,6 +200,12 @@ impl<P> SpatialPatternKind<P> {
 pub struct SpatialPatternCopy {
     pub index: [u32; 3],
     pub entities: BTreeMap<Ref, Ref>,
+    /// The originals whose copy in this instance was deleted
+    /// (mitcad#5038): the pattern does not make it again, also when it is
+    /// edited, as long as the instance stays. An instance whose copies
+    /// were all deleted is kept with these alone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deleted: Vec<Ref>,
 }
 
 /// A Mirror or pattern of a 3D sketch, `k<n>`.
@@ -216,13 +223,14 @@ pub struct SpatialPattern<P = ParamId> {
 /// How a copy is bound to its original in a solve.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum PatternBinding {
-    /// Point `copy` the image of `original` (along the two `across`
-    /// directions only for an arc copy's end).
+    /// Point `copy` the image of `original` (along the directions `along`
+    /// gives: all three, or for an arc copy's end only what the arcs
+    /// ending there leave free).
     Point {
         original: EntityUid,
         copy: EntityUid,
         map: SpatialMap,
-        across: Option<[[f64; 3]; 2]>,
+        along: ImageAlong,
     },
     /// Circle `copy`'s radius equal to `original`'s.
     Radius {
@@ -295,6 +303,36 @@ fn across(r: [f64; 3]) -> [[f64; 3]; 2] {
     e[k] = 1.0;
     let w1 = unit(cross(r, e)).unwrap_or([0.0, 1.0, 0.0]);
     [w1, cross(r, w1)]
+}
+
+/// How far from parallel two radii must be (the sine of their angle) to
+/// hold a point that ends both arcs in two directions.
+const RADII_APART: f64 = 1e-6;
+
+/// What an image binds of a copy point that ends arc copies (mitcad#5038),
+/// `radii` from their centres to it: each arc keeps the point's distance
+/// from its centre, so the image binds only what the radii leave free:
+/// across the radius (two rows) where they lie along one line, square to
+/// two that do not (one row; two across rows would make one of the arcs'
+/// rows redundant), and nothing where three radii span space.
+fn arc_end_rows(radii: &[[f64; 3]]) -> Option<ImageAlong> {
+    let units: Vec<[f64; 3]> = radii.iter().filter_map(|r| unit(*r)).collect();
+    let Some(first) = units.first().copied() else {
+        return Some(ImageAlong::Across(across(
+            radii.first().copied().unwrap_or([1.0, 0.0, 0.0]),
+        )));
+    };
+    let square = units.iter().find_map(|r| {
+        let c = cross(first, *r);
+        if norm(c) > RADII_APART { unit(c) } else { None }
+    });
+    let Some(square) = square else {
+        return Some(ImageAlong::Across(across(first)));
+    };
+    let spans_space = units
+        .iter()
+        .any(|r| (r[0] * square[0] + r[1] * square[1] + r[2] * square[2]).abs() > RADII_APART);
+    (!spans_space).then_some(ImageAlong::Square(square))
 }
 
 impl<P> SpatialPattern<P> {
@@ -610,8 +648,9 @@ impl<P> SpatialPattern<P> {
         let at = |id: EntityUid| starts.points.get(&id).copied().or_else(|| def.position(id));
         let mut bound = Vec::new();
         for (index, map) in maps {
-            // An arc copy's end: across its radius only.
-            let mut arc_ends: BTreeMap<EntityUid, [[f64; 3]; 2]> = BTreeMap::new();
+            // An arc copy's end: across its radius only; the end of two
+            // or more, only what their radii leave free (mitcad#5038).
+            let mut arc_ends: BTreeMap<EntityUid, Vec<[f64; 3]>> = BTreeMap::new();
             for c in &curves {
                 let Some(Ref::Curve(copy)) = self.copy_of(*index, Ref::Curve(*c)) else {
                     continue;
@@ -620,7 +659,7 @@ impl<P> SpatialPattern<P> {
                     def.curve(copy).map(|k| &k.kind)
                     && let (Some(e), Some(o)) = (at(*end), at(*center))
                 {
-                    arc_ends.entry(*end).or_insert_with(|| across(sub(e, o)));
+                    arc_ends.entry(*end).or_default().push(sub(e, o));
                 }
             }
             for p in &points {
@@ -630,11 +669,19 @@ impl<P> SpatialPattern<P> {
                 if def.position(copy).is_none() {
                     continue;
                 }
+                let along = match arc_ends.get(&copy) {
+                    Some(radii) => arc_end_rows(radii),
+                    None => Some(ImageAlong::Whole),
+                };
+                // Three arcs' radii hold it whole.
+                let Some(along) = along else {
+                    continue;
+                };
                 bound.push(PatternBinding::Point {
                     original: *p,
                     copy,
                     map: *map,
-                    across: arc_ends.get(&copy).copied(),
+                    along,
                 });
             }
             for c in &curves {
@@ -902,14 +949,15 @@ impl<P> SpatialPattern<P> {
                 }
                 Ref::Curve(c) => match def.curve(*c) {
                     Some(curve) if copyable(curve) => {}
-                    Some(curve) => {
+                    Some(_) => {
                         return Err(said(
                             "Mirror and the patterns copy points, lines, arcs, circles and \
                              splines",
+                            // What is copied, without the curve's kind as
+                            // a value (mitcad#5051).
                             format!(
-                                "{id}: {r} is a {}; Mirror and the patterns copy points, lines, \
-                                 arcs, circles and splines",
-                                curve.type_name()
+                                "{id}: {r} is not a line, an arc, a circle or a spline; Mirror \
+                                 and the patterns copy points, lines, arcs, circles and splines"
                             ),
                         ));
                     }
@@ -957,6 +1005,21 @@ impl<P> SpatialPattern<P> {
                     return Err(said(
                         "a pattern's copy names what it does not copy",
                         format!("{id}: the copy {from} → {to} does not fit the pattern"),
+                    ));
+                }
+            }
+            // The copies deleted (mitcad#5038): of what it copies, not
+            // also there.
+            for from in &copy.deleted {
+                let fits = match from {
+                    Ref::Point(a) => points.contains(a),
+                    Ref::Curve(a) => curves.contains(a),
+                    Ref::Mid(_) => false,
+                };
+                if !fits || copy.entities.contains_key(from) {
+                    return Err(said(
+                        "a pattern's copy names what it does not copy",
+                        format!("{id}: the deleted copy of {from} does not fit the pattern"),
                     ));
                 }
             }

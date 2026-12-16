@@ -1,0 +1,18 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of cli.projected_curve_4962 reopened (mitcad#4962): the Projected Curves, the pipe and the points as saved, the first one's one side and flip read back; then the sketch changed again (d = 8): the back loop on the 24 mm cylinder, the pipe from y = -13 to 1 - sqrt(128), z 15 to 25."},
+  {"expect": {"feature": "ProjectedCurve1", "status": "ok"}},
+  {"expect": {"feature": "Pipe1", "status": "ok", "body": "F4.b0", "min": [-4, -13, 16],
+    "max": [4, -10.61895003862225, 24], "tolerance": 2e-3}},
+  {"expect": {"feature": "ProjectedCurve2", "status": "ok"}},
+  {"expect": {"query": {"query": "datum", "uid": "F9"}, "result": {"point": [10, 2, 9.797958971132712]}, "tolerance": 1e-3}},
+  {"expect": {"query": {"query": "datum", "uid": "F10"}, "result": {"point": [50, 2, 9.797958971132712]}, "tolerance": 1e-3}},
+  {"expect": {"query": {"query": "datum", "uid": "F11"}, "result": {"point": [30, 7, 7.14142842854285]}, "tolerance": 1e-3}},
+  {"expect": {"query": {"query": "feature", "uid": "F3"}, "result": {"def": {"both_sides": false, "flip": true,
+    "second": {"geometry": [{"body": "F1.b0", "face": "F1:side0"}]}}}}},
+  {"expect": {"query": {"query": "feature_curves"}, "some": {"uid": "F8", "name": "ProjectedCurve2"}}},
+
+  {"cmd": "set_parameter", "name": "d", "value": 8},
+  {"expect": {"feature": "ProjectedCurve1", "status": "ok"}},
+  {"expect": {"body": "F4.b0", "min": [-5, -13, 15], "max": [5, -10.313708498984761, 25], "tolerance": 2e-3}}
+]

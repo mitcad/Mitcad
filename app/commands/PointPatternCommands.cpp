@@ -82,8 +82,10 @@ CommandDef pointPatternCommand(const CommandContext& context) {
       choiceInput(QStringLiteral("object_type"), QObject::tr("Pattern Type"),
                   {{QStringLiteral("bodies"), QStringLiteral("Bodies")},
                    {QStringLiteral("features"), QStringLiteral("Features")},
-                   {QStringLiteral("components"), QStringLiteral("Components")}}, QStringLiteral("bodies")),
+                   {QStringLiteral("components"), QStringLiteral("Components")}}, QStringLiteral("bodies"))
+          .withTooltip(QObject::tr("What is copied to the points: bodies, features or components")),
       selectionInput(QStringLiteral("bodies"), QObject::tr("Objects"), SelectKind::Body, 1, 0)
+          .withTooltip(QObject::tr("The bodies to copy to each target point"))
           .withVisible(sourceMode("bodies")),
       selectionInput(QStringLiteral("features"), QObject::tr("Objects"), SelectKind::Feature | SelectKind::Face, 1, 0)
           .withTooltip(QObject::tr("Features in the timeline, or a face a feature made"))
@@ -112,11 +114,14 @@ CommandDef pointPatternCommand(const CommandContext& context) {
             }
           }),
       selectionInput(QStringLiteral("anchor"), QObject::tr("Anchor Point"), kPointKinds, 1, 1)
+          .withTooltip(QObject::tr("The point of the objects that goes to each target point"))
           .withVisible([](const CommandState& state) { return state.choice(QStringLiteral("anchor_mode")) == QStringLiteral("selected"); }),
       choiceInput(QStringLiteral("compute"), QObject::tr("Compute Option"),
                   {{QStringLiteral("adjust"), QStringLiteral("Adjust")},
                    {QStringLiteral("identical"), QStringLiteral("Identical")},
                    {QStringLiteral("optimized"), QStringLiteral("Optimized")}}, QStringLiteral("adjust"))
+          .withTooltip(QObject::tr("Adjust computes each copy where it is; Identical moves the "
+                                   "original's result"))
           .withVisible(sourceMode("features")),
       textInput(QStringLiteral("context"), QString()).withVisible([](const CommandState&) { return false; }),
   };

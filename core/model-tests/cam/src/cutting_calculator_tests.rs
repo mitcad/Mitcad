@@ -334,16 +334,29 @@ fn an_operations_values_for_its_cut() {
     assert_eq!(adaptive["changes"]["stepover"], json!(1.2));
     assert_eq!(adaptive["changes"]["depths"]["step_down"], json!(25.0)); // the whole flute
     assert!(adaptive["changes"]["cutting"]["feed"].as_f64().unwrap() > 3000.0);
-    // A drill: its speeds, no stepover and no levels.
+    // A drill with flood coolant: its speeds, no stepover and no levels.
     let drill = query(
+        &doc,
+        json!({"query": "cam_cutting_calculate", "setup": 1, "material": "steel_1040",
+               "changes": {"kind": {"type": "drill"}, "tool": 2, "coolant": "flood"}}),
+    );
+    assert_eq!(drill["cut"], json!("hole"), "{drill}");
+    assert_eq!(drill["changes"]["cutting"]["spindle_rpm"], json!(3340.0));
+    assert!(drill["changes"].get("stepover").is_none());
+    assert!(drill["changes"].get("depths").is_none());
+    // Without coolant (an operation's default) steel runs at 0.8 of the
+    // speed, and says so (calculator C1b).
+    let dry = query(
         &doc,
         json!({"query": "cam_cutting_calculate", "setup": 1, "material": "steel_1040",
                "changes": {"kind": {"type": "drill"}, "tool": 2}}),
     );
-    assert_eq!(drill["cut"], json!("hole"), "{drill}");
-    assert_eq!(drill["changes"]["cutting"]["spindle_rpm"], json!(2670.0));
-    assert!(drill["changes"].get("stepover").is_none());
-    assert!(drill["changes"].get("depths").is_none());
+    assert_eq!(
+        dry["changes"]["cutting"]["spindle_rpm"],
+        json!(2670.0),
+        "{dry}"
+    );
+    assert!(dry["notes"].to_string().contains("No coolant"), "{dry}");
 }
 
 /// MitCad's example Tormach 1100M (a small mill: Small rigidity, 1.49 kW,
@@ -374,13 +387,122 @@ fn the_example_tormach_is_a_small_mill_with_its_power_check() {
         json!({"query": "cam_cutting_calculate", "material": "steel_1040",
                "tool": tool, "machine": "tormach-1100m"}),
     );
-    assert_eq!(answer["row"]["spindle_rpm"], json!(3810.0), "{answer}");
-    assert_eq!(answer["row"]["feed"], json!(571.0)); // 0.05 x 3 x 3810
+    assert_eq!(answer["row"]["spindle_rpm"], json!(4770.0), "{answer}");
+    assert_eq!(answer["row"]["feed"], json!(715.0)); // 0.05 x 3 x 4770
     let power = answer["power_kw"].as_f64().unwrap();
     assert!(power <= 0.8 * 1.49 + 1e-9, "{answer}");
-    assert_eq!(answer["stepdown"], json!(2.4));
+    assert_eq!(answer["stepdown"], json!(1.9));
     assert_eq!(
         answer["notes"][0],
-        json!("The stepdown is cut back to 2.4 mm to stay within the spindle's 1.49 kW.")
+        json!("The stepdown is cut back to 1.9 mm to stay within the spindle's 1.49 kW.")
     );
+}
+
+/// The shop's cutting data (calculator C1): no file gives the defaults
+/// (8 mill and 6 router materials, no shop numbers); a save writes the
+/// user library's file, a stale version is refused, a damaged file is
+/// refused in words; the calculator takes the shop's numbers and says so.
+#[test]
+fn the_shops_cutting_data_file_and_the_calculator() {
+    let _library = crate::USER_LIBRARY
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let user = mitcad_model::testing::temp::unique_temp_dir("cam-cutting-data");
+    mitcad_model::cam::library::set_user_cam_library(Some(user.clone()));
+    let mut doc = part();
+    let data = query(&doc, json!({"query": "cam_cutting_data"}));
+    assert_eq!(data["version"], json!(0), "{data}");
+    assert_eq!(data["mill_materials"].as_array().unwrap().len(), 8);
+    assert_eq!(data["router_materials"].as_array().unwrap().len(), 6);
+    assert_eq!(data["shop"], json!({}));
+    assert_eq!(data["materials"].as_array().unwrap().len(), 13);
+    let brass = data["materials"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["material"] == json!("brass_c360"))
+        .unwrap();
+    assert!(brass["defaults"]["carbide_vc"].as_f64().unwrap() > 0.0);
+    // Shop numbers for brass (only brass: other tests use steel and 6061).
+    let before = query(
+        &doc,
+        json!({"query": "cam_cutting_calculate", "setup": 1, "material": "brass_c360",
+               "changes": {"kind": {"type": "drill"}, "tool": 2, "coolant": "flood"}}),
+    );
+    assert!(before.get("shop").is_none(), "{before}");
+    let saved = command(
+        &mut doc,
+        json!({"cmd": "cam_cutting_data_put", "expected_version": 0, "data": {
+            "mill_materials": ["steel_1040", "brass_c360"],
+            "router_materials": ["mdf"],
+            "shop": {"brass_c360": {"carbide_drill_vc": 40}}}}),
+    );
+    assert_eq!(saved["version"], json!(1), "{saved}");
+    let data = query(&doc, json!({"query": "cam_cutting_data"}));
+    assert_eq!(data["version"], json!(1));
+    assert_eq!(data["mill_materials"], json!(["steel_1040", "brass_c360"]));
+    assert_eq!(data["shop"]["brass_c360"]["carbide_drill_vc"], json!(40.0));
+    let after = query(
+        &doc,
+        json!({"query": "cam_cutting_calculate", "setup": 1, "material": "brass_c360",
+               "changes": {"kind": {"type": "drill"}, "tool": 2, "coolant": "flood"}}),
+    );
+    assert_eq!(after["shop"], json!(true), "{after}");
+    assert!(
+        (after["vc"].as_f64().unwrap() - 40.0).abs() < 1.0,
+        "{after}"
+    );
+    // A save from version 0 again: changed elsewhere since.
+    let stale = doc
+        .command(
+            &json!({"cmd": "cam_cutting_data_put", "expected_version": 0, "data": {
+                "mill_materials": ["steel_1040"], "router_materials": ["mdf"]}})
+            .to_string(),
+        )
+        .expect_err("stale")
+        .to_string();
+    assert!(stale.contains("exists already"), "{stale}");
+    // An empty list and a bad number are refused in words.
+    for (data, words) in [
+        (
+            json!({"mill_materials": [], "router_materials": ["mdf"]}),
+            "list is empty",
+        ),
+        (
+            json!({"mill_materials": ["mdf"], "router_materials": ["mdf"],
+                   "shop": {"mdf": {"hss_vc": -3}}}),
+            "not a number above zero",
+        ),
+    ] {
+        let e = doc
+            .command(
+                &json!({"cmd": "cam_cutting_data_put", "expected_version": 1, "data": data})
+                    .to_string(),
+            )
+            .expect_err("refused")
+            .to_string();
+        assert!(e.contains(words), "{words}: {e}");
+    }
+    // A damaged file: the query refuses in words, the calculator uses
+    // MitCad's numbers and says so.
+    std::fs::write(user.join("cam/cutting-data.json"), "{ not json").unwrap();
+    let e = doc
+        .query(&json!({"query": "cam_cutting_data"}).to_string())
+        .expect_err("damaged")
+        .to_string();
+    assert!(e.contains("cannot be read"), "{e}");
+    let fallback = query(
+        &doc,
+        json!({"query": "cam_cutting_calculate", "setup": 1, "material": "brass_c360",
+               "changes": {"kind": {"type": "drill"}, "tool": 2, "coolant": "flood"}}),
+    );
+    assert!(fallback.get("shop").is_none(), "{fallback}");
+    assert!(
+        fallback["notes"]
+            .to_string()
+            .contains("MitCad's own numbers"),
+        "{fallback}"
+    );
+    mitcad_model::cam::library::set_user_cam_library(None);
+    mitcad_model::testing::temp::remove_temp(&user);
 }

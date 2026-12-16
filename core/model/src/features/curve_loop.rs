@@ -908,6 +908,44 @@ pub(crate) fn boundary_regions(
     loop_regions(frame, &pieces, &ids, &samples, &loops)
 }
 
+/// The areas closed loops of body edges bound (mitcad#5020: a profile of
+/// body edges for Extrude and Revolve), as profile regions in `frame`, the
+/// edges' plane: the curves (model space, named `c1`, `c2`, … as
+/// [`boundary_curve`] names them) joined end to end into loops, each loop
+/// inside an even number of others bounding a region and those directly
+/// inside it its holes, as a sketch region's. None when they make an open
+/// chain (a surface's only); refused in words where more than two of them
+/// meet at one point.
+pub(crate) fn edge_regions(
+    frame: &SketchFrame,
+    curves: &[PathCurve],
+) -> Result<Option<Vec<ProfileRegion>>, String> {
+    if curves.is_empty() {
+        return Err("no edges selected".to_owned());
+    }
+    let pieces: Vec<Piece> = curves
+        .iter()
+        .map(|curve| Piece {
+            entry: 0,
+            curve: curve.clone(),
+        })
+        .collect();
+    let (loops, open) = link_pieces(&pieces).map_err(|_| {
+        "the selected edges do not make loops: more than two of them meet at one point".to_owned()
+    })?;
+    if !open.is_empty() {
+        return Ok(None);
+    }
+    let ids: Vec<CurveId> = (0..pieces.len())
+        .map(|i| CurveId::Curve(boundary_curve(i)))
+        .collect();
+    let samples: Vec<Vec<[f64; 3]>> = pieces
+        .iter()
+        .map(|p| path::samples(&p.curve.curve))
+        .collect();
+    loop_regions(frame, &pieces, &ids, &samples, &loops).map(Some)
+}
+
 /// The id [`boundary_regions`] names the `i`-th boundary curve by: `c1`
 /// for the first.
 pub(crate) fn boundary_curve(i: usize) -> EntityUid {

@@ -615,7 +615,8 @@ fn a_holder_or_the_spindle_in_the_stock_is_a_problem_at_its_move() {
     // T3 2 mm out of the spindle, Facing 2 from -1 to -2.5: simulated
     // alone from the raw stock its spindle nose (60 mm across) comes 0.5 mm
     // below the stock's top beside its passes; from what Facing 1 leaves
-    // (all of it at -1) it is clear.
+    // (all of it at -1) it misses it by 0.5 mm, a near miss within the
+    // holder clearance (idea HA1), not a hit.
     let mut doc = part();
     let ops = query(
         &doc,
@@ -671,8 +672,13 @@ fn a_holder_or_the_spindle_in_the_stock_is_a_problem_at_its_move() {
         let message = hit["message"].as_str().unwrap();
         assert!(message.ends_with(words), "{holder:?}: {message}");
         let earlier = simulate(&doc, "earlier");
+        let near = holders(&earlier);
         assert!(
-            holders(&earlier).is_empty(),
+            !near.is_empty()
+                && near.iter().all(|h| h["message"]
+                    .as_str()
+                    .unwrap()
+                    .ends_with("comes within 1 mm of the stock.")),
             "{holder:?}: {}",
             earlier["problems"]
         );

@@ -23,10 +23,10 @@ $work = Join-Path $script:UiOut 'files'
 New-Item -ItemType Directory -Force $work | Out-Null
 $source = Join-Path $work 'link-parts-source.mitcad'
 $holder = Join-Path $work 'holder.mitcad'
-$output = & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/link-parts-source.json') --save $source 2>&1
+$output = Ui-Run $Cli run (Join-Path $PSScriptRoot 'ui-scripts/link-parts-source.json') --save $source
 $status = $LASTEXITCODE
 if ($status -eq 0) {
-  $output = & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/link-parts-holder.json') --save $holder 2>&1
+  $output = Ui-Run $Cli run (Join-Path $PSScriptRoot 'ui-scripts/link-parts-holder.json') --save $holder
   $status = $LASTEXITCODE
 }
 if ($status -ne 0) { Ui-Fail "mitcad-cli: the designs were not made: $($output -join ' / ')" }

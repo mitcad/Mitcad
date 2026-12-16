@@ -11,6 +11,10 @@
 #      up, and R after them starts nothing.
 #   4. G, then another window (Keyboard Shortcuts): given up.
 #   5. G, then Finish Sketch: given up as the sketch is left.
+#   6.–9. With a Russian keyboard layout (mitcad#5001): the Cyrillic
+#      letters at the places of G, R and a pause start 2-Point Rectangle,
+#      at G, R, R 2-Point Rounded Rectangle, at L Line (a one-key
+#      shortcut); in a text field the letter is typed.
 # Run by tools/ui-shortcut-sequences-test.sh (Linux),
 # tools/ui-windows-shortcut-sequences-test.ps1 (Windows) and
 # tools/ui-macos-shortcut-sequences-test.sh (macOS), each after a restart
@@ -88,4 +92,60 @@ wait-log '^Shortcut sequence cancelled: G \(.+\)$'
 wait-idle
 sleep 1500
 expect-no-log '^Sketch tool '
+
+# 6. With a Russian keyboard layout (mitcad#5001, GitHub
+#    mitcad/Mitcad#1682): the Cyrillic letters at the places of G and R
+#    (key-russian) and a pause: 2-Point Rectangle only, after the pause.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-idle
+focus-widget modelView
+mark
+key-russian g r
+wait-log '^Shortcut sequence waits for a third key: G, R$'
+wait-log '^Shortcut sequence after the pause: G, R$' 10
+wait-log '^Sketch tool 2-Point Rectangle$'
+expect-no-log '^Sketch tool 2-Point Rounded Rectangle$'
+key Escape
+wait-log '^Sketch tool ended: 2-Point Rectangle'
+wait-idle
+
+# 7. G, R, R at their places: 2-Point Rounded Rectangle only, at once.
+focus-widget modelView
+mark
+key-russian g r r
+wait-log '^Shortcut sequence: G, R, R$'
+wait-log '^Sketch tool 2-Point Rounded Rectangle$'
+sleep 1500
+expect-no-log '^Sketch tool 2-Point Rectangle$'
+expect-no-log '^Shortcut sequence after the pause: '
+key Escape
+wait-log '^Sketch tool ended: 2-Point Rounded Rectangle'
+wait-idle
+
+# 8. A one-key shortcut at its place: the letter at L's place starts Line.
+focus-widget modelView
+mark
+key-russian l
+wait-log '^Shortcut by the key.s position: L$'
+wait-log '^Sketch tool Line$'
+key Escape
+wait-log '^Sketch tool ended: Line'
+wait-idle
+
+# 9. A text field types the layout's letter: no shortcut runs.
+mark
+command tools.search
+wait-log '^Command search opened$'
+focus-widget commandSearchInput
+key-russian l
+expect-widget-property commandSearchInput text д
+expect-no-log '^Shortcut by the key.s position'
+expect-no-log '^Sketch tool Line$'
+key Escape
+wait-log '^Command search closed$'
+wait-idle
+command sketch.finish
+wait-idle
 expect-never 'TestDriver: FAIL'

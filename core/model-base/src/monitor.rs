@@ -26,7 +26,7 @@
 // The memory guard of model commands (mitcad#1480).
 pub mod memory_guard;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -71,11 +71,25 @@ pub struct RecomputeMonitor {
     /// The features that must build: a recompute stops at the first of
     /// them that fails ([`RecomputeMonitor::stop_at_failure_of`]).
     must_build: Mutex<BTreeSet<FeatureUid>>,
+    /// The time an evaluation of each of these features may take
+    /// ([`RecomputeMonitor::limit_evaluations`]).
+    limits: Mutex<BTreeMap<FeatureUid, Duration>>,
+    /// While one of `limits` is evaluated: the feature, and when its time
+    /// is over, on the clock of [`now`].
+    evaluation_deadline: Mutex<Option<(FeatureUid, Instant)>>,
+    /// Whether `evaluation_deadline` is set (it is asked often, from
+    /// OCCT's worker threads too, and is set rarely).
+    timed: AtomicBool,
 }
 
 /// The reason of a monitor cancelled because a feature that must build
 /// failed ([`RecomputeMonitor::stop_at_failure_of`], mitcad#4795).
 pub const MUST_BUILD_FAILED: &str = "a feature that must build failed";
+
+/// The reason of a monitor cancelled because an evaluation took longer
+/// than its feature's time ([`RecomputeMonitor::limit_evaluations`],
+/// mitcad#4929).
+pub const EVALUATION_TOO_LONG: &str = "a feature took far longer to build than it did before";
 
 /// A job's question to its user ([`RecomputeMonitor::ask`]).
 #[derive(Debug, Default)]
@@ -136,6 +150,9 @@ impl Default for RecomputeMonitor {
             question: Mutex::new(Question::default()),
             reason: Mutex::new(None),
             must_build: Mutex::new(BTreeSet::new()),
+            limits: Mutex::new(BTreeMap::new()),
+            evaluation_deadline: Mutex::new(None),
+            timed: AtomicBool::new(false),
         }
     }
 }
@@ -207,7 +224,33 @@ impl RecomputeMonitor {
     pub fn is_cancelled(&self) -> bool {
         self.cancel.load(Ordering::Relaxed)
             || self.past_deadline()
+            || self.past_evaluation_time()
             || self.parents.iter().any(|p| p.is_cancelled())
+    }
+
+    /// Whether the evaluation running now is one of
+    /// [`RecomputeMonitor::limit_evaluations`] past its time: it then
+    /// cancels the monitor with [`EVALUATION_TOO_LONG`] (where it was not
+    /// cancelled already, by a request or its deadline).
+    fn past_evaluation_time(&self) -> bool {
+        if !self.timed.load(Ordering::Relaxed) {
+            return false;
+        }
+        let over = self
+            .evaluation_deadline
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_some_and(|(_, deadline)| now() >= deadline);
+        if over {
+            {
+                let mut kept = self.reason.lock().unwrap_or_else(PoisonError::into_inner);
+                if kept.is_none() && !self.cancel.load(Ordering::Relaxed) && !self.past_deadline() {
+                    *kept = Some(EVALUATION_TOO_LONG.to_owned());
+                }
+            }
+            self.cancel();
+        }
+        over
     }
 
     pub fn progress(&self) -> Progress {
@@ -368,6 +411,55 @@ impl RecomputeMonitor {
         Ok(())
     }
 
+    /// An evaluation of one of `features` that runs longer than its time
+    /// (on the clock of [`now`]) is cut short, as by a cancel, and the
+    /// recompute stops, the monitor cancelled with [`EVALUATION_TOO_LONG`]
+    /// (mitcad#4929): a job that takes a feature that took a second to
+    /// build for failing once it takes many times that (the `.f3d`
+    /// import's retry of an item with features suppressed before it built
+    /// again, in which one chamfer that had built went through over a
+    /// hundred tries in one evaluation, for minutes, without failing:
+    /// [`RecomputeMonitor::stop_at_failure_of`] alone looks at a feature
+    /// only once its evaluation returns). The kernel's long operations stop
+    /// inside the evaluation (P7e, `Kernel::interruptible`). Replaces the
+    /// times given before; none (the start) limits nothing.
+    pub fn limit_evaluations(&self, features: impl IntoIterator<Item = (FeatureUid, Duration)>) {
+        let mut limits = self.limits.lock().unwrap_or_else(PoisonError::into_inner);
+        *limits = features.into_iter().collect();
+    }
+
+    /// The feature `feature` is about to be evaluated: its time
+    /// ([`RecomputeMonitor::limit_evaluations`]) starts, if it has one.
+    pub fn evaluating_feature(&self, feature: FeatureUid) {
+        let limit = self
+            .limits
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&feature)
+            .copied();
+        let Some(deadline) = limit.and_then(|limit| now().checked_add(limit)) else {
+            return;
+        };
+        *self
+            .evaluation_deadline
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some((feature, deadline));
+        self.timed.store(true, Ordering::Relaxed);
+    }
+
+    /// The evaluation of `feature` returned and was kept: its time
+    /// ([`RecomputeMonitor::evaluating_feature`]) ends.
+    pub fn evaluated_feature(&self, feature: FeatureUid) {
+        let mut deadline = self
+            .evaluation_deadline
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if deadline.is_some_and(|(uid, _)| uid == feature) {
+            *deadline = None;
+            self.timed.store(false, Ordering::Relaxed);
+        }
+    }
+
     fn check(&self) -> Result<(), Cancelled> {
         if self.is_cancelled() {
             Err(Cancelled)
@@ -425,6 +517,21 @@ pub fn wall_pace_for_tests() {
 }
 
 static WALL_FOR_TESTS: AtomicBool = AtomicBool::new(false);
+
+/// How fast [`now`]'s clock moves against the wall clock, as last measured
+/// (mitcad#4917): 1 while the process gets the processors it wants, its
+/// share of them under a load (never below [`PACE_FLOOR`]). A time on the
+/// clock that bounds work keeping a wall-clock deadline of its own (the
+/// geometry kernel's comparison of two bodies) is that time divided by it.
+pub fn pace() -> f64 {
+    if let Some((_, rate)) = PACE_FOR_TESTS.with(|p| p.get()) {
+        return rate;
+    }
+    if WALL_FOR_TESTS.load(Ordering::Relaxed) {
+        return 1.0;
+    }
+    PACE.get_or_init(Pace::new).pace()
+}
 
 /// The time on [`now`]'s clock since `instant` (one of its instants).
 pub fn since(instant: Instant) -> Duration {
@@ -535,6 +642,16 @@ impl Pace {
         let at = at.max(s.given);
         s.given = at;
         self.base + at
+    }
+
+    /// The share the clock moves at (measured anew when [`PACE_STEP`] has
+    /// passed).
+    fn pace(&self) -> f64 {
+        self.now();
+        self.state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .rate
     }
 }
 

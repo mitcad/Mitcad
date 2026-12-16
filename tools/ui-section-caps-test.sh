@@ -16,6 +16,8 @@
 #     hatched in a darker shade of its own, in turn at 45 and 135 degrees.
 #   - The caps keep their colours and their hatch in other visual styles and
 #     with the bodies drawn in component colours.
+#   - Every group's hatch, and a feature preview's, at the one spacing of
+#     the section (mitcad#5023).
 #   - A feature preview at the section (mitcad#943): with Part active,
 #     Chamfer on the top front edge of its cut block; the preview's body is
 #     clipped at the plane on the section worker's thread and the caps
@@ -117,6 +119,12 @@ ui_expect_log "Section round caps at " "the caps worked out on the section worke
 [ "$(echo "$CAPS" | grep -o ' lines, [0-9.]* mm off the plane' | grep -c ' lines, 0\.000000 mm off the plane')" = 3 ] ||
   ui_fail "the hatch is not in the section plane: $CAPS"
 echo "ok   the hatch lies in the section plane"
+# One hatch spacing for every group (mitcad#5023): the shown blocks' box's,
+# not each body's own.
+APART=$(echo "$CAPS" | grep -o ', [0-9.]* mm apart' | sort -u)
+{ [ "$(echo "$APART" | wc -l)" = 1 ] && [ -n "$APART" ] && [ "$APART" != ", 0.0000 mm apart" ]; } ||
+  ui_fail "the groups' hatches are not at one spacing: $CAPS"
+echo "ok   one hatch spacing for every group$APART"
 # The hatch is darker than the cap, in each group.
 echo "$CAPS" | sed 's/.*\[\(.*\)\] in.*/\1/; s/; /\n/g' | while read -r cap hatch colour _; do
   [ "$hatch" = hatch ] || ui_fail "unexpected caps entry: $cap $hatch $colour"
@@ -180,6 +188,9 @@ echo "$since" | grep -qF 'Section caps: 3 face(s) at' || ui_fail "no caps logged
 echo "$since" | grep -E '^Section caps: .*\(preview\)$' | grep -qvF 'Section caps: 3 face(s) at' &&
   ui_fail "the preview's caps are not the three blocks' cuts: $(echo "$since" | grep -E '\(preview\)$')"
 echo "$since" | grep -q '^Section: F2.b0 shown whole' && ui_fail "the preview's clip failed"
+# The preview's caps at the section's one spacing too (mitcad#5023).
+echo "$since" | grep -E '^Section caps: [0-9]+ colour\(s\)' | grep -o ', [0-9.]* mm apart' | grep -qvxF -- "$APART" &&
+  ui_fail "the preview's caps changed the hatch spacing: $(echo "$since" | grep -E '^Section caps: [0-9]+ colour' | tail -1)"
 echo "ok   the chamfered block drawn cut, its caps the preview's"
 ui_mark
 ui_step "cancel (Escape)"                  ui_key Escape

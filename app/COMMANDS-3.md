@@ -2135,6 +2135,21 @@ Clear Selection, Undo, Set Orbit Center Here (over the model), Clear Orbit Cente
   when the body makes no holder (not round about Z, nothing below the
   gauge line). Logged `CAM holder saved: <name>, gauge length <mm>,
   <path>`; Edit Tool's Holder › Library lists it under **My Holders**.
+- **Save as Fixture…** (FX2, `MainWindow::saveAsFixture`,
+  `cam/MainWindowCam.cpp`) for bodies (or their faces, edges and
+  vertices) and placed components, one or several, in the view's menu and
+  the browser's body and component rows (not the root's) after Save as
+  Holder…: what holds the stock saved as a design of its own into the
+  user's fixture library (`cam_fixture_save`; docs/cam.md "The fixture
+  library"). Its dialog asks the name (the first one's to start); a name
+  the library has asks to replace it. Logged `CAM fixture saved: <name>,
+  <n> bodies, <path>`. A mill setup's **Insert Fixture…** in the browser
+  opens the Libraries window on its **Fixtures** tab for that setup: the
+  fixtures (`camFixtureList`), the one chosen with its size and picture,
+  **Insert for** (`camFixtureSetup`: a mill setup, or none) and **Insert
+  in Design** (`camInsertFixture`, `cam_fixture_insert`), which closes the
+  window. Logged `CAM libraries fixture shown: <name>, <n> bodies` and
+  `CAM fixture inserted: <name> as <component>, setup <id>`.
 - **Export…** (mitcad#2298, `MainWindow::exportItems`, the same `export`
   icon) just before Save as Mesh…, in the view's menu and the browser's
   body and component rows, for the same items: File › Export's dialog
@@ -2172,10 +2187,10 @@ Clear Selection, Undo, Set Orbit Center Here (over the model), Clear Orbit Cente
 A body's material, or a component's default material, is picked in the
 context menu without a window (mitcad#1046; `BrowserController::materialMenu`
 in `browser/BrowserMaterialMenu.cpp`, the lists in
-`print/MaterialMenuChoices.*`). The view's menu (after Appearance…, for
+`print/MaterialMenuChoices.*`). The view's menu (after Appearance ›, for
 the bodies of the selected bodies, faces, edges and vertices, or a
 component selected alone) and the Browser's menus of body rows (for the
-selected bodies when the row is one of them, as Appearance…) and of
+selected bodies when the row is one of them, as Appearance ›) and of
 component rows have the submenu **Material**:
 
 ```
@@ -2184,8 +2199,27 @@ Material  >  Steel  ✓            the design's materials, each with its appeara
              ─────────
              Shop PETG           the library materials assigned last, not in the design (up to 8)
              ─────────
-             More...             the Materials window, as Material... opened it before
+             Metals          >   MitCad's library by group, those not in the design (mitcad#4924)
+             General Plastics>
+             ...
+             ─────────
+             More...             the Material tool with the targets
 ```
+
+- **The library by group** (mitcad#4924, GitHub mitcad/Mitcad#1674): after
+  the recent ones and before More…, MitCad's library materials (the
+  built-ins and the base library, place `mitcad`, not hidden by the user)
+  that are not among the design's rows, by their `group` as the Materials
+  window groups them (`materialGroups()`: Metals, General Plastics, FDM
+  Plastics, Resins, Wood, Other; an unknown group is Other), each a
+  submenu in the items' order, empty groups left out
+  (`materialLibraryGroups` in `print/MaterialMenuChoices`). A pick is a
+  material's as above (a built-in or base library material is named by
+  the command as the Material tool names it); a material of two or more
+  appearances keeps its submenu of them. Each group is logged as it is
+  made: `Context menu Material Metals: <the group's materials>`;
+  the group titles are entries of `Context menu Material: Steel | Acme
+  PETG | Metals | … | More…`.
 
 - **The design's materials:** the rows of `library_items` that the design
   has (its own, a copy of a library's item, a built-in one its bodies or
@@ -2253,6 +2287,88 @@ Material  >  Steel  ✓            the design's materials, each with its appeara
   `app.ui-macos-native-context-menus`), `app/tests/material_menu.cpp`
   (`app.unit`). In the test scripts, `ui_menu_choose "Material" "More..."`
   and the TestDriver's `popup 'Material/More…'` pick in the submenu.
+
+### Appearance › in the context menus
+
+An appearance is given in the context menu in one pick, without the
+Appearance tool's panel (mitcad#4924, GitHub mitcad/Mitcad#1674;
+`BrowserController::appearanceMenu` in `browser/BrowserAppearanceMenu.cpp`,
+the rows in `print/MaterialMenuChoices.*`). The view's menu (for the
+selected bodies and faces; an edge or a vertex stands for its body,
+`MainWindow::appearanceTargets`) and the Browser's menu of body rows (for
+the selected bodies when the row is one of them) have the submenu
+**Appearance**, where they had the entry Appearance… before, Material ›
+after it:
+
+```
+Appearance  >  Steel - Satin  ✓      the design's appearances, each with its swatch
+               Paint - Red
+               ─────────
+               Brass - Polished      the appearances given last, not among the design's (up to 5)
+               ─────────
+               Metal            >    the library's by class, as the Appearance picker heads them
+               General Plastic  >
+               ...
+               ─────────
+               More...               the Appearance tool with the targets
+```
+
+- **The design's appearances:** the design's own appearances and the
+  library's ones it uses (`usedAppearances`: the bodies' own and their
+  faces' own from the `bodies` query, the default appearance and the
+  components' appearances of each material the design has, a built-in
+  one only while its bodies or components name it), and what the targets
+  show, in the `appearances` query's order (`appearanceMenuRows`). What a
+  target shows (`targetAppearance`): a face its own (by its name as
+  assigned or as `face_appearances` finds it now), else its body's own,
+  else its material's (`body_material`; a component's default material
+  with that component's appearance). The one every target shows is
+  checked; targets that differ check none.
+- **Recent:** the appearances last given by the Appearance tool or by
+  this menu (`recentAppearances`, `appearances/recent`, at most five, the
+  newest first), those not among the design's; a pick is remembered
+  (`rememberRecentAppearance`). A fresh profile has none: the library's
+  classes are still offered.
+- **The library by class:** `appearanceSections` without a class (the
+  sections and titles of the Appearance tool's picker, its design section
+  left out): Metal, General Plastic, FDM Plastic, Resin, Wood, Other, each
+  a submenu of the library's appearances of the class, filled when it
+  opens and logged `Context menu Appearance Metal: Steel - Satin | Brass -
+  Polished | …` and `Context menu Appearance Metal checked: none`.
+- **A pick** sends what the tool's OK sends: `set_body_appearance` per
+  body target and `set_face_appearance` per body of the face targets with
+  their names (a library appearance is named by its id, as the tool names
+  it), one undo step: the model's name for one command (`Set Appearance of
+  Body1`, `Set Appearance of Face of Body3`), `Appearance` for more. It
+  replaces a binding as the tool's fx off does; the grain of a wood
+  appearance stays as set (the tool's Grain is the panel's). While the
+  model cannot change (a command or a sketch open, a read-only design)
+  the pick changes nothing and the status bar says why, as Material ›
+  does. Logged `Appearance assigned from menu: Brass - Polished to 2
+  bodies` (`… to 0 bodies, 1 faces`), or `Appearance from menu refused:
+  <reason>`. **More…** starts the Appearance tool with the targets
+  (`openAppearances`), as Appearance… did.
+- **Read when it opens:** made on the submenu's `aboutToShow`, logged
+  `Context menu Appearance: Steel - Satin | Brass - Polished | Metal | … |
+  More…`, `Context menu Appearance checked: Steel - Satin` (`none`) and,
+  with recent ones, `Context menu Appearance recent: Brass - Polished`.
+- **fx:** while a target's appearance follows an expression (a face's own
+  binding for a face, mitcad#861), the submenu's entry has the fx mark on
+  its icon and after its text (`Appearance  fx`), logged `Context menu fx:
+  Appearance`. In the TestDriver's `popup`, a submenu is found by its
+  text before the tab or whole (`Appearance\tfx/More…`).
+- **macOS:** the native context menus are built from the same Qt menu
+  (`execNativeMenu`): the submenus, their swatches (`setIconVisibleInMenu`)
+  and the check mark carry over, filled when AppKit opens them.
+- Tests: `tools/ui-appearance-menu-test.sh` (the view's and the
+  Browser's menus, a fresh profile, Ctrl+Z, a recent appearance, two
+  bodies, the check mark, a face, More…), `tools/ui-windows-browser-test.ps1`
+  (ctest `app.ui-windows-browser`: two bodies, Metal › Brass - Polished,
+  one undo step), `tools/ui-scripts/native-macos-context-menus.mitcad-ui`
+  (ctest `app.ui-macos-native-context-menus`), `app/tests/material_menu.cpp`
+  (`app.unit`: the rows, what the design uses, what a target shows,
+  Material ›'s groups). In the test scripts `ui_menu_choose "Appearance"
+  "More..."` replaces `ui_menu_choose "Appearance..."`.
 
 ### Material and Appearance tools
 
@@ -2425,7 +2541,7 @@ Materials and Appearances windows only manage the libraries.
   with an option: pick its bodies.`). Logged `<tool> varies with Color: 2
   rows`, `Material tool: varies with Color to 1 bodies: <expression>`.
 - **Entry points:** `BrowserController::openMaterial` with bodies or a
-  component (Material › More…, a material binding's Edit…) and `openAppearances` with targets (Appearance… of the
+  component (Material › More…, a material binding's Edit…) and `openAppearances` with targets (Appearance › More… of the
   menus, Find in Design's Appearance…, an appearance binding's Edit…)
   start the tools (`startCommand`, logged `Material tool for bodies F1.b0`,
   `Material tool for component C0`, `Appearance tool for F1.b0, F2.b0
@@ -8557,7 +8673,11 @@ page, Floating and Docked, light and dark).
   `Document::save_file_previewed`): it changes with them, only when the
   save changes the file otherwise too, so that saving an unchanged design
   after turning the view records no new version; other writers (autosave,
-  `mitcad-cli`, Remove Project) write the one the design was read with. A
+  Remove Project) write the one the design was read with. `mitcad-cli`'s
+  saves (`--save`, `convert`; mitcad#5009) keep a preview the design has
+  and draw one where it has none, with the model's software renderer: the
+  bodies the design shows from the isometric view, 256 x 192 pixels; a
+  design with no body to draw is saved without one, with a warning. A
   file without one (written before, or never saved by MitCad's Save) reads
   as before; one that cannot be read is left out with a warning. MitCad
   versions before it read the field with the newer-MitCad warning
@@ -8751,7 +8871,9 @@ mitcad#1276; the model's `envelope`, `core/model-api/src/commands.md`
 pinned, found by the search also as `wrap`, `skin`, `placeholder`,
 `simplify`, `layout` and `hull`. Its icon `envelope` is the timeline's too
 (`featureIcon`). Editing an `envelope` feature opens the same panel. It
-works in the Floating and the Docked layout as every panel does.
+works in the Floating and the Docked layout as every panel does. Its
+Shape choice and the Box shape's inputs (mitcad#5019) are in
+[COMMANDS.md, "Envelope: the Box shape"](COMMANDS.md#envelope-the-box-shape-mitcad5019).
 
 - Inputs: *Source* (`source`: components and bodies, any number; nothing
   is the active component with the components placed in it, one component
@@ -8903,6 +9025,76 @@ in the Browser: V hides both in one undo step, V again shows both, the
 row menu's Hide on both rows; Hide/Show rebound to F8 in Keyboard
 Shortcuts, F8 hides and V no longer does; the command search runs it);
 `app.default_shortcuts` (V).
+
+### The eye swipe (mitcad#5167)
+
+GitHub mitcad/Mitcad#1700. No command of its own: a gesture on the
+Browser's eyes (`BrowserTree` in `app/browser/BrowserPanel.cpp`, the
+controller's side in `app/browser/BrowserEyeSwipe.cpp`, the rows' rules
+in `app/browser/EyeSwipe.cpp`).
+
+- **Start:** a press on a row's eye toggles the row as a click does
+  (`eyeClicked`, logged `Eye click <path> (press)`; the undo depth before
+  it remembered, `DocumentHost::visibilityMark`). Moved past the drag
+  distance it becomes a swipe (`eyeSwipeStarted`, logged `Eye swipe from
+  <path>: hiding`); the swipe's state is the first row's new state.
+- **Rows passed:** every row with an eye whose place the pointer passes,
+  up or down, across folders and levels (the pointer's height decides,
+  every few pixels between two moves, so a fast move passes every row),
+  each once: moving back over a row keeps it as set. Each row is read as
+  it is when the swipe comes to it and set through its own eye's commands
+  for the swipe's state (`BrowserController::eyeCommands`, a selection
+  set's `setEyeCommands`, a joint origin's Show Origins; a hidden row
+  left out by Isolate joins the isolation as its eye does). Logged `Eye
+  swipe row <path>: hidden`. Left as they are (`eye_swipe::pass`): a row
+  already in the state (`...: already so`), a row dimmed by Isolate
+  (`kEyeIsolatedRole`, `...: left (isolate)`), a row hidden by an
+  occurrence above it (`kEyeParentRole`, `...: left (hidden above)`), a
+  body or an occurrence that follows Show When (`...: left (show when)`,
+  as the bulk Hide/Show leaves them), a flat pattern's row while a
+  command's panel is open (`...: left (not now)`).
+- **Outside a command's panel** (`MainWindow::visibilityMark` ≥ 0) each
+  row changes at once, an undo step of its own, and the view shows it.
+  The release makes the first row's step and the rows' steps one
+  (`MainWindow::joinVisibilitySteps`, `merge_undo`) named as Hide/Show
+  names its step: `Hide Bodies` / `Show Bodies` when every row changed
+  is a body, `Hide Components` / `Show Components` when every one is an
+  occurrence, else `Hide Selection` / `Show Selection`; a swipe that
+  changed the first row alone keeps that step's own name. Logged `Eye
+  swipe Root/Bodies/Body1 pin 1: hidden 3 (Body1 pin 2, Body1 pin 3,
+  Body1 pin 4)`, with `; left 2 (Body3, Body4)` for the rows left for
+  Isolate, a parent or Show When (the status bar then says `Some rows
+  were left as they are: ...`).
+- **During a command's panel** (`visibilityMark` -1: the session keeps
+  light bulbs outside its undo range) the passed rows' eyes show the
+  change (`BrowserPanel::previewEye`) and their commands run once at the
+  release (`runVisibilityCommands`, the same name).
+- **Esc** during the swipe (an application event filter while it goes
+  on: no panel, no shortcut takes the key) takes every row back, the
+  first one's press too (`takeBackVisibilitySteps`: undo to the
+  remembered depth; during a command's panel the eyes drawn again and the
+  first row clicked again), logged `Eye swipe <path>: taken back 4`. The
+  release that follows changes nothing.
+- **Scrolling:** with the pointer beyond the rows' top or bottom edge, or
+  within a row's height of it when it last moved that way, the rows scroll
+  one step every 60 ms and the rows coming under the pointer are passed
+  (`eye_swipe::scrollDirection`).
+- **Unchanged:** a press without a move is a click as before; the swipe
+  selects nothing (the tree's own press handling never runs); dragging a
+  row by its name or icon (mitcad#2103, mitcad#3261), the Assembly Pose
+  marker, the Activate radio button and the timeline's eyes are as
+  before. The shared Qt Browser does it on Windows, Linux and macOS, in
+  the Docked and the Floating layout; the native AppKit Browser
+  (`MITCAD_MACOS_NATIVE_UI`, not built, [macos-shared-qt.md](../docs/macos-shared-qt.md))
+  still clicks one eye at a time.
+
+Tests: `app.unit` `eye_swipe` (the rows' rules, the name, each row once,
+the log lines, the scroll direction); `tools/ui-browser-test.sh` ("Eye
+swipe": four pins hidden by one swipe and one undo step, the selection
+unchanged; mixed states; Esc during a swipe up; rows dimmed by Isolate
+and rows under a hidden component left; a swipe held below a long list
+scrolls it); `tools/ui-windows-browser-test.ps1` (a swipe over four
+bodies, one undo step; Esc).
 
 ## Isolate and Unisolate by a key (mitcad#2482)
 
@@ -9527,6 +9719,10 @@ hides and shows.
   `key-chord <key> <key2>` and `key-chord <key> wheel <x%> <y%>
   <notches>` press it and, in the same turn of the event loop, the second
   key with its shortcut or the wheel over the view, then release it.
+  `key-russian <key>…` (mitcad#5001) types Latin letter keys as the
+  Russian layout does: the Cyrillic letter at the key's place with this
+  platform's native codes of that place (app/COMMANDS.md "Shortcuts with
+  a non-Latin keyboard layout").
 - **Tests:** `tools/ui-ctrl-hides-preview-test.sh` and
   `tools/ui-windows-ctrl-hides-preview-test.ps1`
   (`app.ui-windows-ctrl-hides-preview`, both
@@ -11659,6 +11855,19 @@ first run is made without stock, at a low feed, with a hand on the
 emergency stop. Post Process… says so before the file is written, and
 every program starts with the same notice as comments.
 
+**The post gate** (hole-making plan H8, docs/cam.md "The post gate"):
+Post Process… checks a milling program as Simulate does, on Simulate's
+Stock Detail, in a job that shows its progress ("Checking the program of
+Setup 1") and can be canceled. With problems it writes nothing and shows
+them (`camPostHeld`: the problems in `camPostHeldProblems`, **Show in
+Simulate** `camPostHeldShow` plays the program at its first problem,
+**Write Anyway…** `camPostHeldWrite` asks a second time, "Write
+Anyway", then writes the program with the problems listed at its start,
+a warning in the status; Cancel). The log: `CAM post held: Setup 1, 1
+problem(s): …`, `CAM post held: cancelled | show in simulate | written
+anyway`, `CAM post held: Simulate at the first problem, 2.4 s: …`, `CAM
+post written anyway: 1 problem(s) listed at its start`.
+
 - **Panels.** New Setup and the operations are application panels
   (`CommandDef::accept`): their inputs are picked and typed as a
   feature's, `build` checks them (its failure is the panel's message,
@@ -11676,7 +11885,9 @@ every program starts with the same notice as comments.
   tools, dialects) is the state's object `cam`, read at `init` and on
   `modelChanged`.
 - **New Setup's inputs:** Name (empty: the model's `Setup <n>`),
-  Bodies (none: every body), Stock (Around the bodies with Side, Top and
+  Bodies (none: every body), on a mill Fixtures (`fixtures`, FX2: the
+  bodies that hold the stock, never machined, the tools checked against
+  them; docs/cam.md "Fixtures"), Stock (Around the bodies with Side, Top and
   Bottom Margin, or A body: Stock Body), on a mill Stock Material (Not
   given, or one of the speeds and feeds calculator's materials: Mild
   steel 1040 ... Plywood; `stock_material`, null sent on an edit when not
@@ -11993,8 +12204,13 @@ every program starts with the same notice as comments.
   (`camPlayerShowHolder`; off: the cutter alone, a lathe tool's insert
   alone), **See-Through Tool** (`camPlayerSeeThrough`), **Programmed
   Point** (`camPlayerProgrammedPoint`: a cross at the tip in the gouge
-  color); logged "CAM player display: tool on, holder on, see-through
-  off, point on". **Problems (n)** (`camPlayerProblems`, after Display;
+  color), **Show Table** (`camPlayerShowTable`: the machine's table under
+  the stock, FX1; see "The machine's table"), **Show Fixtures**
+  (`camPlayerShowFixtures`, FX2) and **See-Through Fixtures**
+  (`camPlayerSeeThroughFixtures`); logged "CAM player display:
+  tool on, holder on, see-through off, point on, table on, fixtures on",
+  "CAM fixtures: Vise:1; 24 triangles" and "CAM table:
+  grid_plate, under_stock, 280 hole(s), 12 triangles". **Problems (n)** (`camPlayerProblems`, after Display;
   **No Problems**, grayed, without any): a menu of the problems with their
   times, a click goes there. While a problem's moves are on, a red line
   under the readouts says it in words (`camPlayerProblem`). Simulate logs
@@ -12513,6 +12729,19 @@ every program starts with the same notice as comments.
   as a Copy** (`camAddMachineCopy`, the default: `<id>-2`, `<name>
   (copy)`); in a library an import never replaces an entry unasked
   (`new`). Test: `tools/ui-cam-tool-library-test.sh`.
+- **Table** in **Edit Machine…** (FX1, `camMachineTablePage`; not on a
+  lathe): the machine's table, drawn under the stock in Simulate and
+  checked against nothing. `camMachineTableKind`: None, T-Slot Table,
+  Grid Plate, Flat Bed or From a Part File (FX2: **Choose File…**,
+  `camMachineTableChoose`, a MitCad design or a STEP, IGES, STL or OBJ
+  file, and **Up in the File**, `camMachineTableUp`, for the file just
+  chosen; its top's size is shown; logged `CAM machine table from <file>:
+  <x> x <y> x <z> mm`), with the rows of its kind: Length X, Width Y
+  and Thickness; Slots, Slot Spacing and Slot Width; or Hole Spacing,
+  First Hole X and Y, Hole Diameter and Counterbored holes (its diameter
+  and depth). **Position on the machine is known**
+  (`camMachineTablePlaced`) adds the machine coordinates of the top's
+  front left corner; without it the table is centered under the stock.
 - **Keep-Out Zones** in **Edit Machine…** (mitcad#2258) lists the zones
   and their ranges in machine coordinates. **Add Zone…** and **Edit
   Zone…** set the name and the minimum and maximum coordinates. A

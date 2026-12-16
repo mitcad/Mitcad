@@ -164,13 +164,28 @@ expect-log 'Visibility .*Body1: shown' 30
 mark
 native-expand native.modelTree
 native-context-menu native.model.body:F1.b0@O1 'Material/Steel'
-expect-log '^Context menu Material: Steel \| More…$' 30
+expect-log '^Context menu Material: Steel \| Metals \| .*More…$' 30
 expect-log '^Context menu Material checked: Steel$' 30
 expect-log '^Material assigned from menu: Steel to 1 bodies$' 30
 expect-no-log 'Materials opened'
 mark
 native-action edit.undo
 expect-log 'Undo: Set Material of Body1' 30
+
+# Appearance ▸ (mitcad#4924) carried into the AppKit menu the same way,
+# with a class submenu inside it: Metal ▸ Brass - Polished assigns at once,
+# without the Appearance tool, one undo step.
+mark
+native-expand native.modelTree
+native-context-menu native.model.body:F1.b0@O1 'Appearance/Metal/Brass - Polished'
+expect-log '^Context menu Appearance: Steel - Satin \| Metal \| .*More…$' 30
+expect-log '^Context menu Appearance checked: Steel - Satin$' 30
+expect-log '^Context menu Appearance Metal: .*Brass - Polished' 30
+expect-log '^Appearance assigned from menu: Brass - Polished to 1 bodies$' 30
+expect-no-log '^Appearance tool for '
+mark
+native-action edit.undo
+expect-log 'Undo: Set Appearance of Body1' 30
 
 # A selected action can synchronously enter a modal dialog. Menu closure
 # must resume this driver before that action returns (mitcad#995).

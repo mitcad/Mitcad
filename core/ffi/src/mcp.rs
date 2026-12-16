@@ -257,6 +257,20 @@ impl LiveMcpSession {
             .unwrap_or_default())
     }
 
+    /// The working context (mitcad#4989): the `mitcad://ui-context`
+    /// resource, the tab and the sketch editing of the design the client
+    /// uses. The notification to send the client when it subscribed and the
+    /// context changed; empty otherwise.
+    pub fn set_mcp_ui_context(&mut self, state: &str) -> Result<String, crate::ApiError> {
+        let state = serde_json::from_str(state)
+            .map_err(|error| crate::ApiError(format!("invalid working context JSON: {error}")))?;
+        Ok(self
+            .0
+            .set_ui_context(state)
+            .map(|notification| notification.to_string())
+            .unwrap_or_default())
+    }
+
     /// Preferences › AI Assistants › Agents may resolve comments (mitcad#1119).
     pub fn set_mcp_comment_policy(&mut self, may_resolve: bool) {
         self.0.set_may_resolve_comments(may_resolve);

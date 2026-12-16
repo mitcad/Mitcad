@@ -10,6 +10,16 @@
 //! assembly change that a feature's last evaluation read
 //! (`Read::Assembly`, the placement of an occurrence the step takes away
 //! or brings back, the bodies of such a component), recomputes as before.
+//!
+//! Parameters that only bindings use (mitcad#5094): a parameter edit, a
+//! configuration switch, or their undo and redo, that changes only
+//! parameters no feature's last evaluation read (`Read::Param`, nor any
+//! other read that follows them, nor a read in a saved Position's
+//! evaluation) and the looks the bindings settle from them (a body's or a
+//! face's appearance, a body's material, a body's or an occurrence's
+//! visibility) evaluates no feature: the results are kept, as for a
+//! rename. A suppression binding that changes suppresses or brings back a
+//! feature, which is a change of the timeline, and recomputes from it.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -17,13 +27,14 @@ use std::sync::Arc;
 use super::{DocState, Document};
 use crate::ids::{ComponentUid, OccurrenceUid};
 use crate::kernel::Kernel;
-use crate::recompute::{Read, Recomputed};
+use crate::recompute::{Read, Recomputed, read_holds};
 
 /// Whether evaluating `to` gives `result`, the result of `from`: the two
 /// states are the same but for what evaluation does not read (names, the
-/// active component, colors, uid counters) and empty components that one
-/// of them has and the other not, and no feature's evaluation in `result`
-/// read what differs of the assembly.
+/// active component, colors, uid counters, the looks bindings settle, the
+/// parameters no evaluation in `result` read) and empty components that
+/// one of them has and the other not, and no feature's evaluation in
+/// `result` read what differs of the assembly.
 pub(super) fn evaluates_alike<S>(from: &DocState, to: &DocState, result: &Recomputed<S>) -> bool {
     // The cheap checks first: the timeline and the parameters.
     let same_features = from.features.len() == to.features.len()
@@ -32,7 +43,11 @@ pub(super) fn evaluates_alike<S>(from: &DocState, to: &DocState, result: &Recomp
             .iter()
             .zip(&to.features)
             .all(|(a, b)| Arc::ptr_eq(a, b) || a == b);
-    if !same_features || from.marker != to.marker || from.parameters != to.parameters {
+    if !same_features || from.marker != to.marker {
+        return false;
+    }
+    let other_values = from.parameters != to.parameters;
+    if other_values && !values_unread(from, to, result) {
         return false;
     }
     let Some(only_from) = extra_components(from, to, result) else {
@@ -46,7 +61,10 @@ pub(super) fn evaluates_alike<S>(from: &DocState, to: &DocState, result: &Recomp
     if !only_from.is_empty() && !only_to.is_empty() {
         return false;
     }
-    if from.assembly != to.assembly && reads_changed_assembly(from, to, result) {
+    if from.assembly != to.assembly
+        && !alike_but_shown(&from.assembly, &to.assembly)
+        && reads_changed_assembly(from, to, result)
+    {
         return false;
     }
     // The drawings by pointer, none of them read (mitcad#4828): a step
@@ -62,7 +80,115 @@ pub(super) fn evaluates_alike<S>(from: &DocState, to: &DocState, result: &Recomp
     without_components(&mut b, &only_to);
     neutralize(&mut a);
     neutralize(&mut b);
+    // The parameters that differ were read by no evaluation (above), and
+    // the looks bindings settle are read by none (mitcad#5094).
+    if other_values {
+        b.parameters = a.parameters.clone();
+    }
+    take_bound_looks(&a, &mut b);
     a == b
+}
+
+/// Whether every parameter that differs between the states is one that no
+/// evaluation of `result` read (mitcad#5094): every read of its features
+/// holds in `to` (`recompute::read_holds`: the parameters they read and
+/// what follows parameters, such as the print layer height), the values
+/// driven dimensions and bound lengths measure are the same, and so are
+/// the reads of the saved Positions' evaluations
+/// ([`position_reads_hold`]). The document's units are read by every
+/// value: a change of them is not alike.
+fn values_unread<S>(from: &DocState, to: &DocState, result: &Recomputed<S>) -> bool {
+    if from.parameters.context() != to.parameters.context()
+        || result.results.len() != to.features.len()
+    {
+        return false;
+    }
+    let measured_alike = result
+        .measured_params()
+        .all(|id| from.parameters.read_bits(id) == to.parameters.read_bits(id));
+    if !measured_alike {
+        return false;
+    }
+    let mut positions = BTreeSet::new();
+    let reads_hold = result
+        .results
+        .iter()
+        .filter_map(|r| r.output.as_ref())
+        .flat_map(|output| &output.reads)
+        .all(|read| match read {
+            Read::InPosition(id, _) | Read::PositionProblem(id, _) => {
+                positions.insert(*id);
+                true
+            }
+            read => read_holds::<S>(read, to, None),
+        });
+    reads_hold
+        && positions
+            .into_iter()
+            .all(|id| position_reads_hold(from, to, result, id))
+}
+
+/// Whether the saved Position `id` evaluates in `to` as it did for
+/// `result` (mitcad#5094): its definition with `to`'s values
+/// (`position_definition`) can be made and every read of its last
+/// evaluation holds there, or it cannot be made, for the same reason as
+/// in `from`. A Position neither state has stays missing.
+fn position_reads_hold<S>(from: &DocState, to: &DocState, result: &Recomputed<S>, id: u32) -> bool {
+    let Some(position) = to.assembly_positions.iter().find(|p| p.id == id) else {
+        return from.assembly_positions.iter().all(|p| p.id != id);
+    };
+    match super::position_definition(to, position) {
+        Ok(definition) => result.position_reads.get(&id).is_some_and(|reads| {
+            reads
+                .iter()
+                .all(|read| read_holds::<S>(read, &definition, None))
+        }),
+        Err(problem) => {
+            !result.position_reads.contains_key(&id)
+                && super::position_definition(from, position).err() == Some(problem)
+        }
+    }
+}
+
+/// Whether two assemblies differ only in which occurrences are shown,
+/// which no evaluation reads (mitcad#5094: a visibility binding).
+fn alike_but_shown(from: &crate::assembly::Assembly, to: &crate::assembly::Assembly) -> bool {
+    if from.occurrences.len() != to.occurrences.len() {
+        return false;
+    }
+    let mut shown = to.clone();
+    for (occurrence, before) in shown.occurrences.iter_mut().zip(&from.occurrences) {
+        occurrence.visible = before.visible;
+    }
+    shown == *from
+}
+
+/// Gives `to` the looks that bindings settle as `from` has them, which no
+/// evaluation reads (mitcad#5094): the appearance, the face appearances,
+/// the material and the visibility of each body both have, and the
+/// visibility of each occurrence in the same place of both assemblies.
+/// The bindings' expressions stay as they are.
+fn take_bound_looks(from: &DocState, to: &mut DocState) {
+    for (uid, attributes) in &mut to.body_attributes {
+        if let Some(before) = from.body_attributes.get(uid) {
+            attributes.appearance.clone_from(&before.appearance);
+            attributes
+                .face_appearances
+                .clone_from(&before.face_appearances);
+            attributes.material.clone_from(&before.material);
+            attributes.visible = before.visible;
+        }
+    }
+    for (occurrence, before) in to
+        .assembly
+        .occurrences
+        .iter_mut()
+        .zip(&from.assembly.occurrences)
+    {
+        if occurrence.uid == before.uid {
+            occurrence.visible = before.visible;
+        }
+    }
 }
 
 /// The components `big` has and `small` has not, when each is empty: no
@@ -174,6 +300,14 @@ impl<K: Kernel> Document<K> {
     pub(super) fn keep_result_for_step(&mut self, before: &crate::assembly::Assembly) {
         self.result
             .take_alike_assembly(before, &self.state.assembly);
+        self.note_result_kept();
+    }
+
+    /// The results kept for a state that evaluates as the one they were
+    /// made for, by a history step or by a command that would have
+    /// recomputed (a parameter edit whose parameters no evaluation reads,
+    /// mitcad#5094): they say that nothing was evaluated.
+    pub(super) fn note_result_kept(&mut self) {
         // Nothing was evaluated or read from the store, as in the
         // recompute the step went without, which found every result in
         // the cache.

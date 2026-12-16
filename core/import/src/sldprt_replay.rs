@@ -75,6 +75,7 @@ mod tests {
             deviation: None,
             accepted_deviation: None,
             seconds: None,
+            evaluated_seconds: None,
             cleaned_faces: None,
         }
     }

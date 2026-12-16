@@ -187,6 +187,30 @@
     </message>
 </context>
 <context>
+    <name>ProjectSettings</name>
+    <message numerus="yes">
+        <source>All %n design(s) of the project match the policy.</source>
+        <translation>
+            <numerusform>The %n design of the project matches the policy.</numerusform>
+            <numerusform>All %n designs of the project match the policy.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n design(s) of the project do not match the policy: %1%2. They stay as they are; open each one and change its Root to an allowed preset in Design Policy. Until then only changes toward the policy are accepted in them.</source>
+        <translation>
+            <numerusform>%n design of the project does not match the policy: %1%2. It stays as it is; open it and change its Root to an allowed preset in Design Policy. Until then only changes toward the policy are accepted in it.</numerusform>
+            <numerusform>%n designs of the project do not match the policy: %1%2. They stay as they are; open each one and change its Root to an allowed preset in Design Policy. Until then only changes toward the policy are accepted in them.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source> and %n more</source>
+        <translation>
+            <numerusform> and %n more</numerusform>
+            <numerusform> and %n more</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>ProjectsPanel</name>
     <message numerus="yes">
         <source>%n saves wait</source>
@@ -252,6 +276,20 @@
         <translation>
             <numerusform>The page range does not include the one sheet.</numerusform>
             <numerusform>The page range has none of the %n sheets.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The paper does not have the size of %n sheet(s), which would print scaled, not at the drawing&apos;s scale.</source>
+        <translation>
+            <numerusform>The paper does not have the size of %n sheet, which would print scaled, not at the drawing&apos;s scale.</numerusform>
+            <numerusform>The paper does not have the size of %n sheets, which would print scaled, not at the drawing&apos;s scale.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>and %n more page(s)</source>
+        <translation>
+            <numerusform>and %n more page</numerusform>
+            <numerusform>and %n more pages</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -457,6 +495,27 @@
         <translation>
             <numerusform>%n point</numerusform>
             <numerusform>%n points</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Insert these %n designs linked, so that they follow their files, or as copies that can be edited here?</source>
+        <translation>
+            <numerusform>Insert this %n design linked, so that it follows its file, or as a copy that can be edited here?</numerusform>
+            <numerusform>Insert these %n designs linked, so that they follow their files, or as copies that can be edited here?</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n designs are outside this design&apos;s project, so links to them are not followed: changes to their files will not come in.</source>
+        <translation>
+            <numerusform>%n design is outside this design&apos;s project, so the link to it is not followed: changes to its file will not come in.</numerusform>
+            <numerusform>%n designs are outside this design&apos;s project, so links to them are not followed: changes to their files will not come in.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n designs are outside this design&apos;s folder, so links to them are not followed: changes to their files will not come in.</source>
+        <translation>
+            <numerusform>%n design is outside this design&apos;s folder, so the link to it is not followed: changes to its file will not come in.</numerusform>
+            <numerusform>%n designs are outside this design&apos;s folder, so links to them are not followed: changes to their files will not come in.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -1156,6 +1215,16 @@
     </message>
 </context>
 <context>
+    <name>mitcad::CamLibrariesDialog</name>
+    <message numerus="yes">
+        <source>%n body(ies)</source>
+        <translation>
+            <numerusform>%n body</numerusform>
+            <numerusform>%n bodies</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>mitcad::CamMachinesDialog</name>
     <message numerus="yes">
         <source>%n tool(s)</source>
@@ -1675,6 +1744,20 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         </translation>
     </message>
     <message numerus="yes">
+        <source>Insert %n components</source>
+        <translation>
+            <numerusform>Insert %n component</numerusform>
+            <numerusform>Insert %n components</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n designs are copied into the project and linked; changes to the copies come in with Update Link.</source>
+        <translation>
+            <numerusform>%n design is copied into the project and linked; changes to the copy come in with Update Link.</numerusform>
+            <numerusform>%n designs are copied into the project and linked; changes to the copies come in with Update Link.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>Import %n files</source>
         <translation>
             <numerusform>Import %n file</numerusform>
@@ -1759,6 +1842,41 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         </translation>
     </message>
     <message numerus="yes">
+        <source>Did not write the program of %1: Simulate finds %n problem(s) in it. Fix them, or write it anyway with the problems listed at its start.</source>
+        <translation>
+            <numerusform>Did not write the program of %1: Simulate finds %n problem in it. Fix it, or write it anyway with the problem listed at its start.</numerusform>
+            <numerusform>Did not write the program of %1: Simulate finds %n problems in it. Fix them, or write it anyway with the problems listed at its start.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Write the program of %1 with %n problem(s)? Check each in Simulate before it runs.</source>
+        <translation>
+            <numerusform>Write the program of %1 with %n problem? Check it in Simulate before it runs.</numerusform>
+            <numerusform>Write the program of %1 with %n problems? Check each in Simulate before it runs.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Made %n hole operation(s), in tool order.</source>
+        <translation>
+            <numerusform>Made %n hole operation, in tool order.</numerusform>
+            <numerusform>Made %n hole operations, in tool order.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n tool(s) put in the machine</source>
+        <translation>
+            <numerusform>%n tool put in the machine</numerusform>
+            <numerusform>%n tools put in the machine</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>, %n made to the holes (speeds from the calculator when the setup has a material): check them before posting.</source>
+        <translation>
+            <numerusform>, %n made to the holes (speeds from the calculator when the setup has a material): check it before posting.</numerusform>
+            <numerusform>, %n made to the holes (speeds from the calculator when the setup has a material): check them before posting.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%n operation(s) failed: the Browser marks each with its reason.</source>
         <translation>
             <numerusform>%n operation failed: the Browser marks it with its reason.</numerusform>
@@ -1791,6 +1909,20 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>%n operation</numerusform>
             <numerusform>%n operations</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Wrote the program of %1 to %2 with %n problem(s) listed at its start. Check each in Simulate before it runs.</source>
+        <translation>
+            <numerusform>Wrote the program of %1 to %2 with %n problem listed at its start. Check it in Simulate before it runs.</numerusform>
+            <numerusform>Wrote the program of %1 to %2 with %n problems listed at its start. Check each in Simulate before it runs.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Pasted %n operation(s) from another design. </source>
+        <translation>
+            <numerusform>Pasted %n operation from another design. </numerusform>
+            <numerusform>Pasted %n operations from another design. </numerusform>
         </translation>
     </message>
     <message numerus="yes">

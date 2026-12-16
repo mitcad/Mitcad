@@ -536,6 +536,10 @@ ShapePtr patch_remnants(const Shape& result, const Shape& input, const std::vect
     }
     BRepFeat_SplitShape* const splitting = split ? &*split : nullptr;
     const TopoDS_Shape cut = split ? split->Shape() : body.occt();
+    // (mitcad#5052) The cut shape's faces with their edges' curves on them,
+    // before the patches and the sewing: a face whose curves they wrote
+    // anew in place is checked as a changed one (FaceCurves).
+    const FaceCurves curves_before(cut);
     Ancestors faces_of_cut_edge;
     TopExp::MapShapesAndAncestors(cut, TopAbs_EDGE, TopAbs_FACE, faces_of_cut_edge);
     // The body's face each face of the cut shape is (a piece of).
@@ -680,7 +684,16 @@ ShapePtr patch_remnants(const Shape& result, const Shape& input, const std::vect
     }
     TopoDS_Solid solid = make.Solid();
     BRepLib::OrientClosedSolid(solid);
-    if (!is_valid_where_changed(solid, kept)) {
+    // (The faces left whose edges' curves on them are as they were.)
+    ShapeMap unchanged;
+    curves_before.add_kept(unchanged);
+    ShapeMap unchanged_kept;
+    for (int k = 1; k <= kept.Extent(); ++k) {
+      if (unchanged.Contains(kept(k))) {
+        unchanged_kept.Add(kept(k));
+      }
+    }
+    if (!is_valid_where_changed(solid, unchanged_kept)) {
       return nullptr;
     }
     const double before = volume_of(result.occt());

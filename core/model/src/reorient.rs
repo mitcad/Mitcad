@@ -456,8 +456,16 @@ fn turn_fields(
         // A 3D sketch's support keeps its placed frame the same way
         // (mitcad#2465): turned, it is carried onto the turned face as the
         // turned frame.
+        // On an origin plane it goes onto the turned plane with the own
+        // frame that turns its points with the design, as a planar sketch
+        // (mitcad#5038: before, its points stayed where they were).
         FeatureDef::SpatialSketch(sketch) => {
-            turn_placed_frame(&mut sketch.support, turn);
+            let linked = sketch.planar.plane_link.is_some();
+            turn_plane_and_frame(&mut sketch.support, &mut sketch.frame, linked, turn);
+            // Its Mirrors' and patterns' planes, directions and axes
+            // (mitcad#5038): references kept in their JSON form, turned as
+            // the body commands' typed ones are.
+            turn_pattern_refs(sketch, turn)?;
         }
         FeatureDef::Move(m) => turn_move(&mut m.transform, turn, negated),
         FeatureDef::MoveOccurrence(m) => turn_move(&mut m.transform, turn, negated),
@@ -803,6 +811,19 @@ fn turn_move(spec: &mut MoveSpec, turn: Turn, negated: &mut Vec<ParamId>) {
 /// planes give their frames when evaluated (the command corrects them); a
 /// face sketch's placed frame turns with the design.
 fn turn_sketch_plane(sketch: &mut SketchDef, turn: Turn) {
+    let linked = sketch.plane_link.is_some();
+    turn_plane_and_frame(&mut sketch.plane, &mut sketch.frame, linked, turn);
+}
+
+/// [`turn_sketch_plane`] on a plane and an own frame: a planar sketch's,
+/// or a 3D sketch's support and own frame (mitcad#5038), whose points are
+/// in that frame's coordinates and so turn with it.
+fn turn_plane_and_frame(
+    plane: &mut SketchPlane,
+    own_frame: &mut Option<Box<FrameDef>>,
+    linked: bool,
+    turn: Turn,
+) {
     // The frame a face sketch had when it was placed (mitcad#2409) turns
     // with the design, so that it is carried onto the turned face as the
     // turned frame. Also on another component's face: the frame is in the
@@ -810,13 +831,13 @@ fn turn_sketch_plane(sketch: &mut SketchDef, turn: Turn) {
     // component turned in its own coordinates and the occurrences R·T·R⁻¹,
     // or a linked one placed R·T); left as it was, it would be carried
     // about the line where the old and turned planes meet, off its place.
-    if turn_placed_frame(&mut sketch.plane, turn) {
+    if turn_placed_frame(plane, turn) {
         return;
     }
-    if sketch.plane_link.is_some() {
+    if linked {
         return;
     }
-    let origin = match sketch.plane {
+    let origin = match *plane {
         SketchPlane::Xy => OriginDatum::Xy,
         SketchPlane::Xz => OriginDatum::Xz,
         SketchPlane::Yz => OriginDatum::Yz,
@@ -824,10 +845,11 @@ fn turn_sketch_plane(sketch: &mut SketchDef, turn: Turn) {
             return;
         }
     };
-    let Datum::Plane(plane) = origin.datum() else {
+    let Datum::Plane(datum_plane) = origin.datum() else {
         return;
     };
-    let axes = [plane.x_axis, plane.y_axis, plane.normal()].map(|a| turn.vector(a));
+    let axes =
+        [datum_plane.x_axis, datum_plane.y_axis, datum_plane.normal()].map(|a| turn.vector(a));
     let Some(onto) = origin_plane_facing(axes[2]) else {
         return;
     };
@@ -847,7 +869,7 @@ fn turn_sketch_plane(sketch: &mut SketchDef, turn: Turn) {
                 + 0.0
         })
     };
-    let own = sketch.frame.as_deref().copied().unwrap_or(FrameDef {
+    let own = own_frame.as_deref().copied().unwrap_or(FrameDef {
         origin: [0.0; 3],
         x_axis: [1.0, 0.0, 0.0],
         y_axis: [0.0, 1.0, 0.0],
@@ -860,12 +882,12 @@ fn turn_sketch_plane(sketch: &mut SketchDef, turn: Turn) {
     let identity = frame.origin == [0.0; 3]
         && frame.x_axis == [1.0, 0.0, 0.0]
         && frame.y_axis == [0.0, 1.0, 0.0];
-    sketch.plane = match onto {
+    *plane = match onto {
         OriginDatum::Xz => SketchPlane::Xz,
         OriginDatum::Yz => SketchPlane::Yz,
         _ => SketchPlane::Xy,
     };
-    sketch.frame = (!identity).then(|| Box::new(frame));
+    *own_frame = (!identity).then(|| Box::new(frame));
 }
 
 /// A face plane's placed frame (mitcad#2409) turned with the design;
@@ -882,6 +904,45 @@ fn turn_placed_frame(plane: &mut SketchPlane, turn: Turn) -> bool {
         *p = turn.vector(*p);
     }
     true
+}
+
+/// A 3D sketch's Mirrors' and patterns' references (mitcad#5038), which
+/// the sketch keeps as JSON (`SpatialPatternRef::Reference`, read as the
+/// body commands read theirs): each read as a reference, turned by
+/// [`Turn::reference`] (an origin plane or axis onto the turned one, sense
+/// kept, or the fixed plane or axis there) and written back. The sketch's
+/// own frame axes (`{"frame": …}`) turn with its frame.
+fn turn_pattern_refs(
+    sketch: &mut crate::features::SpatialSketchDef,
+    turn: Turn,
+) -> Result<(), String> {
+    use crate::sketch::spatial_pattern::{SpatialPatternKind, SpatialPatternRef};
+    let turned = |r: &mut SpatialPatternRef| -> Result<(), String> {
+        let SpatialPatternRef::Reference(value) = r else {
+            return Ok(());
+        };
+        let reference: GeomRef = serde_json::from_value(value.clone()).map_err(|e| {
+            format!("the plane, direction or axis of a mirror or pattern cannot be read: {e}")
+        })?;
+        *value = serde_json::to_value(turn.reference(&reference)).map_err(|e| e.to_string())?;
+        Ok(())
+    };
+    for pattern in &mut sketch.patterns {
+        match &mut pattern.kind {
+            SpatialPatternKind::Mirror { plane } => turned(plane)?,
+            SpatialPatternKind::Rectangular { directions } => {
+                for d in directions {
+                    turned(&mut d.along)?;
+                }
+            }
+            SpatialPatternKind::Circular { axes } => {
+                for a in axes {
+                    turned(&mut a.axis)?;
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The joint origins a definition names, in [`joint_origins_mut`]'s order.

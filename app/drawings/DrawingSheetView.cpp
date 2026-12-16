@@ -1101,6 +1101,18 @@ void DrawingSheetView::selectAnnotation(int id) {
     // One selection: the view's goes.
     m_selected = 0;
     qDebug().noquote() << QStringLiteral("Drawing annotation %1 selected").arg(chosen);
+    // A drawn line or arc (mitcad#5003): marked along itself, its ends'
+    // handles where they are drawn.
+    const QVector<QPointF> ends = sketchPoints(*annotation(chosen));
+    if (!ends.isEmpty()) {
+      QStringList handles;
+      for (qsizetype i = ends.size() == 3 ? 1 : 0; i < ends.size(); ++i) {
+        handles << QStringLiteral("%1,%2").arg(ends[i].x(), 0, 'f', 1).arg(ends[i].y(), 0, 'f', 1);
+      }
+      qDebug().noquote() << QStringLiteral("Drawing annotation %1 marked along its path, handles at %2")
+                                .arg(chosen)
+                                .arg(handles.join(QStringLiteral(" and ")));
+    }
   }
   emit annotationSelected(chosen);
   update();
@@ -1641,6 +1653,18 @@ QPointF DrawingSheetView::lineEnd(const QPointF& at, const std::optional<QPointF
       return turned->to;
     }
   }
+  // Line's second end drawn in a view (mitcad#5003): from its first, onto
+  // 0°, 45°, 90° or a multiple, or along the last straight edge the
+  // pointer passed over or square to it.
+  if (m_pick == SheetPick::Segment && m_segmentAngles && m_picks.view != 0 && m_picks.points.size() == 1) {
+    if (const std::optional<LineAngleSnap> turned =
+            snapLineAngleAlong(m_picks.points.first(), at, m_edgeDirection)) {
+      if (angle != nullptr) {
+        *angle = turned->angle;
+      }
+      return turned->to;
+    }
+  }
   return at;
 }
 
@@ -1842,6 +1866,10 @@ bool DrawingSheetView::cancelDrag() {
   case Drag::TableColumn:
     // A table's column's border (mitcad#4704): its width stays.
     what = QStringLiteral("table %1 column %2 border").arg(m_dragView).arg(m_tableColumn);
+    break;
+  case Drag::SketchEnd:
+    // A drawn line's or arc's end (mitcad#5003): it stays.
+    what = QStringLiteral("annotation %1 end %2").arg(m_dragView).arg(m_dragHandle);
     break;
   default:
     return false;
@@ -2114,6 +2142,95 @@ void DrawingSheetView::setLineCorners(int corners) {
 }
 
 bool DrawingSheetView::draggingCutLine() const { return m_drag == Drag::CutCorner || m_drag == Drag::CutLeg; }
+
+bool DrawingSheetView::draggingSketchEnd() const { return m_drag == Drag::SketchEnd; }
+
+void DrawingSheetView::setSegmentAngles(bool on) {
+  m_segmentAngles = on;
+  update();
+}
+
+void DrawingSheetView::setEdgeDirection(std::optional<double> degrees) {
+  if (degrees == m_edgeDirection || (!degrees && !placesSegmentEnd() && m_drag != Drag::SketchEnd)) {
+    return;
+  }
+  m_edgeDirection = degrees;
+  if (degrees) {
+    qDebug().noquote() << QStringLiteral("Drawing line direction from an edge: %1 degrees").arg(*degrees, 0, 'f', 1);
+  }
+  update();
+}
+
+QVector<QPointF> DrawingSheetView::sketchPoints(const SheetAnnotation& a) {
+  if (a.lines.isEmpty()) {
+    return {};
+  }
+  const QPointF start = a.lines.first().p1();
+  const QPointF end = a.lines.last().p2();
+  if (a.type == QStringLiteral("line")) {
+    return {start, end};
+  }
+  // An arc (a circle has no ends; mitcad#4685).
+  constexpr double kTurn = 6.283185307179586;
+  if (a.type == QStringLiteral("arc") && a.arcRadius > 0.0 && a.arcTurn < kTurn - 1e-6) {
+    return {a.arcCenter, start, end};
+  }
+  return {};
+}
+
+int DrawingSheetView::sketchEndAt(const QPointF& sheet) const {
+  if (m_pick != SheetPick::None || selectionSize() != 1 || m_selectedAnnotation == 0) {
+    return -1;
+  }
+  const SheetAnnotation* a = annotation(m_selectedAnnotation);
+  if (a == nullptr) {
+    return -1;
+  }
+  const QVector<QPointF> points = sketchPoints(*a);
+  const double reach = std::max(0.8, kHandlePixels / m_zoom);
+  // A line's two ends, an arc's start and end (not its centre).
+  for (int i = points.size() == 3 ? 1 : 0; i < points.size(); ++i) {
+    if (distance(points[i], sheet) <= reach) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+QPointF DrawingSheetView::sketchEndTarget(const QPointF& at, bool freely, double* angle) const {
+  if (angle != nullptr) {
+    *angle = -1.0;
+  }
+  const SheetAnnotation* a = annotation(m_dragView);
+  if (freely || a == nullptr) {
+    return at;
+  }
+  // A point of its view first, as Line's clicks snap (on the sheet:
+  // none).
+  if (a->view != 0 && m_pointSnap) {
+    if (const std::optional<QPointF> snapped = m_pointSnap(a->view, at)) {
+      return *snapped;
+    }
+  }
+  // On the grid of its view, or the sheet's (mitcad#4635).
+  if (m_gridSnap) {
+    if (const std::optional<QPointF> gridded = m_gridSnap(a->view, at)) {
+      return *gridded;
+    }
+  }
+  // A line's end turned from its other end, as Line's second click.
+  const QVector<QPointF> points = sketchPoints(*a);
+  if (points.size() == 2 && m_dragHandle >= 0 && m_dragHandle < 2) {
+    if (const std::optional<LineAngleSnap> turned =
+            snapLineAngleAlong(points[1 - m_dragHandle], at, m_edgeDirection)) {
+      if (angle != nullptr) {
+        *angle = turned->angle;
+      }
+      return turned->to;
+    }
+  }
+  return at;
+}
 
 DrawingSheetView::Drag DrawingSheetView::cutHandleAt(const QPointF& sheet, int* index) const {
   const SheetView* v = selectionSize() == 1 ? view(m_selected) : nullptr;
@@ -2440,6 +2557,7 @@ void DrawingSheetView::startPlacing() {
 
 void DrawingSheetView::resetPicks() {
   m_picks = ToolPicks();
+  m_edgeDirection.reset();
   m_pickMarks = QJsonArray();
   m_placing = false;
   m_hoverMarks = QJsonArray();
@@ -2832,8 +2950,21 @@ void DrawingSheetView::paintEvent(QPaintEvent* /*event*/) {
         paintSnapHint(painter, end, tr("%1°").arg(QString::number(angle, 'g', 4)));
       }
     } else if (m_pick == SheetPick::Segment) {
-      // To where the click lands (mitcad#4635: on the grid).
-      painter.drawLine(first, toWidget(landing()));
+      // To where the click lands (mitcad#4635: on the grid), turned onto
+      // an angle with the angle beside it near no point it snaps to
+      // (mitcad#5003).
+      double angle = -1.0;
+      QPointF end = landing();
+      if (!hoverPoint() && !m_gridPointer) {
+        const QPointF turned = lineEnd(m_pointer, std::nullopt, dragsFreely(QGuiApplication::keyboardModifiers()), &angle);
+        if (angle >= 0.0) {
+          end = turned;
+        }
+      }
+      painter.drawLine(first, toWidget(end));
+      if (angle >= 0.0) {
+        paintSnapHint(painter, toWidget(end), tr("%1°").arg(QString::number(angle, 'g', 4)));
+      }
     } else if (m_pick == SheetPick::Circle || m_pick == SheetPick::CirclePoints) {
       // A detail's circle through where its edge's click lands
       // (mitcad#4635: on the grid), or a drawn circle about its centre
@@ -3022,7 +3153,47 @@ void DrawingSheetView::paintAnnotations(QPainter& painter) const {
     const bool previewOnly =
         dragged && a.id == m_dragView && draggedAlone() && !m_draggedCallout.isEmpty() &&
         ((isDimensionType(a.type) && !m_dragBox) || a.type == QStringLiteral("balloon"));
-    if (!previewOnly) {
+    // A drawn line or arc (mitcad#5003): marked along its own path, not by
+    // its box, and selected alone a handle on each of its ends (an arc's
+    // start and end) in the handles' color (docs/ui-conventions.md,
+    // Handles in the view); while one is dragged, where it goes.
+    const QVector<QPointF> ends = sketchPoints(a);
+    const bool sketched = (a.type == QStringLiteral("line") || a.type == QStringLiteral("arc")) && !a.lines.isEmpty();
+    if (sketched) {
+      QColor tint = selected ? kSelected : kHovered;
+      tint.setAlpha(kMarkAlpha);
+      QPen along(tint, kPickMarkWidth + kMarkMargin, dragged ? Qt::DashLine : Qt::SolidLine, Qt::RoundCap,
+                 Qt::RoundJoin);
+      along.setCosmetic(true);
+      painter.setPen(along);
+      for (const QLineF& line : a.lines) {
+        painter.drawLine(toWidget(line.p1() + offset), toWidget(line.p2() + offset));
+      }
+      const bool endDragged = m_drag == Drag::SketchEnd && m_dragMoved && a.id == m_dragView;
+      if (endDragged && ends.size() == 2) {
+        QPen dashed(kSelected, 1.5, Qt::DashLine);
+        dashed.setCosmetic(true);
+        painter.setPen(dashed);
+        painter.drawLine(toWidget(ends[1 - std::clamp(m_dragHandle, 0, 1)]), toWidget(m_dragTo));
+      } else if (endDragged && ends.size() == 3) {
+        QPen dashed(kSelected, 1.5, Qt::DashLine);
+        dashed.setCosmetic(true);
+        painter.setPen(dashed);
+        painter.drawLine(toWidget(ends[0]), toWidget(m_dragTo));
+      }
+      if (selected && selectionSize() == 1 && m_pick == SheetPick::None && !dragged) {
+        QPen edge(themeColor(ColorRole::Handle, false).darker(140), 1.0);
+        edge.setCosmetic(true);
+        painter.setPen(edge);
+        painter.setBrush(themeColor(ColorRole::Handle, false));
+        const double h = kHandlePixels;
+        for (qsizetype i = ends.size() == 3 ? 1 : 0; i < ends.size(); ++i) {
+          const QPointF place = endDragged && i == m_dragHandle ? m_dragTo : ends[i];
+          painter.drawRect(QRectF(toWidget(place) - QPointF(h / 2.0, h / 2.0), QSizeF(h, h)));
+        }
+        painter.setBrush(Qt::NoBrush);
+      }
+    } else if (!previewOnly) {
       painter.drawRect(drawn);
     }
     if (snappedDrag) {
@@ -3564,6 +3735,20 @@ void DrawingSheetView::mousePressEvent(QMouseEvent* event) {
       m_dragOffset = QPointF();
       break;
     }
+    // A selected line's or arc's end handle (mitcad#5003): a drag moves
+    // that end alone, the other kept; with Shift held too, freely as with
+    // Alt, toggling nothing.
+    if (const int end = sketchEndAt(at); end >= 0) {
+      const QVector<QPointF> points = sketchPoints(*annotation(m_selectedAnnotation));
+      m_shiftToggle = false;
+      m_drag = Drag::SketchEnd;
+      m_dragView = m_selectedAnnotation;
+      m_dragHandle = end;
+      m_dragFrom = at;
+      m_dragTo = points.value(end, at);
+      m_dragOffset = QPointF();
+      break;
+    }
     // A selected section's line on its parent (mitcad#3954): a drag on one
     // of its handles moves a corner or a leg of its cut, or an arrow along
     // its end leg. With Shift held a corner or a leg is dragged too, freely
@@ -3765,6 +3950,17 @@ void DrawingSheetView::mouseMoveEvent(QMouseEvent* event) {
           m_dragTo = *snapped;
         }
       }
+    }
+    update();
+    return;
+  }
+  case Drag::SketchEnd: {
+    // A drawn line's or arc's end handle (mitcad#5003): it snaps as
+    // Line's clicks do; Shift or Alt held: where it is dropped.
+    m_dragOffset = at - m_dragFrom;
+    m_dragMoved = m_dragMoved || distance(m_dragOffset, QPointF()) * m_zoom > 3.0;
+    if (m_dragMoved) {
+      m_dragTo = sketchEndTarget(at, dragsFreely(event->modifiers()), nullptr);
     }
     update();
     return;
@@ -4096,6 +4292,25 @@ void DrawingSheetView::mouseReleaseEvent(QMouseEvent* event) {
     update();
     return;
   }
+  if (drag == Drag::SketchEnd) {
+    // A drawn line's or arc's end handle (mitcad#5003): where it went,
+    // snapped as it showed (Shift or Alt at the release: where dropped).
+    if (m_dragMoved) {
+      double angle = -1.0;
+      m_dragTo = sketchEndTarget(at, dragsFreely(m_releaseModifiers), &angle);
+      qDebug().noquote() << QStringLiteral("Drawing annotation %1 end %2 dragged to %3,%4%5")
+                                .arg(m_dragView)
+                                .arg(m_dragHandle)
+                                .arg(m_dragTo.x(), 0, 'f', 1)
+                                .arg(m_dragTo.y(), 0, 'f', 1)
+                                .arg(angle >= 0.0 ? QStringLiteral(" (at %1 degrees)").arg(angle, 0, 'f', 0)
+                                                  : QString());
+      emit sketchEndDragged(m_dragView, m_dragHandle, m_dragTo);
+    }
+    m_dragMoved = false;
+    update();
+    return;
+  }
   if (drag == Drag::DetailCircle) {
     QPointF center;
     double radius = 0.0;
@@ -4362,15 +4577,22 @@ void DrawingSheetView::mouseReleaseEvent(QMouseEvent* event) {
         gridded = true;
       }
     }
+    // Line's second end drawn in a view near no such point and off the
+    // grid (mitcad#5003): turned onto an angle from its first.
+    double angle = -1.0;
+    if (!snapped && !gridded && m_pick == SheetPick::Segment) {
+      point = lineEnd(at, std::nullopt, dragsFreely(m_releaseModifiers), &angle);
+    }
     m_picks.points.append(point);
     m_hoverMarks = QJsonArray();
     qDebug().noquote() << QStringLiteral("Drawing point %1 at %2,%3%4")
                               .arg(m_picks.points.size())
                               .arg(point.x(), 0, 'f', 1)
                               .arg(point.y(), 0, 'f', 1)
-                              .arg(snapped   ? QStringLiteral(" (snapped)")
-                                   : gridded ? QStringLiteral(" (on the grid)")
-                                             : QString());
+                              .arg(snapped        ? QStringLiteral(" (snapped)")
+                                   : gridded      ? QStringLiteral(" (on the grid)")
+                                   : angle >= 0.0 ? QStringLiteral(" (at %1 degrees)").arg(angle, 0, 'f', 0)
+                                                  : QString());
     const qsizetype needed = m_pick == SheetPick::ArcPoints ? 3 : 2;
     if (m_picks.points.size() >= needed) {
       const ToolPicks picks = m_picks;

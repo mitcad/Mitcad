@@ -338,6 +338,7 @@ CommandDef MainWindow::platesCommand() {
             }
             return options;
           })
+          .withTooltip(tr("The plate drawn beside the design: the bodies picked go on it"))
           .withOnChange([follow](CommandState& state, const CommandContext&) { follow(state); }),
       // Add Plate and Delete Plate, under the plates.
       noteInput(
@@ -416,6 +417,7 @@ CommandDef MainWindow::platesCommand() {
             }
             return options;
           })
+          .withTooltip(tr("A body or component on the plate: the Count below is its own"))
           .withVisible(hasItems)
           .withOnChange([follow](CommandState& state, const CommandContext&) { follow(state); }),
       choiceInput(QStringLiteral("count"), tr("Count"), {}, QStringLiteral("1"))
@@ -430,6 +432,7 @@ CommandDef MainWindow::platesCommand() {
             }
             return options;
           })
+          .withTooltip(tr("How many of the item the plate prints"))
           .withVisible(hasItems)
           .withOnChange([panel, run, follow](CommandState& state, const CommandContext&) {
             const QString plate = state.choice(QStringLiteral("plate"));

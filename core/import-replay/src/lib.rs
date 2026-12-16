@@ -100,7 +100,7 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 // The import's clock (mitcad#874): every time limit of the replay is on it.
-pub(crate) use mitcad_model::monitor::{now, since};
+pub(crate) use mitcad_model::monitor::{now, pace, since};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use mitcad_dump::ItemState;
@@ -598,6 +598,12 @@ pub struct Importer<'a, K: Kernel> {
     /// Why the item's last try ([`Importer::try_state`]) had no definitions
     /// at all (its translation failed); None when it had some.
     pub untranslated: Option<String>,
+    /// Set by the change check when a result whose change the volumes
+    /// settle was refused by its faces (`geometric::loosely_by_volume`,
+    /// mitcad#4830), cleared where the try was cut short by its time
+    /// ([`Turns::note`]); read after an item's try from its own start
+    /// ([`own_operations_shown`], mitcad#5075).
+    pub faces_refused: bool,
     /// The fonts the texts of the item's extrusion ask for that are not
     /// installed ([`Importer::fonts_not_installed`]), set by its translation:
     /// the cause its note names first when no definition gives the file's
@@ -815,6 +821,7 @@ impl<'a, K: Kernel> Importer<'a, K> {
             defer_guesses: false,
             own_state: None,
             untranslated: None,
+            faces_refused: false,
             missing_fonts: Vec::new(),
             kernel_failed: false,
             start_bases: HashMap::new(),
@@ -1086,6 +1093,45 @@ pub fn undecoded(error: &str) -> bool {
         && !error.contains("history")
 }
 
+/// Whether a try ended with `error` because time ran out before every
+/// definition was evaluated: the item's time, a definition's own or its
+/// share of the item's. (A definition cut short that another's error
+/// followed in the try's note, [`Turns::note`], clears `faces_refused`
+/// where the note is added.)
+pub fn cut_short(error: &str) -> bool {
+    error.contains(OUT_OF_TIME) || error.contains(CANDIDATE_OUT_OF_TIME) || error.contains(GAVE_WAY)
+}
+
+/// Whether an item's try from its own start (the state before the
+/// operations no item names that come right before its own) that failed
+/// with `error` showed those operations to be the item's own: a result of
+/// it changed the bodies as the file's operations did together, by volume,
+/// and was refused by its faces alone (`faces_refused`, mitcad#4830). The
+/// item is then not tried again from the state right before its last
+/// operation ([`Importer::verified_at`], mitcad#5075): that state already
+/// holds what its definitions make (a pattern's copies but the last), which
+/// they would make again over it, the faces where they were. On a design's
+/// pattern of 48 copies, whose copies the file turns otherwise than its
+/// original row, each definition built so on the file's body of 323 faces
+/// took 14 to 53 s, 140 s in all, before the item fell back as it does
+/// without them.
+pub fn own_operations_shown(faces_refused: bool, error: &str) -> bool {
+    faces_refused && !halts(error) && !cut_short(error)
+}
+
+/// How an item's try from its own start ended
+/// ([`Importer::tried_from_own_start`]).
+enum OwnStart {
+    /// A definition gave its state and was taken.
+    Taken,
+    /// None did; the item is tried as one whose state comes right after
+    /// the one before.
+    Failed,
+    /// None did, and the try showed the operations before its own to be
+    /// its own ([`own_operations_shown`]), with why it failed.
+    Refused(String),
+}
+
 /// Whether a definition's error is the geometry kernel's: an operation that
 /// failed or built an invalid shape on the bodies it was given.
 pub fn kernel_failure(error: &str) -> bool {
@@ -1204,6 +1250,16 @@ const CANDIDATE_OUT_OF_TIME: &str = "its definition was not evaluated in the tim
 /// Why a definition failed that was cut short at the end of its share of
 /// the item's time ([`Turns`]): it gives way to the next ones.
 const GAVE_WAY: &str = "its definition was not evaluated in its share of the item's time";
+
+thread_local! {
+    /// The time on the import's clock the item being replayed spent so far
+    /// evaluating its definitions on this thread
+    /// ([`Importer::try_candidate_for`]), for its report's
+    /// `evaluated_seconds` (mitcad#5048): the rest of its `seconds` is its
+    /// translation and its checks.
+    static EVALUATING: std::cell::Cell<std::time::Duration> =
+        const { std::cell::Cell::new(std::time::Duration::ZERO) };
+}
 
 /// A time in seconds (negative as none, huge as a day).
 pub fn seconds(s: f64) -> std::time::Duration {
@@ -1326,6 +1382,9 @@ pub mod reference_cache;
 mod stale_profiles;
 // The file's splits and slivers in the final body comparison (mitcad#4832).
 mod file_splits;
+// Whether the copies inside a filled component place the occurrences in a
+// component below alike (mitcad#5174).
+mod inside_plans;
 
 fn item_name(item: &TimelineItem) -> String {
     item.name().unwrap_or("?").to_owned()
@@ -1819,6 +1878,27 @@ pub fn closer(c: &Candidate, d: f64, loose: f64) -> bool {
 /// asked only once it comes close (mitcad#658, `extrusion_on_state`).
 pub fn settled_by_faces(c: &Candidate, on_state: bool) -> bool {
     on_state && is_dressup(c)
+}
+
+/// Whether a result that came within the tolerance of its state and was
+/// evaluated ahead, on a worker (`ahead`), is taken into the document
+/// before its change is checked: wherever the check asks its faces
+/// (`geometric::faces_asked`: its change `off` the file's beyond
+/// `history::UNSETTLED`, or a result the item made only loosely, `loose`,
+/// [`loose_distance`]). The faces are measured on the document's bodies; a
+/// result still on its worker left them as they were before the item, so
+/// its own side had no new faces and the file's were measured against the
+/// bodies before it (mitcad#4965: a rounding 9.9e-5 off its state, its
+/// faces on the file's but at its corners, was judged by "0 new faces":
+/// in one check that refused it for a face of the file's 0.41 mm from the
+/// bodies before it, and the item fell back; since the faces on bodies the
+/// other side left alone are not judged there, mitcad#4830, nothing was
+/// judged, and no loose result evaluated ahead could count as lying on its
+/// state, mitcad#4841).
+/// The same rule as [`faces_asked_ahead`] (mitcad#4959), for a result
+/// evaluated ahead or in the document.
+pub fn taken_in_before_its_check(ahead: bool, off: Option<f64>, loose: Option<f64>) -> bool {
+    ahead && faces_asked_ahead(off, loose)
 }
 
 /// Whether a result evaluated ahead (on a worker, not yet in the document)
@@ -2778,6 +2858,7 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
             deviation: None,
             accepted_deviation: None,
             seconds: None,
+            evaluated_seconds: None,
             cleaned_faces: None,
         };
         self.report.items.push(report);
@@ -2849,6 +2930,7 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         }
         let started = now();
         let wall = std::time::Instant::now();
+        EVALUATING.with(|e| e.set(std::time::Duration::ZERO));
         let lows = self.memory_lows();
         // The item's time; the parts of it that are given their own set
         // theirs (`Importer::within`).
@@ -2987,6 +3069,9 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         // (Its time in the report too, mitcad#4796.)
         let spent = since(started).as_secs_f64();
         self.report.items[at].seconds = Some((spent * 100.0).round() / 100.0);
+        // (And the part of it its definitions took to evaluate, mitcad#5048.)
+        let evaluating = (EVALUATING.with(|e| e.get()).as_secs_f64() * 100.0).round() / 100.0;
+        self.report.items[at].evaluated_seconds = (evaluating > 0.0).then_some(evaluating);
         trace!(
             "{name}: {} in {}",
             self.report.items[at].outcome.as_str(),
@@ -3220,6 +3305,8 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         dressups::evaluated(recording.map(|r| r.take()).unwrap_or_default());
         self.deadline = item_deadline;
         self.trying = false;
+        let spent = since(clock);
+        EVALUATING.with(|e| e.set(e.get() + spent));
         trace!(
             "{}: evaluated in {}",
             name.unwrap_or("?"),
@@ -4777,6 +4864,10 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                 let ran = evaluated.ran.unwrap_or_else(|| since(tried).as_secs_f64());
                 match evaluated.result.clone() {
                     Ok(uids) => {
+                        // (The seconds the result is judged in, for the
+                        // trace below: the slow parts' candidates took 5-10 s
+                        // each after evaluating, mitcad#2929.)
+                        let judging = now();
                         let current = match &evaluated.bodies {
                             Some(bodies) => {
                                 let mut bodies = bodies.clone();
@@ -4785,6 +4876,7 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                             }
                             None => self.current_sigs(),
                         };
+                        let measured = since(judging);
                         if implausible(c, &start, &current) {
                             trace!(
                                 "{}: {before:?} {} -> {:?} from {:?}: not what it makes",
@@ -4801,6 +4893,7 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                         // With items pending and nothing in their place, an
                         // approximate match could hide what they changed.
                         let exact = before == Before::Keep && !self.pending.is_empty();
+                        let looking = now();
                         let found =
                             self.oracle
                                 .find_within(kernel, from, &current, exact, c.tolerance());
@@ -4811,6 +4904,7 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                             let kernel = self.doc.kernel();
                             !implausible(c, &start, &self.oracle.sigs(kernel, *r))
                         });
+                        let looked = since(looking);
                         // (Evaluated ahead: now into the document.)
                         let uids = if found.is_some() || exact {
                             match self.take_over(index, c, item.name(), &evaluated) {
@@ -4914,9 +5008,12 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                             );
                             return;
                         }
+                        let pending_from = now();
                         if exact && self.with_pending_bodies(at, index, from, &uids, c, &current) {
                             return;
                         }
+                        let with_pending = since(pending_from);
+                        let judged = since(judging);
                         let kernel = self.doc.kernel();
                         if tracing() {
                             let next = self.oracle.sigs(kernel, from);
@@ -4926,6 +5023,19 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                                 summary(c),
                                 short(&current),
                                 short(&next)
+                            );
+                            // Where the time after evaluating went: measuring
+                            // the result, finding a state for it, the pending
+                            // items' bodies, the rest (taking over a
+                            // definition evaluated ahead, its change).
+                            trace!(
+                                "{}: judged in {:.2} s: measured {:.2} s, states {:.2} s, \
+                                 pending {:.2} s",
+                                item_name(item),
+                                judged.as_secs_f64(),
+                                measured.as_secs_f64(),
+                                looked.as_secs_f64(),
+                                with_pending.as_secs_f64()
                             );
                             for u in &uids {
                                 if let Some(e) = self.doc.status(*u).and_then(|s| s.error()) {
@@ -4982,7 +5092,8 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
     /// item's own (`state`): whether one of its candidates gave `state`, in
     /// half the item's time ([`Options::own_start_seconds`]). Else nothing
     /// is left of the try, and the item is tried as one whose state comes
-    /// right after the one before.
+    /// right after the one before, unless the try showed the operations
+    /// before its own to be its own ([`OwnStart::Refused`]).
     /// (`target`: the solids of `state`, asked for when first needed.)
     fn tried_from_own_start(
         &mut self,
@@ -4991,15 +5102,15 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         item: &TimelineItem,
         own: usize,
         target: &Target,
-    ) -> bool {
+    ) -> OwnStart {
         let name = item_name(item);
         let state = target.state;
         let kernel = self.doc.kernel();
         let Some(expected) = self.oracle.try_sigs(kernel, own) else {
-            return false;
+            return OwnStart::Failed;
         };
         let Some((carried, _)) = history::bodies_distance(&expected, &self.current_sigs()) else {
-            return false;
+            return OwnStart::Failed;
         };
         trace!("{name}: its state {state} from state {own}, before the operations it made");
         let states = geometric::States {
@@ -5008,7 +5119,8 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         };
         let depth = self.doc.undo_depth();
         let budget = self.options.own_start_seconds();
-        match self.try_state(
+        self.faces_refused = false;
+        let tried = self.try_state(
             at,
             index,
             item,
@@ -5017,13 +5129,20 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
             Some(&expected),
             carried,
             budget,
-        ) {
-            Ok(()) => true,
+        );
+        let refused = self.faces_refused;
+        self.faces_refused = false;
+        match tried {
+            Ok(()) => OwnStart::Taken,
             Err(e) => {
                 trace!("{name}: not from state {own}: {e}");
                 self.undo_to(depth);
                 self.oracle.cursor = Some(own);
-                false
+                if own_operations_shown(refused, &e) {
+                    OwnStart::Refused(e)
+                } else {
+                    OwnStart::Failed
+                }
             }
         }
     }
@@ -5137,6 +5256,12 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         // of a pattern of 372 copies, mitcad#658: building that state's body
         // of 8 000 faces took 6.6 s for nothing).
         let mut undecoded_from = None;
+        // Nor is an item one of whose results from its own start changed the
+        // bodies as the operations before its own did with it, refused by
+        // its faces alone: those operations are its own, and it goes on from
+        // its own start without trying its definitions there again
+        // (`own_operations_shown`, mitcad#5075).
+        let mut refused_from = None;
         self.untranslated = None;
         // Its own state's solids, asked for when first needed (mitcad#701).
         let target = Target::new(state);
@@ -5145,15 +5270,19 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
             .item_start(index)
             .filter(|&b| self.pending.is_empty() && self.oracle.cursor == Some(b) && b + 1 < state)
         {
-            if self.tried_from_own_start(at, index, item, own, &target) {
-                return;
+            match self.tried_from_own_start(at, index, item, own, &target) {
+                OwnStart::Taken => return,
+                OwnStart::Refused(e) => refused_from = Some((own, e)),
+                OwnStart::Failed => {}
             }
-            if self.untranslated.as_deref().is_some_and(undecoded) {
+            if refused_from.is_none() && self.untranslated.as_deref().is_some_and(undecoded) {
                 undecoded_from = Some(own);
             }
         }
         let start = if undecoded_from.is_some() {
             undecoded_from
+        } else if let Some((own, _)) = &refused_from {
+            Some(*own)
         } else if self.oracle.cursor == Some(state) {
             Some(state)
         } else {
@@ -5286,8 +5415,18 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
             && item.object_type() == Some("CombineFeature");
         self.defer_guesses = defer;
         self.kernel_failed = false;
-        let mut tried =
-            self.try_state(at, index, item, states, &target, reference, carried, budget);
+        let mut tried = match refused_from {
+            // Tried from there just now, on these bodies (its deviating
+            // result, if one, is recorded on them).
+            Some((own, e)) => {
+                trace!(
+                    "{name}: not tried from the state right before its last operation: the \
+                     operations from state {own} are its own"
+                );
+                Err(e)
+            }
+            None => self.try_state(at, index, item, states, &target, reference, carried, budget),
+        };
         self.defer_guesses = false;
         // Its state could not be rebuilt: nothing of the try is left
         // ([`Importer::try_state`]), and its definition is taken unchecked.
@@ -6203,8 +6342,9 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                                     loose_distance(matched.map(|(d, _)| d), carried, c.tolerance());
                                 // (Its faces are measured on the document's
                                 // bodies: a result evaluated ahead whose
-                                // faces are asked goes in first, mitcad#4959.)
-                                if evaluated.ahead() && faces_asked_ahead(off, loosely) {
+                                // faces are asked goes in first, mitcad#4959,
+                                // mitcad#4965.)
+                                if taken_in_before_its_check(evaluated.ahead(), off, loosely) {
                                     match self.take_over(index, c, item.name(), &evaluated) {
                                         Ok(uids) => {
                                             evaluated = ahead::Evaluated {
@@ -6543,6 +6683,9 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                     && let Some((_, note)) = turns.note(&candidates)
                 {
                     last_error = format!("{last_error}; {note}");
+                    // (Cut short, the try shows nothing of the definitions
+                    // it left: `own_operations_shown`, mitcad#5075.)
+                    self.faces_refused = false;
                 }
             }
             Err(e) => {
@@ -8477,5 +8620,45 @@ mod ranked_error_tests {
             note.starts_with("cut short after 20.5 s: definition 3 of 3"),
             "{note}"
         );
+    }
+}
+
+#[cfg(test)]
+mod own_start_tests {
+    use super::{
+        CANDIDATE_OUT_OF_TIME, GAVE_WAY, LOW_MEMORY, NOT_IN_HISTORY, OUT_OF_TIME, STOPPED,
+        cut_short, own_operations_shown,
+    };
+
+    /// A pattern's try from its own start (mitcad#5075): its first
+    /// definition removed the file's volume but its copies' faces lay up to
+    /// 0.404 mm off the file's, the others were not in the history. Its
+    /// operations before the last are its own: it is not tried again from
+    /// the state right before its last one.
+    #[test]
+    fn a_result_refused_by_its_faces_shows_the_operations_to_be_the_item_s() {
+        let refused = "its result comes close to the file's by volume only (0.0236 % off), and \
+                       its faces are not the file's beyond 0.01 mm: 8 of its new faces (2.8 % of \
+                       their area) up to 0.404 mm off; the other definitions: its result is not \
+                       in the file's history";
+        assert!(!cut_short(refused));
+        assert!(own_operations_shown(true, refused));
+        // No result refused by its faces: the operations before its own
+        // may be another's, and the state right before its own is tried.
+        assert!(!own_operations_shown(false, refused));
+        assert!(!own_operations_shown(false, NOT_IN_HISTORY));
+    }
+
+    /// A try whose time ran out before every definition was evaluated, or
+    /// that was stopped, shows nothing of the rest: the item goes on as
+    /// before.
+    #[test]
+    fn a_try_cut_short_or_stopped_shows_nothing() {
+        for error in [OUT_OF_TIME, CANDIDATE_OUT_OF_TIME, GAVE_WAY] {
+            assert!(cut_short(error), "{error}");
+            assert!(!own_operations_shown(true, error), "{error}");
+        }
+        assert!(!own_operations_shown(true, STOPPED));
+        assert!(!own_operations_shown(true, LOW_MEMORY));
     }
 }

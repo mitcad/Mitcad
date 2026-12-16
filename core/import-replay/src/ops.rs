@@ -896,7 +896,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 (Some(c), Some(own)) if c != own => {
                     // The occurrence the file's reference to the tool is in,
                     // where its component is placed more than once.
-                    let source = match self.hinted_path(uid) {
+                    let source = match self.seen_path(uid) {
                         Some(path) => path
                             .iter()
                             .map(ToString::to_string)
@@ -2414,6 +2414,13 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 ]
                 .iter()
                 .all(|k| get(k).is_some());
+                // A symmetric partial turn places its copies as MitCad's
+                // does, an even count's extra copy turned back against the
+                // angle (mitcad#5014: a 4 × 90° variant's copies at −60°,
+                // −30° and +30°), so the angle is taken as it is, unlike a
+                // rectangular pattern's symmetric direction (mitcad#4975);
+                // the decoder numbers the suppressed elements in the
+                // model's order (`build::patterns::circular_suppressed`).
                 let candidate =
                     |(objects, dressed, provenance): &(Value, bool, InputProvenance)| {
                         let mut def = json!({"type": "circular_pattern", "objects": objects,
@@ -3378,14 +3385,21 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
     /// each body of another component linked from its component's one
     /// placement to the destination's (the copy stays where its body is
     /// seen, not at the body's coordinates in its own component). A body
-    /// of the destination itself is copied in place, without a link.
+    /// of the destination itself is copied in place, without a link. A
+    /// component of another document that the copies of it share is seen
+    /// through the path no copy made, the one it had before it was shared
+    /// ([`Importer::original_path`], mitcad#5053).
     fn copy_from_components(&self, bodies: &[BodyUid]) -> Result<Candidate, String> {
         let assembly = self.doc.assembly();
         let only_path = |c| match assembly.paths_to(c).as_slice() {
             [path] => Ok(mitcad_model::features::OccurrencePath(path.clone()).to_string()),
-            _ => Err(
-                "a copy and paste between components needs each component placed once".to_owned(),
-            ),
+            _ => self
+                .original_path(c)
+                .map(|path| mitcad_model::features::OccurrencePath(path).to_string())
+                .ok_or_else(|| {
+                    "a copy and paste between components needs each component placed once"
+                        .to_owned()
+                }),
         };
         let into = only_path(self.component)?;
         let mut links = Map::new();
@@ -3562,48 +3576,86 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         {
             return;
         }
+        // Why the route is not taken, in the trace (mitcad#5030).
+        let name = crate::item_name(item);
+        let refuse = |why: String| {
+            if crate::tracing() {
+                eprintln!("import: {name}: not bodies cut from another design: {why}");
+            }
+        };
         let sources = references(detail_map(item).get("sourceBody"));
         if sources.iter().any(|r| self.body_of(r).is_some()) {
+            refuse(format!(
+                "a body to cut is in the replay ({} named)",
+                sources.len()
+            ));
             return;
         }
         let (Some(state), Some(cursor)) = (self.oracle.item_state(index), self.oracle.cursor)
         else {
+            refuse(format!(
+                "no state of the item ({:?}) or of the replay ({:?})",
+                self.oracle.item_state(index),
+                self.oracle.cursor
+            ));
             return;
         };
         if cursor >= state {
+            refuse(format!("the replay at state {cursor}, the item's {state}"));
             return;
         }
         let kernel = self.doc.kernel();
-        let Ok(before) = self.oracle.state(kernel, cursor).map(|bodies| {
+        let before = match self.oracle.state(kernel, cursor).map(|bodies| {
             bodies
                 .iter()
                 .map(|(b, _)| crate::stored_record(&b.source).to_owned())
                 .collect::<Vec<_>>()
-        }) else {
-            return;
+        }) {
+            Ok(before) => before,
+            Err(e) => {
+                refuse(format!("state {cursor}: {e}"));
+                return;
+            }
         };
         // The replay stands for the state before the item.
         if before.len() != self.current_bodies().len() {
+            refuse(format!(
+                "state {cursor} has {} bodies, the replay {}",
+                before.len(),
+                self.current_bodies().len()
+            ));
             return;
         }
-        let Ok(after) = self.oracle.state(kernel, state).map(|bodies| {
+        let after = match self.oracle.state(kernel, state).map(|bodies| {
             bodies
                 .iter()
                 .map(|(b, sig)| (crate::stored_record(&b.source).to_owned(), b.id, *sig))
                 .collect::<Vec<_>>()
-        }) else {
-            return;
+        }) {
+            Ok(after) => after,
+            Err(e) => {
+                refuse(format!("state {state}: {e}"));
+                return;
+            }
         };
         // Every body of the state before is in the item's (the item adds
         // bodies and changes none).
-        if before
+        if let Some(gone) = before
             .iter()
-            .any(|r| !after.iter().any(|(record, _, _)| record == r))
+            .find(|r| !after.iter().any(|(record, _, _)| record == *r))
         {
+            refuse(format!(
+                "state {cursor}'s body {gone} is not in state {state} ({:?})",
+                after.iter().map(|(r, _, _)| r).collect::<Vec<_>>()
+            ));
             return;
         }
-        let Ok(finals) = self.oracle.final_bodies() else {
-            return;
+        let finals = match self.oracle.final_bodies() {
+            Ok(finals) => finals,
+            Err(e) => {
+                refuse(format!("the final bodies: {e}"));
+                return;
+            }
         };
         let kept = |record: &str| {
             self.kept_in_design(record)
@@ -3626,6 +3678,15 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 .iter()
                 .all(|(_, _, c)| pasted.iter().any(|(_, _, p)| c.same(p)))
         {
+            refuse(format!(
+                "state {state} adds {:?} kept in the design and {:?} not ({} bodies named to \
+                 cut), each kept one the same as one not kept: {}",
+                pasted.iter().map(|(r, _, _)| r).collect::<Vec<_>>(),
+                cut.iter().map(|(r, _, _)| r).collect::<Vec<_>>(),
+                sources.len(),
+                cut.iter()
+                    .all(|(_, _, c)| pasted.iter().any(|(_, _, p)| c.same(p)))
+            ));
             return;
         }
         let Some(ids) = cut
@@ -3633,6 +3694,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             .map(|(_, id, _)| *id)
             .collect::<Option<Vec<u64>>>()
         else {
+            refuse("a body cut has no id in the history".to_owned());
             return;
         };
         if crate::tracing() {
@@ -4640,7 +4702,12 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
     /// twice `(minor / diameter)² - 1` (less where a counterbore or walls
     /// partly outside the material take part of the item's change; a drill
     /// point widened with its bore takes a little more). For a minor
-    /// diameter below the hole's, the state adds that share instead.
+    /// diameter below the hole's, the state adds that share instead. On a
+    /// large body the widening can be below the measures' noise relative to
+    /// the body ([`crate::history::CHANGE_NOISE`]); it then counts where it
+    /// is above their rounding ([`crate::history::WIDENING_NOISE`]), within
+    /// a factor of two of the bores' share (from half of it) and the area
+    /// changes the other way than the volume (mitcad#4898).
     fn bore_widened_after(&mut self, d: &Map<String, Value>) -> bool {
         let tapped = d
             .get("holeTapType")
@@ -4699,17 +4766,35 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             return false;
         }
         let volume = |s: &[Sig]| s.iter().map(|x| x.volume).sum::<f64>();
+        let area = |s: &[Sig]| s.iter().map(|x| x.area).sum::<f64>();
         let hole = volume(&own) - volume(&before);
         let widening = volume(&after) - volume(&own);
-        let noise = crate::history::CHANGE_NOISE * volume(&own).abs().max(volume(&after).abs());
+        let walls = area(&after) - area(&own);
+        let scale = volume(&own).abs().max(volume(&after).abs());
+        let noise = crate::history::CHANGE_NOISE * scale;
         let share = (minor / diameter).powi(2) - 1.0;
         let ratio = widening / hole / share;
-        let found = widening.abs() > noise && hole.abs() > noise && ratio > 0.0 && ratio <= 2.0;
+        let found = if widening.abs() > noise {
+            hole.abs() > noise && ratio > 0.0 && ratio <= 2.0
+        } else {
+            // Below the measures' noise relative to the bodies (mitcad#4898:
+            // 18 bores of 4.23 mm widened by 4 µm take 6.4 mm³ of a body of
+            // 10.5 dm³, 0.6e-6 of it). The measures are exact integrals of
+            // the same stored faces, apart only where the bores are, so the
+            // widening counts where it is above their rounding, it is the
+            // bores' within a factor of two, and the area agrees: the bores'
+            // walls grow as they widen (shrink as they narrow) while the
+            // material goes (comes).
+            widening.abs() > crate::history::WIDENING_NOISE * scale
+                && hole.abs() > noise
+                && (0.5..=2.0).contains(&ratio)
+                && walls * widening < 0.0
+        };
         if crate::tracing() {
             eprintln!(
                 "import: tapped hole: state {next} after its own {state} changes {widening:.3e} mm³ \
-                 against its {hole:.3e} mm³, {ratio:.2} of the widening to the minor diameter \
-                 {minor} mm from {diameter} mm: {}",
+                 ({walls:.3e} mm² of area) against its {hole:.3e} mm³, {ratio:.2} of the widening \
+                 to the minor diameter {minor} mm from {diameter} mm (the noise {noise:.3e} mm³): {}",
                 if found {
                     "the file's widening, the minor diameter first"
                 } else {

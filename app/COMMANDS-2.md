@@ -43,7 +43,11 @@ whose y axis is the design's +Z projected onto the plane (+Y on a
 horizontal plane), keeping the plane's normal, except on the XZ origin
 plane, whose upright frame has the normal -Y (commands.md, "An upright
 sketch frame"; mitcad#1060). Entering the sketch looks against its
-frame's normal with its y axis up (`OcctViewer::lookAtSketchPlane`), so
+frame's normal with its y axis up (`OcctViewer::lookAtSketchPlane`; the
+entry turn depends on Preferences › Sketch › Look at the sketch plane
+when a sketch opens, on by default: off, the view the user had is kept
+unless the plane is seen nearly edge-on, `OcctViewer::beginSketchView`,
+mitcad#5163 in COMMANDS.md), so
 the screen's horizontal is the sketch's x and Horizontal, Vertical, the
 grid and the dimensions stay level: a new sketch on XY is seen from the
 view cube's TOP, on YZ from RIGHT and on XZ from FRONT, the design's +X
@@ -5431,6 +5435,43 @@ joint's row previews its joint as below). Tests:
 `tools/ui-browser-hover-test.sh` (600 bodies in nested components, 51
 rows in a row, each hover under 50 ms, nothing meshed), the pictures
 `tools/ui-browser-hover-look.sh`.
+
+**Hover over a sketch's row (mitcad#4947).** The pointer over a sketch's
+row (a 2D or a 3D sketch; in the Sketches folder, under a feature that
+uses it, or inside an occurrence) draws all of that sketch's curves and
+points in the view's hover color, seen through the bodies in front of
+them, so that a sketch is found without clicking each row. It is drawn
+whatever its light bulb says; a sketch that failed, one rolled back past
+the marker, and in sketch mode the sketch being edited are not drawn (the
+edited one is on screen already). Inside an occurrence it is drawn where
+that occurrence places it; elsewhere where the view shows the sketch. No
+profile is filled. The places the sketch's notices name (mitcad#1327)
+are painted with it, in one hover. In every mode, as body rows are; the
+selection, the light bulbs and the camera stay as they are, and the
+drawing goes when the pointer leaves the row or the browser. It stays
+cheap: each sketch's shape is read from the model once per document
+state and kept until the next change, so moving the pointer down many
+sketch rows queries the model at most once per sketch; while a job
+computes the model the hover waits and draws once the job has ended.
+`BrowserPanel::sketchHovered` (a sketch row sends it instead of
+`featureHovered`) → `DocumentHost::previewBrowserSketch` →
+`MainWindow::previewBrowserSketch`, which hovers the notice source
+`browser` with the sketch's notice places plus a place of kind `sketch`
+(`{"kind": "sketch", "sketch": "F7", "occurrence": "O1/O4"}`, drawn by
+`MainWindow::noticeHighlights` from the cache `browserSketchShape`,
+emptied by `refreshScene`). The native AppKit outline reaches it through
+`NativeMacWindowCallbacks::treeHovered` → `BrowserPanel::hoverNode`.
+Logged per change: `Browser hover sketch: Root/Sketches/Sketch3 (14
+curves, 6 points, read, 0.42 ms)` (`cached` when it came from the cache;
+the time covers reading and drawing), `Browser hover sketch: <row> (not
+drawn)`, `Browser hover sketch: <row> (drawn when the job ends)`,
+`Browser hover sketch: none`; the drawn places as `Notice hover
+highlighted: browser: sketch F7 (1 drawn)`. Tests:
+`tools/ui-browser-hover-test.sh` (a shown and a hidden root sketch, a
+sketch in a translated occurrence drawn at its place, 50 sketch rows
+swept twice with every repeated hover from the cache under 50 ms),
+`tools/ui-windows-browser-test.ps1` (ctest `app.ui-windows-browser`), the
+place's log text in `app.unit` (`noticePlacesTests`).
 
 **Hover over an origin or construction row (mitcad#4506).** The Browser
 previews the plane, axis or point over the bodies in the view's hover
@@ -12330,17 +12371,37 @@ settings in the user's settings (`ViewSettings`, group `view`);
   jump) was queued before it and counts without it. A later-stamped move
   still on the old edge's side means the system put the cursor back (an
   absolute pointer: a virtual machine's mouse integration, a remote
-  desktop, a pen tablet; GitHub mitcad/Mitcad#546): the timestamp alone
-  decides (mitcad#2205; the cursor is not asked, since no run on X11
-  showed a move the server had before the jump reaching the view after
-  the one that jumped: Qt merges it into the jump's own move). The jump is
+  desktop, a pen tablet; GitHub mitcad/Mitcad#546) only when the cursor
+  itself is back at the old edge too (`OrbitWrap::atOldEdge` of
+  `QCursor::pos`, which `OcctViewer::orbitPosition` asks only while a jump
+  is to arrive). With the cursor on the far side the move only waited in
+  the queue and counts without the jump as well, and the jump stays to
+  arrive until a move from the far side does (mitcad#4234, GitHub
+  mitcad/Mitcad#1434: on Windows a real move made between the move that
+  jumped and `SetCursorPos` arrives with the old position and a later
+  stamp; the timestamp alone, mitcad#2205, took it for a put-back, the
+  undo left the view a whole screen behind the cursor and the next move
+  turned it by half a turn, flipping it; on X11 Qt merges such a move
+  into the jump's own move). The jump is
   undone (its distance taken off again), the drag makes no other jump and
   the orbit stops at the edge, so no position the view gets moves by a
   screen's width between two moves; logs `Orbit cursor jump not taken:
   the system put the cursor back at the edge (move at 1919,500, cursor at
-  1919,500)` with the move and where `QCursor::pos` puts the cursor then
-  (a cursor on the far side would be a move that only waited in the
-  queue; `OcctViewer::orbitPosition`). The same when the system first
+  1919,500)` with the move and where `QCursor::pos` puts the cursor. A
+  drag that begins on the orientation cube hides the pointer once it goes
+  further than a click (an override cursor, `Qt::BlankCursor`; logs
+  `Orbit pointer hidden: a drag on the orientation cube`): the orbit goes
+  on past the edges unseen, and the release puts the pointer back where
+  the press was on the cube (`QCursor::setPos`; logs `Orbit pointer back
+  on the orientation cube at 1700,140`, global), so a small turn one way
+  and back does not leave the pointer at the other edge of the screen
+  (`OcctViewer::hideCubeDragPointer`, `showCubeDragPointer`; GitHub
+  mitcad/Mitcad#1434). On Wayland (the platform plugin's name) the
+  pointer stays visible; when the system refuses a jump or puts one back
+  the pointer is shown again where it is (logs `Orbit pointer shown: the
+  system does not move it`) and stays there at the release; a drag cut
+  off (the window deactivated) shows it where it is. F4 + left drag and
+  every other orbit binding keep the visible pointer. The same when the system first
   delivers a move at the jump's target and only then puts the cursor back
   (XWayland: the jump's own move, then the real pointer's next one;
   mitcad#2188): after the jump arrived, one move from the far side
@@ -12372,13 +12433,17 @@ settings in the user's settings (`ViewSettings`, group `view`);
   `app/tests/orbit_wrap.cpp` (`app.unit`: targets on screens with any
   origin, no step across a jump, a fast move landing far from the target,
   queued moves by timestamp, X11's order with a fast mouse, a later-stamped
-  move from the old edge as the cursor put back, a refused jump, a jump put back and undone with no step back past
+  move from the old edge with the cursor there as the cursor put back, the
+  reporter's Windows log of GitHub mitcad/Mitcad#1434 (a later-stamped move
+  from the old edge with the cursor on the far side keeps the jump, also
+  back and forth over both edges), a refused jump, a jump put back and undone with no step back past
   the middle, also after a move at the target, two screens with the shared
   edge, the next screen at another scale, the jump's own move),
   `tools/ui-view-test.sh` ("An orbit past the edge of the
   screen": a middle drag over the right edge turns the view as far as its
   whole length, a cube drag over the top edge released where it was
-  pressed is not a click) and `tools/ui-orbit-screens-test.sh` (a hidden
+  pressed is not a click, a short cube drag hides the pointer and the
+  release puts it back on the cube) and `tools/ui-orbit-screens-test.sh` (a hidden
   display split into two screens with `xrandr --setmonitor`, at device
   pixel ratio 1 and 2: over the shared edge in one move and on past the
   middle and back, over the outer edge, over the top, each turning the
@@ -13548,9 +13613,9 @@ settings in the user's settings (`ViewSettings`, group `view`);
   (`OcctViewer::SectionCap`) and hatches each over its fill at 45 degrees
   to the plane's x axis (the sketch's in Hide Above Sketch), the next group
   at 135, in a darker shade of its own color (`capHatchColor`), 1.5 px
-  wide, with a spacing per cap face (about eight lines across a small
-  face, at most 40 across all the caps of a group, at least 400th of
-  them; `view/SectionHatch.hpp`). The lines lie in the section plane
+  wide, at the section's one spacing for every cap (mitcad#5023, in
+  `app/COMMANDS.md`; first a spacing per cap face;
+  `view/SectionHatch.hpp`). The lines lie in the section plane
   itself, cut at each cap face's triangulation so that none runs past a
   cap's outline (mitcad#2146: a lift toward the removed side, a share of
   the caps' size, stood them visibly off the caps when zoomed in). They
@@ -13614,9 +13679,10 @@ settings in the user's settings (`ViewSettings`, group `view`);
   as the bodies' own (Project while Hide Above Sketch is on, also the face
   the sketch lies on, which stays whole); the caps cannot be picked
   (mitcad#233). The viewer logs `Section caps: 3 colour(s) [#e0892a hatch
-  #4b2d0b at 135 deg, 12 lines, 0.000000 mm off the plane; ...] in <style>,
-  bodies in <component|appearance> colours` (again when the style or
-  Component Colors change; the distance is the hatch's largest from the
+  #4b2d0b at 135 deg, 12 lines, 0.000000 mm off the plane, 0.5735 mm
+  apart; ...] in <style>, bodies in <component|appearance> colours` (again
+  when the style or Component Colors change; the spacing since mitcad#5023;
+  the distance is the hatch's largest from the
   plane). Tests:
   `tools/ui-section-caps-test.sh` (the colors per component and the
   hatch from the log; the rounds off the UI thread: the panel's numbers
@@ -15458,8 +15524,11 @@ command). Logged `Print available: sketch Sketch1` (`drawing Drawing1`,
   drawn by `QSvgRenderer` (vector) on a page of its size at its scale
   (`printing::printSheets`, full page, no margins). The dialog's page range
   picks sheets. A PDF file changes its paper per sheet; a printer keeps the
-  paper of the first page (Qt refuses the change while it prints), and a
-  sheet whose size its paper does not have is fitted to it, centered.
+  paper of the first page (Qt refuses the change while it prints); each
+  sheet goes on it as `printing::placeSheet` places it (mitcad#4582: at
+  its size, turned a quarter on its paper the other way round, centered on
+  a larger one, scaled down only on a smaller one), after the question of
+  [Drawing sheets on another paper](COMMANDS.md#drawing-sheets-on-another-paper-mitcad4582).
   Logged `Printed drawing Drawing1: 2 page(s), sheets 297 x 210 mm, 420 x
   297 mm to <printer or file>` (`, 1 fitted to the paper`).
 - **A cut sheet or the open sketch**: the **Print Sketch** (**Print Cut
@@ -20375,7 +20444,10 @@ SVG at several sizes (`themeIcon`).
   so that no fixed starting size dwarfs a small part. While every
   distance that gives the solid its length is zero (One Side and
   Symmetric: Distance; Two Sides: both, when both extents are Distance)
-  the build waits for a distance (`Built::asking`, mitcad#1713): the
+  the build waits for a distance (`Built::asking`, mitcad#1713; a build's
+  message about a selection row with no picks yet is such a hint too
+  without `asking`, `builtAsks`, section *A pick still to be made is a
+  hint (mitcad#4890)* in COMMANDS.md): the
   panel's hint and the status line say `Type a distance or drag the
   arrow.`, OK is disabled, no preview is drawn and none is asked of the
   model, so no automatic operation is chosen yet (logged `Preview
@@ -22271,7 +22343,7 @@ platform UI infrastructure. Root runs the implementation platform's checks.
 | `Section: F2.b0 clipped at attempt 2, with a fuzzy value of 1e-06 mm (plain cut: the boolean failed)` (`attempt 3, with the plane moved by 1e-06 mm along its normal (plain cut: …; fuzzy cut: …)`) | a body clipped only by a later attempt of the clip (mitcad#1230) |
 | `Section clip warning: Section1 could not cut Body1; it is shown whole.` (`… could not cut 2 bodies (Body1, Body2); they are shown whole.`), `Section clip warning cleared: <the warning>` | the warning of a shown section's failed clips posted (once per section and set of failed bodies; the message band's and status line's own lines follow) and withdrawn when the section is hidden or cuts them again (mitcad#1230) |
 | `Browser analysis note Root/Analysis/Section1: warning Section1 could not cut Body1; it is shown whole. \| Body1: <error>` (`info The plane does not cut any shown body.`; `none`) | a kept analysis' row note from the view (mitcad#1230), when it changes |
-| `Section caps: 3 colour(s) [#e0892a hatch #4b2d0b at 135 deg, 12 lines, 0.000000 mm off the plane; …] in Shaded, bodies in appearance colours` | the viewer's caps (mitcad#382): per color group the cap color (the component's timeline color, the default orange for the root), the hatch's color, direction, line count and largest distance from the section plane (mitcad#2146); again when the visual style or Component Colors change |
+| `Section caps: 3 colour(s) [#e0892a hatch #4b2d0b at 135 deg, 12 lines, 0.000000 mm off the plane, 0.5735 mm apart; …] in Shaded, bodies in appearance colours` | the viewer's caps (mitcad#382): per color group the cap color (the component's timeline color, the default orange for the root), the hatch's color, direction, line count, largest distance from the section plane (mitcad#2146) and line spacing (mitcad#5023, the same in every group); again when the visual style or Component Colors change |
 | `Hide Above Sketch on`/`off`, `In front of the sketch plane: F2.b0 5.0, F5.b0 10.0` | the sketch palette's option; in sketch mode (also while a sketch command's panel is open), how far each shown body reaches in front of the sketch plane (mm, when it changes; 0 or less once cut, a body cut away entirely is left out) |
 | `Exported <path>: dxf flat pattern of Body1, 5 entities (CUT_OUTER 4, BEND_DOWN 1), in mm` (the unit written, mitcad#1408), `Export Flat Pattern dialog: unit in (in \| mm \| cm \| m \| ft)`, `Export of the flat pattern of Body1 refused: <reasons>`, `Flat pattern of Body1 shown` (`folded`), `Flat pattern of Body1: valid, area 1086.39 mm2, 1 bend(s)`, `Deleted the flat pattern of Body1`, `Added sheet face of 1 profile(s), new rules, thickness 2`, `Added flange, length 15 (tangent), angle 90 deg`, `Sheet rules: thickness …` | sheet metal (mitcad#210): the Flat Pattern's export, display and item, the commands' describe lines |
 | `Export dialog: STEP AP214 (*.step) to <path>` (a mesh type adds `, refinement high`; a 3MF then `, plates one_file, slicer bambu_studio, on the bed`, mitcad#1679), `Exported <path>: step, 1 body(ies), mm` (with occurrences `…, mm, design coordinates` or `component coordinates`), `Exported <path>: usdz, 1 body(ies), 1 material(s)`, `Exported <path>: dxf, 4 entities, in mm, construction geometry left out, points included` (the unit written, mitcad#1408; `included` with Include construction geometry, mitcad#1445; `points left out` without Include points, mitcad#1963) | export |
@@ -22659,17 +22731,18 @@ the menus.
   timeline's, and its rows in the browser): **Suppress When…** after
   Suppress Features. The view's menu: **Show When…** for one body. There
   is one place for a body's appearance and one for its material
-  (mitcad#861, mitcad#1059): **Appearance…** and **Material › More…**
+  (mitcad#861, mitcad#1059): **Appearance › More…** (the entry
+  Appearance… before mitcad#4924) and **Material › More…**
   start the Appearance and Material tools, whose fx binds them to an
   option (the submenu Follow Option of mitcad#809 and the windows'
   assignment panel of mitcad#861 are gone). While a
   target follows an expression (a body's appearance or material, a picked
   face's own appearance), its entry carries an fx mark: `boundIcon` on its
-  icon and `fx` after its text (`Appearance…  fx`, the text's shortcut
-  column; the submenu `Material  fx`);
-  logged `Context menu fx: Appearance… | Material` beside the menu's own
+  icon and `fx` after its text (the submenus `Appearance  fx` and
+  `Material  fx`, the text's shortcut column);
+  logged `Context menu fx: Appearance | Material` beside the menu's own
   line, which names the entries without the mark (`ui_menu_choose
-  "Appearance..."` takes them either way).
+  "Appearance" "More..."` takes them either way).
 - **Suppress When… and Show When…** (`ConditionDialog`, titled `Suppress
   Extrude2 When`, `Show Body1 When`, `Show Board:1 When`): an expression
   field (`bindingCondition`, the parameters' suggestions) with **Formula

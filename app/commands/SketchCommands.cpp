@@ -125,6 +125,7 @@ InputDef lineOrAxisInput(const QString& id, const QString& label, int min, Sketc
                                 : axis == QStringLiteral("y") ? QObject::tr("Sketch y axis")
                                                               : QString();
                        });
+  input.tooltip = QObject::tr("A line of the sketch, or the sketch's x or y axis");
   input.sketchAxes = true;
   return input;
 }
@@ -233,11 +234,14 @@ void addOffset(CommandRegistry& registry, SketchController& c) {
           .withTooltip(QObject::tr("Copies of construction curves are construction curves too"))
           .withRemembered(),
       selectionInput(QStringLiteral("curves"), QObject::tr("Curves"), SelectKind::SketchCurve, 1, 0)
-          .withAccepts(ofSketch(c)),
-      checkInput(QStringLiteral("chain"), QObject::tr("Chain Selection"), true),
+          .withAccepts(ofSketch(c))
+          .withTooltip(QObject::tr("The sketch curves to offset")),
+      checkInput(QStringLiteral("chain"), QObject::tr("Chain Selection"), true)
+          .withTooltip(QObject::tr("A pick takes the whole chain of curves joined end to end")),
       offsetDirectionInput(),
       valueInput(QStringLiteral("distance"), QObject::tr("Offset Position"), ValueKind::Length,
-                 QStringLiteral("5")),
+                 QStringLiteral("5"))
+          .withTooltip(QObject::tr("The distance of the copy from the picked curves")),
       offsetDistance2Input().withVisible([](const CommandState& s) {
         return s.choice(QStringLiteral("direction")) == kOffsetTwoSides;
       }),
@@ -327,7 +331,8 @@ void addMirror(CommandRegistry& registry, SketchController& c) {
   def.inputs = {
       selectionInput(QStringLiteral("entities"), QObject::tr("Objects"),
                      SelectKind::SketchCurve | SelectKind::SketchPoint, 1, 0)
-          .withAccepts(ofSketch(c)),
+          .withAccepts(ofSketch(c))
+          .withTooltip(QObject::tr("The sketch curves and points to mirror")),
       mirrorLine,
   };
   def.build = [&c](const CommandState& s, const CommandContext&) -> Built {
@@ -377,6 +382,7 @@ QVector<InputDef> circularPatternInputs(const std::function<bool(const CommandSt
   };
   return {
       valueInput(QStringLiteral("angle"), QObject::tr("Total Angle"), ValueKind::Angle, QStringLiteral("360 deg"))
+          .withTooltip(QObject::tr("The angle the copies spread over about the center; 360°: a full turn"))
           .withVisible(shown),
       checkInput(QStringLiteral("symmetric"), QObject::tr("Symmetric"), false)
           .withTooltip(QObject::tr("Copies on both sides of the original, the angle centered on it"))
@@ -446,10 +452,13 @@ void addCircularPattern(CommandRegistry& registry, SketchController& c) {
   def.inputs = {
       selectionInput(QStringLiteral("entities"), QObject::tr("Objects"),
                      SelectKind::SketchCurve | SelectKind::SketchPoint, 1, 0)
-          .withAccepts(ofSketch(c)),
+          .withAccepts(ofSketch(c))
+          .withTooltip(QObject::tr("The sketch curves and points to copy")),
       selectionInput(QStringLiteral("center"), QObject::tr("Center Point"), SelectKind::SketchPoint, 0, 1)
-          .withAccepts(ofSketch(c)),
-      valueInput(QStringLiteral("quantity"), QObject::tr("Quantity"), ValueKind::Unitless, QStringLiteral("3")).withStepMinimum(1),
+          .withAccepts(ofSketch(c))
+          .withTooltip(QObject::tr("The point the copies turn about; none: the sketch origin")),
+      valueInput(QStringLiteral("quantity"), QObject::tr("Quantity"), ValueKind::Unitless, QStringLiteral("3")).withStepMinimum(1)
+          .withTooltip(QObject::tr("The number of instances around the center, the originals included")),
   };
   def.inputs += circularPatternInputs();
   // Where the copies are once a preview is shown, as Rectangular Pattern
@@ -768,7 +777,8 @@ void addRectangularPattern(CommandRegistry& registry, SketchController& c) {
   def.inputs = {
       selectionInput(QStringLiteral("entities"), QObject::tr("Objects"),
                      SelectKind::SketchCurve | SelectKind::SketchPoint, 1, 0)
-          .withAccepts(ofSketch(c)),
+          .withAccepts(ofSketch(c))
+          .withTooltip(QObject::tr("The sketch curves and points to copy")),
       // A line, or the sketch's x or y axis (mitcad#1655), so a sketch of
       // circles alone has a direction to pick.
       lineOrAxisInput(QStringLiteral("direction"), QObject::tr("Direction"), 0, c)
@@ -779,6 +789,7 @@ void addRectangularPattern(CommandRegistry& registry, SketchController& c) {
       sketchDistanceType(QStringLiteral("distance_type1"), QObject::tr("Distance Type")),
       valueInput(QStringLiteral("quantity1"), QObject::tr("Quantity"), ValueKind::Unitless, QStringLiteral("3"))
           .withStepMinimum(1)
+          .withTooltip(QObject::tr("The number of instances along the direction, the originals included"))
           .withVisible([](const CommandState& s) { return !fitsToExtent(s, QStringLiteral("1")); }),
       sketchLengthInput(QStringLiteral("1"), QObject::tr("Spacing"), QString()),
       minimumGapInput(QStringLiteral("1"), QObject::tr("Minimum Gap")),
@@ -2095,7 +2106,8 @@ void addFillet(CommandRegistry& registry, SketchController& c) {
             return c.model().pointAt(item.name).has_value() && filletCorner(c.model(), item.name);
           })
           .withTooltip(QObject::tr("Two curves: their corner; more: each corner where two end; a point: its corner")),
-      valueInput(QStringLiteral("radius"), QObject::tr("Radius"), ValueKind::Length, QStringLiteral("2")).withStepMinimum(0.0, true),
+      valueInput(QStringLiteral("radius"), QObject::tr("Radius"), ValueKind::Length, QStringLiteral("2")).withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The radius of the arc that rounds each corner")),
   };
   def.build = [&c](const CommandState& s, const CommandContext&) -> Built {
     QJsonArray curves;
@@ -2201,11 +2213,17 @@ void addChamfer(CommandRegistry& registry, SketchController& c) {
             return (item.owner == c.uid() && item.geometry == QStringLiteral("line")) || cornerPoint(item);
           })
           .withTooltip(QObject::tr("Two lines: their corner; more: each corner where two end; a point: its corner")),
-      choiceInput(QStringLiteral("type"), QObject::tr("Chamfer Type"), types, QStringLiteral("equal_distance")),
-      valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("2")).withStepMinimum(0.0, true),
+      choiceInput(QStringLiteral("type"), QObject::tr("Chamfer Type"), types, QStringLiteral("equal_distance"))
+          .withTooltip(QObject::tr("Equal Distance: one distance on both lines; or two distances; or a distance and "
+                                   "an angle")),
+      valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("2")).withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("How far the bevel starts from the corner along its line; Equal Distance: "
+                                   "along both")),
       valueInput(QStringLiteral("distance2"), QObject::tr("Distance 2"), ValueKind::Length, QStringLiteral("2")).withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("How far the bevel starts from the corner, along the other line"))
           .withVisible([](const CommandState& s) { return s.choice(QStringLiteral("type")) == QStringLiteral("two_distances"); }),
       valueInput(QStringLiteral("angle"), QObject::tr("Angle"), ValueKind::Angle, QStringLiteral("45 deg")).withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The bevel's angle from the line that takes Distance"))
           .withVisible([](const CommandState& s) { return s.choice(QStringLiteral("type")) == QStringLiteral("distance_angle"); }),
       selectionInput(QStringLiteral("flip"), QObject::tr("Flip Corners"), SelectKind::SketchPoint, 0, 0)
           .withAccepts(cornerPoint)
@@ -2608,11 +2626,16 @@ void addMove(CommandRegistry& registry, SketchController& c) {
       // anchor, or the rectangle of a text in a frame.
       selectionInput(QStringLiteral("entities"), QObject::tr("Objects"),
                      SelectKind::SketchCurve | SelectKind::SketchPoint, 1, 0)
-          .withAccepts([&c](const SelectionItem& item) { return item.owner == c.uid(); }),
-      choiceInput(QStringLiteral("type"), QObject::tr("Move Type"), types, QStringLiteral("translate")),
+          .withAccepts([&c](const SelectionItem& item) { return item.owner == c.uid(); })
+          .withTooltip(QObject::tr("The sketch curves, points and texts to move or copy")),
+      choiceInput(QStringLiteral("type"), QObject::tr("Move Type"), types, QStringLiteral("translate"))
+          .withTooltip(QObject::tr("Translate: by distances; Rotate: about a point; Point to Point: from one point "
+                                   "to another")),
       valueInput(QStringLiteral("dx"), QObject::tr("X Distance"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withTooltip(QObject::tr("How far the objects move along the sketch's x axis"))
           .withVisible(typeIs("translate")),
       valueInput(QStringLiteral("dy"), QObject::tr("Y Distance"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withTooltip(QObject::tr("How far the objects move along the sketch's y axis"))
           .withVisible(typeIs("translate")),
       snapPick(QStringLiteral("from"), QObject::tr("Origin Point"),
                QObject::tr("Where the objects move from: a point, an end, a middle or a center the pointer snaps to"))
@@ -2625,8 +2648,10 @@ void addMove(CommandRegistry& registry, SketchController& c) {
           .withTooltip(QObject::tr("The point to turn about; none: the middle of the objects"))
           .withVisible(typeIs("rotate")),
       valueInput(QStringLiteral("angle"), QObject::tr("Angle"), ValueKind::Angle, QStringLiteral("90 deg"))
+          .withTooltip(QObject::tr("How far the objects turn about the pivot; positive: counter-clockwise"))
           .withVisible(typeIs("rotate")),
-      checkInput(QStringLiteral("copy"), QObject::tr("Create Copy"), false),
+      checkInput(QStringLiteral("copy"), QObject::tr("Create Copy"), false)
+          .withTooltip(QObject::tr("Moves a copy and leaves the objects where they are")),
   };
   // The objects of the last definition built, for the preview's log line.
   const auto objects = std::make_shared<QStringList>();
@@ -2799,15 +2824,18 @@ void addScale(CommandRegistry& registry, SketchController& c) {
   def.inputs = {
       selectionInput(QStringLiteral("entities"), QObject::tr("Objects"),
                      SelectKind::SketchCurve | SelectKind::SketchPoint, 1, 0)
-          .withAccepts([&c](const SelectionItem& item) { return item.owner == c.uid(); }),
+          .withAccepts([&c](const SelectionItem& item) { return item.owner == c.uid(); })
+          .withTooltip(QObject::tr("The sketch curves, points and texts to scale")),
       basePoint,
       valueInput(QStringLiteral("factor"), QObject::tr("Scale Factor"), ValueKind::Unitless, QStringLiteral("1"))
           .withTooltip(QObject::tr("Greater than 1 enlarges, less than 1 shrinks; an expression is read once")),
       // Turned about the same Base Point in the same edit (mitcad#2811).
       valueInput(QStringLiteral("angle"), QObject::tr("Angle"), ValueKind::Angle, QStringLiteral("0 deg"))
           .withTooltip(QObject::tr("Also turns the objects about the Base Point; positive turns counter-clockwise")),
-      choiceInput(QStringLiteral("dimensions"), QObject::tr("Dimensions"), dimensionChoices, QStringLiteral("scale")),
-      checkInput(QStringLiteral("copy"), QObject::tr("Create Copy"), false),
+      choiceInput(QStringLiteral("dimensions"), QObject::tr("Dimensions"), dimensionChoices, QStringLiteral("scale"))
+          .withTooltip(QObject::tr("Scale with Geometry: the objects' dimensions scale too; Keep Values: they stay")),
+      checkInput(QStringLiteral("copy"), QObject::tr("Create Copy"), false)
+          .withTooltip(QObject::tr("Scales a copy and leaves the objects as they are")),
   };
   // The objects of the last definition built, for the preview's log lines.
   const auto objects = std::make_shared<QStringList>();
@@ -2911,13 +2939,16 @@ void addEditPattern(CommandRegistry& registry, SketchController& c) {
   def.inputs = {
       selectionInput(QStringLiteral("entity"), QObject::tr("Pattern"), SelectKind::SketchCurve | SelectKind::SketchPoint,
                      1, 1)
-          .withAccepts(editable(c, lookup)),
+          .withAccepts(editable(c, lookup))
+          .withTooltip(QObject::tr("A curve or point of the sketch pattern to change")),
       // A rectangular pattern's Distance Type (mitcad#3957), loaded from
       // the pattern; Fit to Extent hides its quantity, which the model
       // computes.
       sketchDistanceType(QStringLiteral("distance_type1"), QObject::tr("Distance Type"), rectangular),
       valueInput(QStringLiteral("quantity"), QObject::tr("Quantity"), ValueKind::Unitless, QStringLiteral("3"))
           .withStepMinimum(1)
+          .withTooltip(QObject::tr("The number of instances, the originals included; a rectangular pattern's in "
+                                   "its first direction"))
           .withVisible([rectangular](const CommandState& s) {
             return !(rectangular(s) && fitsToExtent(s, QStringLiteral("1")));
           }),
@@ -3103,9 +3134,11 @@ void addEditOffset(CommandRegistry& registry, SketchController& c) {
   // to one side, Two Sides and Symmetric make an offset to one side a pair.
   def.inputs = {
       selectionInput(QStringLiteral("curve"), QObject::tr("Offset"), SelectKind::SketchCurve, 1, 1)
-          .withAccepts(editable(c, lookup)),
+          .withAccepts(editable(c, lookup))
+          .withTooltip(QObject::tr("A curve the offset made, which picks the offset to change")),
       offsetDirectionInput(),
-      valueInput(QStringLiteral("distance"), QObject::tr("Offset Position"), ValueKind::Length, QStringLiteral("5")),
+      valueInput(QStringLiteral("distance"), QObject::tr("Offset Position"), ValueKind::Length, QStringLiteral("5"))
+          .withTooltip(QObject::tr("The distance of the offset curves from their source")),
       offsetDistance2Input().withVisible(
           [](const CommandState& s) { return s.choice(QStringLiteral("direction")) == kOffsetTwoSides; }),
       flipInput(QStringLiteral("flip"), QObject::tr("Flip")).withVisible([](const CommandState& s) {
@@ -3193,7 +3226,8 @@ void addEditRho(CommandRegistry& registry, SketchController& c) {
   };
   def.inputs = {
       selectionInput(QStringLiteral("curve"), QObject::tr("Conic"), SelectKind::SketchCurve, 1, 1)
-          .withAccepts(editable(c, lookup)),
+          .withAccepts(editable(c, lookup))
+          .withTooltip(QObject::tr("The conic curve whose Rho to change")),
       valueInput(QStringLiteral("rho"), QObject::tr("Rho"), ValueKind::Unitless, QStringLiteral("0.5"))
           .withTooltip(QObject::tr("Between 0 and 1: a number, a parameter's name or an expression")),
   };
@@ -3252,6 +3286,7 @@ QVector<QPair<QString, QString>> fontChoices(const QString& chosen = QString()) 
 // a preview, and a button that chooses a font file (mitcad#473).
 InputDef fontInput(SketchController& c) {
   InputDef input = choiceInput(QStringLiteral("font"), QObject::tr("Font"), {}, QStringLiteral("Droid Sans"));
+  input.tooltip = QObject::tr("The text's font: the bundled one, an installed one or a font file");
   input.choicesFor = [](const CommandState& s) { return fontChoices(s.choice(QStringLiteral("font"))); };
   input.choiceImage = [](const QString& value) { return sketch::fontPreview(value); };
   // The sample in the text's colour on either theme, a line high, and the
@@ -3299,13 +3334,16 @@ void addQrCode(CommandRegistry& registry, SketchController& c) {
   def.tooltip = QObject::tr("A QR code of a text or an address; its dark modules are profiles to extrude");
   def.keywords = {QStringLiteral("qr"), QStringLiteral("code"), QStringLiteral("barcode"), QStringLiteral("url")};
   def.inputs = {
-      textInput(QStringLiteral("content"), QObject::tr("Content")),
+      textInput(QStringLiteral("content"), QObject::tr("Content"))
+          .withTooltip(QObject::tr("The text or web address the code reads as")),
       valueInput(QStringLiteral("module"), QObject::tr("Module Size"), ValueKind::Length, QStringLiteral("1 mm"))
           .withTooltip(QObject::tr("The side of one square of the code")),
       choiceInput(QStringLiteral("ecc"), QObject::tr("Error Correction"), kCodeLevels, QStringLiteral("M"))
           .withTooltip(QObject::tr("How much of the code may be lost and it still reads")),
-      valueInput(QStringLiteral("x"), QObject::tr("Corner X"), ValueKind::Length, QStringLiteral("0 mm")),
-      valueInput(QStringLiteral("y"), QObject::tr("Corner Y"), ValueKind::Length, QStringLiteral("0 mm")),
+      valueInput(QStringLiteral("x"), QObject::tr("Corner X"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withTooltip(QObject::tr("Where the code's lower left corner is along the sketch's x axis")),
+      valueInput(QStringLiteral("y"), QObject::tr("Corner Y"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withTooltip(QObject::tr("Where the code's lower left corner is along the sketch's y axis")),
   };
   def.build = [&c](const CommandState& s, const CommandContext&) -> Built {
     const QString content = s.text(QStringLiteral("content"));
@@ -3428,14 +3466,18 @@ void addEditCode(CommandRegistry& registry, SketchController& c) {
   };
   def.inputs = {
       textInputFor(selectionInput(QStringLiteral("code"), QObject::tr("QR Code"), SelectKind::SketchCurve, 1, 1)
-                       .withAccepts(editable(c, lookup)),
+                       .withAccepts(editable(c, lookup))
+                       .withTooltip(QObject::tr("The QR code of the sketch to change, picked by its outline")),
                    c)
           .withOnPick(fillOnPick(c, QStringLiteral("code"), lookup, fill,
                                  {QStringLiteral("module"), QStringLiteral("x"), QStringLiteral("y")}),
                       false),
-      textInput(QStringLiteral("content"), QObject::tr("Content")),
-      valueInput(QStringLiteral("module"), QObject::tr("Module Size"), ValueKind::Length, QStringLiteral("1 mm")),
-      choiceInput(QStringLiteral("ecc"), QObject::tr("Error Correction"), kCodeLevels, QStringLiteral("M")),
+      textInput(QStringLiteral("content"), QObject::tr("Content"))
+          .withTooltip(QObject::tr("The text or web address the code reads as")),
+      valueInput(QStringLiteral("module"), QObject::tr("Module Size"), ValueKind::Length, QStringLiteral("1 mm"))
+          .withTooltip(QObject::tr("The side of one square of the code")),
+      choiceInput(QStringLiteral("ecc"), QObject::tr("Error Correction"), kCodeLevels, QStringLiteral("M"))
+          .withTooltip(QObject::tr("How much of the code may be lost and it still reads")),
       // Where the code's lower left corner is (mitcad#1911).
       positionInput(QStringLiteral("x"), QObject::tr("Position X")),
       positionInput(QStringLiteral("y"), QObject::tr("Position Y")),
@@ -3820,7 +3862,8 @@ void addEditText(CommandRegistry& registry, SketchController& c) {
   };
   def.inputs = {
       textInputFor(selectionInput(QStringLiteral("text"), QObject::tr("Text"), SelectKind::SketchCurve, 1, 1)
-                       .withAccepts(editable(c, lookup)),
+                       .withAccepts(editable(c, lookup))
+                       .withTooltip(QObject::tr("The sketch text to change, picked by a letter's outline")),
                    c)
           .withOnPick(fillOnPick(c, QStringLiteral("text"), lookup, fill,
                                  {QStringLiteral("height"), QStringLiteral("angle"), QStringLiteral("x"),
@@ -3834,20 +3877,26 @@ void addEditText(CommandRegistry& registry, SketchController& c) {
       textInput(QStringLiteral("value"), QObject::tr("Text Parameter"))
           .withTooltip(QObject::tr(
               "A text parameter or text expression, such as 'Box ' & Width, for the text; empty for the text above")),
-      valueInput(QStringLiteral("height"), QObject::tr("Height"), ValueKind::Length, QStringLiteral("5")),
+      valueInput(QStringLiteral("height"), QObject::tr("Height"), ValueKind::Length, QStringLiteral("5"))
+          .withTooltip(QObject::tr("How tall the letters are")),
       valueInput(QStringLiteral("angle"), QObject::tr("Angle"), ValueKind::Angle, QStringLiteral("0 deg"))
+          .withTooltip(QObject::tr("How far the text turns about its anchor from the sketch's x axis"))
           .withVisible(free),
       // Where a text without a frame or a path is (mitcad#1911).
       positionInput(QStringLiteral("x"), QObject::tr("Position X")).withVisible(free),
       positionInput(QStringLiteral("y"), QObject::tr("Position Y")).withVisible(free),
       fontInput(c),
+      // No tooltip: a font style, which the label names
       checkInput(QStringLiteral("bold"), QObject::tr("Bold")),
+      // No tooltip: a font style, which the label names
       checkInput(QStringLiteral("italic"), QObject::tr("Italic")),
       choiceInput(QStringLiteral("align"), QObject::tr("Horizontal Alignment"),
                   {{QStringLiteral("left"), QStringLiteral("Left")},
                    {QStringLiteral("center"), QStringLiteral("Center")},
                    {QStringLiteral("right"), QStringLiteral("Right")}},
-                  QStringLiteral("left")),
+                  QStringLiteral("left"))
+          .withTooltip(QObject::tr("How the lines line up at the anchor or in the frame; on a path, placed from "
+                                   "the curve's start")),
       checkInput(QStringLiteral("wrap"), QObject::tr("Wrap in Frame"))
           .withTooltip(QObject::tr("Breaks the lines at spaces to fit the frame's width; a word wider than the "
                                    "frame stays whole"))
@@ -3858,18 +3907,27 @@ void addEditText(CommandRegistry& registry, SketchController& c) {
                    {QStringLiteral("middle"), QStringLiteral("Middle")},
                    {QStringLiteral("bottom"), QStringLiteral("Bottom")}},
                   QStringLiteral("baseline"))
+          .withTooltip(QObject::tr("Which height of the text is at the anchor or the frame: baseline, top, middle "
+                                   "or bottom"))
           .withVisible([onPath](const CommandState& s) { return !onPath(s); }),
       valueInput(QStringLiteral("spacing"), QObject::tr("Character Spacing (%)"), ValueKind::Unitless,
-                 QStringLiteral("0")),
-      checkInput(QStringLiteral("flip_x"), QObject::tr("Flip Horizontal")),
-      checkInput(QStringLiteral("flip_y"), QObject::tr("Flip Vertical")),
+                 QStringLiteral("0"))
+          .withTooltip(QObject::tr("Extra space between the characters, in percent of the height; 0: the font's")),
+      checkInput(QStringLiteral("flip_x"), QObject::tr("Flip Horizontal"))
+          .withTooltip(QObject::tr("Mirrors the text left to right; on a path, along the curve")),
+      checkInput(QStringLiteral("flip_y"), QObject::tr("Flip Vertical"))
+          .withTooltip(QObject::tr("Mirrors the text upside down; on a path, to the curve's other side")),
       selectionInput(QStringLiteral("path"), QObject::tr("Path"), SelectKind::SketchCurve, 0, 1)
           .withAccepts([&c](const SelectionItem& item) {
             return item.owner == c.uid() && c.model().curve(item.name) != nullptr;
           })
           .withTooltip(QObject::tr("A curve the text runs along")),
-      checkInput(QStringLiteral("above"), QObject::tr("Above Path"), true).withVisible(onPath),
-      checkInput(QStringLiteral("fit"), QObject::tr("Fit on Path")).withVisible(onPath),
+      checkInput(QStringLiteral("above"), QObject::tr("Above Path"), true)
+          .withTooltip(QObject::tr("The baseline on the curve, the text on its left; off: it hangs on the right"))
+          .withVisible(onPath),
+      checkInput(QStringLiteral("fit"), QObject::tr("Fit on Path"))
+          .withTooltip(QObject::tr("Spreads the text over the whole length of the curve"))
+          .withVisible(onPath),
   };
   def.init = [&c, fill](CommandState& s, const CommandContext& context) {
     // The font folders' files as they are now (mitcad#473).

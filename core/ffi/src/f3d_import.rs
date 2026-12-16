@@ -2300,6 +2300,14 @@ pub struct TimelineOptions {
     /// trying definitions.
     #[serde(default)]
     pub time_limit: Option<f64>,
+    /// The last timeline item replayed (mitcad#4951): the modelling items
+    /// after it take the file's bodies without trying definitions, as after
+    /// a stop (`mitcad_import::Options::stop_at`, [`first_unreplayed`]), and
+    /// the final bodies are compared by volume only. For a test that checks
+    /// items before the end of a long timeline. Not passed on to the
+    /// documents the design refers to.
+    #[serde(default)]
+    pub last_item: Option<i64>,
     /// A factor on the time an item is tried from its own start first
     /// (`mitcad_import::Options::own_start_scale`, half of the item's 60 s;
     /// mitcad#847), and on a thread's sizing offset's 2 s (mitcad#874): a debug build's checks give it their slowdown, so that
@@ -2415,6 +2423,13 @@ fn own_start_scale(options: &TimelineOptions) -> f64 {
     mitcad_import::Options::own_start_scale_of(options.own_start_time_scale)
 }
 
+/// The first timeline item a try does not replay, from
+/// [`TimelineOptions::last_item`] (mitcad#4951): the one after it, the
+/// import's `stop_at`.
+fn first_unreplayed(options: &TimelineOptions) -> Option<i64> {
+    options.last_item.map(|last| last.saturating_add(1))
+}
+
 /// [`TimelineOptions::accept_deviations`].
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(untagged)]
@@ -2491,7 +2506,8 @@ struct Try {
     progress: Option<Arc<mitcad_import::Progress>>,
     /// The request to stop early: the document's job (T1e).
     stop: Option<Arc<RecomputeMonitor>>,
-    /// Where a stopped try stopped (`mitcad_import::Options::stop_at`).
+    /// Where a stopped try stopped (`mitcad_import::Options::stop_at`), or
+    /// the item after the last one asked for ([`first_unreplayed`]).
     stop_at: Option<i64>,
     /// Items whose definitions gave no state in earlier tries
     /// (`mitcad_import::Options::failed_items`).
@@ -3139,6 +3155,7 @@ impl Document {
                         no_compare: options.no_compare,
                         progress: Some(progress.clone()),
                         stop,
+                        stop_at: first_unreplayed(options),
                         ..Try::default()
                     };
                     MemoryGuard::new(options).around(&progress, || {
@@ -3173,6 +3190,7 @@ impl Document {
         let mut attempt = Try {
             no_compare: options.no_compare,
             stop,
+            stop_at: first_unreplayed(options),
             ..Try::default()
         };
         // The file is read once: the tries share its design and bodies.

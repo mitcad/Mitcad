@@ -389,6 +389,28 @@ public:
   // from its first (snapLineAngle). Shift, or Alt where the desktop
   // leaves it to the application (dragsFreely): as clicked.
   void setPointSnap(std::function<std::optional<QPointF>(int view, const QPointF& at)> snap);
+  // Line's second click, drawn In the View Clicked (mitcad#5003): near no
+  // point it snaps to and off the grid (Snap to Grid off), it turns onto
+  // 0°, 45°, 90° or a multiple from its first (on a view), or along the
+  // last straight edge the pointer passed over (setEdgeDirection) or
+  // square to it, within 4° (snapLineAngleAlong), the angle shown beside
+  // the pointer. Shift, or Alt
+  // (dragsFreely): as clicked. Off (On the Sheet, the other tools): as
+  // before.
+  void setSegmentAngles(bool on);
+  // The direction (degrees on the sheet) of a straight edge under the
+  // pointer while Line's second end is placed (mitcad#5003): kept until
+  // the line is drawn or its picks are dropped; none forgets it.
+  void setEdgeDirection(std::optional<double> degrees);
+  // Whether Line's first end is clicked and its second awaited.
+  bool placesSegmentEnd() const { return m_pick == SheetPick::Segment && m_picks.points.size() == 1; }
+  // Whether an end handle of a selected line or arc drawn outside the
+  // model is dragged (mitcad#5003): it snaps as Line's clicks do.
+  bool draggingSketchEnd() const;
+  // A drawn line's or arc's points where it is drawn now (sheet mm;
+  // mitcad#5003): a line's two ends, an arc's centre, start and end; empty
+  // for a circle and for anything else.
+  static QVector<QPointF> sketchPoints(const SheetAnnotation& a);
   // Where a dimension placed goes when it snaps to the spacing of the one
   // before (mitcad#1173): its preview there (sheet mm) instead of at the
   // pointer, with a short hint beside it ("12 mm × 2"); `snapped` false:
@@ -625,6 +647,11 @@ signals:
   // section view, which arrow (0 at the line's start, 1 at its end) and how
   // far, sheet mm, away from the view positive.
   void sectionArrowMoved(int id, int end, double by);
+  // An end handle of a selected line or arc drawn outside the model dragged
+  // (mitcad#5003): the annotation, which of its points (sketchPoints: a
+  // line's 0 or 1, an arc's start 1 or end 2) and where it now is (sheet
+  // mm), snapped as Line's clicks are.
+  void sketchEndDragged(int id, int point, QPointF to);
   // An annotation tool's click (SheetPick::Picks) before its placing one:
   // the view under it (0: none) and where it is; the workspace asks the
   // model what it picks.
@@ -997,8 +1024,22 @@ private:
     CutCorner,
     CutLeg,
     Arrow,
-    TableColumn
+    TableColumn,
+    SketchEnd
   };
+  // The end handle of the one selected drawn line or arc under a sheet
+  // point (mitcad#5003): its point's index in sketchPoints, -1 for none.
+  int sketchEndAt(const QPointF& sheet) const;
+  // Where a dragged end of a drawn line or arc goes (mitcad#5003): onto
+  // the point of its view it snaps to, else on the grid, else a line's
+  // turned onto an angle from its other end (as Line's second click); with
+  // `freely` where it is. `angle` gets the angle it was turned onto, -1
+  // when it was not.
+  QPointF sketchEndTarget(const QPointF& at, bool freely, double* angle) const;
+  // Line's second end turned at all (mitcad#5003, setSegmentAngles) and
+  // the last straight edge's direction under the pointer.
+  bool m_segmentAngles = false;
+  std::optional<double> m_edgeDirection;
   // The selected column's right border of the table setTableColumn named
   // under a sheet point (mitcad#4704), while that table is selected alone:
   // the column's left and right border and the table's grid's top and

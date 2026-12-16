@@ -6,7 +6,9 @@
 // rows are marked (not Plate, not Lower, not Peg:2's body of the same
 // component), and while any row is marked every row with a Classic eye
 // keeps the marker's slot, so that the eyes stay in one line; without any,
-// the slot goes.
+// the slot goes. A placed component's row (mitcad#5140) is marked while its
+// occurrence or anything inside it is unselectable
+// (DocumentSnapshot::unselectableInside).
 #include "UnitTests.hpp"
 #include "browser/BrowserPanel.hpp"
 
@@ -214,11 +216,72 @@ void rowTests() {
   CHECK(decorationWidth(tree, QStringLiteral("Tower")) == plain);
 }
 
+// Whether the panel's row of a placed component (by its occurrence path) is
+// marked unselectable; `found` says whether it has one.
+bool componentMarked(const BrowserPanel& panel, const QString& occurrence, bool* found) {
+  *found = false;
+  bool unselectable = false;
+  for (const BrowserPanel::PresentationRow& row : panel.presentationRows()) {
+    if (row.node.type == BrowserNode::Type::Component && row.node.occurrence == occurrence &&
+        !row.node.isSetMember()) {
+      *found = true;
+      unselectable = unselectable || row.node.unselectable;
+    }
+  }
+  return unselectable;
+}
+
+// A component's Selectable covers what its occurrence places (mitcad#5140):
+// DocumentSnapshot::unselectableInside sees its own entry, a body's or a
+// sketch's in it and any entry of an occurrence inside it, not those of
+// another occurrence (also not O10 beside O1) nor the root's; the component
+// row is marked for any of them, the other placement's row not.
+void componentTests() {
+  const Selection body = {entry(SelectKind::Body, QStringLiteral("F3.b0"), QStringLiteral("O1"))};
+  CHECK(DocumentSnapshot::unselectableInside(body, QStringLiteral("O1")));
+  CHECK(!DocumentSnapshot::unselectableInside(body, QStringLiteral("O2")));
+  CHECK(!DocumentSnapshot::unselectableInside(body, QString()));
+  CHECK(!DocumentSnapshot::unselectableOccurrence(body, QStringLiteral("O1")));
+  const Selection nested = {entry(SelectKind::Component, QString(), QStringLiteral("O1/O4")),
+                            entry(SelectKind::Sketch, QStringLiteral("F7"), QStringLiteral("O2/O5/O6")),
+                            entry(SelectKind::Body, QStringLiteral("F2.b0"))};
+  CHECK(DocumentSnapshot::unselectableInside(nested, QStringLiteral("O1")));
+  CHECK(DocumentSnapshot::unselectableInside(nested, QStringLiteral("O1/O4")));
+  CHECK(DocumentSnapshot::unselectableInside(nested, QStringLiteral("O2")));
+  CHECK(DocumentSnapshot::unselectableInside(nested, QStringLiteral("O2/O5")));
+  CHECK(!DocumentSnapshot::unselectableInside(nested, QStringLiteral("O2/O6")));
+  CHECK(!DocumentSnapshot::unselectableInside(nested, QStringLiteral("O3")));
+  const Selection beside = {entry(SelectKind::Body, QStringLiteral("F3.b0"), QStringLiteral("O10"))};
+  CHECK(!DocumentSnapshot::unselectableInside(beside, QStringLiteral("O1")));
+
+  DocumentSnapshot snapshot = design();
+  BrowserPanel panel;
+  bool found = false;
+  // Peg:1's body out: Peg:1's row marked too, Peg:2's not.
+  snapshot.unselectable = body;
+  panel.rebuild(snapshot, false);
+  CHECK(componentMarked(panel, QStringLiteral("O1"), &found));
+  CHECK(found);
+  CHECK(!componentMarked(panel, QStringLiteral("O2"), &found));
+  CHECK(found);
+  // Peg:2's own entry: its row marked, Peg:1's no longer.
+  snapshot.unselectable = {entry(SelectKind::Component, QString(), QStringLiteral("O2"))};
+  panel.rebuild(snapshot, false);
+  CHECK(!componentMarked(panel, QStringLiteral("O1"), &found));
+  CHECK(componentMarked(panel, QStringLiteral("O2"), &found));
+  // A root body alone marks neither component.
+  snapshot.unselectable = {entry(SelectKind::Body, QStringLiteral("F2.b0"))};
+  panel.rebuild(snapshot, false);
+  CHECK(!componentMarked(panel, QStringLiteral("O1"), &found));
+  CHECK(!componentMarked(panel, QStringLiteral("O2"), &found));
+}
+
 } // namespace
 
 int browserUnselectableTests() {
   snapshotTests();
   rowTests();
+  componentTests();
   return failures;
 }
 MITCAD_UNIT_TEST(browserUnselectableTests);

@@ -1371,5 +1371,148 @@ fn a_retry_with_the_closed_runs_leaves_out_those_in_components_the_item_does_not
     assert_eq!(report.suppressed.suppressed_as_features, 1, "{text}");
     assert_eq!(report.suppressed.suppressed_as_placeholders, 1, "{text}");
     assert!(report.warnings.is_empty(), "{text}");
-    assert!(time.as_secs_f64() < 10.0, "{time:?}");
+    mitcad_test_time::assert_within("the import", time, std::time::Duration::from_secs(10));
+}
+
+/// The root's design of
+/// `a_retry_with_the_closed_runs_leaves_out_those_in_components_the_item_does_not_read`
+/// with a lid component, Lid, whose fillet, suppressed in the file through
+/// a join suppressed before it, rounds an edge that join would make: the
+/// decoder found a face of the edge in no state of the lid's history, and
+/// the replay has no such edge (mitcad#4929: a reported design's suppressed
+/// lid fillet, no definition of which was translated, was retried with
+/// the box's features from a fillet suppressed 120 items before it built
+/// again, and a chamfer of the box went through over a hundred tries
+/// until the check's limit). The root's suppressed join changes no body of
+/// the lid, so the fillet is not tried with it built again: the join after
+/// it in the root, which fails on the joined body, is not rebuilt, and the
+/// fillet's placeholder gives the reason its edge was not found.
+#[test]
+fn a_retry_of_an_item_whose_named_edges_are_missing_leaves_out_other_components() {
+    let owned = |mut item: Value, owner: u64| {
+        item["_f3d"]["component"] = json!(owner);
+        item
+    };
+    // The edge as the decoder gives it: its faces named by tags of an
+    // operation the replay does not know, its stored curve nowhere on the
+    // lid (cm), on the body the lid's block made.
+    let line = json!({"type": "Line3D", "startPoint": [10.0, 10.0, 10.0],
+                      "endPoint": [10.1, 10.0, 10.0]});
+    let edge = json!({"kind": "edge", "_f3d": {"object_id": 77, "recipe": "edge",
+        "entities": [[{"tag": "3", "kind": 0, "ops": [301]}],
+                     [{"tag": "4", "kind": 0, "ops": [301]}]],
+        "found": mitcad_f3d_design::inputs::NO_STATE_UNMADE_FACE,
+        "producer": 7, "body_index": 0,
+        "curves": [line]}});
+    let set = json!({"_type": "ConstantRadiusFilletEdgeSet",
+        "radius": param("d20", "2 mm", 0.2, "mm"), "isTangentChain": false,
+        "continuity": "TangentSurfaceContinuityType", "edges": [edge]});
+    // Suppressed through the join before it (state bytes `010000`).
+    let fillet = json!({"index": 10, "name": "Fillet10", "objectType": "FilletFeature",
+        "isSuppressed": true,
+        "detail": {"isRollingBallCorner": true, "edgeSets": [set]},
+        "_f3d": {"result_no": -1, "flags": "010000"}});
+    let items = || {
+        vec![
+            owned(rectangle_sketch(0), 3),
+            owned(extrude(1, 0, "NewBodyFeatureOperation", "d2"), 3),
+            owned(rectangle_beside(2), 3),
+            // The join beside the root's block, suppressed in the file.
+            owned(
+                suppressed_extrude(3, 2, "JoinFeatureOperation", 30.0, "000100"),
+                3,
+            ),
+            // A sketch that is not suppressed closes the join's run.
+            owned(rectangle_sketch(4), 3),
+            // A join that is not suppressed, on the body the suppressed
+            // join would change.
+            owned(extrude(5, 0, "JoinFeatureOperation", "d2"), 3),
+            // The lid's block, a join beside it suppressed in the file, and
+            // the fillet suppressed through it.
+            owned(rectangle_sketch(6), 10),
+            owned(extrude(7, 6, "NewBodyFeatureOperation", "d2"), 10),
+            owned(rectangle_beside(8), 10),
+            owned(
+                suppressed_extrude(9, 8, "JoinFeatureOperation", 30.0, "000100"),
+                10,
+            ),
+            owned(fillet.clone(), 10),
+        ]
+    };
+    let dump = || {
+        let mut value: Value = serde_json::to_value(timeline_dump(items())).unwrap();
+        value["document"] = json!({"root_component": "Assembly"});
+        value["components"] = json!([
+            {"name": "Assembly", "is_root": true, "_f3d": {"object_id": 3}},
+            {"name": "Lid", "_f3d": {"object_id": 10}}]);
+        value["occurrences"] = json!([
+            {"component": "Lid", "_f3d": {"component_object": 10},
+             "transform": [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0],
+                           [0.0, 0.0, 0.0, 1.0]]}]);
+        Dump::from_json(&value.to_string()).unwrap()
+    };
+    let import = |fail_targets: &[String]| {
+        let kernel = TestKernel {
+            edge_points: true,
+            ..TestKernel::default()
+        };
+        kernel
+            .mock
+            .boolean_fail_targets
+            .borrow_mut()
+            .extend(fail_targets.iter().cloned());
+        let mut doc = Document::new(kernel);
+        let started = std::time::Instant::now();
+        let report = import_design(&mut doc, &dump(), &mut NoGeometry, &Options::default());
+        (doc, report, started.elapsed())
+    };
+    // The body the join after the root's suppressed one takes when that
+    // one is built: the booleans on it fail below.
+    let (mut doc, report, _) = import(&[]);
+    let text = report.text();
+    assert_eq!(report.items[10].component.as_deref(), Some("Lid"), "{text}");
+    assert_eq!(report.items[3].component, None, "{text}");
+    let join: FeatureUid = report.items[3].features[0].parse().unwrap();
+    let after: FeatureUid = report.items[5].features[0].parse().unwrap();
+    doc.set_suppressed(join, false).unwrap();
+    let at = doc.features().position(|f| f.uid == after).unwrap();
+    doc.set_marker(at).unwrap();
+    let joined: Vec<String> = doc
+        .bodies()
+        .iter()
+        .map(|b| b.shape.history.clone())
+        .collect();
+    assert!(!joined.is_empty());
+
+    let (doc, report, time) = import(&joined);
+    let text = report.text();
+    let fillet = &report.items[10];
+    assert_eq!(fillet.outcome, Outcome::Skipped, "{text}");
+    let note = fillet.note.as_deref().unwrap_or_default();
+    // (Built again, the join after the root's suppressed one would have
+    // failed: the note would end with CLOSED_RUNS_BREAK.)
+    assert!(
+        note.contains("edge set 0, input 0: missing_in_replay")
+            && note.ends_with("(suppressed through an item it depends on)")
+            && !note.contains("items suppressed in the file before it"),
+        "{text}"
+    );
+    assert_eq!(timeline_item(&doc, "Fillet10")["type"], "placeholder");
+    // Both suppressed joins come in as suppressed features with their
+    // definitions, and the joins and blocks that are not suppressed build.
+    for i in [3, 9] {
+        let join = &report.items[i];
+        assert_eq!(join.outcome, Outcome::Parametric, "{i}: {text}");
+        let uid: FeatureUid = join.features[0].parse().unwrap();
+        assert!(doc.feature(uid).unwrap().suppressed, "{i}: {text}");
+    }
+    for i in [1, 5, 7] {
+        assert_eq!(report.items[i].outcome, Outcome::Parametric, "{i}: {text}");
+    }
+    assert_eq!(timeline_item(&doc, "Extrude5")["status"], "ok");
+    assert_eq!(report.suppressed.suppressed_as_features, 2, "{text}");
+    assert_eq!(report.suppressed.suppressed_as_placeholders, 1, "{text}");
+    // (A synthetic design of eleven items on the mock kernel: well within
+    // a second; the reported one's retry ran until the check's limit.)
+    mitcad_test_time::assert_within("the import", time, std::time::Duration::from_secs(10));
 }

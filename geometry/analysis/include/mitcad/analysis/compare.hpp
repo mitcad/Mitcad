@@ -25,11 +25,28 @@ struct CompareOptions {
   // How long the comparison may take, s (0: no limit). The boolean
   // differences stop when it is over (they are then missing) and so does
   // the sampling (fewer samples): booleans of nearly coincident shapes can
-  // take many minutes.
+  // take many minutes. The two directions share the time: their points
+  // are measured in turns, each direction kept at the same share of its
+  // points, and each direction's points in an order that reaches every
+  // face first (one point of each face, then the edges' midpoints, then
+  // the faces' other points, then the vertices), so that a comparison cut
+  // short has seen every face of both shapes (mitcad#4992).
   double seconds = 0.0;
+  // At most this many points measured in all, both directions together
+  // (0: every point); as the time limit cuts them, in the same order.
+  std::size_t most_points = 0;
+  // A point found this near a face of the other shape, mm, is measured:
+  // no other face or edge is tried for a nearer one (a distance to a point
+  // of the shape, so never less than the true one). A point lying on the
+  // other shape (nearly every point of nearly equal shapes) took every
+  // face and edge whose box held it, and the searches of the free-form
+  // ones (mitcad#4992). 0: always the nearest.
+  double resolution = 1e-5;
   // Leave out the boolean differences when every point was sampled and
   // none lies farther than this from the other shape, mm (0: never). Of
-  // nearly coincident shapes they are slow and say little more.
+  // nearly coincident shapes they are slow and say little more. Infinite:
+  // always left out, also where not every point was sampled (shapes whose
+  // measures agree, whose booleans may not return; mitcad#4917).
   double booleans_above = 0.0;
   // B's faces narrower than this, mm (their area at most this times their
   // box's diagonal, as the .f3d import counts a stored body's slivers), and
@@ -45,7 +62,15 @@ struct Deviation {
   double max = 0.0; // mm
   double rms = 0.0; // mm
   Vec3 at;          // the sample point with the largest distance
+  // The points measured (a distance found), of `points` sampled: fewer
+  // when the time limit (or CompareOptions::most_points) cut them short.
   std::size_t samples = 0;
+  std::size_t points = 0;
+  // Every face that has a point got one measured (the first round over
+  // the faces finished), also when the points were cut short.
+  bool every_face = false;
+  // How long its points took to measure, s.
+  double seconds = 0.0;
 };
 
 struct Comparison {
@@ -63,7 +88,12 @@ struct Comparison {
   std::optional<double> relative_difference;
   Deviation a_to_b;
   Deviation b_to_a; // samples == 0 unless symmetric
-  double max_deviation = 0.0; // the larger of the two
+  // The larger of the two: of the points measured, so a lower bound of
+  // the largest distance when not every point was (`complete`).
+  double max_deviation = 0.0;
+  // Every point of both directions measured (of one with `symmetric`
+  // false).
+  bool complete = false;
   Bounds bounds_a;
   Bounds bounds_b;
   // Largest difference of the bounding box corner coordinates, mm.

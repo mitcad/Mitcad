@@ -425,7 +425,9 @@ CommandDef embossCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("The projection's direction: an axis, a line or a plane's normal; none: sketch normal"))
           .withAccepts([](const SelectionItem& item) { return isAxial(item) || isPlanar(item); })
           .withVisible([](const CommandState& s) { return !s.items(QStringLiteral("face")).isEmpty() && !wraps(s); }),
-      valueInput(QStringLiteral("depth"), QObject::tr("Depth"), ValueKind::Length, QStringLiteral("1 mm")).withStepMinimum(0.0, true),
+      valueInput(QStringLiteral("depth"), QObject::tr("Depth"), ValueKind::Length, QStringLiteral("1 mm"))
+          .withTooltip(QObject::tr("How far the profiles are raised from the face or sunk into it"))
+          .withStepMinimum(0.0, true),
       valueInput(kTaper, QObject::tr("Taper Angle"), ValueKind::Angle, QStringLiteral("0 deg"))
           .withTooltip(QObject::tr("Tilts the walls from the face's normals; positive widens the profiles away from the face"))
           .withManipulator(taperHandle),

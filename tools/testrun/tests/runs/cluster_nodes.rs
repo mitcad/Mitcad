@@ -311,6 +311,24 @@ fn leftovers(tmp: &Path) -> Vec<String> {
     names
 }
 
+/// The files a run of tests leaves in the build tree's
+/// `Testing/Temporary` (mitcad#5011): its cost data, its checkpoint and its
+/// list of failed tests. The runner's listing of the tests (`--show-only`)
+/// writes only `LastTest.log` there, once a run.
+fn ctest_files(root: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(root.join("build/Testing/Temporary"))
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|name| name.starts_with("CTest") || name.starts_with("LastTestsFailed"))
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort();
+    names
+}
+
 /// The tests that ran on each host.
 fn by_host(rows: &Rows) -> BTreeMap<String, Vec<String>> {
     let mut hosts: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -369,6 +387,10 @@ fn the_nodes_first_this_machine_for_what_stays_and_when_they_are_full() {
             "{tmp}: {said}"
         );
     }
+    // mitcad#5011: no test's ctest wrote its cost data or checkpoint in the
+    // build tree (on the nodes a shared file system); each wrote them in
+    // its own temporary folder, gone with it (above).
+    assert_eq!(ctest_files(&root), Vec::<String>::new(), "{said}");
 
     // Both nodes' processors full: no node admits a test, all run here.
     *json.lock().unwrap() = reading(100.0);
@@ -384,6 +406,7 @@ fn the_nodes_first_this_machine_for_what_stays_and_when_they_are_full() {
         "{rows:?}\n{said}"
     );
     assert!(report.contains("  node-a: 0 tests"), "{report}");
+    assert_eq!(ctest_files(&root), Vec::<String>::new(), "{said}");
 
     // The old order, by the variable.
     *json.lock().unwrap() = reading(5.0);

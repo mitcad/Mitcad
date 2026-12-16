@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: MIT
+# A right-click on an empty part of the toolbar panel opens the tabs' menu
+# (mitcad#5007, GitHub #1652), run in the layout the wrapper starts
+# (Floating and Docked):
+#   1. a right-click on the tab row's free room: the tabs' menu of the tab
+#      shown (the model tabs with ticks, Customize Toolbar… and Reset
+#      Toolbar), in the Docked layout followed by the window's panels
+#      (Browser, Timeline, ...); the wrappers check which layout has them;
+#   2. the same from an empty spot of the page (beside or under the
+#      groups);
+#   3. a right-click on a tab still opens the tabs' menu alone.
+# Run by tools/ui-toolbar-empty-menu-test.sh (Linux),
+# tools/ui-windows-toolbar-empty-menu-test.ps1 (Windows) and
+# tools/ui-macos-toolbar-empty-menu-test.sh (macOS).
+expect-ever 'View area' 30
+wait-idle
+expect-ever '^Ribbon tab SOLID at ' 30
+click-logged '^Ribbon tab SOLID at '
+wait-idle
+expect-ever '^Ribbon free at ' 30
+expect-ever '^Ribbon page free at ' 30
+wait-idle
+
+# 1. The tab row's free room.
+mark
+context-menu-logged '^Ribbon free at ' keep-open
+wait-log '^Ribbon empty part right-clicked at '
+wait-log '^Ribbon panel menu SOLID: Solid \| Surface \| Sheet Parts \| Assembly \| Build \| 3D Print \| Laser \| CNC \| Manage \| - \| Customize Toolbar[^|]* \| Reset Toolbar( \| - \| Browser \| Timeline( \| .*)?)?$'
+expect-popup-entries '^Solid \| Surface \| Sheet Parts \| Assembly \| Build \| 3D Print \| Laser \| CNC \| Manage \| Customize Toolbar[^|]* \| Reset Toolbar( \(disabled\))?( \| Browser \| Timeline( \| .*)?)?$'
+key Escape
+wait-idle
+
+# 2. An empty spot of the page.
+mark
+context-menu-logged '^Ribbon page free at ' keep-open
+wait-log '^Ribbon empty part right-clicked at '
+wait-log '^Ribbon panel menu SOLID: Solid \| Surface \| Sheet Parts \| Assembly \| Build \| 3D Print \| Laser \| CNC \| Manage \| - \| Customize Toolbar[^|]* \| Reset Toolbar( \| - \| Browser \| Timeline( \| .*)?)?$'
+expect-popup-entries '^Solid \| Surface \| Sheet Parts \| Assembly \| Build \| 3D Print \| Laser \| CNC \| Manage \| Customize Toolbar[^|]* \| Reset Toolbar( \(disabled\))?( \| Browser \| Timeline( \| .*)?)?$'
+key Escape
+wait-idle
+
+# 3. A tab: the tabs' menu alone, as before.
+mark
+context-menu-logged '^Ribbon tab SOLID at ' keep-open
+wait-log '^Ribbon tabs menu SOLID: '
+expect-popup-entries '^Solid \| Surface \| Sheet Parts \| Assembly \| Build \| 3D Print \| Laser \| CNC \| Manage \| Customize Toolbar[^|]* \| Reset Toolbar( \(disabled\))?$'
+key Escape
+wait-idle
+expect-no-log '^Ribbon panel menu '
+expect-no-log '^Ribbon empty part right-clicked at '

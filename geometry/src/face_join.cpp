@@ -2,6 +2,7 @@
 #include "face_join.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -451,10 +452,28 @@ bool tangent_at(const TopoDS_Edge& a, const TopoDS_Edge& b, const TopoDS_Vertex&
   return da.IsParallel(db, 1.0e-6);
 }
 
+// What join_edges did with the runs of two or more edges it found (the
+// `geometry: whole faces:` trace, mitcad#4964): joined, or kept in their
+// pieces because an edge is a seam or has no curve on a face, a curve is
+// rational (concatenated joins no rational pieces), or the joined edge is
+// not within its pieces' tolerance.
+struct EdgeJoinCounts {
+  int runs = 0;
+  int joined = 0;
+  int edges_joined = 0;
+  int kept_seam = 0;
+  int kept_rational = 0;
+  int kept_tolerance = 0;
+};
+
 // The edges of `shape` along one curve between the same two faces, of which
 // one is in `faces`, meeting tangentially at vertices of no other edge,
-// joined into one edge. The history in `reshape`.
-TopoDS_Shape join_edges(const TopoDS_Shape& shape, const ShapeMap& faces, const occ::handle<BRepTools_ReShape>& reshape) {
+// joined into one edge. The history in `reshape`; what was done with the
+// runs in `counts` where given.
+TopoDS_Shape join_edges(const TopoDS_Shape& shape, const ShapeMap& faces, const occ::handle<BRepTools_ReShape>& reshape,
+                        EdgeJoinCounts* counts = nullptr) {
+  EdgeJoinCounts unused;
+  EdgeJoinCounts& count = counts != nullptr ? *counts : unused;
   AncestorMap edge_faces;
   TopExp::MapShapesAndUniqueAncestors(shape, TopAbs_EDGE, TopAbs_FACE, edge_faces);
   AncestorMap vertex_edges;
@@ -566,6 +585,7 @@ TopoDS_Shape join_edges(const TopoDS_Shape& shape, const ShapeMap& faces, const 
     if (run.size() < 2) {
       continue;
     }
+    ++count.runs;
     const auto pair = faces_of(run.front().first);
     const TopoDS_Face fa = TopoDS::Face(pair->first);
     const TopoDS_Face fb = TopoDS::Face(pair->second);
@@ -613,6 +633,7 @@ TopoDS_Shape join_edges(const TopoDS_Shape& shape, const ShapeMap& faces, const 
       pieces_b.push_back(sb);
     }
     if (!ok) {
+      ++count.kept_seam;
       continue;
     }
     const std::vector<double> scales = speed_scales(pieces3d);
@@ -620,6 +641,7 @@ TopoDS_Shape join_edges(const TopoDS_Shape& shape, const ShapeMap& faces, const 
     const occ::handle<Geom2d_BSplineCurve> joineda = concatenated<Geom2d_BSplineCurve, gp_Pnt2d>(pieces_a, scales);
     const occ::handle<Geom2d_BSplineCurve> joinedb = concatenated<Geom2d_BSplineCurve, gp_Pnt2d>(pieces_b, scales);
     if (joined3d.IsNull() || joineda.IsNull() || joinedb.IsNull()) {
+      ++count.kept_rational;
       continue;
     }
     const double first = joined3d->FirstParameter();
@@ -641,8 +663,11 @@ TopoDS_Shape join_edges(const TopoDS_Shape& shape, const ShapeMap& faces, const 
     // (Kept in its pieces where their curves do not join into one edge
     // within their tolerance.)
     if (!BRep_Tool::SameParameter(joined) || BRep_Tool::Tolerance(joined) > std::max(10.0 * tolerance, 1.0e-5)) {
+      ++count.kept_tolerance;
       continue;
     }
+    ++count.joined;
+    count.edges_joined += static_cast<int>(run.size());
     reshape->Replace(run.front().first.Oriented(run.front().second ? TopAbs_FORWARD : TopAbs_REVERSED), joined);
     for (std::size_t i = 1; i < run.size(); ++i) {
       reshape->Remove(run[i].first);
@@ -653,9 +678,47 @@ TopoDS_Shape join_edges(const TopoDS_Shape& shape, const ShapeMap& faces, const 
 
 } // namespace
 
+// A joined face's surface for the `geometry: whole faces:` trace
+// (mitcad#4964): its kind, its poles, and its inner knots of the degree's
+// multiplicity along each direction (joints where it is not smooth, as
+// where one_surface could not remove a joint's knot).
+static std::string joined_surface_text(const TopoDS_Face& face) {
+  TopLoc_Location location;
+  const occ::handle<Geom_BSplineSurface> s =
+      occ::down_cast<Geom_BSplineSurface>(BRep_Tool::Surface(face, location));
+  if (s.IsNull()) {
+    return "not a B-spline";
+  }
+  const auto sharp = [](const NCollection_Array1<int>& multiplicities, int degree) {
+    int n = 0;
+    for (int i = multiplicities.Lower() + 1; i < multiplicities.Upper(); ++i) {
+      n += multiplicities(i) >= degree ? 1 : 0;
+    }
+    return n;
+  };
+  char text[200];
+  std::snprintf(text, sizeof text, "%s B-spline, degrees %d/%d, poles %dx%d, knots %dx%d, %d/%d joints not smooth",
+                s->IsURational() || s->IsVRational() ? "rational" : "polynomial", s->UDegree(), s->VDegree(),
+                s->NbUPoles(), s->NbVPoles(), s->NbUKnots(), s->NbVKnots(),
+                sharp(s->UMultiplicities(), s->UDegree()), sharp(s->VMultiplicities(), s->VDegree()));
+  return text;
+}
+
+// A face's first name for the trace.
+static std::string piece_name(const Shape& body, int f) {
+  const NameList& names = body.face_names(f);
+  return names.empty() ? std::string("(no name)") : names.front();
+}
+
+// Seconds since `start` (the trace).
+static double seconds_from(std::chrono::steady_clock::time_point start) {
+  return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+}
+
 // join_surface_pieces on a body of its own (its edges get the joined faces'
 // curves in place).
-static ShapePtr join_pieces(const Shape& body, const std::vector<int>& faces) {
+static ShapePtr join_pieces(const Shape& body, const std::vector<int>& faces, bool rational) {
+  const auto start = std::chrono::steady_clock::now();
   // The faces by their surfaces, in groups connected through their edges.
   std::vector<std::vector<int>> groups;
   {
@@ -680,7 +743,8 @@ static ShapePtr join_pieces(const Shape& body, const std::vector<int>& faces) {
             }
             TopLoc_Location ln;
             const occ::handle<Geom_Surface> sn = BRep_Tool::Surface(TopoDS::Face(neighbour), ln);
-            if (same_surface(sn, sg) && ln.IsEqual(lg) && neighbour.Orientation() == body.face(root).Orientation()) {
+            if (same_surface(sn, sg, rational) && ln.IsEqual(lg) &&
+                neighbour.Orientation() == body.face(root).Orientation()) {
               group.push_back(n);
               left.erase(it);
             }
@@ -695,9 +759,13 @@ static ShapePtr join_pieces(const Shape& body, const std::vector<int>& faces) {
   if (groups.empty()) {
     return std::make_shared<Shape>(body);
   }
+  const bool trace = import_trace_on();
+  const double grouped = trace ? seconds_from(start) : 0.0;
+  const auto faces_start = std::chrono::steady_clock::now();
   // The groups joined, each into the first piece's place.
   occ::handle<BRepTools_ReShape> faces_reshape = new BRepTools_ReShape();
   std::vector<std::pair<TopoDS_Face, NameList>> joined_faces;
+  std::size_t joined_pieces = 0;
   for (const std::vector<int>& group : groups) {
     std::vector<TopoDS_Face> pieces;
     for (const int i : group) {
@@ -705,7 +773,16 @@ static ShapePtr join_pieces(const Shape& body, const std::vector<int>& faces) {
     }
     TopoDS_Face joined = join_faces(pieces);
     if (joined.IsNull()) {
+      if (trace) {
+        std::fprintf(stderr, "geometry: whole faces: %zu pieces of %s not joined: their surfaces or loops do not join\n",
+                     group.size(), piece_name(body, group.front()).c_str());
+      }
       return nullptr;
+    }
+    joined_pieces += group.size();
+    if (trace) {
+      std::fprintf(stderr, "geometry: whole faces: %zu pieces of %s into one face on a %s\n", group.size(),
+                   piece_name(body, group.front()).c_str(), joined_surface_text(joined).c_str());
     }
     joined.Orientation(body.face(group.front()).Orientation());
     NameList names;
@@ -733,15 +810,20 @@ static ShapePtr join_pieces(const Shape& body, const std::vector<int>& faces) {
     }
   }
   const ShapePtr step = face_namer.shape();
+  const double faces_time = trace ? seconds_from(faces_start) : 0.0;
+  const auto edges_start = std::chrono::steady_clock::now();
   // The joined faces' edges along one curve joined.
   ShapeMap joined_set;
   for (const auto& [face, names] : joined_faces) {
     joined_set.Add(face);
   }
   occ::handle<BRepTools_ReShape> edges_reshape = new BRepTools_ReShape();
-  const TopoDS_Shape result = join_edges(step->occt(), joined_set, edges_reshape);
+  EdgeJoinCounts edge_counts;
+  const TopoDS_Shape result = join_edges(step->occt(), joined_set, edges_reshape, &edge_counts);
   FaceNamer namer(result);
   namer.carry(*edges_reshape->History(), *step);
+  const double edges_time = trace ? seconds_from(edges_start) : 0.0;
+  const auto check_start = std::chrono::steady_clock::now();
   // (The faces that changed checked: the others are the body's.)
   ShapeMap before;
   TopExp::MapShapes(body.occt(), TopAbs_FACE, before);
@@ -753,7 +835,18 @@ static ShapePtr join_pieces(const Shape& body, const std::vector<int>& faces) {
       builder.Add(changed, f.Current());
     }
   }
-  if (!BRepCheck_Analyzer(changed).IsValid()) {
+  const bool valid = BRepCheck_Analyzer(changed).IsValid();
+  if (trace) {
+    std::fprintf(stderr,
+                 "geometry: whole faces: %zu pieces into %zu faces%s in %.3f s (grouped %.3f s, faces %.3f s); "
+                 "edges: %d runs, %d joined of %d edges, kept %d rational, %d past their tolerance, %d on a seam "
+                 "or without curves, in %.3f s; checked in %.3f s: %s\n",
+                 joined_pieces, joined_faces.size(), rational ? " (rational pieces too)" : "", seconds_from(start),
+                 grouped, faces_time, edge_counts.runs, edge_counts.joined, edge_counts.edges_joined,
+                 edge_counts.kept_rational, edge_counts.kept_tolerance, edge_counts.kept_seam, edges_time,
+                 seconds_from(check_start), valid ? "valid" : "not valid, the pieces kept");
+  }
+  if (!valid) {
     return nullptr;
   }
   return namer.shape();
@@ -763,7 +856,7 @@ static ShapePtr join_pieces(const Shape& body, const std::vector<int>& faces) {
 // same frame and radius), or pieces of one B-spline surface (the same along
 // u, along v of ranges that meet or overlap, and the same where they do),
 // so that a curve on the one is the same curve on the other.
-bool same_surface(const occ::handle<Geom_Surface>& a, const occ::handle<Geom_Surface>& b) {
+bool same_surface(const occ::handle<Geom_Surface>& a, const occ::handle<Geom_Surface>& b, bool rational) {
   if (a == b) {
     return true;
   }
@@ -814,10 +907,13 @@ bool same_surface(const occ::handle<Geom_Surface>& a, const occ::handle<Geom_Sur
   // (Not rational ones: a rounded thread's arcs screwed along the helix
   // stay a face a turn. Joined over all the turns, with their edges, they
   // took a thread on a face sized by offsets past the 2 s the .f3d import
-  // gives it, and both rounded threads of a design fell back, mitcad#4833.)
+  // gives it, and both rounded threads of a design fell back, mitcad#4833.
+  // With `rational` they are, their values compared as the others', for the
+  // comparison that finds where that time goes, mitcad#4964.)
   if (sa.IsNull() || sb.IsNull() || sa->UDegree() != sb->UDegree() || sa->VDegree() != sb->VDegree() ||
-      sa->NbUPoles() != sb->NbUPoles() || sa->NbUKnots() != sb->NbUKnots() || sa->IsURational() ||
-      sa->IsVRational() || sb->IsURational() || sb->IsVRational() || sa->IsUPeriodic() || sa->IsVPeriodic() ||
+      sa->NbUPoles() != sb->NbUPoles() || sa->NbUKnots() != sb->NbUKnots() ||
+      sa->IsURational() != sb->IsURational() || sa->IsVRational() != sb->IsVRational() ||
+      (!rational && (sa->IsURational() || sa->IsVRational())) || sa->IsUPeriodic() || sa->IsVPeriodic() ||
       sb->IsUPeriodic() || sb->IsVPeriodic()) {
     return false;
   }
@@ -956,7 +1052,7 @@ occ::handle<Geom_Surface> one_surface(const std::vector<occ::handle<Geom_Surface
   return joined;
 }
 
-ShapePtr join_surface_pieces(const Shape& body, const std::vector<int>& faces) {
+ShapePtr join_surface_pieces(const Shape& body, const std::vector<int>& faces, bool rational) {
   if (faces.size() < 2) {
     return std::make_shared<Shape>(body);
   }
@@ -974,7 +1070,7 @@ ShapePtr join_surface_pieces(const Shape& body, const std::vector<int>& faces) {
   for (const int f : faces) {
     mapped.push_back(own->face_index(copy.of(body.face(f))));
   }
-  return join_pieces(*own, mapped);
+  return join_pieces(*own, mapped, rational);
 }
 
 namespace {
@@ -2260,10 +2356,19 @@ bool pieces_of_one_face(const NameList& a, const NameList& b) {
 // piece of its screw surface of its own (thread.cpp), and stay as the
 // thread made them (mitcad#5037: the merge after a cut into a threaded rod
 // joined them, and the cut on the whole body no longer removed what the
-// local cut removes).
+// local cut removes). The name's own operation is the rounding
+// (`F9:fillet(…)`), not one of the faces it was made from: a thread cut
+// into a rounding's face is named `T:thread(F9:fillet(…))#k` and stays
+// apart too (mitcad#5036).
 bool pieces_of_one_rounding_face(const NameList& a, const NameList& b) {
+  const auto rounding_name = [](const std::string& name) {
+    const std::size_t colon = name.find(':');
+    const std::size_t open = name.find('(');
+    return colon != std::string::npos && open != std::string::npos && open > colon &&
+           name.compare(colon + 1, open - colon - 1, "fillet") == 0;
+  };
   for (const std::string& x : a) {
-    if (x.find(":fillet(") == std::string::npos) {
+    if (!rounding_name(x)) {
       continue;
     }
     for (const std::string& y : b) {
@@ -3573,7 +3678,7 @@ bool seam_in_pieces(const TopoDS_Face& face) {
 }
 
 ShapePtr reshaped(const Shape& body, const Shape& own, const occ::handle<ShapeBuild_ReShape>& context,
-                  const std::vector<std::vector<int>>& joined);
+                  const std::vector<std::vector<int>>& joined, const FaceCurves& curves_before);
 
 // `body` with each face whose seam is in pieces (seam_in_pieces) made anew
 // from its other edges with one seam (OCCT's shape healing, its missing
@@ -3596,6 +3701,9 @@ ShapePtr with_single_seams(const ShapePtr& body, const ShapeMap* unchanged = nul
   }
   const ShapePtr own = working_copy(*body);
   own_pcurves(own->occt());
+  // (mitcad#5052) Before the healing below, which writes edges' curves in
+  // place, also on the neighbours it leaves as they were (reshaped).
+  const FaceCurves curves_before(own->occt());
   const occ::handle<ShapeBuild_ReShape> context = new ShapeBuild_ReShape();
   bool any = false;
   for (const int i : faces) {
@@ -3646,7 +3754,7 @@ ShapePtr with_single_seams(const ShapePtr& body, const ShapeMap* unchanged = nul
   if (!any) {
     return body;
   }
-  const ShapePtr seamed = reshaped(*body, *own, context, {});
+  const ShapePtr seamed = reshaped(*body, *own, context, {}, curves_before);
   return seamed ? seamed : body;
 }
 
@@ -3657,8 +3765,13 @@ ShapePtr with_single_seams(const ShapePtr& body, const ShapeMap* unchanged = nul
 // group of `joined` (indices of `own`'s faces that the replacements made one
 // face: its first replaced, the others removed) gives that face all its
 // faces' names. Null where the result is not valid where it changed.
+// `curves_before` holds `own`'s faces with their edges' curves on them as
+// the copy was made (mitcad#5052): the healing before and here and the
+// merge of the rims' edges write such curves in place, also on faces they
+// leave as they were, and only the faces whose curves are still as they
+// were are passed by in the check (FaceCurves).
 ShapePtr reshaped(const Shape& body, const Shape& own, const occ::handle<ShapeBuild_ReShape>& context,
-                  const std::vector<std::vector<int>>& joined) {
+                  const std::vector<std::vector<int>>& joined, const FaceCurves& curves_before) {
   const TopoDS_Shape applied = context->Apply(own.occt());
   ShapeMap kept;
   TopExp::MapShapes(own.occt(), TopAbs_FACE, kept);
@@ -3705,7 +3818,9 @@ ShapePtr reshaped(const Shape& body, const Shape& own, const occ::handle<ShapeBu
   if (!rims.History().IsNull()) {
     history->Merge(rims.History());
   }
-  if (result.IsNull() || !is_valid_where_changed(result, kept)) {
+  ShapeMap unchanged;
+  curves_before.add_kept(unchanged);
+  if (result.IsNull() || !is_valid_where_changed(result, unchanged)) {
     return nullptr;
   }
   FaceNamer namer(result);
@@ -3993,6 +4108,9 @@ ShapePtr band_joined(const Shape& body, const std::vector<int>& group, std::stri
   }
   const ShapePtr own = working_copy(body);
   own_pcurves(own->occt());
+  // (mitcad#5052) Before the healing below, which writes edges' curves in
+  // place, also on the neighbours it leaves as they were (reshaped).
+  const FaceCurves curves_before(own->occt());
   const std::optional<BandLoops> band = band_loops(*own, group, why);
   if (!band) {
     return nullptr;
@@ -4059,7 +4177,7 @@ ShapePtr band_joined(const Shape& body, const std::vector<int>& group, std::stri
   for (std::size_t i = 1; i < group.size(); ++i) {
     context->Remove(own->face(group[i]));
   }
-  const ShapePtr made = reshaped(body, *own, context, {group});
+  const ShapePtr made = reshaped(body, *own, context, {group}, curves_before);
   if (!made) {
     why = "the body would not be valid";
   }
@@ -4396,6 +4514,10 @@ ShapePtr touching_lines_inside(const ShapePtr& body, const ShapeMap* kept) {
     OCC_CATCH_SIGNALS
     const ShapePtr own = working_copy(*body);
     own_pcurves(own->occt());
+    // (mitcad#5052) Before the joined faces give their edges curves on
+    // them in place (face_with_touching_lines), also edges of the faces
+    // left as they were (FaceCurves).
+    const FaceCurves curves_before(own->occt());
     AncestorMap own_edge_faces;
     TopExp::MapShapesAndUniqueAncestors(own->occt(), TopAbs_EDGE, TopAbs_FACE, own_edge_faces);
     const occ::handle<BRepTools_ReShape> reshape = new BRepTools_ReShape();
@@ -4439,7 +4561,7 @@ ShapePtr touching_lines_inside(const ShapePtr& body, const ShapeMap* kept) {
       }
     }
     ShapeMap unchanged;
-    TopExp::MapShapes(own->occt(), TopAbs_FACE, unchanged);
+    curves_before.add_kept(unchanged);
     if (!is_valid_where_changed(result, unchanged)) {
       return body;
     }

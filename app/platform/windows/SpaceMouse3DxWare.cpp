@@ -62,6 +62,22 @@ int WINAPI deviceName(void*, void* name) {
   std::memcpy(name, kName, sizeof(kName));
   return 0;
 }
+// The driver's axis filters as a current runtime has them (mitcad#5095):
+// the test device's Dominant starts on, as a user's profile may have it.
+int dominant = static_cast<int>(SiSyncFilterValue::On);
+int WINAPI getFilter(void*, int filter, int* value) {
+  if (value == nullptr) {
+    return 1;
+  }
+  *value = filter == static_cast<int>(SiSyncFilter::Dominant) ? dominant : static_cast<int>(SiSyncFilterValue::On);
+  return 0;
+}
+int WINAPI setFilter(void*, int filter, int value) {
+  if (filter == static_cast<int>(SiSyncFilter::Dominant)) {
+    dominant = value;
+  }
+  return 0;
+}
 } // namespace standin
 
 HMODULE loadDriver() {
@@ -104,6 +120,10 @@ public:
   int (WINAPI* getEvent)(void*, int, void*, void*) = nullptr;
   int (WINAPI* deviceCount)() = nullptr;
   int (WINAPI* deviceName)(void*, void*) = nullptr;
+  // The driver's own axis filters (mitcad#5095); null in a runtime
+  // without them.
+  int (WINAPI* getFilter)(void*, int, int*) = nullptr;
+  int (WINAPI* setFilter)(void*, int, int) = nullptr;
 
 private:
   template <class Function> Function resolve(const char* name) const {
@@ -132,6 +152,8 @@ bool SiRuntime::startStandIn() {
   getEvent = &standin::getEvent;
   deviceCount = &standin::deviceCount;
   deviceName = &standin::deviceName;
+  getFilter = &standin::getFilter;
+  setFilter = &standin::setFilter;
   m_initialized = standin::initialize() == 0;
   return m_initialized;
 }
@@ -153,6 +175,8 @@ bool SiRuntime::start() {
   getEvent = resolve<decltype(getEvent)>("SiGetEvent");
   deviceCount = resolve<decltype(deviceCount)>("SiGetNumDevices");
   deviceName = resolve<decltype(deviceName)>("SiGetDeviceName");
+  getFilter = resolve<decltype(getFilter)>("SiSyncGetFilter");
+  setFilter = resolve<decltype(setFilter)>("SiSyncSetFilter");
   m_initialized = initialize && terminate && initWindow && open && close &&
                   initEvent && getEvent && deviceCount && initialize() == 0;
   return m_initialized;
@@ -214,6 +238,7 @@ public:
     }
     m_label = QCoreApplication::translate("SpaceMouseBackend", "%1 via 3DxWare").arg(m_label);
     device = m_label;
+    askForEveryAxis();
     QCoreApplication::instance()->installNativeEventFilter(this);
     QObject::connect(qGuiApp, &QGuiApplication::focusWindowChanged, &m_health, [this] { stopMotion(); });
     QObject::connect(qGuiApp, &QGuiApplication::applicationStateChanged, &m_health, [this] { stopMotion(); });
@@ -223,6 +248,35 @@ public:
   }
 
 private:
+  // The driver's own Dominant off for MitCad (mitcad#5095): with it on the
+  // driver sends only the axis moved most, and the 3D Mouse tab's Dominant
+  // axis only and Ignore weaker axes had no say. The log tells what the
+  // driver had; a runtime without the call, or one that refuses it, leaves
+  // the tab's hint to turn it off in the driver's settings.
+  void askForEveryAxis() {
+    bool done = m_runtime->setFilter != nullptr;
+    for (const SiSyncFilterSetting& setting : spaceMouseSiAppFilters()) {
+      const int filter = static_cast<int>(setting.filter);
+      int before = -1;
+      if (m_runtime->getFilter != nullptr && m_runtime->getFilter(m_device, filter, &before) != 0) {
+        before = -1;
+      }
+      const int value = static_cast<int>(setting.value);
+      if (m_runtime->setFilter == nullptr || m_runtime->setFilter(m_device, filter, value) != 0) {
+        done = false;
+        continue;
+      }
+      if (setting.filter == SiSyncFilter::Dominant && before == static_cast<int>(SiSyncFilterValue::On)) {
+        qInfo().noquote() << QStringLiteral("3D mouse: 3DxWare's Dominant was on for MitCad; turned off, MitCad's "
+                                            "own Dominant axis only decides");
+      }
+    }
+    spaceMouseDriverDominantKept() = !done;
+    if (!done) {
+      qWarning().noquote() << QStringLiteral("3D mouse: 3DxWare's Dominant could not be turned off for MitCad");
+    }
+  }
+
   void stopMotion() {
     if (m_moving && motion) {
       motion({});

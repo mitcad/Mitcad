@@ -539,6 +539,7 @@ fn motion_studies<K: Kernel>(im: &mut Importer<'_, '_, K>) {
                 }
                 None => keys.push(StudyKey {
                     joint: *uid,
+                    occurrence: None,
                     motion,
                     points,
                 }),

@@ -18,6 +18,7 @@
 #include "../framework/Json.hpp"
 
 #include <cmath>
+#include <optional>
 
 #include <QCoreApplication>
 #include <QJsonArray>
@@ -112,23 +113,49 @@ QJsonArray directionOf(const CommandState& state, const QString& input, const ch
 // The stock's size along a direction plus 10 mm: the spacing the model
 // takes when the field is empty (core/model/src/cam/pattern.rs's
 // auto_spacing).
-QString autoSpacing(const CommandState& state, const CommandContext& context, const QString& input, const char* key) {
+// The stock's size along a direction (mm), none when not known.
+std::optional<double> stockSizeAlong(const CommandState& state, const QString& input, const char* key) {
   const QJsonObject work = setupOf(state).value(QStringLiteral("work")).toObject();
   const QJsonArray min = work.value(QStringLiteral("stock_min")).toArray();
   const QJsonArray max = work.value(QStringLiteral("stock_max")).toArray();
   if (min.size() < 2 || max.size() < 2) {
-    return QString();
+    return std::nullopt;
   }
   const QJsonArray direction = directionOf(state, input, key);
   const double x = direction.at(0).toDouble();
   const double y = direction.at(1).toDouble();
   const double length = std::hypot(x, y);
   if (!(length > 1e-12)) {
-    return QString();
+    return std::nullopt;
   }
-  const double size = std::abs(x / length) * (max.at(0).toDouble() - min.at(0).toDouble()) +
-                      std::abs(y / length) * (max.at(1).toDouble() - min.at(1).toDouble());
-  return cmd::lengthText(size + 10.0, context);
+  return std::abs(x / length) * (max.at(0).toDouble() - min.at(0).toDouble()) +
+         std::abs(y / length) * (max.at(1).toDouble() - min.at(1).toDouble());
+}
+
+QString autoSpacing(const CommandState& state, const CommandContext& context, const QString& input, const char* key) {
+  const std::optional<double> size = stockSizeAlong(state, input, key);
+  return size ? cmd::lengthText(*size + 10.0, context) : QString();
+}
+
+// The spacings typed closer than the stock is wide (their copies' stock
+// overlaps), each with its fix (idea A1, 2026-12-13): the field cleared,
+// so it takes the automatic spacing, the stock's size plus 10 mm.
+QStringList overlappingSpacings(const CommandState& state) {
+  QStringList ids;
+  const auto check = [&](const char* spacing, const char* direction, const char* count) {
+    const QString id = QString::fromLatin1(spacing);
+    const double value = state.value(id);
+    const std::optional<double> size = stockSizeAlong(state, QString::fromLatin1(direction), direction);
+    if (!state.text(id).trimmed().isEmpty() && std::isfinite(value) && size && value < *size - 1e-6 &&
+        state.value(QString::fromLatin1(count)) > 1.5) {
+      ids << id;
+    }
+  };
+  check("spacing", "direction", "count");
+  if (state.checked(QStringLiteral("second"))) {
+    check("spacing2", "direction2", "count2");
+  }
+  return ids;
 }
 
 void loadSpacing(CommandState& state, const QString& id, const QJsonValue& value, const CommandContext& context) {
@@ -279,14 +306,43 @@ CommandDef MainWindow::camPatternCommand() {
           .withTooltip(tr("Copies along a second direction too: a grid of parts")),
       choiceInput(QStringLiteral("direction2"), tr("Direction 2"), {}, QStringLiteral("y"))
           .withChoices([](const CommandState& state) { return directionChoices(state, "direction2"); })
+          .withTooltip(tr("The second direction: along the setup's work X or Y"))
           .withVisible(shownWithSecond),
       valueInput(QStringLiteral("count2"), tr("Quantity 2"), ValueKind::Unitless, QStringLiteral("2"))
+          .withTooltip(tr("How many rows along the second direction, the first row counted"))
           .withVisible(shownWithSecond),
       valueInput(QStringLiteral("spacing2"), tr("Spacing 2"), ValueKind::Length, QString())
           .withAuto([](const CommandState& state, const CommandContext& context) {
             return autoSpacing(state, context, QStringLiteral("direction2"), "direction2");
           })
+          .withTooltip(tr("From one row to the next; empty: the stock's size along it plus 10 mm"))
           .withVisible(shownWithSecond),
+      noteInput(
+          QStringLiteral("spacing_fix"),
+          [](const CommandState& state) {
+            InputNote note;
+            const QStringList ids = overlappingSpacings(state);
+            if (ids.isEmpty()) {
+              return note;
+            }
+            note.text = MainWindow::tr("The copies are closer than the stock is wide: their stock overlaps.");
+            for (const QString& id : ids) {
+              note.actions << (id == QStringLiteral("spacing2")
+                                   ? MainWindow::tr("Use Automatic Spacing 2")
+                                   : MainWindow::tr("Use Automatic Spacing"));
+            }
+            return note;
+          },
+          nullptr)
+          .withNoteEdit([](int action, CommandState& state, const CommandContext&) {
+            const QStringList ids = overlappingSpacings(state);
+            if (action < 0 || action >= ids.size()) {
+              return;
+            }
+            state.setText(ids.at(action), QString());
+            state.setValue(ids.at(action), std::nan(""));
+            qInfo().noquote() << QStringLiteral("CAM pattern fix: %1 automatic").arg(ids.at(action));
+          }),
       choiceInput(QStringLiteral("order"), tr("Operation Order"),
                   {{QStringLiteral("by_operation"), QStringLiteral("Order by Operation")},
                    {QStringLiteral("preserve_order"), QStringLiteral("Preserve Order")},

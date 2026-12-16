@@ -424,8 +424,11 @@ struct CloudPreview {
   bool forcedPrivate = false;
   // The preselection by group: true public.
   QMap<QString, bool> publicByDefault;
-  qint64 maxBytes = 200LL * 1000 * 1000; // a report's limit
-  QStringList files;                     // the files the user added
+  // A report's limit: the policy's `max_report_bytes`; until a policy is
+  // read (without an account, before the first send registers this
+  // computer) MitCad Cloud's own default, 200 MiB (mitcad#5149).
+  qint64 maxBytes = 200LL * 1024 * 1024;
+  QStringList files; // the files the user added
 };
 
 // The preview of a report: everything it contains, masked, as editable
@@ -474,6 +477,13 @@ protected:
 
 private:
   void logContent() const;
+  // Whether Send takes the report to MitCad Cloud (an account, or without
+  // one), not to the issue form.
+  bool cloudRoute() const;
+  // The largest file the route in use takes (mitcad#5115): MitCad Cloud's
+  // limit (`CloudPreview::maxBytes`, as the service reports it) to MitCad
+  // Cloud, the issue's attachmentLimit() (25 MB) on the e-mail route.
+  qint64 sizeLimit() const;
   // MitCad Cloud: the Who Sees It menu of a group in a section's box.
   void addVisibility(QGroupBox* box, const QString& group);
   void setGroupPublic(const QString& group, bool on);

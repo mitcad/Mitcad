@@ -57,15 +57,38 @@ arm pieces lie on one line, and the ways after it were not valid.
   section left and goes with its edges, the corners' points on them are
   mere points, and the points at the section's ends are made one once all
   stripes are in the data structure.
+- PerformSetOfKGen, a twisted piece cut back to one point W on one face
+  (the arm's roundings smaller than the ball, where the ball pivots about
+  a point P, its contact on the wall staying at W while its contact on
+  the profile runs over the rounding; mitcad#4867): where both pieces
+  beside it are cylinders of the ball's radius about axes through P, the
+  piece is the fan of quarter ellipses P + cos(t) (W - P) + sin(t)
+  (A - P), A its contact on the rounding (ChFi3d_PivotFan, exact: a
+  B-spline rational across, A's poles each giving a row of three), and
+  the cylinders end on its first and last sections (the planes through
+  P, W and A's ends cut them there; SurfData::LastSection, so that each
+  side gets that curve's own p-curve). It is tangent to both cylinders
+  and to the rounding. Before, a filling between straight lines of the
+  cylinders' parameters sagged up to 0.13 into the material; the
+  design's stored faces lie on the fan (0.00065 at the 0.5 roundings,
+  0.0055 at the 1 rounding). Otherwise the filling is kept.
+- ChFi3d_JointPCurve: a curve on the iso line of the surface through
+  both ends, linear in its parameter there, gets that line (exact). The
+  fan's sections are such lines; projected, the p-curve's parameter
+  along a section wandered where the fan closes in W (every parameter
+  one point there), trimming the face short of it (0.995373 against
+  0.996236, the walls of a mirrored pair rounded differently).
 
 On the synthetic body (geometry.port.4650) each chain alone, the two
 chains of one arm and all four: valid, the material removed the sum of
 what the chains remove alone (40.9332 each). On the import's replay of
 the design's body before the rounding, each chain alone, the two chains of
-one arm and all four: valid, 84.1222 each, 168.2444 the arm, 336.4887 all
-four, in 0.1 to 0.3 s. Before, on the same chain without this patch: the
-arm's two chains not valid (96 faces, the volume wrong), all four failed;
-on the synthetic body both sets failed.
+one arm and all four: valid, 83.9527 each, 167.9054 the arm, 335.8108
+all four (84.1222, 168.2444 and 336.4887 with the filling), in 0.1 to
+0.3 s. Before, on the same chain without this patch: the arm's two chains
+not valid (96 faces, the volume wrong), all four failed; on the synthetic
+body both sets failed. The bevelled arm (geometry.port.4650's second
+test): four fans, its cylinders' areas their closed forms.
 
 The patch's test and its before/after proof:
 third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4650.
@@ -654,3 +677,371 @@ index 27122f7f..90c7bb28 100644
      for (int il = 1; done && il <= ChFi3d_PartRideLines().Length(); il++)
      {
        const int Ic = ChFi3d_PartRideLines()(il);
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index 9780b0da..2335dd54 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -5094,6 +5094,40 @@ bool ChFi3d_JointPCurve(const occ::handle<Geom_Curve>&   C,
+   {
+     return false;
+   }
++  // (A curve on the iso line of S through both ends, linear in its
++  // parameter there: that line, exact. A pivot's fan, ChFi3d_PivotFan,
++  // ends on such sections, and closes in a point where the projection's
++  // parameter along the section wandered, the face's domain trimmed short
++  // of the section there, mitcad#4867.)
++  if (std::abs(U2 - U1) > Precision::PConfusion()
++      && (std::abs(UV1.X() - UV2.X()) <= Precision::PConfusion()
++          || std::abs(UV1.Y() - UV2.Y()) <= Precision::PConfusion()))
++  {
++    const bool               aUp = U1 < U2;
++    NCollection_Array1<gp_Pnt2d> aPoles(1, 2);
++    NCollection_Array1<double>   aKnots(1, 2);
++    NCollection_Array1<int>      aMults(1, 2);
++    aPoles(1) = aUp ? UV1 : UV2;
++    aPoles(2) = aUp ? UV2 : UV1;
++    aKnots(1) = std::min(U1, U2);
++    aKnots(2) = std::max(U1, U2);
++    aMults(1) = 2;
++    aMults(2) = 2;
++    occ::handle<Geom2d_BSplineCurve> aLine = new Geom2d_BSplineCurve(aPoles, aKnots, aMults, 1);
++    double                           aDev  = 0.;
++    for (int i = 0; i <= 50 && aDev <= Precision::Confusion(); i++)
++    {
++      const double   u  = U1 + (U2 - U1) * i / 50.;
++      const gp_Pnt2d uv = aLine->Value(u);
++      aDev              = std::max(aDev, C->Value(u).Distance(S->Value(uv.X(), uv.Y())));
++    }
++    if (aDev <= Precision::Confusion())
++    {
++      PC         = aLine;
++      tolreached = Precision::Confusion();
++      return true;
++    }
++  }
+   double                    aTol = tol3d;
+   occ::handle<Geom2d_Curve> aPC;
+   try
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 584172ef..3dbe4b9b 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -29048,6 +29048,198 @@ static double ChFi3d_BoxDiag(const Bnd_Box& box)
+   return diag;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_PivotFan
++// purpose  : The surface of a twisted piece whose contact on one face is
++//            cut back to the point W where its neighbours' traces there
++//            cross (mitcad#4867): the ball of radius R pivots about a point
++//            P, its contact on that face staying at W, while its contact
++//            on the other face runs along A (thePCA on theFaceA, from where
++//            the neighbour before ends to where the one after starts; a
++//            rib's arm rounded whole over a rounding of its end smaller
++//            than the ball). Where both neighbours are cylinders of radius
++//            R about axes through P, A starts and ends on them tangent to
++//            their axes, and theFaceA's normal along A is perpendicular to
++//            W - P, the piece is the fan of quarter ellipses
++//              P + cos(t) (W - P) + sin(t) (A(u) - P),  t in [0, pi/2]:
++//            it meets each cylinder on the plane through P, W and A's end
++//            there (that cylinder's section by it, along which both are
++//            tangent), touches theFaceA along A and closes in W. The
++//            filling made otherwise sagged up to 0.13 into the material
++//            between the neighbours' sections, ending them on straight
++//            lines of their parameters instead. Exactly representable:
++//            A's poles each give a row of the quarter's three poles
++//            (weights 1, sqrt(2)/2, 1). u runs over A's parameters, v from
++//            side 1 to side 2 (W on side 1 when theWOnS1). Null when any
++//            of this does not hold (the filling is kept).
++//=======================================================================
++
++static occ::handle<Geom_BSplineSurface> ChFi3d_PivotFan(const occ::handle<Geom_Surface>&      thePrev,
++                                                        const occ::handle<Geom_Surface>&      theNext,
++                                                        const occ::handle<Adaptor3d_Surface>& theFaceA,
++                                                        const occ::handle<Geom2d_Curve>&      thePCA,
++                                                        const gp_Pnt&                         theW,
++                                                        const bool                            theWOnS1,
++                                                        const double                          theTol)
++{
++  const auto refuse = [](const char* theWhy) {
++    if (ChFi3d_TracingWalkOnSpine())
++    {
++      std::fprintf(stderr, "fillet walk: no pivot's fan: %s\n", theWhy);
++    }
++    return occ::handle<Geom_BSplineSurface>();
++  };
++  if (thePrev.IsNull() || theNext.IsNull() || theFaceA.IsNull() || thePCA.IsNull())
++  {
++    return refuse("no neighbours or contact");
++  }
++  GeomAdaptor_Surface aPrev(thePrev), aNext(theNext);
++  if (aPrev.GetType() != GeomAbs_Cylinder || aNext.GetType() != GeomAbs_Cylinder)
++  {
++    return refuse("the neighbours are not cylinders");
++  }
++  const gp_Cylinder aCylP = aPrev.Cylinder();
++  const gp_Cylinder aCylN = aNext.Cylinder();
++  const double      R     = aCylP.Radius();
++  const gp_Lin      aAxP(aCylP.Axis());
++  const gp_Lin      aAxN(aCylN.Axis());
++  // The pivot: W's foot on the axis before, on the axis after too.
++  const gp_Dir aDP = aAxP.Direction();
++  const gp_Pnt aP  = aAxP.Location().Translated(gp_Vec(aDP) * gp_Vec(aAxP.Location(), theW).Dot(gp_Vec(aDP)));
++  if (std::abs(aCylN.Radius() - R) > theTol || std::abs(aP.Distance(theW) - R) > theTol
++      || aAxN.Distance(aP) > theTol || std::abs(aAxN.Distance(theW) - R) > theTol)
++  {
++    if (ChFi3d_TracingWalkOnSpine())
++    {
++      std::fprintf(stderr,
++                   "fillet walk: pivot (%.6f %.6f %.6f), radii %.6f %.6f, sharp point off by %.3g and %.3g, "
++                   "axes apart %.3g\n",
++                   aP.X(),
++                   aP.Y(),
++                   aP.Z(),
++                   R,
++                   aCylN.Radius(),
++                   aP.Distance(theW) - R,
++                   aAxN.Distance(theW) - R,
++                   aAxN.Distance(aP));
++    }
++    return refuse("the neighbours' axes do not meet at the ball's centre about the sharp point");
++  }
++  // A, the contact on theFaceA, in 3D with thePCA's parameters.
++  const double aF = thePCA->FirstParameter();
++  const double aL = thePCA->LastParameter();
++  if (!(aL - aF > Precision::PConfusion()))
++  {
++    return refuse("an empty contact");
++  }
++  occ::handle<Geom_BSplineCurve> aA;
++  try
++  {
++    OCC_CATCH_SIGNALS
++    Approx_CurveOnSurface anApp(new Geom2dAdaptor_Curve(thePCA, aF, aL), theFaceA, aF, aL, 0.01 * theTol);
++    anApp.Perform(50, 14, GeomAbs_C2, true, false);
++    if (anApp.IsDone() && anApp.HasResult() && anApp.MaxError3d() <= 0.1 * theTol)
++    {
++      aA = anApp.Curve3d();
++    }
++  }
++  catch (Standard_Failure const&)
++  {
++    aA.Nullify();
++  }
++  if (aA.IsNull() || std::abs(aA->FirstParameter() - aF) > Precision::PConfusion()
++      || std::abs(aA->LastParameter() - aL) > Precision::PConfusion())
++  {
++    return refuse("the contact's curve not approximated");
++  }
++  // A's ends on the cylinders, tangent to their axes there.
++  const double aAng = 1.e-3;
++  for (int k = 0; k < 2; k++)
++  {
++    const gp_Lin& aAx = k == 0 ? aAxP : aAxN;
++    gp_Pnt        aE;
++    gp_Vec        aT;
++    aA->D1(k == 0 ? aF : aL, aE, aT);
++    if (std::abs(aAx.Distance(aE) - R) > theTol || aT.Magnitude() <= gp::Resolution()
++        || aT.Crossed(gp_Vec(aAx.Direction())).Magnitude() > aAng * aT.Magnitude())
++    {
++      if (ChFi3d_TracingWalkOnSpine())
++      {
++        std::fprintf(stderr,
++                     "fillet walk: contact end %d at (%.6f %.6f %.6f), off the cylinder by %.3g, at %.3g to its axis\n",
++                     k,
++                     aE.X(),
++                     aE.Y(),
++                     aE.Z(),
++                     aAx.Distance(aE) - R,
++                     aT.Magnitude() > gp::Resolution() ? aT.Angle(gp_Vec(aAx.Direction())) : -1.);
++      }
++      return refuse("the contact does not run on from the neighbours' contacts");
++    }
++  }
++  // theFaceA's normal along A perpendicular to W - P, and A apart from the
++  // line P W (the quarter ellipses not flat).
++  const gp_Vec aWP(aP, theW);
++  for (int k = 0; k <= 16; k++)
++  {
++    const double u  = aF + (aL - aF) * k / 16.;
++    const gp_Pnt2d uv = thePCA->Value(u);
++    gp_Pnt        aS;
++    gp_Vec        aDu, aDv;
++    theFaceA->D1(uv.X(), uv.Y(), aS, aDu, aDv);
++    const gp_Vec aN = aDu.Crossed(aDv);
++    if (aN.Magnitude() <= gp::Resolution() || std::abs(aN.Dot(aWP)) > aAng * aN.Magnitude() * R)
++    {
++      return refuse("the face of the contact not square to the sharp side's normal");
++    }
++    const gp_Vec aAP(aP, aA->Value(u));
++    if (aAP.Crossed(aWP).Magnitude() <= 0.1 * R * R)
++    {
++      return refuse("the contact too near the line through the pivot and the sharp point");
++    }
++  }
++  const int                  aNbU = aA->NbPoles();
++  NCollection_Array2<gp_Pnt> aPoles(1, aNbU, 1, 3);
++  NCollection_Array2<double> aWeights(1, aNbU, 1, 3);
++  const double               aMid = std::sqrt(2.) / 2.;
++  for (int i = 1; i <= aNbU; i++)
++  {
++    const gp_Pnt Ai = aA->Pole(i);
++    const double wi = aA->Weight(i);
++    const gp_Pnt aCorner(theW.XYZ() + Ai.XYZ() - aP.XYZ());
++    aPoles(i, 1)   = theWOnS1 ? theW : Ai;
++    aPoles(i, 2)   = aCorner;
++    aPoles(i, 3)   = theWOnS1 ? Ai : theW;
++    aWeights(i, 1) = wi;
++    aWeights(i, 2) = wi * aMid;
++    aWeights(i, 3) = wi;
++  }
++  NCollection_Array1<double> aVKnots(1, 2);
++  NCollection_Array1<int>    aVMults(1, 2);
++  aVKnots(1) = 0.;
++  aVKnots(2) = 1.;
++  aVMults(1) = 3;
++  aVMults(2) = 3;
++  try
++  {
++    OCC_CATCH_SIGNALS
++    return new Geom_BSplineSurface(aPoles,
++                                   aWeights,
++                                   aA->Knots(),
++                                   aVKnots,
++                                   aA->Multiplicities(),
++                                   aVMults,
++                                   aA->Degree(),
++                                   2,
++                                   false,
++                                   false);
++  }
++  catch (Standard_Failure const&)
++  {
++    return refuse("its surface not made");
++  }
++}
++
+ //=================================================================================================
+ 
+ void ChFi3d_Builder::PerformSetOfKGen(occ::handle<ChFiDS_Stripe>& Stripe, const bool Simul)
+@@ -29153,6 +29345,10 @@ void ChFi3d_Builder::PerformSetOfKGen(occ::handle<ChFiDS_Stripe>& Stripe, const
+     {
+       last++;
+     }
++    // (The pieces before twisted ones made as pivots' fans, with the
++    // sections they end on, ChFi3d_PivotFan, mitcad#4867: set once the
++    // points between the pieces are joined below.)
++    NCollection_List<std::pair<occ::handle<ChFiDS_SurfData>, occ::handle<Geom_Curve>>> aFanSections;
+     // It is attempted to reprocess the squares that bore.
+     for (i = 1; i <= len; i++)
+     {
+@@ -29251,6 +29447,7 @@ void ChFi3d_Builder::PerformSetOfKGen(occ::handle<ChFiDS_Stripe>& Stripe, const
+       S2->Initialize(F2);
+       occ::handle<GeomFill_Boundary> Bdeb, Bfin, Bon1, Bon2;
+       bool                           pointuon1 = false, pointuon2 = false;
++      gp_Pnt2d                       aSharpUV; // where the traces cross, on the sharp side
+       if (tw1)
+       {
+         if (!yaprevon1 || !yanexton1)
+@@ -29291,6 +29488,7 @@ void ChFi3d_Builder::PerformSetOfKGen(occ::handle<ChFiDS_Stripe>& Stripe, const
+             previntf1.SetLastParameter(nprevpar1);
+             nextintf1.SetFirstParameter(nnextpar1);
+             pointuon1 = true;
++            aSharpUV  = pcprev1->Value(nprevpar1);
+             PC1.Nullify();
+           }
+           else
+@@ -29362,6 +29560,7 @@ void ChFi3d_Builder::PerformSetOfKGen(occ::handle<ChFiDS_Stripe>& Stripe, const
+             previntf2.SetLastParameter(nprevpar2);
+             nextintf2.SetFirstParameter(nnextpar2);
+             pointuon2 = true;
++            aSharpUV  = pcprev2->Value(nprevpar2);
+             PC2.Nullify();
+           }
+           else
+@@ -29417,8 +29616,42 @@ void ChFi3d_Builder::PerformSetOfKGen(occ::handle<ChFiDS_Stripe>& Stripe, const
+       Bdeb = ChFi3d_mkbound(sprev, pdebs1, pdebs2, tolapp3d, 2.e-4);
+       Bfin = ChFi3d_mkbound(snext, pfins1, pfins2, tolapp3d, 2.e-4);
+ 
++      // (Sharp on one side, the ball pivoting there between two cylinders:
++      // the pivot's fan, ChFi3d_PivotFan, mitcad#4867; else the filling.
++      // Its contact on the other face in the parameters the p-curves get
++      // below, from a copy: the filling takes them as they are.)
++      occ::handle<Geom_BSplineSurface> aFan;
++      if (pointuon1 != pointuon2)
++      {
++        occ::handle<Geom2d_Curve> aPCA = pointuon1 ? PC2 : PC1;
++        if (!aPCA.IsNull())
++        {
++          aPCA = occ::down_cast<Geom2d_Curve>(aPCA->Copy());
++          ChFi3d_ReparamPcurv(0., 1., aPCA);
++        }
++        aFan = ChFi3d_PivotFan(sprev,
++                               snext,
++                               pointuon1 ? occ::handle<Adaptor3d_Surface>(S2) : occ::handle<Adaptor3d_Surface>(S1),
++                               aPCA,
++                               (pointuon1 ? S1 : S2)->Value(aSharpUV.X(), aSharpUV.Y()),
++                               pointuon1,
++                               10. * tolapp3d);
++        if (ChFi3d_TracingWalkOnSpine())
++        {
++          std::fprintf(stderr,
++                       "fillet walk: twisted piece %d, sharp on side %d: %s\n",
++                       i,
++                       pointuon1 ? 1 : 2,
++                       aFan.IsNull() ? "filled" : "the pivot's fan");
++        }
++      }
+       GeomFill_ConstrainedFilling fil(11, 20);
+-      if (pointuon1)
++      if (!aFan.IsNull())
++      {
++        aFanSections.Append(std::make_pair(prevsd, aFan->UIso(0.)));
++        aFanSections.Append(std::make_pair(cursd, aFan->UIso(1.)));
++      }
++      else if (pointuon1)
+       {
+         fil.Init(Bon2, Bfin, Bdeb, true);
+       }
+@@ -29433,10 +29666,21 @@ void ChFi3d_Builder::PerformSetOfKGen(occ::handle<ChFiDS_Stripe>& Stripe, const
+ 
+       ChFi3d_ReparamPcurv(0., 1., PC1);
+       ChFi3d_ReparamPcurv(0., 1., PC2);
+-      occ::handle<Geom_Surface> newsurf = fil.Surface();
++      occ::handle<Geom_Surface> newsurf;
++      if (!aFan.IsNull())
++      {
++        newsurf = aFan;
++      }
++      else
++      {
++        newsurf = fil.Surface();
++      }
+       if (pointuon1)
+       {
+-        newsurf->VReverse(); // we return to direction 1 from  2;
++        if (aFan.IsNull())
++        {
++          newsurf->VReverse(); // we return to direction 1 from  2;
++        }
+         done = CompleteData(cursd,
+                             newsurf,
+                             S1,
+@@ -29594,6 +29838,16 @@ void ChFi3d_Builder::PerformSetOfKGen(occ::handle<ChFiDS_Stripe>& Stripe, const
+       curp2.SetTolerance(tol2);
+       nextp2.SetTolerance(tol2);
+     }
++    // (A piece before a pivot's fan ends on the fan's first section, the
++    // ellipse where the plane through the pivot, the sharp point and its
++    // last point on the other face cuts its cylinder, and the fan on its
++    // last one, the like ellipse on the cylinder after it: the pieces
++    // beside the fan get these curves' own p-curves on them, not straight
++    // lines of their parameters between the ends, mitcad#4867.)
++    for (const std::pair<occ::handle<ChFiDS_SurfData>, occ::handle<Geom_Curve>>& aFS : aFanSections)
++    {
++      aFS.first->SetLastSection(aFS.second);
++    }
+     // The connections edge/new faces are updated.
+     for (ILES.Initialize(ll); ILES.More(); ILES.Next())
+     {

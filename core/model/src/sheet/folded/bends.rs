@@ -2113,9 +2113,10 @@ fn flange_built<K: Kernel>(
     if let Some(base) = lofted {
         return super::lofted::published_flange(ctx, base, state, &rules);
     }
-    // Walls that pass into each other: what to change (mitcad#2445).
-    publish(ctx, state, &rules, None)
-        .map_err(|e| super::flange_edges::advised(e, super::flange_edges::WALL_CLEARS))
+    // Walls that pass into each other: what to change (mitcad#2445), and
+    // for a tab through a slot where to cut the slot (mitcad#5004).
+    let own = ctx.feature_name(ctx.uid);
+    publish(ctx, state, &rules, None).map_err(|e| super::flange_edges::wall_clears(e, &own))
 }
 
 /// A half open corner (mitcad#1410): the flange's wall (its panel slot 0)

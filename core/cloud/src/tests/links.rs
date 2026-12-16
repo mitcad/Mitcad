@@ -114,7 +114,7 @@ fn a_project_the_account_edits_is_its_working_copy() {
     );
 
     // The working copy, then the design and the version by their ids.
-    let dir = scratch("link-working-copy").join("Gearbox");
+    let dir = scratch("link-working-copy").within("Gearbox");
     let opened = ok(
         json!({"cmd": "open", "service": fake.address, "id": project,
                            "dir": dir.to_string_lossy()}),
@@ -124,7 +124,7 @@ fn a_project_the_account_edits_is_its_working_copy() {
     assert_eq!(found["path"], "housing.mitcad", "{found}");
     let newest = std::fs::read(Path::new(&root).join("housing.mitcad")).expect("newest");
 
-    let folder = scratch("link-version").join("housing v1");
+    let folder = scratch("link-version").within("housing v1");
     let version = ok(
         json!({"cmd": "link_version", "root": root, "file": file, "version": 1,
                             "dir": folder.to_string_lossy()}),

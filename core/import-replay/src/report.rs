@@ -137,6 +137,12 @@ pub struct ItemReport {
     /// for an item not replayed one by one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub seconds: Option<f64>,
+    /// The part of `seconds` its definitions took to evaluate on the
+    /// item's own document, s, to the hundredth, on the same clock: the
+    /// rest is its translation and its checks (mitcad#5048). None when it
+    /// evaluated none there (or all in under 0.005 s).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub evaluated_seconds: Option<f64>,
     /// It ran on the bodies of a history state the file stores, with this
     /// many faces narrower than the geometric tolerance taken out
     /// (mitcad#4822); its note says so too.
@@ -261,6 +267,18 @@ pub struct HistoryReport {
     pub flat_patterns: usize,
 }
 
+/// A body's surface deviation measured in part ([`BodyReport::deviation_in_part`],
+/// mitcad#4992): both sides' points together.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+pub struct DeviationPart {
+    /// The points measured, of `points` sampled.
+    pub measured: usize,
+    pub points: usize,
+    /// Every face of both bodies had a point measured (each side's points
+    /// come one on each face first).
+    pub every_face: bool,
+}
+
 /// One body stored in the file against the replay.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct BodyReport {
@@ -278,6 +296,11 @@ pub struct BodyReport {
     /// Largest distance between the surfaces, mm (geometric comparison).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_deviation: Option<f64>,
+    /// The comparison's time ran out before it measured every point of
+    /// both sides (mitcad#4992): `max_deviation` is the largest of the
+    /// points measured. None when every point was.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deviation_in_part: Option<DeviationPart>,
     /// (|A − B| + |B − A|) / max(|A|, |B|) from the boolean differences.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub relative_difference: Option<f64>,
@@ -1555,7 +1578,19 @@ impl DesignReport {
                     body.mitcad_volume.unwrap_or_default(),
                     dv * 100.0,
                     body.max_deviation
-                        .map_or(String::new(), |d| format!(", deviation {d:.4} mm"))
+                        .map_or(String::new(), |d| match body.deviation_in_part {
+                            Some(part) => format!(
+                                ", deviation {d:.4} mm (measured in part: {} of {} points{})",
+                                part.measured,
+                                part.points,
+                                if part.every_face {
+                                    ", every face"
+                                } else {
+                                    ", not every face"
+                                }
+                            ),
+                            None => format!(", deviation {d:.4} mm"),
+                        })
                 ),
                 _ => writeln!(
                     out,
@@ -1779,6 +1814,7 @@ mod notice_tests {
                     deviation: None,
                     accepted_deviation: None,
                     seconds: None,
+                    evaluated_seconds: None,
                     cleaned_faces: None,
                 }
             };
@@ -1927,6 +1963,7 @@ mod notice_tests {
                 deviation: None,
                 accepted_deviation: None,
                 seconds: None,
+                evaluated_seconds: None,
                 cleaned_faces: None,
             };
         let body = |file: &str| BodyReport {

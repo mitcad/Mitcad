@@ -155,7 +155,7 @@ fn edge_points_follow_their_body_and_records_are_edited() {
             e.replace_attachment(attachment, edge(body, &back, None))
         })
         .unwrap_err();
-    assert!(error.to_string().contains("is a curve"), "{error}");
+    assert!(error.to_string().contains("is not a point"), "{error}");
     b.doc
         .edit_spatial_sketch(sketch, "Replace Reference", |e| {
             e.replace_attachment(

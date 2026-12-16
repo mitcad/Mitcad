@@ -739,7 +739,7 @@ fn timber_parts_are_checked_and_picked() {
     assert_eq!(ids(&found, "components"), ["bracket-b8"], "{found}");
 
     // Every size its own entry (mitcad#484): the candidates carry their
-    // tables, a part without one is as before.
+    // tables, a part without one (not cut to length) is as before.
     let timber =
         run(json!({"cmd": "library_build_candidates", "role": "profile", "kind": "timber"}));
     let table = &timber["components"][0]["configurations"];
@@ -761,12 +761,19 @@ fn timber_parts_are_checked_and_picked() {
         timber["components"][0]["build"]["rows"]["22x50"]["availability"],
         "less common"
     );
+    // A profile cut to length whose design has no table offers its length
+    // as an open option all the same, with the manifest's limits
+    // (mitcad#4462).
     let profiles = run(json!({"cmd": "library_build_candidates", "role": "profile"}));
     assert_eq!(profiles["components"][0]["id"], "p30-b8", "{profiles}");
-    assert!(
-        profiles["components"][0].get("configurations").is_none(),
-        "{profiles}"
-    );
+    let length = &profiles["components"][0]["configurations"];
+    assert_eq!(length["options"], json!(["L"]), "{profiles}");
+    assert_eq!(length["closed"], false, "{profiles}");
+    assert_eq!(length["rows"], json!([]), "{profiles}");
+    let option = &profiles["components"][0]["options"][0];
+    assert_eq!(option["name"], "L", "{profiles}");
+    assert_eq!(option["domain"]["min"], 10.0, "{profiles}");
+    assert_eq!(option["domain"]["max"], 6000.0, "{profiles}");
     let sheets = run(json!({"cmd": "library_build_candidates", "role": "panel", "mount": "face"}));
     assert!(
         sheets["components"][0].get("configurations").is_none(),

@@ -46,6 +46,7 @@
 # kernel's fillet leaves a whole thread face's outline crossing itself,
 # and its ways past the narrow faces take 90 s to find nothing; on the
 # faces a piece a turn it is parametric in 1.5 s (mitcad#4969,
-# core/import/docs/f3d-performance.md).
+# core/import/docs/f3d-performance.md). Its retry on the file's exact
+# state falls back too (mitcad#4993).
 parametric: Thread1,Revolve4,Fillet6,#9,#17,#19
 inferred: Axis1,C-Pattern1,Extrude3,Extrude6,Fillet4,Fillet5,GeometricRelationship1,Plane1,Plane2,Plane3,Thread1,Thread2

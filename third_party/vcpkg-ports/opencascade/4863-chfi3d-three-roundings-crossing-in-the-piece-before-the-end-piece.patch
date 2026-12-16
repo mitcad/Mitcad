@@ -43,10 +43,10 @@ third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4863.
 Upstream: new.
 
 diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
-index 2ece0bc2..284b0833 100644
+index 560de1bc..5c8ce11a 100644
 --- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
 +++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
-@@ -862,6 +862,142 @@ static bool contactBeyond(const TopOpeBRepDS_DataStructure&   DStr,
+@@ -864,6 +864,142 @@ static bool contactBeyond(const TopOpeBRepDS_DataStructure&   DStr,
    return true;
  }
  
@@ -189,7 +189,7 @@ index 2ece0bc2..284b0833 100644
  static bool contactsCrossTwice(const TopOpeBRepDS_DataStructure& DStr,
                                 const occ::handle<ChFiDS_Stripe>& A,
                                 const occ::handle<ChFiDS_Stripe>& B,
-@@ -1380,8 +1516,11 @@ NCollection_List<occ::handle<ChFiDS_Stripe>> ChFi3d_Builder::OverlappingStripes(
+@@ -1382,8 +1518,11 @@ NCollection_List<occ::handle<ChFiDS_Stripe>> ChFi3d_Builder::OverlappingStripes(
                {
                  continue;
                }
@@ -202,7 +202,7 @@ index 2ece0bc2..284b0833 100644
                {
                  found = true;
                  myOverlapStripes.Append(A);
-@@ -7630,7 +7769,8 @@ static bool blendsMeetAtOnePoint(const TopOpeBRepDS_DataStructure& DStr,
+@@ -7702,7 +7841,8 @@ static bool blendsMeetAtOnePoint(const TopOpeBRepDS_DataStructure& DStr,
                                   const double                      tol3d,
                                   const double                      theReach,
                                   gp_Pnt&                           T,
@@ -212,7 +212,7 @@ index 2ece0bc2..284b0833 100644
  {
    const gp_Pnt aFrom = T;
    for (int iter = 0; iter < 30; iter++)
-@@ -7643,6 +7783,15 @@ static bool blendsMeetAtOnePoint(const TopOpeBRepDS_DataStructure& DStr,
+@@ -7715,6 +7855,15 @@ static bool blendsMeetAtOnePoint(const TopOpeBRepDS_DataStructure& DStr,
        const occ::handle<Geom_Surface>& GS = DStr.Surface(F[s]->Surf()).Surface();
        double                           u1, u2, v1, v2;
        patchBox(F[s], u1, u2, v1, v2);
@@ -228,7 +228,7 @@ index 2ece0bc2..284b0833 100644
        GeomAPI_ProjectPointOnSurf aPr(T, GS, u1, u2, v1, v2);
        if (aPr.NbPoints() == 0)
        {
-@@ -7704,7 +7853,9 @@ static occ::handle<Geom_Curve> blendsMeetFromTo(const TopOpeBRepDS_DataStructure
+@@ -7776,7 +7925,9 @@ static occ::handle<Geom_Curve> blendsMeetFromTo(const TopOpeBRepDS_DataStructure
                                                  const gp_Pnt2d&                     uv1,
                                                  const gp_Pnt&                       P2,
                                                  const gp_Pnt2d&                     uv2,
@@ -239,7 +239,7 @@ index 2ece0bc2..284b0833 100644
  {
    const occ::handle<Geom_Surface>& SA = DStr.Surface(a->Surf()).Surface();
    const occ::handle<Geom_Surface>& SB = DStr.Surface(b->Surf()).Surface();
-@@ -7712,6 +7863,18 @@ static occ::handle<Geom_Curve> blendsMeetFromTo(const TopOpeBRepDS_DataStructure
+@@ -7784,6 +7935,18 @@ static occ::handle<Geom_Curve> blendsMeetFromTo(const TopOpeBRepDS_DataStructure
    double     au1, au2, av1, av2, bu1, bu2, bv1, bv2;
    patchBox(a, au1, au2, av1, av2);
    patchBox(b, bu1, bu2, bv1, bv2);
@@ -258,7 +258,7 @@ index 2ece0bc2..284b0833 100644
    const int                    aNb   = 48;
    const double                 aStep = P1.Distance(P2) / aNb;
    NCollection_Sequence<gp_Pnt> aPnts;
-@@ -7802,34 +7965,76 @@ static bool threeBlendsMeet(TopOpeBRepDS_DataStructure&             DStr,
+@@ -7920,34 +8083,77 @@ static bool threeBlendsMeet(TopOpeBRepDS_DataStructure&             DStr,
        return false;
      }
    }
@@ -300,7 +300,7 @@ index 2ece0bc2..284b0833 100644
 +    const int n = S[s]->SetOfSurfData()->Length();
 +    for (int k = 0; k < aDepths; k++)
      {
--      aOk = contactsCrossOnce(DStr, F[p], F[(p + 1) % 3], tol3d, kA[p], kB[p], tA[p], tB[p], X[p]);
+-      aOk = contactsCrossOnceKnown(theKnown, DStr, F[p], F[(p + 1) % 3], tol3d, kA[p], kB[p], tA[p], tB[p], X[p]);
 +      for (const int i : {1 + k, n - k})
 +      {
 +        bool aNew = i >= 1 && i <= n;
@@ -340,7 +340,8 @@ index 2ece0bc2..284b0833 100644
 +        }
 +        for (int p = 0; p < 3 && aOk; p++)
 +        {
-+          aOk = contactsCrossOnce(DStr, F[p], F[(p + 1) % 3], tol3d, kA[p], kB[p], tA[p], tB[p], X[p]);
++          aOk = contactsCrossOnceKnown(theKnown, DStr, F[p], F[(p + 1) % 3], tol3d,
++                                       kA[p], kB[p], tA[p], tB[p], X[p]);
 +        }
 +        // (Each stripe's two sides crossing the other two's.)
 +        for (int s = 0; s < 3 && aOk; s++)
@@ -354,7 +355,7 @@ index 2ece0bc2..284b0833 100644
    }
    if (!aFound)
    {
-@@ -7839,7 +8044,29 @@ static bool threeBlendsMeet(TopOpeBRepDS_DataStructure&             DStr,
+@@ -7957,7 +8163,29 @@ static bool threeBlendsMeet(TopOpeBRepDS_DataStructure&             DStr,
    gp_Pnt   T((X[0].XYZ() + X[1].XYZ() + X[2].XYZ()) / 3.);
    gp_Pnt2d uvT[3];
    const double aSpread = std::max(X[0].Distance(X[1]), std::max(X[1].Distance(X[2]), X[2].Distance(X[0])));
@@ -385,7 +386,7 @@ index 2ece0bc2..284b0833 100644
    {
      return false;
    }
-@@ -7859,14 +8086,14 @@ static bool threeBlendsMeet(TopOpeBRepDS_DataStructure&             DStr,
+@@ -7977,14 +8205,14 @@ static bool threeBlendsMeet(TopOpeBRepDS_DataStructure&             DStr,
      aSides[s][0]    = {kA[s], tA[s], X[s], s};
      aSides[s][1]    = {kB[pPrev], tB[pPrev], X[pPrev], pPrev};
      const double aT = alongSpine(F[s], uvT[s]);
@@ -407,7 +408,7 @@ index 2ece0bc2..284b0833 100644
      }
      for (const Side& aS : aSides[s])
      {
-@@ -7886,7 +8113,7 @@ static bool threeBlendsMeet(TopOpeBRepDS_DataStructure&             DStr,
+@@ -8004,7 +8232,7 @@ static bool threeBlendsMeet(TopOpeBRepDS_DataStructure&             DStr,
    {
      const int q = (p + 1) % 3;
      R[p] = blendsMeetFromTo(DStr, F[p], F[q], T, uvT[p], X[p], F[p]->Interference(kA[p]).PCurveOnSurf()->Value(tA[p]),
@@ -416,7 +417,7 @@ index 2ece0bc2..284b0833 100644
      if (R[p].IsNull())
      {
        return false;
-@@ -8038,16 +8265,25 @@ static bool threeBlendsMeet(TopOpeBRepDS_DataStructure&             DStr,
+@@ -8156,16 +8384,25 @@ static bool threeBlendsMeet(TopOpeBRepDS_DataStructure&             DStr,
        }
      }
      NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& aSeq = S[s]->ChangeSetOfSurfData()->ChangeSequence();

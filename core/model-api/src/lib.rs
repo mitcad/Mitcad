@@ -406,6 +406,9 @@ mod parameter_moves;
 // Holes clicked on one face with their placement sketch: add_feature's
 // placement_sketch (mitcad#4777).
 mod hole_sketch;
+// A project's design policy in an open design: set_project_policy and the
+// project_policy query (mitcad#4973).
+mod project_policy;
 // Section Analysis worked out without the document, off the UI thread
 // (mitcad#438).
 pub use analysis::{PreparedClips, PreparedQuery};
@@ -837,6 +840,10 @@ named_enum! {
             position: usize,
             #[serde(default)]
             temporary: bool,
+            /// Edit Sketch's roll-back (mitcad#4952): the results from
+            /// before the move stay held until the marker is back.
+            #[serde(default)]
+            hold_results: bool,
         },
         "add_parameter" => AddParameter {
             name: String,
@@ -1931,6 +1938,7 @@ named_enum! {
         // The work a setup would have with the fields given (the setup
         // panel's work zero while it is open).
         "cam_setup_work" => CamSetupWork(cam::SetupWorkQuery),
+        "cam_height_of" => CamHeightOf(cam::HeightOfQuery),
         "cam_operations" => CamOperations(cam::OperationsQuery),
         "cam_toolpaths" => CamToolpaths(cam::ToolpathsQuery),
         "cam_post" => CamPost(cam::PostQuery),
@@ -1947,6 +1955,9 @@ named_enum! {
         "cam_simulate" => CamSimulate(cam::SimulateQuery),
         // A setup's moves with their times, for the playback.
         "cam_timeline" => CamTimeline(cam::TimelineQuery),
+        "cam_setup_sheet" => CamSetupSheet(cam::SetupSheetQuery),
+        // Make Hole Operations' plan (HR2).
+        "cam_hole_plan" => CamHolePlan(cam::HolePlanQuery),
         // The stock at any place of the program, for Simulate's player.
         "cam_playback" => CamPlayback(Box<mitcad_model::cam::simulate::PlaybackQuery>),
         // The design at values of a parameter, tried on a copy (mitcad#1730,
@@ -2087,6 +2098,12 @@ named_enum! {
         "cam_holder_from_body" => CamHolderFromBody(cam::HolderFromBodyQuery),
         // What Simulate's player draws for each operation's tool (S4a).
         "cam_tool_bodies" => CamToolBodies(cam::ToolBodiesQuery),
+        "cam_table" => CamTable(cam::TableQuery),
+        "cam_fixtures" => CamFixtures(cam::FixturesQuery),
+        // The table a part file makes (FX2).
+        "cam_table_from_file" => CamTableFromFile(cam::TableFromFileQuery),
+        // The user's fixture library (FX2).
+        "cam_fixture_library" => CamFixtureLibrary(cam::FixtureLibraryQuery),
         // Minimum Radius: the smallest radius of curvature of faces and
         // those under a limit (mitcad#2518, `print.rs`).
         "min_radius_analysis" => MinRadiusAnalysis(print::MinRadiusQuery),
@@ -2160,6 +2177,7 @@ named_enum! {
         // Standard tool libraries, tool cribs and the design's copies
         // against their cribs.
         "cam_tool_libraries" => CamToolLibraries(cam::ToolLibrariesQuery),
+        "cam_cutting_data" => CamCuttingData,
         "cam_crib_changes" => CamCribChanges(cam::CribChangesQuery),
         "cam_crib_groups" => CamCribGroups(cam::CribGroupsQuery),
         "cam_design_tool_changes" => CamDesignToolChanges(cam::DesignToolChangesQuery),
@@ -2324,6 +2342,9 @@ named_enum! {
         "thread_library_import" => ThreadLibraryImport(thread_library::ThreadImportQuery),
         // A shaft mounted into a hole: its preview (mitcad#4605, `build.rs`).
         "build_mount_shaft_preview" => BuildMountShaftPreview(Box<mitcad_model_build::BuildMountShaftInput>),
+        // A project's design policy in an open design (mitcad#4973,
+        // `project_policy.rs`).
+        "project_policy" => ProjectPolicy,
     }
 }
 
@@ -3223,6 +3244,7 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             // CAM (mitcad#1013).
             Query::CamSetups => self.cam_setups_json(),
             Query::CamSetupWork(query) => cam::setup_work(self, query)?,
+            Query::CamHeightOf(query) => cam::height_of(self, query)?,
             Query::CamOperations(query) => cam::operations(self, &query)?,
             Query::CamToolpaths(query) => cam::toolpaths(self, &query)?,
             Query::CamPost(query) => cam::post(self, &query)?,
@@ -3234,6 +3256,8 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             // The stock simulation (mitcad#1013, phase 3).
             Query::CamSimulate(query) => cam::simulate(self, query)?,
             Query::CamTimeline(query) => cam::timeline(self, &query)?,
+            Query::CamSetupSheet(query) => cam::setup_sheet(self, &query)?,
+            Query::CamHolePlan(query) => cam::hole_plan(self, &query)?,
             Query::CamPlayback(query) => self.cam_playback_json(&query)?,
             // The design at values of a parameter, on a copy (mitcad#1730).
             Query::ParameterRange(query) => parameter_range::query(self, &query)?,
@@ -3327,6 +3351,14 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
                 self.cam_holder_from_body_json(query.body, query.deviation)?
             }
             Query::CamToolBodies(query) => self.cam_tool_bodies_json(&query.setup)?,
+            Query::CamTable(query) => self.cam_table_json(&query.setup)?,
+            Query::CamFixtures(query) => self.cam_fixtures_json(&query.setup)?,
+            Query::CamTableFromFile(query) => {
+                self.cam_table_from_file_json(&query.path, query.up)?
+            }
+            Query::CamFixtureLibrary(query) => {
+                self.cam_fixture_library_json(query.name.as_deref())?
+            }
             // Minimum Radius (mitcad#2518).
             Query::MinRadiusAnalysis(query) => self.min_radius_analysis_json(&query)?,
             // Construction sets (mitcad#2514).
@@ -3374,6 +3406,7 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             Query::CamLibraryMachine(query) => cam::library_machine(self, &query)?,
             Query::CamToolUses(query) => cam::tool_uses(self, &query),
             Query::CamToolLibraries(query) => cam::tool_libraries(self, &query),
+            Query::CamCuttingData => cam::cutting_data(self)?,
             Query::CamCribChanges(query) => cam::crib_changes(self, &query)?,
             Query::CamCribGroups(query) => cam::crib_groups(self, &query)?,
             Query::CamDesignToolChanges(query) => cam::design_tool_changes(self, &query)?,
@@ -3494,6 +3527,8 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             Query::ThreadLibraryImport(query) => thread_library::import_json(self, &query)?,
             // A shaft mounted into a hole (mitcad#4605).
             Query::BuildMountShaftPreview(input) => build::mount_shaft_preview_json(self, &input)?,
+            // A project's design policy (mitcad#4973).
+            Query::ProjectPolicy => project_policy::query(self),
         };
         // A result with `warnings` lists them as `notices` too (mitcad#1040).
         notice::add_notices(&mut result);
@@ -4029,10 +4064,13 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
             Command::SetMarker {
                 position,
                 temporary,
+                hold_results,
             } => {
                 let position = position + self.in_place_leading();
                 if temporary {
                     self.set_temporary_marker(position)?;
+                } else if hold_results {
+                    self.set_marker_holding(position)?;
                 } else {
                     self.set_marker(position)?;
                 }
@@ -5577,6 +5615,10 @@ fn preview_json(report: &PreviewReport) -> Value {
     }
     if !notices.is_empty() {
         value["notices"] = Value::Array(notices);
+    }
+    // The areas a Support Regions feature marks (mitcad#4406).
+    if !report.support_outlines.is_empty() {
+        value["support_outlines"] = json!(report.support_outlines);
     }
     // A pattern's elements (P9): rows of each element's transform.
     if let Some(anchor) = &report.anchor {

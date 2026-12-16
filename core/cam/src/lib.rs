@@ -23,6 +23,8 @@ pub mod program;
 pub mod sort;
 #[cfg(test)]
 mod sort_tests;
+// The machine's table (FX1).
+pub mod table;
 pub mod tool;
 pub mod toolpath;
 // The spindle assembly and its collisions along a program (mitcad#1013,
@@ -193,6 +195,7 @@ mod tests {
                 spindle: SpindleDirection::Cw,
                 coolant: Coolant::Off,
                 toolpath: path,
+                notes: String::new(),
             });
         }
         let machine = Machine {
@@ -222,7 +225,9 @@ mod tests {
             }],
             tool_changer: ToolChanger::Manual,
             park: None,
+            table: None,
             lathe: None,
+            tool_change_z: None,
         };
         // The stock's corner at (100, 100), its top 100 mm down: the clamp
         // is 20 mm off the stock's left side and 20 mm above its top,

@@ -58,6 +58,7 @@ fn program(tools: &[u32]) -> Program {
                 ],
                 ..Toolpath::default()
             },
+            notes: String::new(),
         });
     }
     p
@@ -86,7 +87,9 @@ fn carousel_mill() -> Machine {
         zones: vec![],
         tool_changer: ToolChanger::Controller,
         park: None,
+        table: None,
         lathe: None,
+        tool_change_z: None,
     }
 }
 
@@ -212,6 +215,7 @@ fn finishing_program() -> (Program, Toolpath) {
         spindle: SpindleDirection::Cw,
         coolant: Coolant::Off,
         toolpath: toolpath.clone(),
+        notes: String::new(),
     });
     (p, toolpath)
 }

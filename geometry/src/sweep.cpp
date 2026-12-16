@@ -11,11 +11,13 @@
 #include <initializer_list>
 #include <limits>
 #include <map>
+#include <memory>
 #include <new>
 #include <optional>
 #include <set>
 #include <string>
 #include <stdexcept>
+#include <thread>
 #include <utility>
 
 #include <BRepAdaptor_Curve.hxx>
@@ -103,6 +105,7 @@
 #include "history.hpp"
 #include "spine.hpp"
 #include "taper_events.hpp"
+#include "union_groups.hpp"
 #include "util.hpp"
 
 namespace mitcad::geometry::detail {
@@ -2216,6 +2219,10 @@ struct TaperClosure {
   bool meet = false;               // walls meet (else they vanish)
 };
 
+// The most offsets of the profile taper_closure makes side by side
+// (mitcad#5043), each with a copy of the cap of its own.
+constexpr int kOffsetWorkers = 16;
+
 // (`beyond` > 1 looks a little past the far end, so that walls meeting
 // right at it count.)
 std::optional<TaperClosure> taper_closure(const Shape& solid, const std::vector<bool>& leaned,
@@ -2261,10 +2268,12 @@ std::optional<TaperClosure> taper_closure(const Shape& solid, const std::vector<
     edges.push_back(edge);
     walls.push_back(wall.empty() ? "an unnamed wall" : wall);
   }
-  // The profile offset by d (out of it where positive): whether it is the
-  // cap's shape still, and the edges that vanished.
-  const auto changed = [&](const double d, std::vector<std::size_t>* vanished) {
-    BRepOffsetAPI_MakeOffset offset(cap, GeomAbs_Intersection);
+  // The profile `face` (the cap or a copy of it, `own` its `edges`) offset
+  // by d (out of it where positive): whether it is the cap's shape still,
+  // and the edges that vanished.
+  const auto changed_on = [&](const TopoDS_Face& face, const std::vector<TopoDS_Edge>& own, const double d,
+                              std::vector<std::size_t>* vanished) {
+    BRepOffsetAPI_MakeOffset offset(face, GeomAbs_Intersection);
     try {
       OCC_CATCH_SIGNALS
       offset.Perform(d);
@@ -2279,8 +2288,8 @@ std::optional<TaperClosure> taper_closure(const Shape& solid, const std::vector<
       ++count;
     }
     bool gone = false;
-    for (std::size_t i = 0; i < edges.size(); ++i) {
-      if (offset.Generated(edges[i]).IsEmpty()) {
+    for (std::size_t i = 0; i < own.size(); ++i) {
+      if (offset.Generated(own[i]).IsEmpty()) {
         gone = true;
         if (vanished != nullptr) {
           vanished->push_back(i);
@@ -2289,25 +2298,88 @@ std::optional<TaperClosure> taper_closure(const Shape& solid, const std::vector<
     }
     return gone || count != wires;
   };
+  const auto changed = [&](const double d, std::vector<std::size_t>* vanished) {
+    return changed_on(cap, edges, d, vanished);
+  };
   // The walls move out of the profile by t tan(angle) at height t.
   const double slope = std::tan(angle);
   const double end = height * slope * beyond;
+  // (Its parts traced, mitcad#5043: a failed taper's explanation of a
+  // profile of some 300 segments took 100 to 160 s, on one core.)
+  taper_trace("closure: the profile's offset at the far end, " + std::to_string(edges.size()) + " edges");
   if (!changed(end, nullptr)) {
     return std::nullopt;
   }
   // The first change on the way up, sampled (the offset itself is unsteady
   // right at a change: it may fail there, or split the profile a moment).
+  // The last sample is the far end, whose offset changed just above
+  // (end * kSamples / kSamples is end: a power of two); below it the
+  // samples' offsets are made side by side (mitcad#5043: a profile of some
+  // 300 segments whose walls meet near the far end took about two seconds
+  // an offset, over two minutes for the samples one after another, at each
+  // failure's explanation), a batch of `workers` heights at a time, each
+  // worker on a copy of the cap of its own (InputCopy: the cap's own data in
+  // new sub-shapes, which no other thread's offset reads). The first sample
+  // that changed in the order of the heights is the one taken, and an
+  // error is thrown where it was, as the samples made one after another
+  // took and threw them.
   constexpr int kSamples = 64;
-  double below = 0.0;
-  double above = end;
-  for (int k = 1; k <= kSamples; ++k) {
-    const double d = end * k / kSamples;
-    if (changed(d, nullptr)) {
-      above = d;
-      break;
+  int first = kSamples;
+  const int workers =
+      std::clamp(static_cast<int>(std::thread::hardware_concurrency()), 1, kOffsetWorkers);
+  if (workers < 2) {
+    taper_trace("closure: the offsets below the far end, one after another");
+    for (int k = 1; k < kSamples; ++k) {
+      if (changed(end * k / kSamples, nullptr)) {
+        first = k;
+        break;
+      }
     }
-    below = d;
+  } else {
+    struct CapCopy {
+      TopoDS_Face face;
+      std::vector<TopoDS_Edge> edges;
+    };
+    std::vector<std::optional<CapCopy>> copies(static_cast<std::size_t>(workers));
+    for (int from = 1; from < kSamples && first == kSamples; from += workers) {
+      const int count = std::min(workers, kSamples - from);
+      taper_trace("closure: the offsets " + std::to_string(from) + " to " + std::to_string(from + count - 1) +
+                  " of " + std::to_string(kSamples) + ", side by side");
+      std::vector<char> made(static_cast<std::size_t>(count), 0);
+      std::vector<std::exception_ptr> errors(static_cast<std::size_t>(count));
+      parallel_jobs(static_cast<std::size_t>(count), [&](std::size_t j) {
+        try {
+          std::optional<CapCopy>& copy = copies[j];
+          if (!copy) {
+            const InputCopy copied(cap);
+            CapCopy own;
+            own.face = TopoDS::Face(copied.shape());
+            for (const TopoDS_Edge& edge : edges) {
+              own.edges.push_back(TopoDS::Edge(copied.of(edge)));
+            }
+            copy = std::move(own);
+          }
+          made[j] = static_cast<char>(
+              changed_on(copy->face, copy->edges, end * (from + static_cast<int>(j)) / kSamples, nullptr) ? 1 : 0);
+        } catch (...) {
+          errors[j] = std::current_exception();
+        }
+      });
+      for (int j = 0; j < count; ++j) {
+        if (errors[static_cast<std::size_t>(j)]) {
+          std::rethrow_exception(errors[static_cast<std::size_t>(j)]);
+        }
+        if (made[static_cast<std::size_t>(j)] != 0) {
+          first = from + j;
+          break;
+        }
+      }
+    }
   }
+  taper_trace("closure: the walls' distances, the change between the offsets " + std::to_string(first - 1) +
+              " and " + std::to_string(first));
+  double above = end * first / kSamples;
+  const double below = first > 1 ? end * (first - 1) / kSamples : 0.0;
   TaperClosure closure;
   // Walls that meet there: two edges of the cap facing each other across
   // the profile (out of it, for a taper that widens), their nearest points
@@ -2399,6 +2471,7 @@ std::optional<TaperClosure> taper_closure(const Shape& solid, const std::vector<
     closure.gap = first_meet;
     closure.at = 0.5 * first_meet / std::abs(slope);
   } else {
+    taper_trace("closure: no walls meet; where walls shrink to nothing");
     // Walls that shrink to nothing: gone on the change's far side; where
     // the first of them goes, halved down to a millionth of the height.
     std::vector<std::size_t> gone;
@@ -2425,6 +2498,7 @@ std::optional<TaperClosure> taper_closure(const Shape& solid, const std::vector<
     }
     closure.at = std::abs(hi / slope);
   }
+  taper_trace("closure: worked out");
   if (closure.meet) {
     // Pairs, each once.
     for (std::size_t k = 0; k + 1 < named.size(); k += 2) {
@@ -2522,6 +2596,7 @@ std::string taper_failure(const Shape& solid, const std::vector<bool>& leaned, c
       closure.reset();
     }
   }
+  taper_trace("explanation: its words and places");
   if (!closure || closure->walls.empty()) {
     const std::string said = "the taper failed: the geometry kernel could not lean the profile's walls by " +
                              degrees + " degrees over " + number_text(height) + " mm";
@@ -3136,6 +3211,403 @@ bool edge_vanishes_on_the_way(const Shape& solid, int near, const gp_Pln& neutra
   return false;
 }
 
+// Whether walls not next to each other meet across the profile on the way
+// up (mitcad#4825): a neck that a narrowing taper closes, a slot or a hole
+// that a widening one closes, a hole's wall and the outline's (or another
+// hole's) that a narrowing one brings together. Each edge of the near cap
+// is sampled at most a quarter of the far end's offset apart; a sample
+// moves with its wall, along the edge's normal out of the material (into
+// it for a narrowing taper), by t tan(angle) at the height t. Two samples
+// of walls that face each other (their ways of moving at least 120 degrees
+// apart, each moving towards the other) have both passed the other's front
+// at the offset max((q - p).m_p, (p - q).m_q) / (1 - m_p.m_q) (half their
+// distance for walls straight across): the walls meet there where the two
+// samples then lie within their spacings of each other, and the offset is
+// at most the far end's (2 per cent to spare). Looked at without the
+// geometry kernel's offset, as edge_vanishes_on_the_way, so that a taper
+// whose walls meet is resolved and not given to the draft, which leans
+// them through each other and may not return; the offset check
+// (event_inside) then says whether they do meet. Walls next to each other
+// are not paired (they meet at their corner, which moves), nor samples of
+// one line; samples of one circle are (a hole that a widening taper
+// closes).
+//
+// Walls that meet only at a corner's mitre (mitcad#5144: a neck between
+// the tips of two notches, a notch's tip and the wall it points at) are
+// seen from the corners where the walls open away from the way they move
+// (a notch's tip under a narrowing taper, an outline's corner under a
+// widening one): such a corner's mitre runs ahead of its walls, along
+// the bisector by the offset over the sine of half the corner's angle
+// (the sum of its walls' ways over 1 plus their dot), and its walls do
+// not follow it sideways. Each is compared with every line of the cap not
+// next to it, moved between its own moved corners: the mitre reaches the
+// moved line at the offset (c - a).n / (1 - v.n) (c the corner, v its
+// mitre's way, a a point of the line, n its way), and meets it where the
+// mitre then lies between the line's moved ends (a facing notch's tip is
+// one of them); with other curves, it meets a sample's moved tangent
+// within the sample's spacing. The offset is at most the far end's (2 per
+// cent to spare). A moved loop that runs through itself so has had an
+// event at that offset or before, which the offset check then confirms.
+// Mitres of corners with an arc follow the arc's tangent there (first
+// order), so an arc's tip facing another arc's tip is seen as closely as
+// the samples' spacing.
+bool walls_meet_across(const Shape& solid, int near, const gp_Pln& neutral, const gp_Dir& pull, double angle) {
+  if (near < 0 || near >= solid.face_count() || std::abs(angle) < 1.0e-12) {
+    return false;
+  }
+  try {
+    OCC_CATCH_SIGNALS
+    const TopoDS_Face cap = TopoDS::Face(solid.face(near).Oriented(TopAbs_FORWARD));
+    const BRepAdaptor_Surface plane(cap);
+    if (plane.GetType() != GeomAbs_Plane) {
+      return false;
+    }
+    const gp_Ax3 frame = plane.Plane().Position();
+    const gp_XYZ origin = frame.Location().XYZ();
+    const gp_XYZ x_axis = frame.XDirection().XYZ();
+    const gp_XYZ y_axis = frame.YDirection().XYZ();
+    const auto flat = [&](const gp_Pnt& p) {
+      const gp_XYZ v = p.XYZ() - origin;
+      return gp_XY(v.Dot(x_axis), v.Dot(y_axis));
+    };
+    double height = 0.0;
+    for (TopExp_Explorer v(solid.occt(), TopAbs_VERTEX); v.More(); v.Next()) {
+      const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(v.Current()));
+      height = std::max(height, gp_Vec(neutral.Location(), p).Dot(gp_Vec(pull)));
+    }
+    const double scale = std::max(1.0, diagonal(bounds_of(solid.occt())));
+    const double tolerance = 1.0e-9 * scale;
+    // How far the walls move at the far end: out of the material where
+    // positive, into it where negative.
+    const double far = height * std::tan(angle);
+    const double reach = std::abs(far);
+    if (!(height > tolerance) || !(reach > tolerance)) {
+      return false;
+    }
+    const double way = far > 0.0 ? 1.0 : -1.0;
+    const double step = std::max(1.0e-6, 1.0e-6 * scale);
+
+    // The cap's edges: where each lies in its loop, and whether it is a
+    // circle (whose samples may face each other).
+    struct CapEdge {
+      TopoDS_Edge edge;
+      int loop = 0;
+      int at = 0;   // its place in the loop
+      int count = 0; // the loop's edges
+      bool circle = false;
+      double length = 0.0;
+    };
+    std::vector<CapEdge> edges;
+    int loop_index = 0;
+    for (TopExp_Explorer w(cap, TopAbs_WIRE); w.More(); w.Next(), ++loop_index) {
+      std::vector<CapEdge> loop;
+      for (BRepTools_WireExplorer e(TopoDS::Wire(w.Current()), cap); e.More(); e.Next()) {
+        if (BRep_Tool::Degenerated(e.Current())) {
+          continue;
+        }
+        CapEdge item;
+        item.edge = e.Current();
+        item.loop = loop_index;
+        item.at = static_cast<int>(loop.size());
+        const BRepAdaptor_Curve curve(item.edge);
+        item.circle = curve.GetType() == GeomAbs_Circle;
+        // Its length from 32 chords (the samples' spacing only).
+        constexpr int kChords = 32;
+        const double first = curve.FirstParameter();
+        const double last = curve.LastParameter();
+        gp_Pnt before = curve.Value(first);
+        for (int i = 1; i <= kChords; ++i) {
+          const gp_Pnt here = curve.Value(first + (last - first) * i / kChords);
+          item.length += before.Distance(here);
+          before = here;
+        }
+        loop.push_back(item);
+      }
+      for (CapEdge& item : loop) {
+        item.count = static_cast<int>(loop.size());
+      }
+      edges.insert(edges.end(), loop.begin(), loop.end());
+    }
+    if (edges.empty()) {
+      return false;
+    }
+    // The samples' spacing: a quarter of the far end's offset, wider where
+    // that would make more than kMostSamples.
+    constexpr double kMostSamples = 20000.0;
+    double spacing = 0.25 * reach;
+    double total = 0.0;
+    for (const CapEdge& item : edges) {
+      total += item.length / spacing + 2.0;
+    }
+    if (total > kMostSamples) {
+      spacing *= total / kMostSamples;
+    }
+
+    struct Sample {
+      gp_XY at;
+      gp_XY move; // the unit way its wall moves
+      double spacing = 0.0;
+      int edge = 0;
+    };
+    std::vector<Sample> samples;
+    // Each edge's ends as its loop runs (mitcad#5144): where it starts and
+    // ends, its unit direction and the unit way it moves there (a line's
+    // are the same all along). Not usable where its tangent vanishes at an
+    // end.
+    struct EdgeEnds {
+      bool line = false;
+      bool usable = true;
+      gp_XY start;
+      gp_XY end;
+      gp_XY run_start;
+      gp_XY run_end;
+      gp_XY move_start;
+      gp_XY move_end;
+    };
+    std::vector<EdgeEnds> ends(edges.size());
+    double widest = 0.0;
+    for (std::size_t index = 0; index < edges.size(); ++index) {
+      const CapEdge& item = edges[index];
+      const BRepAdaptor_Curve curve(item.edge);
+      const bool forward = item.edge.Orientation() != TopAbs_REVERSED;
+      const double first = curve.FirstParameter();
+      const double last = curve.LastParameter();
+      // The material's side of the edge, from a point just across its
+      // middle: out of it on the run's right, else on its left.
+      gp_Pnt middle;
+      gp_Vec tangent;
+      curve.D1(0.5 * (first + last), middle, tangent);
+      gp_XY run(tangent.XYZ().Dot(x_axis), tangent.XYZ().Dot(y_axis));
+      if (run.Modulus() < gp::Resolution()) {
+        return false;
+      }
+      run.Normalize();
+      if (!forward) {
+        run.Reverse();
+      }
+      gp_XY out(run.Y(), -run.X());
+      const gp_Pnt probe = middle.Translated(gp_Vec(x_axis * out.X() + y_axis * out.Y()) * step);
+      const double right = BRepClass_FaceClassifier(cap, probe, Precision::Confusion()).State() == TopAbs_IN
+                               ? -1.0
+                               : 1.0;
+      EdgeEnds& end_of = ends[index];
+      end_of.line = curve.GetType() == GeomAbs_Line;
+      for (int side = 0; side < 2; ++side) {
+        gp_Pnt p;
+        gp_Vec d1;
+        curve.D1((side == 0) == forward ? first : last, p, d1);
+        gp_XY along(d1.XYZ().Dot(x_axis), d1.XYZ().Dot(y_axis));
+        if (along.Modulus() < gp::Resolution()) {
+          end_of.usable = false;
+          continue;
+        }
+        along.Normalize();
+        if (!forward) {
+          along.Reverse();
+        }
+        const gp_XY move = gp_XY(along.Y(), -along.X()) * (right * way);
+        if (side == 0) {
+          end_of.start = flat(p);
+          end_of.run_start = along;
+          end_of.move_start = move;
+        } else {
+          end_of.end = flat(p);
+          end_of.run_end = along;
+          end_of.move_end = move;
+        }
+      }
+      const int pieces = std::max(1, static_cast<int>(std::ceil(item.length / spacing)));
+      const double apart = item.length / pieces;
+      widest = std::max(widest, apart);
+      for (int i = 0; i <= pieces; ++i) {
+        gp_Pnt p;
+        gp_Vec d1;
+        curve.D1(first + (last - first) * i / pieces, p, d1);
+        gp_XY along(d1.XYZ().Dot(x_axis), d1.XYZ().Dot(y_axis));
+        if (along.Modulus() < gp::Resolution()) {
+          continue;
+        }
+        along.Normalize();
+        if (!forward) {
+          along.Reverse();
+        }
+        Sample sample;
+        sample.at = flat(p);
+        sample.move = gp_XY(along.Y(), -along.X()) * (right * way);
+        sample.spacing = apart;
+        sample.edge = static_cast<int>(index);
+        samples.push_back(sample);
+      }
+    }
+    // Two edges next to each other in their loop.
+    const auto next_to = [&edges](int a, int b) {
+      const CapEdge& p = edges[static_cast<std::size_t>(a)];
+      const CapEdge& q = edges[static_cast<std::size_t>(b)];
+      if (p.loop != q.loop || a == b || p.count < 2) {
+        return false;
+      }
+      const int gap = std::abs(p.at - q.at);
+      return gap == 1 || gap == p.count - 1;
+    };
+    // The pairs that can meet lie at most this far apart (the spacings
+    // and both samples' way up to the far end's offset).
+    const double window = 2.0 * 1.02 * reach + 2.0 * widest + tolerance;
+    std::sort(samples.begin(), samples.end(),
+              [](const Sample& a, const Sample& b) { return a.at.X() < b.at.X(); });
+    for (std::size_t i = 0; i < samples.size(); ++i) {
+      const Sample& p = samples[i];
+      for (std::size_t j = i + 1; j < samples.size() && samples[j].at.X() - p.at.X() <= window; ++j) {
+        const Sample& q = samples[j];
+        if (std::abs(q.at.Y() - p.at.Y()) > window) {
+          continue;
+        }
+        if (p.edge == q.edge ? !edges[static_cast<std::size_t>(p.edge)].circle : next_to(p.edge, q.edge)) {
+          continue;
+        }
+        const double facing = p.move.Dot(q.move);
+        if (facing > -0.5) {
+          continue;
+        }
+        const gp_XY between = q.at - p.at;
+        const double ahead_p = between.Dot(p.move);
+        const double ahead_q = -between.Dot(q.move);
+        if (!(ahead_p > tolerance) || !(ahead_q > tolerance)) {
+          continue;
+        }
+        const double offset = std::max(ahead_p, ahead_q) / (1.0 - facing);
+        if (offset > 1.02 * reach + tolerance) {
+          continue;
+        }
+        const gp_XY met = (p.at + p.move * offset) - (q.at + q.move * offset);
+        if (met.Modulus() <= p.spacing + q.spacing + tolerance) {
+          return true;
+        }
+      }
+    }
+
+    // The corners (mitcad#5144, above): corner i where edge i ends and the
+    // next edge of its loop starts, its mitre moving by `move` per unit of
+    // offset (the sum of the two ways over 1 plus their dot; a tangent
+    // corner's is the edges' common way). Not usable at a cusp, whose mitre
+    // runs off (the ways nearly opposite), or where an end has no tangent.
+    struct Corner {
+      gp_XY at;
+      gp_XY move;
+      bool usable = false;
+      bool opens = false; // the walls open away from the way they move
+    };
+    const auto next_of = [&edges](std::size_t i) {
+      const CapEdge& item = edges[i];
+      return i - static_cast<std::size_t>(item.at) + static_cast<std::size_t>((item.at + 1) % item.count);
+    };
+    const auto previous_of = [&edges](std::size_t i) {
+      const CapEdge& item = edges[i];
+      return i - static_cast<std::size_t>(item.at) +
+             static_cast<std::size_t>((item.at + item.count - 1) % item.count);
+    };
+    std::vector<Corner> corners(edges.size());
+    bool any_opens = false;
+    for (std::size_t i = 0; i < edges.size(); ++i) {
+      if (edges[i].count < 2) {
+        continue;
+      }
+      const EdgeEnds& before = ends[i];
+      const EdgeEnds& after = ends[next_of(i)];
+      if (!before.usable || !after.usable) {
+        continue;
+      }
+      const double turn = 1.0 + before.move_end.Dot(after.move_start);
+      if (!(turn > 1.0e-6)) {
+        continue;
+      }
+      Corner& corner = corners[i];
+      corner.at = (before.end + after.start) * 0.5;
+      corner.move = (before.move_end + after.move_start) / turn;
+      corner.usable = true;
+      // Running ahead along the edge before it and back against the one
+      // after: a corner whose walls do not follow it.
+      corner.opens = corner.move.Dot(before.run_end) > 1.0e-6 && corner.move.Dot(after.run_start) < -1.0e-6;
+      any_opens = any_opens || corner.opens;
+    }
+    if (!any_opens) {
+      return false;
+    }
+    const double slack = 1.0e-6 * scale;
+    const double far_offset = 1.02 * reach + tolerance;
+    for (std::size_t k = 0; k < corners.size(); ++k) {
+      const Corner& tip = corners[k];
+      if (!tip.usable || !tip.opens) {
+        continue;
+      }
+      const std::size_t after = next_of(k);
+      // How far from the corner what it can meet lies: its mitre's way and
+      // a wall's up to the far end's offset, and a sample's spacing.
+      const double range = (tip.move.Modulus() + 1.0) * far_offset + widest + slack;
+      // Where the mitre reaches a wall moving along `move` through `at`.
+      const auto reaches = [&](const gp_XY& at, const gp_XY& move) -> std::optional<double> {
+        const double ahead = (tip.at - at).Dot(move);
+        const double closing = 1.0 - tip.move.Dot(move);
+        if (!(ahead > tolerance) || !(closing > 1.0e-9)) {
+          return std::nullopt;
+        }
+        const double offset = ahead / closing;
+        if (offset > far_offset) {
+          return std::nullopt;
+        }
+        return offset;
+      };
+      // Lines, moved between their moved corners.
+      for (std::size_t w = 0; w < edges.size(); ++w) {
+        const EdgeEnds& wall = ends[w];
+        if (w == k || w == after || !wall.line || !wall.usable) {
+          continue;
+        }
+        if (tip.at.X() < std::min(wall.start.X(), wall.end.X()) - range ||
+            tip.at.X() > std::max(wall.start.X(), wall.end.X()) + range ||
+            tip.at.Y() < std::min(wall.start.Y(), wall.end.Y()) - range ||
+            tip.at.Y() > std::max(wall.start.Y(), wall.end.Y()) + range) {
+          continue;
+        }
+        const std::optional<double> offset = reaches(wall.start, wall.move_start);
+        if (!offset) {
+          continue;
+        }
+        const Corner& from = corners[previous_of(w)];
+        const Corner& to = corners[w];
+        const gp_XY at = tip.at + tip.move * *offset;
+        const gp_XY start = from.usable ? from.at + from.move * *offset : wall.start + wall.move_start * *offset;
+        const gp_XY end = to.usable ? to.at + to.move * *offset : wall.end + wall.move_start * *offset;
+        const double length = (end - start).Dot(wall.run_start);
+        const double along = (at - start).Dot(wall.run_start);
+        if (length > tolerance && along >= -slack && along <= length + slack) {
+          return true;
+        }
+      }
+      // Other curves: a sample's moved tangent.
+      const auto first = std::lower_bound(samples.begin(), samples.end(), tip.at.X() - range,
+                                          [](const Sample& s, double x) { return s.at.X() < x; });
+      for (auto it = first; it != samples.end() && it->at.X() <= tip.at.X() + range; ++it) {
+        const Sample& sample = *it;
+        const std::size_t w = static_cast<std::size_t>(sample.edge);
+        if (w == k || w == after || ends[w].line || std::abs(sample.at.Y() - tip.at.Y()) > range) {
+          continue;
+        }
+        const std::optional<double> offset = reaches(sample.at, sample.move);
+        if (!offset) {
+          continue;
+        }
+        const gp_XY met = (tip.at + tip.move * *offset) - (sample.at + sample.move * *offset);
+        if (met.Modulus() <= sample.spacing + tolerance) {
+          return true;
+        }
+      }
+    }
+  } catch (const Standard_Failure&) {
+    return false;
+  }
+  return false;
+}
+
 // Whether the walls of two loops of the near cap meet as a narrowing taper
 // leans them by `angle` up to the far end (mitcad#4778): each moves into
 // the material by t tan(angle) at height t, so two loops meet where the
@@ -3353,11 +3825,20 @@ ShapePtr tapered(const Shape& solid, const gp_Pln& neutral, const gp_Dir& pull, 
     // (mitcad#4778: a tapered Cut's preview ran for over 40 minutes). The
     // draft's result in that case was resolved's already where the draft
     // returned (checked, and its failures below); where resolved builds
-    // nothing, the draft as before.
+    // nothing, the draft as before. The same for walls that face each
+    // other across the profile and meet on the way up (a neck a narrowing
+    // taper closes, a slot a widening one closes, mitcad#4825; the tips of
+    // two notches or a notch's tip and the wall it points at, mitcad#5144).
     trace.step(draftable ? "vanishing edge check" : "not draftable");
     const bool vanishes = draftable && near >= 0 && edge_vanishes_on_the_way(solid, near, neutral, pull, angle);
     trace.step(vanishes ? "an edge vanishes on the way" : "no edge vanishes on the way");
-    if (vanishes && events_inside()) {
+    bool across = false;
+    if (!vanishes && draftable && near >= 0) {
+      trace.step("walls across check");
+      across = walls_meet_across(solid, near, neutral, pull, angle);
+      trace.step(across ? "walls meet across on the way" : "no walls meet across on the way");
+    }
+    if ((vanishes || across) && events_inside()) {
       if (ShapePtr events = resolved_once()) {
         return events;
       }
@@ -3393,7 +3874,11 @@ ShapePtr tapered(const Shape& solid, const gp_Pln& neutral, const gp_Dir& pull, 
         return events;
       }
       trace.step("draft failed: the failure explained");
-      throw std::runtime_error(taper_failure(solid, leaned, neutral, pull, angle, error.what()));
+      const std::string why = taper_failure(solid, leaned, neutral, pull, angle, error.what());
+      // (What follows the throw, up to the caller's next line, its own
+      // step: mitcad#5043.)
+      trace.step("draft failed: explained, thrown");
+      throw std::runtime_error(why);
     }
     if (!drafted->occt().IsNull() && !is_valid(drafted->occt())) {
       trace.step("draft invalid: planar taper");
@@ -3427,13 +3912,20 @@ ShapePtr tapered(const Shape& solid, const gp_Pln& neutral, const gp_Dir& pull, 
   // a ring about a hole, whose wall met a notch's, and the draft of it never
   // returned): the outline's taper less the holes', a ring ending in its
   // ridge where its walls meet (mitcad#235), else resolved. The loops'
-  // meeting is exact (their distance), so it needs no offset check.
+  // meeting is exact (their distance), so it needs no offset check. So do
+  // walls facing each other across the profile or across a hole that meet
+  // on the way up (a hole a widening taper closes, a neck within the
+  // outline; mitcad#4825; a notch's tip meeting a facing tip or wall,
+  // mitcad#5144), the offset check agreeing.
   bool skip_draft = false;
   if (draftable && near >= 0) {
     trace.step("loops and vanishing edge check");
     const bool meet = loops_meet_on_the_way(solid, near, neutral, pull, angle);
-    const bool vanishes = !meet && edge_vanishes_on_the_way(solid, near, neutral, pull, angle);
-    trace.step(meet ? "loops meet on the way" : vanishes ? "an edge vanishes on the way" : "nothing meets on the way");
+    const bool vanishes = !meet && (edge_vanishes_on_the_way(solid, near, neutral, pull, angle) ||
+                                    walls_meet_across(solid, near, neutral, pull, angle));
+    trace.step(meet       ? "loops meet on the way"
+               : vanishes ? "an edge vanishes or walls meet across on the way"
+                          : "nothing meets on the way");
     skip_draft = meet || (vanishes && events_inside());
   }
   if (!skip_draft) {

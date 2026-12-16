@@ -21,7 +21,7 @@ $work = Join-Path $script:UiOut 'files'
 Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $work | Out-Null
 $design = Join-Path $work 'axis-on-plane.mitcad'
-$output = & $Cli 'run' (Join-Path $PSScriptRoot 'ui-scripts/construct-axis-on-plane.json') '--save' $design 2>&1
+$output = Ui-Run $Cli 'run' (Join-Path $PSScriptRoot 'ui-scripts/construct-axis-on-plane.json') '--save' $design
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli run construct-axis-on-plane.json: $($output -join ' / ')" }
 
 $env:MITCAD_TEST_WORK = $work

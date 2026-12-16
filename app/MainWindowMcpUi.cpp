@@ -63,6 +63,7 @@
 #include "framework/MessageBand.hpp"
 #include "framework/MessageLog.hpp"
 #include "framework/ResultCache.hpp"
+#include "framework/Ribbon.hpp"
 #include "mcp/AgentFolders.hpp"
 #include "mcp/EndpointLimits.hpp"
 #include "mcp/LiveErrors.hpp"
@@ -586,6 +587,23 @@ QJsonObject MainWindow::mcpUiState() {
                            {QStringLiteral("chrome"), chromeStyle() == ChromeStyle::Floating ? QStringLiteral("floating")
                                                                                              : QStringLiteral("docked")}});
   return state;
+}
+
+QJsonObject MainWindow::mcpUiContext() const {
+  // The sketch as ui_state reports it: a 2D one first, else a 3D one; open
+  // for editing also while a command panel is open in it.
+  const bool flat = m_sketch != nullptr && m_sketch->isActive();
+  const bool spatial = !flat && m_sketch3d != nullptr && m_sketch3d->isActive();
+  const QString tab = m_ribbon != nullptr ? m_ribbon->currentTab() : QString();
+  const QString workspace = m_ribbon != nullptr ? m_ribbon->workspace() : QString();
+  const auto named = [](const QString& name) { return name.isEmpty() ? QJsonValue() : QJsonValue(name); };
+  return {{QStringLiteral("document"), m_mcpDocumentId},
+          {QStringLiteral("workspace"), named(workspace)},
+          {QStringLiteral("tab"), named(tab)},
+          {QStringLiteral("sketch_editing"), flat || spatial},
+          {QStringLiteral("sketch_kind"), flat      ? QJsonValue(QStringLiteral("2d"))
+                                          : spatial ? QJsonValue(QStringLiteral("3d"))
+                                                    : QJsonValue()}};
 }
 
 QJsonValue MainWindow::mcpMessageBand() const {

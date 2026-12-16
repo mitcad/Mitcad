@@ -153,7 +153,7 @@ function Drawing-Tool([string]$Name, [string]$Group) {
   Ui-ExpectNew "Ribbon menu ${path}: " "the $Group group's menu"
   $menu = "$(Ui-LastLineWith "Ribbon menu ${path}: ")"
   $entries = $menu.Substring($menu.IndexOf("Ribbon menu ${path}: ") + "Ribbon menu ${path}: ".Length)
-  $rows = @($entries -split ' \| ' | Where-Object { $_ -ne '-' })
+  $rows = @(Ui-RibbonMenuRows $entries | Where-Object { $_ -ne '-' })
   $row = -1
   for ($i = 0; $i -lt $rows.Count; $i++) {
     if ($rows[$i] -eq $Name -or $rows[$i].StartsWith("$Name (")) { $row = $i; break }

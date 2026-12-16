@@ -42,6 +42,10 @@ impl Hasher for NodeHasher {
         }
     }
 
+    fn write_u16(&mut self, i: u16) {
+        self.write_u64(u64::from(i));
+    }
+
     fn write_u32(&mut self, i: u32) {
         self.write_u64(u64::from(i));
     }
@@ -146,8 +150,10 @@ pub struct XtFile {
     pub header: Header,
     /// Every node in the order of the file.
     pub nodes: Vec<Node>,
-    /// The schema of each node type the file uses.
-    pub schemas: HashMap<u16, NodeSchema>,
+    /// The schema of each node type the file uses (by the node hasher: each
+    /// field read by name looks its node's schema up here, millions of times
+    /// while a part of many blends is read, mitcad#4693).
+    pub schemas: NodeMap<u16, NodeSchema>,
     /// Node position in `nodes` by index.
     by_index: NodeMap<u32, usize>,
     /// The bytes the data took (up to the terminator).
@@ -586,7 +592,7 @@ impl Parser<'_> {
                 "the file's schema is neither the base schema nor embedded in it".into(),
             ));
         }
-        let mut schemas: HashMap<u16, NodeSchema> = HashMap::new();
+        let mut schemas: NodeMap<u16, NodeSchema> = NodeMap::default();
         let mut nodes = Vec::new();
         let mut by_index = NodeMap::default();
         loop {

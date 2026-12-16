@@ -209,7 +209,7 @@ ui_step "Close"                         ui_click_logged "Appearances close"
 ui_focus_main
 ui_mark
 ui_step "right-click Body1"             ui_click_logged "Browser Root/Bodies/Body1" 3
-ui_step "choose Appearance..."          ui_menu_choose "Appearance..."
+ui_step "Appearance > More..."          ui_menu_choose "Appearance" "More..."
 ui_expect_new "Appearance tool for F1.b0" "the Appearance tool for the box"
 ui_step "the picker: the copy"          ui_picker_choose "Panel Appearance input value" "Appearance picker" "Plastic - Red Copy"
 ui_mark
@@ -298,7 +298,7 @@ swapped() {
 }
 ui_mark
 ui_step "right-click Body1"             ui_click_logged "Browser Root/Bodies/Body1" 3
-ui_step "choose Appearance..."          ui_menu_choose "Appearance..."
+ui_step "Appearance > More..."          ui_menu_choose "Appearance" "More..."
 ui_expect_new "Appearance tool for F1.b0" "the Appearance tool for the box"
 ui_step "the picker: Test Ply"          ui_picker_choose "Panel Appearance input value" "Appearance picker" "Test Ply"
 ui_mark

@@ -51,6 +51,13 @@ hollow running into a small notch in a 1 mm spline plate's top edge
   whole piece into its guide and the walk dragged, 90 s in DRAW; its guide
   now stops forty sizes past the notch, as 3739's did across a seam
   ([below](#4292-the-chamfers-join-guide-stopped-past-the-notch)).
+- **4923** (mitcad#4923) builds the top's outline alone chamfered with the
+  notch's top edge 1.76e-5 from the seam (S7922): the join's try that
+  walks the whole far piece again had a guide of 49 samples of 2100 mm of
+  spine, which strayed 0.2 mm into the top beside the closing point, and
+  its walk threw at a section tangent to the side; that guide is now
+  sampled as densely as the far piece's forty sizes
+  ([below](#4923-the-chamfers-join-guide-dense-along-a-whole-piece)).
 
 ## The case
 
@@ -723,7 +730,8 @@ no port test. Neither mitcad#4043 nor mitcad#4044 covers it (4044's
 carried end corner is for roundings), so it is mitcad#4923's, and its
 cli test is a known failure until then. The proof
 `python3 -I tools/occt-port-proof.py 3739` is still the orchestrator's
-run.
+run. (Built since port patch 4923, its test now expects the body:
+[below](#4923-the-chamfers-join-guide-dense-along-a-whole-piece).)
 
 ## Tests
 
@@ -761,12 +769,17 @@ run.
   _chamfered_1e4, _chamfered_2e5 and _hollow_rim_rounded
   (tools/cli/ctests/notched-plate-closing-point-stress-items.cmake,
   mitcad#4077): the five stress items S0535, S5996, S7772, S7922 and S8631
-  with MitCad's own commands, one test each. S0535, S5996 and S7772: one
-  body each, the same volume as the plate's dressup (its whole top loop)
-  less the notch at the 1e-4 place (relative 1e-7 for the roundings, 6e-8
-  for the chamfer, as cli.notched_plate_top_loop_dressups). S8631: one
-  body. S7922: a known failure (mitcad#4923), the chamfer's refusal
-  expected, so the test fails once it builds.
+  with MitCad's own commands, one test each. S0535, S5996, S7772 and S7922
+  (since port patch 4923, mitcad#4923): one body each, the same volume as
+  the plate's dressup (its whole top loop) less the notch at the 1e-4 place
+  (relative 1e-7 for the roundings, 6e-8 for the chamfers, as
+  cli.notched_plate_top_loop_dressups). S8631: one body.
+- geometry.port.4923
+  (geometry/tests/port/p4923-notched-plate-outline-chamfered-at-the-closing-point.cpp,
+  OCCT alone): the top's outline alone chamfered 0.4 across, 0.2 down with
+  the notch at the cli tests' places of S7922 and S7772: one valid solid
+  each, and in boxes about the notch above its floor the plate's chamfer
+  less the notch (at the 1e-4 place) to 1e-5.
 
 ## 4044: the carried end's corner on the notch's wall
 
@@ -984,3 +997,78 @@ Test: geometry.port.3172's chamfer step (the notched plate's chamfer must
 take under 10 s times the time scale; 168 s in bundle-dev-762's check
 before). Of the lab's shared set and OCCT's groups: see
 opencascade-patch-tests.md, section 4292.
+
+## 4923: the chamfer's join guide dense along a whole piece
+
+### 4923-chfi3d-chamfer-join-guide-dense-along-a-whole-piece
+
+mitcad#4923 (follow-up of mitcad#4077): the stress corpus' item S7922, the
+top's outline alone (not the notch's edge) chamfered 0.4 across the top,
+0.2 down the side, the notch's top edge a sliver along the rim from the
+closing point, was refused by MitCad ("cannot meet the face beyond it",
+the kernel's BlendFunc_Corde::TangentOnS). Traced in the OCCT lab on dev's
+chain (patch 4702 the last), lab case
+`4923-outline-chamfered-at-the-closing-point`, the walk traced with
+`MITCAD_TRACE_FILLET_WALK` and a temporary backtrace at the throw (not
+kept).
+
+1. **The place.** The lab cases of 3739 put the notch 0.24002 along the
+   outline from the closing point (straight); MitCad's cli test of S7922
+   has its centre at (499.97444631, 0.23865345), where the notch's top
+   edge is 1.76e-5 along the rim from the seam. At 0.24002 the outline
+   alone builds; at the cli test's centre it throws, with the long outline
+   edge, the sliver or both given, with tangent edges or not. With the
+   notch at S7772's centre (9.8e-5) it builds.
+2. **The first point that deviates from the run at 9.8e-5.** Both runs
+   walk the outline (0 to 2104.070, 140 points), carry the end over the
+   seam to the notch wall's edge (patch 3739; the end piece from w
+   2100.492) and then join the two ends over the notch (port patch 2970,
+   for chamfers 3426). `JoinOverNarrowFace` tries a start four and twelve
+   widths before the end, then the whole end piece, first from the
+   outline's far end (A at w 0, its piece the walked one, 0 to 2100.49).
+   The four and twelve widths fail alike in both runs (no path past the
+   notch). The whole-piece try restarts the walk at w 2100.49 and runs
+   back round the loop on a guide of A's spine from there to w 0, the
+   notch line and B's spine: 48 intervals of A's spine, 43.8 mm apart.
+   Beside the closing point the outline turns tightly, and the guide
+   interpolated through those samples lies 0.2 mm inside the rim on the
+   top: 0.37 mm into the walk (w 2100.12) the contact on the side climbed
+   to the rim itself (z = 1), the section's point on the side 0.2 from the
+   guide, where the sphere of that distance about the guide's point
+   touches the side. There the side's half of the chamfer's section
+   (BlendFunc_Corde) has a singular system and no tangent. At 9.8e-5 that
+   walk stopped there without a solution and the try failed ("no
+   orientation"); at 1.76e-5 its solution was accepted and
+   `BRepBlend_Walking::TestArret` asked for the tangent, which threw
+   Standard_DomainError. The join rethrows that class (a broken invariant,
+   mitcad#1986), so the whole chamfer failed before the join from the near
+   end (A at w 2104.07, its start four widths back) was tried, the one
+   that builds at 9.8e-5.
+3. **The fix.** A's part of a chamfer's join guide is sampled at least as
+   densely as B's part (48 intervals per forty sizes, at most 20000; on
+   the plate some 6300 with the size 0.4): the guide follows the spine, the whole-piece
+   try walks 68 points back round the loop on correct sections and fails
+   past the notch (no orientation) as at 9.8e-5, and the join from the
+   near end builds as there. The guide's parameter, its points' summed
+   chord, now also matches the spine's length along the whole piece.
+   Neither the section function nor the join's exception handling was
+   changed: the stray guide was the error.
+4. **Results** (the outline alone chamfered 0.4 x 0.2; volumes in boxes 6,
+   2 and 1 across about the notch at S7772's place from z = 0.55, above
+   the notch's floor):
+
+   | Notch | Before | After |
+   |---|---|---|
+   | S7922's centre (1.76e-5) | throws (BlendFunc_Corde::TangentOnS) | one valid solid, bopcheck only the notched plate's V/E; 7.568013, 0.782528, 0.156373 mm3, the plate's chamfer less the notch at S7772's place 7.568014, 0.782528, 0.156373 |
+   | S7772's centre (9.8e-5) | one valid solid | the same; box 6 7.568013 against 7.568014 (the 2 and 1 mm boxes fail on the notched plate itself) |
+   | 0.24002 and 0.2401 along the outline | one valid solid | the same |
+
+   The plate's chamfer less the notch at the 1.76e-5 place gives 7.595147
+   in the 6 mm box, 0.027 more: that boolean's own error with the notch's
+   floor vertex beside the seam (section 3739, item 3), not a difference of
+   the chamfer.
+
+Test: geometry.port.4923 (Tests above). MitCad's cli test of S7922 now
+expects one body with the volume of the plate chamfered first and notched
+after. Of the lab's shared set and OCCT's groups: see
+opencascade-patch-tests.md, section 4923.

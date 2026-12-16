@@ -86,7 +86,7 @@ $imported = Join-Path $work 'imported.mitcad'
 $components = Join-Path $work 'components.mitcad'
 foreach ($run in @(@($boxesJson, (Join-Path $work 'boxes.mitcad')), @($importedJson, $imported),
                    @($componentsJson, $components))) {
-  $output = & $Cli run $run[0] --save $run[1] 2>&1
+  $output = Ui-Run $Cli run $run[0] --save $run[1]
   if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli $(Split-Path -Leaf $run[0]): $($output -join ' / ')" }
 }
 

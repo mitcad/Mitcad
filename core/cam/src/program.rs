@@ -49,6 +49,11 @@ pub struct ProgramOp {
     /// setup without patterns keeps its fingerprint.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copy: Option<crate::pattern::ProgramCopy>,
+    /// The user's notes on the operation (B4), written as comment lines
+    /// after its name; written into the program's JSON only when some,
+    /// so that a program without notes keeps its fingerprint.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub notes: String,
 }
 
 fn g54() -> u8 {
@@ -73,6 +78,13 @@ pub struct Program {
     /// program without them keeps its fingerprint.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub manual: Vec<crate::turning::ManualBlock>,
+    /// The safety checks the program failed when the user writes it
+    /// anyway (the post gate): each a line in words, written after the
+    /// notice that CAM is highly experimental ([`crate::post::checks_notice`]).
+    /// Kept only when there are some, so that a program without them keeps
+    /// its fingerprint.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub failed_checks: Vec<String>,
 }
 
 impl Program {
@@ -83,6 +95,7 @@ impl Program {
             safe_z,
             operations: Vec::new(),
             manual: Vec::new(),
+            failed_checks: Vec::new(),
         }
     }
 

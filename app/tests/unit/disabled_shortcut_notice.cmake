@@ -6,4 +6,4 @@
 target_sources(test_app PRIVATE tests/disabled_shortcut_notice.cpp framework/DisabledShortcutNotice.cpp
                framework/DisabledShortcutNotice.hpp framework/PreviewHold.cpp framework/PreviewHold.hpp
                framework/CommandRegistry.cpp framework/Command.cpp framework/CommandSearchRank.cpp
-               framework/CommandLayout.cpp)
+               framework/CommandLayout.cpp framework/KeyPosition.cpp framework/KeyPosition.hpp)

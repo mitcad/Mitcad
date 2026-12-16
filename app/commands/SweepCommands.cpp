@@ -290,7 +290,9 @@ CommandDef sweepCommand(const CommandContext& context) {
                   {{QStringLiteral("single"), QStringLiteral("Single Path")},
                    {QStringLiteral("rail"), QStringLiteral("Path + Guide Rail")},
                    {QStringLiteral("surface"), QStringLiteral("Path + Guide Surface")}},
-                  QStringLiteral("single")),
+                  QStringLiteral("single"))
+          .withTooltip(QObject::tr("Along the path alone, or also turned by a guide rail or by the faces the path "
+                                   "lies on")),
       // Sketch curves alone too, of one sketch or several, that close: a
       // profile of curves (mitcad#3447, `profile_curves`); a curve clicked
       // leaves out the profiles held and a profile the curves
@@ -341,10 +343,14 @@ CommandDef sweepCommand(const CommandContext& context) {
                   {{QStringLiteral("perpendicular"), QStringLiteral("Perpendicular")},
                    {QStringLiteral("parallel"), QStringLiteral("Parallel")}},
                   QStringLiteral("perpendicular"))
+          .withTooltip(QObject::tr("Perpendicular: the profile keeps its angle to the path. Parallel: it keeps "
+                                   "its direction"))
           .withVisible(single),
       valueInput(QStringLiteral("taper"), QObject::tr("Taper Angle"), ValueKind::Angle, QStringLiteral("0 deg"))
+          .withTooltip(QObject::tr("Positive widens the profile as it goes along the path; negative narrows it"))
           .withVisible(single),
       valueInput(QStringLiteral("twist"), QObject::tr("Twist Angle"), ValueKind::Angle, QStringLiteral("0 deg"))
+          .withTooltip(QObject::tr("How far the profile turns about the path over the swept length"))
           .withVisible(single),
       // mitcad#464.
       valueInput(QStringLiteral("end_scale"), QObject::tr("End Scale"), ValueKind::Unitless, QStringLiteral("1"))
@@ -356,6 +362,8 @@ CommandDef sweepCommand(const CommandContext& context) {
                    {QStringLiteral("stretch"), QStringLiteral("Stretch")},
                    {QStringLiteral("none"), QStringLiteral("None")}},
                   QStringLiteral("scale"))
+          .withTooltip(QObject::tr("How the rail sizes the profile: Scale evenly, Stretch only toward the rail, "
+                                   "or None"))
           .withVisible(rail),
       // mitcad#469: new sweeps take the plane rule; a loaded definition
       // without `rail_point` keeps the fraction rule.
@@ -868,7 +876,8 @@ CommandDef loftCommand(const CommandContext& context) {
                   {{QStringLiteral("none"), QStringLiteral("None")},
                    {QStringLiteral("rails"), QStringLiteral("Rails")},
                    {QStringLiteral("centerline"), QStringLiteral("Centerline")}},
-                  QStringLiteral("none")),
+                  QStringLiteral("none"))
+          .withTooltip(QObject::tr("None, Rails the sections follow, or a Centerline the loft runs along")),
       // A 3D sketch's curves too, or its route whole from the Browser
       // (mitcad#1550).
       listInput(kRails, QObject::tr("Rails"),
@@ -1133,18 +1142,24 @@ CommandDef ribOrWeb(const CommandContext& context, bool web) {
           .withRefusedHint([&context](const SelectionItem& item, const CommandState&) {
             return planeCurveRefusal(item, context);
           }),
-      checkInput(QStringLiteral("chain"), QObject::tr("Chain Selection"), false),
+      checkInput(QStringLiteral("chain"), QObject::tr("Chain Selection"), false)
+          .withTooltip(QObject::tr("Also take the curves joined to the selected ones")),
       choiceInput(QStringLiteral("location"), QObject::tr("Thickness Side"),
                   {{QStringLiteral("symmetric"), QStringLiteral("Symmetric")},
                    {QStringLiteral("side1"), QStringLiteral("Side 1")},
                    {QStringLiteral("side2"), QStringLiteral("Side 2")}},
-                  QStringLiteral("symmetric")),
-      valueInput(QStringLiteral("thickness"), QObject::tr("Thickness"), ValueKind::Length, QStringLiteral("2 mm")).withStepMinimum(0.0, true),
+                  QStringLiteral("symmetric"))
+          .withTooltip(QObject::tr("Symmetric: the wall centered on the curves; Side 1 or Side 2: all of it on "
+                                   "that side")),
+      valueInput(QStringLiteral("thickness"), QObject::tr("Thickness"), ValueKind::Length, QStringLiteral("2 mm")).withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("How thick the wall is, across its curves")),
       choiceInput(QStringLiteral("depth_type"), QObject::tr("Depth Type"),
                   {{QStringLiteral("to_next"), QStringLiteral("To Next")},
                    {QStringLiteral("depth"), QStringLiteral("Depth")}},
-                  QStringLiteral("to_next")),
+                  QStringLiteral("to_next"))
+          .withTooltip(QObject::tr("To Next: the wall grows up to the faces it reaches. Depth: as far as Depth")),
       valueInput(QStringLiteral("depth"), QObject::tr("Depth"), ValueKind::Length, QStringLiteral("10 mm")).withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("How far the wall grows from its curves"))
           .withVisible(choiceIs(QStringLiteral("depth_type"), QStringLiteral("depth"))),
       flipInput(QStringLiteral("flip"), QObject::tr("Flip")),
       selectionInput(QStringLiteral("objects"), QObject::tr("Objects"), SelectKind::Body, 0, 0)
@@ -1362,15 +1377,21 @@ CommandDef coilCommand(const CommandContext& context) {
                    {QStringLiteral("revolutions_and_pitch"), QStringLiteral("Revolution and Pitch")},
                    {QStringLiteral("height_and_pitch"), QStringLiteral("Height and Pitch")},
                    {QStringLiteral("spiral"), QStringLiteral("Spiral")}},
-                  QStringLiteral("revolutions_and_height")),
-      valueInput(QStringLiteral("diameter"), QObject::tr("Diameter"), ValueKind::Length, QStringLiteral("40 mm")).withStepMinimum(0.0, true),
+                  QStringLiteral("revolutions_and_height"))
+          .withTooltip(QObject::tr("Which two of revolutions, height and pitch size the coil; Spiral: a flat "
+                                   "spiral")),
+      valueInput(QStringLiteral("diameter"), QObject::tr("Diameter"), ValueKind::Length, QStringLiteral("40 mm")).withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The coil's diameter; Section Position puts the section inside, on or outside it")),
       choiceInput(QStringLiteral("rotation"), QObject::tr("Rotation"),
                   {{QStringLiteral("ccw"), QStringLiteral("Counterclockwise")},
                    {QStringLiteral("cw"), QStringLiteral("Clockwise")}},
-                  QStringLiteral("ccw")),
+                  QStringLiteral("ccw"))
+          .withTooltip(QObject::tr("Which way the coil winds about its axis")),
       valueInput(QStringLiteral("revolutions"), QObject::tr("Revolutions"), ValueKind::Unitless, QStringLiteral("3")).withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The turns; need not be whole"))
           .withVisible(typeHas("revolutions")),
       valueInput(QStringLiteral("height"), QObject::tr("Height"), ValueKind::Length, QStringLiteral("30 mm")).withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("How high the coil rises along its axis, at the section's center"))
           .withVisible(typeHas("height"))
           .withManipulator([place](const CommandState& state, const CommandContext& model) -> std::optional<Manipulator> {
             const auto frame = placeFrame(state, model, place);
@@ -1386,6 +1407,7 @@ CommandDef coilCommand(const CommandContext& context) {
             return m;
           }),
       valueInput(QStringLiteral("pitch"), QObject::tr("Pitch"), ValueKind::Length, QStringLiteral("10 mm")).withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("How far the coil rises per turn; a spiral: how much its radius grows per turn"))
           .withVisible(typeHas("pitch")),
       valueInput(QStringLiteral("angle"), QObject::tr("Angle"), ValueKind::Angle, QStringLiteral("0 deg"))
           .withTooltip(QObject::tr("A cone: positive widens the coil as it rises"))
@@ -1421,13 +1443,18 @@ CommandDef coilCommand(const CommandContext& context) {
                    {QStringLiteral("square"), QStringLiteral("Square")},
                    {QStringLiteral("triangular_external"), QStringLiteral("Triangular (External)")},
                    {QStringLiteral("triangular_internal"), QStringLiteral("Triangular (Internal)")}},
-                  QStringLiteral("circular")),
+                  QStringLiteral("circular"))
+          .withTooltip(QObject::tr("The coil's cross section: a circle, a square, or a triangle with a corner "
+                                   "pointing out or in")),
       choiceInput(QStringLiteral("position"), QObject::tr("Section Position"),
                   {{QStringLiteral("inside"), QStringLiteral("Inside")},
                    {QStringLiteral("on_center"), QStringLiteral("On Center")},
                    {QStringLiteral("outside"), QStringLiteral("Outside")}},
-                  QStringLiteral("on_center")),
-      valueInput(QStringLiteral("size"), QObject::tr("Section Size"), ValueKind::Length, QStringLiteral("4 mm")).withStepMinimum(0.0, true),
+                  QStringLiteral("on_center"))
+          .withTooltip(QObject::tr("Where the section lies against Diameter: inside it, centered on it or "
+                                   "outside it")),
+      valueInput(QStringLiteral("size"), QObject::tr("Section Size"), ValueKind::Length, QStringLiteral("4 mm")).withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The circle's diameter, the square's side or the triangle's height")),
   };
   def.inputs += operationInputs();
   def.init = [place](CommandState& state, const CommandContext& model) { initPlace(state, model, place); };
@@ -1539,6 +1566,7 @@ CommandDef pipeCommand(const CommandContext& context) {
   def.inputs = pathInputs(QStringLiteral("path"), QObject::tr("Path"), context);
   def.inputs += {
       checkInput(QStringLiteral("chain"), QObject::tr("Chain Selection"), true)
+          .withTooltip(QObject::tr("Also take the curves joined to the selected ones"))
           .withOnChange([](CommandState& state, const CommandContext& model) {
             relistRoutes(state, model, {QStringLiteral("path")});
           }),
@@ -1558,10 +1586,14 @@ CommandDef pipeCommand(const CommandContext& context) {
                   {{QStringLiteral("circular"), QStringLiteral("Circular")},
                    {QStringLiteral("square"), QStringLiteral("Square")},
                    {QStringLiteral("triangular"), QStringLiteral("Triangular")}},
-                  QStringLiteral("circular")),
-      valueInput(QStringLiteral("size"), QObject::tr("Section Size"), ValueKind::Length, QStringLiteral("8 mm")).withStepMinimum(0.0, true),
-      checkInput(QStringLiteral("hollow"), QObject::tr("Hollow"), false),
+                  QStringLiteral("circular"))
+          .withTooltip(QObject::tr("The pipe's cross section, square to the path at its start")),
+      valueInput(QStringLiteral("size"), QObject::tr("Section Size"), ValueKind::Length, QStringLiteral("8 mm")).withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The circle's diameter, the square's side or the triangle's height")),
+      checkInput(QStringLiteral("hollow"), QObject::tr("Hollow"), false)
+          .withTooltip(QObject::tr("A tube with a wall of Section Thickness; off: a solid bar")),
       valueInput(QStringLiteral("thickness"), QObject::tr("Section Thickness"), ValueKind::Length, QStringLiteral("1 mm")).withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("How thick the hollow pipe's wall is, inward from the outside"))
           .withVisible([](const CommandState& s) { return s.checked(QStringLiteral("hollow")); }),
       // mitcad#1448: the joints at the path's sharp corners; a bend or a
       // bevel at one corner is a fillet or a chamfer in the path's sketch.
@@ -1765,7 +1797,8 @@ QVector<InputDef> helixSizeInputs(const HelixSizeTexts& texts) {
                   {{kRevolutionsAndHeight, QStringLiteral("Revolution and Height")},
                    {kRevolutionsAndPitch, QStringLiteral("Revolution and Pitch")},
                    {kHeightAndPitch, QStringLiteral("Height and Pitch")}},
-                  kRevolutionsAndPitch),
+                  kRevolutionsAndPitch)
+          .withTooltip(QObject::tr("Which two of revolutions, height and pitch you give; the third follows")),
       valueInput(QStringLiteral("revolutions"), QObject::tr("Revolutions"), ValueKind::Unitless, texts.revolutions)
           .withStepMinimum(0.0, true)
           .withTooltip(QObject::tr("The turns; need not be whole"))
@@ -1914,7 +1947,8 @@ CommandDef helixCommand(const CommandContext& context) {
                   QStringLiteral("twist")};
   def.featureType = QStringLiteral("helix");
   def.inputs = {
-      selectionInput(QStringLiteral("profiles"), QObject::tr("Profiles"), SelectKind::Profile, 1, 0),
+      selectionInput(QStringLiteral("profiles"), QObject::tr("Profiles"), SelectKind::Profile, 1, 0)
+          .withTooltip(QObject::tr("The sketch profiles that turn about the axis as they rise along it")),
       selectionInput(QStringLiteral("axis"), QObject::tr("Axis"),
                      SelectKind::SketchCurve | SelectKind::Axis | SelectKind::Edge | SelectKind::Face, 1, 1)
           .withTooltip(QObject::tr("A sketch line, an origin or construction axis, a straight "
@@ -2138,6 +2172,138 @@ CommandDef intersectionCurveCommand(const CommandContext& context) {
 }
 
 // ---------------------------------------------------------------------------
+// Projected Curve (mitcad#4962, GitHub mitcad/Mitcad#1669): a sketch's
+// curves projected onto faces or bodies along the sketch's normal or a
+// picked direction, one way or both: the model's intersection_curve with
+// one input sketch curves and the other faces or bodies. A curve feature
+// as Intersection Curve's, a path for the features after it.
+
+namespace {
+
+// Whether an intersection_curve definition is a Projected Curve: one input
+// sketch curves, the other faces or bodies.
+bool isProjectedCurve(const QJsonObject& feature) {
+  if (feature.value(QStringLiteral("type")).toString() != QStringLiteral("intersection_curve")) {
+    return false;
+  }
+  const bool firstShapes = feature.value(QStringLiteral("first")).toObject().contains(QStringLiteral("geometry"));
+  const bool secondShapes = feature.value(QStringLiteral("second")).toObject().contains(QStringLiteral("geometry"));
+  return firstShapes != secondShapes;
+}
+
+} // namespace
+
+CommandDef projectedCurveCommand(const CommandContext& context) {
+  CommandDef def;
+  def.id = QStringLiteral("solid.projected_curve");
+  def.name = QObject::tr("Projected Curve");
+  def.icon = QStringLiteral("projected-curve");
+  def.tooltip = QObject::tr("A 3D curve where a sketch's curves fall onto faces, projected along a direction");
+  def.keywords = {QStringLiteral("3d curve"), QStringLiteral("curve"), QStringLiteral("path"),
+                  QStringLiteral("project"), QStringLiteral("projection")};
+  def.featureType = QStringLiteral("intersection_curve");
+  def.inputs = {
+      // Curves of a planar or a 3D sketch, as Intersection Curve takes them.
+      selectionInput(QStringLiteral("curves"), QObject::tr("Curves"), SelectKind::SketchCurve, 1, 0)
+          .withTooltip(QObject::tr("Curves of one sketch or 3D sketch, joined end to end"))
+          .withAccepts([&context](const SelectionItem& item) { return pathTakes(item, context); })
+          .withRefusedHint(
+              [&context](const SelectionItem& item, const CommandState&) { return pathRefusal(item, context); }),
+      checkInput(QStringLiteral("chain"), QObject::tr("Chain Selection"), true)
+          .withTooltip(QObject::tr("Also take the curves joined to the selected ones")),
+      selectionInput(QStringLiteral("faces"), QObject::tr("Faces"), SelectKind::Face | SelectKind::Body, 1, 0)
+          .withTooltip(QObject::tr("The faces or bodies the curves are projected onto")),
+      selectionInput(QStringLiteral("direction"), QObject::tr("Direction"),
+                     SelectKind::Axis | SelectKind::Edge | SelectKind::SketchCurve | SelectKind::Face |
+                         SelectKind::Plane,
+                     0, 1)
+          .withTooltip(QObject::tr("An axis, a straight edge, a sketch line or a plane's normal; none: the "
+                                   "sketch's normal"))
+          .withAccepts([](const SelectionItem& item) { return isAxial(item) || isPlanar(item); }),
+      checkInput(QStringLiteral("both_sides"), QObject::tr("Both Sides"), false)
+          .withTooltip(QObject::tr("Project both ways along the direction")),
+      flipInput(QStringLiteral("flip"), QObject::tr("Flip"))
+          .withTooltip(QObject::tr("Project against the direction"))
+          .withVisible([](const CommandState& state) { return !state.checked(QStringLiteral("both_sides")); }),
+  };
+  def.enabled = [&context] { return hasSketches(context, true) && hasBodies(context); };
+  // Its own definitions open here, not in Intersection Curve's panel.
+  def.editsMade = isProjectedCurve;
+
+  def.build = [](const CommandState& state, const CommandContext&) {
+    Built result;
+    const Selection& curves = state.items(QStringLiteral("curves"));
+    if (curves.isEmpty()) {
+      return Built::failure(QObject::tr("Select the sketch curves to project."), QStringLiteral("curves"));
+    }
+    const QJsonValue path = pathOf(curves, state.checked(QStringLiteral("chain")), result, QStringLiteral("curves"));
+    if (!result.error.isEmpty()) {
+      return result;
+    }
+    const Selection& faces = state.items(QStringLiteral("faces"));
+    if (faces.isEmpty()) {
+      return Built::failure(QObject::tr("Select the faces or bodies to project onto."), QStringLiteral("faces"));
+    }
+    QJsonArray geometry;
+    for (const SelectionItem& item : faces) {
+      geometry.append(item.reference());
+    }
+    result.def = {{QStringLiteral("type"), QStringLiteral("intersection_curve")},
+                  {QStringLiteral("first"), path},
+                  {QStringLiteral("second"), QJsonObject{{QStringLiteral("geometry"), geometry}}}};
+    const Selection& direction = state.items(QStringLiteral("direction"));
+    if (!direction.isEmpty()) {
+      result.def.insert(QStringLiteral("direction"), direction.first().reference());
+    }
+    // Both ways is the model's default; one way is written out.
+    if (!state.checked(QStringLiteral("both_sides"))) {
+      result.def.insert(QStringLiteral("both_sides"), false);
+      if (state.checked(QStringLiteral("flip"))) {
+        result.def.insert(QStringLiteral("flip"), true);
+      }
+    }
+    return result;
+  };
+
+  def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
+    const bool curvesFirst = !feature.value(QStringLiteral("first")).toObject().contains(QStringLiteral("geometry"));
+    const QJsonValue curves = feature.value(curvesFirst ? QStringLiteral("first") : QStringLiteral("second"));
+    const QJsonValue onto = feature.value(curvesFirst ? QStringLiteral("second") : QStringLiteral("first"));
+    loadPath(curves, state, QStringLiteral("curves"), context);
+    Selection faces;
+    for (const QJsonValue& ref : onto.toObject().value(QStringLiteral("geometry")).toArray()) {
+      const SelectionItem item = itemOf(ref, context);
+      if (item.isValid()) {
+        faces.append(item);
+      }
+    }
+    state.setItems(QStringLiteral("faces"), faces);
+    const SelectionItem direction = itemOf(feature.value(QStringLiteral("direction")), context);
+    if (direction.isValid()) {
+      state.setItems(QStringLiteral("direction"), {direction});
+    }
+    state.setChecked(QStringLiteral("both_sides"), feature.value(QStringLiteral("both_sides")).toBool(true));
+    state.setChecked(QStringLiteral("flip"), feature.value(QStringLiteral("flip")).toBool());
+  };
+
+  def.describe = [](const CommandState& state, const CommandContext&) {
+    QString text = QStringLiteral("Added projected curve of %1 curve(s) onto %2 face(s) or bod(ies)")
+                       .arg(state.items(QStringLiteral("curves")).size())
+                       .arg(state.items(QStringLiteral("faces")).size());
+    if (!state.items(QStringLiteral("direction")).isEmpty()) {
+      text += QStringLiteral(", along the picked direction");
+    }
+    if (state.checked(QStringLiteral("both_sides"))) {
+      text += QStringLiteral(", both ways");
+    } else if (state.checked(QStringLiteral("flip"))) {
+      text += QStringLiteral(", flipped");
+    }
+    return text;
+  };
+  return def;
+}
+
+// ---------------------------------------------------------------------------
 // Helix Curve (mitcad#1777): a helical 3D curve about an axis, a path for
 // the features after it as an Intersection Curve's curve is. On a
 // cylindrical or conical face it starts at the face's low end and, with
@@ -2193,7 +2359,8 @@ CommandDef helixCurveCommand(const CommandContext& context) {
                   {{kRevolutionsAndHeight, QStringLiteral("Revolution and Height")},
                    {kRevolutionsAndPitch, QStringLiteral("Revolution and Pitch")},
                    {kHeightAndPitch, QStringLiteral("Height and Pitch")}},
-                  kRevolutionsAndPitch),
+                  kRevolutionsAndPitch)
+          .withTooltip(QObject::tr("Which two of revolutions, height and pitch you give; the third follows")),
       valueInput(QStringLiteral("revolutions"), QObject::tr("Revolutions"), ValueKind::Unitless, QStringLiteral("4"))
           .withStepMinimum(0.0, true)
           .withTooltip(QObject::tr("The turns; need not be whole"))

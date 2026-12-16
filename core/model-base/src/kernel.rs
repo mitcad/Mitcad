@@ -3346,6 +3346,53 @@ pub trait Kernel: Send {
         // changed volume.)
         Err(KernelError::Unsupported("changed volume"))
     }
+
+    // Sketch section reads that go on past a cancel (mitcad#4163;
+    // `crate::abandon::continued`).
+
+    /// [`Kernel::section_curves`] of the whole of `shape` for a read that
+    /// gives way to the user's next edit (the sketch's section snaps): in an
+    /// interruptible scope ([`Kernel::interruptible`]), the section runs so
+    /// that the monitor's cancel fails this call as cancelled at once while
+    /// the section goes on, and a later call with the same `key` takes its
+    /// result instead of starting again, so that a body whose section takes
+    /// longer than the time between two edits still completes. The section
+    /// reads a detached copy of the shape, never the shape the caller goes
+    /// on using. Outside an interruptible scope as `section_curves`.
+    /// Kernels that cannot: `Unsupported`, and the caller uses
+    /// `section_curves`.
+    fn continued_section_curves(
+        &self,
+        _shape: &Self::Shape,
+        _plane: &DatumPlane,
+        _key: crate::abandon::ContinuedKey,
+    ) -> Result<Vec<SectionCurve>, KernelError> {
+        Err(KernelError::Unsupported(
+            "sections that go on past a cancel",
+        ))
+    }
+
+    // Wrap Body: bodies bent round an axis (mitcad#5024;
+    // `features/wrap_body.rs`).
+
+    /// The body bent round the axis of [`WrapBodySpec`]: a point at s
+    /// across the axis in the neutral plane (from the line under the axis),
+    /// t along it and h from the plane away from the axis goes to the angle
+    /// s / radius about the axis at the radius radius + h, t along the axis
+    /// as before. Planar faces parallel to the neutral plane become exact
+    /// cylinders, planar faces across the axis stay planes, lines along the
+    /// axis stay lines; other faces and edges are B-splines within 1e-7 of
+    /// the body's size (at most 1e-5 mm or a millionth of the size). The
+    /// faces keep their names. A body that reaches the axis, wider across
+    /// it than a full turn, an axis not parallel to the plane and a mesh
+    /// body are refused in words. The body is not changed.
+    fn wrap_body(
+        &self,
+        _body: &Self::Shape,
+        _spec: &WrapBodySpec,
+    ) -> Result<Self::Shape, KernelError> {
+        Err(KernelError::Unsupported("wrapping bodies round an axis"))
+    }
 }
 
 /// What holds one end of a curve on a face (mitcad#4145,
@@ -5752,4 +5799,17 @@ pub struct SliverCleaned<S> {
     pub body: S,
     pub faces: usize,
     pub details: String,
+}
+
+// Wrap Body (mitcad#5024).
+/// Input of [`Kernel::wrap_body`], in model millimetres: `origin` the foot
+/// of the axis on the neutral plane, `along` the axis' direction, `away`
+/// the neutral plane's normal pointing away from the axis (unit vectors at
+/// right angles), `radius` the axis' distance from the plane (above 0).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WrapBodySpec {
+    pub origin: Vec3,
+    pub along: Vec3,
+    pub away: Vec3,
+    pub radius: f64,
 }

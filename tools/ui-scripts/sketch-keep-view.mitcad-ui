@@ -1,0 +1,216 @@
+# SPDX-License-Identifier: MIT
+# Preferences › Sketch › Look at the sketch plane when a sketch opens
+# (mitcad#5163, GitHub mitcad/Mitcad#1687; settings sketch/lookAtOnOpen, on
+# by default), from a fresh profile, on sketch-keep-view.json (Box F1, 60 x
+# 40 x 10 at the origin, and Sketch1 (F2) on XY, shown):
+#   1. On (the default): Edit Sketch from the isometric view turns to the
+#      sketch as before ("Sketch plane seen from TOP", no "Sketch view
+#      kept"); Finish Sketch puts back the view before it.
+#   2. Preferences › Sketch: the check box on; turned off, saved.
+#   3. Off: Create Sketch on the box's top face from the isometric view
+#      keeps the camera (direction, up, target and height unchanged, no
+#      turn's lines, no glide); a line drawn at sketch points lands at
+#      them on the face (z 10 in the design); the Sketch Palette's Look At
+#      still turns to the plane; Finish Sketch puts back the view the
+#      sketch was opened from.
+#   4. Off: Edit Sketch of Sketch1 keeps the camera too; Cancel Sketch puts
+#      back the entry view.
+#   5. Off, Perspective with Orthographic Faces: Edit Sketch keeps the
+#      direction, up and target, only the projection turns orthographic
+#      (the 2D rule); Finish Sketch gives back the perspective view.
+#   6. Off, the front view (XY seen edge-on): Edit Sketch still turns
+#      ("Sketch view turned: plane seen edge-on", then seen from TOP).
+#   7. Restore Defaults of the Sketch group: the check box on again, and
+#      Edit Sketch turns as in 1.
+# Preferences is a dialog on Windows and Linux, applied with OK (Return in
+# the empty search field, mitcad#2187).
+# Run by tools/ui-sketch-keep-view-test.sh (Linux) and
+# tools/ui-windows-sketch-keep-view-test.ps1 (Windows).
+expect-ever 'View area'
+wait-idle
+command view.iso
+command view.fit
+wait-idle
+
+# 1. On (the default): Edit Sketch turns to the sketch as before.
+capture-view-orientation isoTurn
+capture-view-target isoTarget
+capture-view-height isoHeight
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F2 \(Sketch1\)'
+wait-log '^Sketch plane seen from TOP '
+wait-idle
+expect-no-log '^Sketch view kept'
+expect-view-orientation ${isoTurn} changed
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-log '^Sketch left with the view before it'
+wait-idle
+expect-view-orientation ${isoTurn} unchanged
+expect-view-pan ${isoTarget} unchanged
+expect-view-zoom ${isoHeight} unchanged
+
+# 2. Off, in Preferences › Sketch.
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget lookAtSketchOnOpen
+expect-widget-property lookAtSketchOnOpen checked true
+key space
+expect-widget-property lookAtSketchOnOpen checked false
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: look at the sketch plane when a sketch opens off$'
+expect-setting sketch/lookAtOnOpen false
+wait-idle
+
+# 3. Create Sketch on the top face keeps the view; a line lands on the face.
+capture-view-orientation createTurn
+capture-view-target createTarget
+capture-view-height createHeight
+mark
+command sketch.create
+wait-log '^Pick face F1[.]b0/F1:top at '
+wait-idle
+click-pick 'face F1[.]b0/F1:top at '
+wait-log '^Sketch started on [{]"body":"F1[.]b0","face":"F1:top"[}]'
+wait-log '^Sketch view kept: the preference is off$'
+wait-log '^Sketch view -?[0-9.]+,'
+wait-idle
+expect-no-log '^Sketch plane seen from '
+expect-no-log '^Sketch plane centred on '
+expect-no-log '^Sketch view glide started'
+expect-no-log '^Sketch view turned'
+expect-view-orientation ${createTurn} unchanged
+expect-view-pan ${createTarget} unchanged
+expect-view-zoom ${createHeight} unchanged
+mark
+command sketch.line
+sketch-click 15 10
+sketch-click 40 25
+wait-log '^Added line c[0-9]+ from [(]1[45][.0-9]*, (9|10)[.0-9]*[)] to [(](39|40)[.0-9]*, (24|25)[.0-9]*[)]'
+wait-log '^Line c[0-9]+ in the design from [(]1[45][.][0-9]+, (9|10)[.][0-9]+, 10[.]000000[)] to [(](39|40)[.][0-9]+, (24|25)[.][0-9]+, 10[.]000000[)]$'
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+wait-idle
+expect-view-orientation ${createTurn} unchanged
+# The Sketch Palette's Look At still turns (its row can scroll below a
+# short card: scrolled into sight first, as view-orthographic-faces does).
+reveal-widget palette3dSketch
+wait-idle
+mark
+click-logged '^Palette Look At at '
+wait-log '^Sketch plane seen from TOP '
+wait-idle
+expect-view-orientation ${createTurn} changed
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-log '^Sketch left with the view before it'
+wait-idle
+expect-view-orientation ${createTurn} unchanged
+expect-view-pan ${createTarget} unchanged
+expect-view-zoom ${createHeight} unchanged
+
+# 4. Edit Sketch keeps the view; Cancel Sketch puts back the entry view.
+capture-view-orientation editTurn
+capture-view-target editTarget
+capture-view-height editHeight
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F2 \(Sketch1\)'
+wait-log '^Sketch view kept: the preference is off$'
+wait-idle
+expect-no-log '^Sketch plane seen from '
+expect-view-orientation ${editTurn} unchanged
+expect-view-pan ${editTarget} unchanged
+expect-view-zoom ${editHeight} unchanged
+mark
+command sketch.cancel
+wait-log '^Sketch left with the view before it'
+wait-idle
+expect-view-orientation ${editTurn} unchanged
+expect-view-pan ${editTarget} unchanged
+expect-view-zoom ${editHeight} unchanged
+
+# 5. Perspective with Orthographic Faces: the view kept, orthographic in
+# the sketch, perspective again after it.
+command view.perspective_orthographic_faces
+wait-idle
+expect-view-projection perspective
+capture-view-orientation perspectiveTurn
+capture-view-target perspectiveTarget
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F2 \(Sketch1\)'
+wait-log '^Sketch view kept: the preference is off$'
+wait-idle
+expect-view-projection orthographic
+expect-view-orientation ${perspectiveTurn} unchanged
+expect-view-pan ${perspectiveTarget} unchanged
+mark
+command sketch.finish
+wait-log '^Sketch left with the view before it'
+wait-idle
+expect-view-projection perspective
+expect-view-orientation ${perspectiveTurn} unchanged
+expect-view-pan ${perspectiveTarget} unchanged
+command view.orthographic
+wait-idle
+expect-view-projection orthographic
+
+# 6. The front view sees XY edge-on: Edit Sketch still turns.
+command view.front
+wait-idle
+capture-view-orientation frontTurn
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F2 \(Sketch1\)'
+wait-log '^Sketch view turned: plane seen edge-on$'
+wait-log '^Sketch plane seen from TOP '
+wait-idle
+expect-no-log '^Sketch view kept'
+expect-view-orientation ${frontTurn} changed
+mark
+command sketch.finish
+wait-log '^Sketch left with the view before it'
+wait-idle
+expect-view-orientation ${frontTurn} unchanged
+
+# 7. Restore Defaults of the Sketch group: on again, and the view turns.
+command view.iso
+wait-idle
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+button '^Restore Defaults$' preferencesRestoreDefaults
+popup 'Current Group (Sketch)'
+wait-log '^Preferences restore defaults asked: Restore the defaults of the Sketch settings[?]'
+focus-dialog '^(Restore Defaults|Restore the defaults of (the Sketch|all) settings[?])$'
+button '^Restore Defaults$'
+wait-log '^Preferences: restore defaults, current group: sketch$'
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+expect-widget-property lookAtSketchOnOpen checked true
+key Escape
+focus-main
+wait-idle
+capture-view-orientation restoredTurn
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F2 \(Sketch1\)'
+wait-log '^Sketch plane seen from TOP '
+wait-idle
+expect-no-log '^Sketch view kept'
+expect-view-orientation ${restoredTurn} changed
+mark
+command sketch.finish
+wait-log '^Sketch left with the view before it'
+wait-idle
+expect-view-orientation ${restoredTurn} unchanged
+expect-never 'Recompute failed|TestDriver: FAIL|OCCT view event failed'

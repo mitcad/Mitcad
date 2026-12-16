@@ -2,20 +2,25 @@
 #include "PolicyDialog.hpp"
 #include "framework/ModelMessages.hpp"
 
+#include <algorithm>
 #include <exception>
 #include <utility>
 
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QJsonValue>
 #include <QLabel>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QStringList>
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../files/OwnDesignPresets.hpp"
+#include "../framework/AppSettings.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Theme.hpp"
 
@@ -89,6 +94,7 @@ PolicyDialog::PolicyDialog(Query query, const QString& component, QWidget* paren
   m_name = report.value(QStringLiteral("name")).toString(component);
   m_initial = report.value(QStringLiteral("policy")).toObject();
   m_initial.remove(QStringLiteral("preset"));
+  m_initial.remove(QStringLiteral("own_preset")); // mitcad#4973
   setWindowTitle(tr("Design Policy of %1").arg(m_name));
 
   auto* layout = new QVBoxLayout(this);
@@ -120,6 +126,17 @@ PolicyDialog::PolicyDialog(Query query, const QString& component, QWidget* paren
     button->setObjectName(QStringLiteral("policyPreset_%1").arg(preset));
     connect(button, &QPushButton::clicked, this, [this, preset = preset] { applyPreset(preset); });
     presets->addWidget(button);
+    // The root's presets an enforced design policy of the project does not
+    // allow (mitcad#4973).
+    for (const QJsonValue& value : report.value(QStringLiteral("presets")).toArray()) {
+      const QJsonObject entry = value.toObject();
+      if (entry.value(QStringLiteral("preset")).toString() == preset &&
+          entry.value(QStringLiteral("project_allowed")) == QJsonValue(false)) {
+        button->setEnabled(false);
+        button->setToolTip(tr("Not available: the project's design policy does not allow it"));
+        unavailable << preset;
+      }
+    }
     if (!presetChecks) {
       continue;
     }
@@ -144,7 +161,7 @@ PolicyDialog::PolicyDialog(Query query, const QString& component, QWidget* paren
   setWarningStyleSheet(m_conflicts, QStringLiteral("QLabel { color: %1; }"));
   m_conflicts->setVisible(!conflicts.isEmpty());
   layout->addWidget(m_conflicts);
-  if (presetChecks) {
+  if (presetChecks || !unavailable.isEmpty()) {
     qDebug().noquote() << QStringLiteral("Design Policy presets of %1: %2 unavailable")
                               .arg(m_name, unavailable.isEmpty() ? QStringLiteral("none")
                                                                  : unavailable.join(QStringLiteral(", ")));
@@ -156,6 +173,37 @@ PolicyDialog::PolicyDialog(Query query, const QString& component, QWidget* paren
                                 this);
   presetHelp->setWordWrap(true);
   layout->addWidget(presetHelp);
+
+  // Own presets (mitcad#4973): applied from the list, saved, renamed and
+  // deleted.
+  auto* own = new QHBoxLayout;
+  m_own = new QComboBox(this);
+  m_own->setObjectName(QStringLiteral("policyOwnPreset"));
+  m_own->setToolTip(tr("Applies one of your own presets or one the project's design policy stores"));
+  auto* ownLabel = new QLabel(tr("O&wn preset:"), this);
+  ownLabel->setBuddy(m_own);
+  own->addWidget(ownLabel);
+  own->addWidget(m_own, 1);
+  auto* ownSave = new QPushButton(tr("Sa&ve as Preset…"), this);
+  ownSave->setObjectName(QStringLiteral("policyOwnPresetSave"));
+  ownSave->setAutoDefault(false);
+  ownSave->setToolTip(tr("Keeps these settings under a name of your own, to use in other components and designs"));
+  m_ownRename = new QPushButton(tr("Rena&me…"), this);
+  m_ownRename->setObjectName(QStringLiteral("policyOwnPresetRename"));
+  m_ownRename->setAutoDefault(false);
+  m_ownRename->setToolTip(tr("Renames the chosen preset of your own"));
+  m_ownDelete = new QPushButton(tr("&Delete"), this);
+  m_ownDelete->setObjectName(QStringLiteral("policyOwnPresetDelete"));
+  m_ownDelete->setAutoDefault(false);
+  m_ownDelete->setToolTip(tr("Deletes the chosen preset of your own; designs keep their settings"));
+  own->addWidget(ownSave);
+  own->addWidget(m_ownRename);
+  own->addWidget(m_ownDelete);
+  layout->addLayout(own);
+  connect(m_own, &QComboBox::activated, this, [this] { applyOwnPreset(); });
+  connect(ownSave, &QPushButton::clicked, this, [this] { saveOwnPreset(); });
+  connect(m_ownRename, &QPushButton::clicked, this, [this] { renameOwnPreset(); });
+  connect(m_ownDelete, &QPushButton::clicked, this, [this] { deleteOwnPreset(); });
 
   struct Text {
     const char* key;
@@ -239,10 +287,165 @@ PolicyDialog::PolicyDialog(Query query, const QString& component, QWidget* paren
   m_message->hide();
   layout->addWidget(m_message);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+  m_ok = buttons->button(QDialogButtonBox::Ok);
   connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
   layout->addWidget(buttons);
   setMinimumWidth(520);
+  listOwnPresets();
+  refresh();
+}
+
+void PolicyDialog::listOwnPresets(const QString& current) {
+  // The own presets the model knows: the project's stored ones and the
+  // user's (the `policy` query's `presets` with `own`).
+  QJsonObject report;
+  try {
+    report = m_query({{QStringLiteral("query"), QStringLiteral("policy")}, {QStringLiteral("component"), m_component}});
+  } catch (const std::exception& e) {
+    qWarning().noquote() << QStringLiteral("Design Policy own presets: %1").arg(QString::fromUtf8(e.what()));
+  }
+  m_projectPresets = QJsonArray();
+  m_own->clear();
+  m_own->addItem(tr("Choose a preset"), QString());
+  QStringList names;
+  for (const QJsonValue& value : report.value(QStringLiteral("presets")).toArray()) {
+    const QJsonObject entry = value.toObject();
+    if (!entry.value(QStringLiteral("own")).toBool()) {
+      continue;
+    }
+    const QString name = entry.value(QStringLiteral("preset")).toString();
+    m_projectPresets.append(entry);
+    m_own->addItem(name, name);
+    names << name;
+    // Not for the root under an enforced policy of the project that does
+    // not allow it.
+    if (entry.value(QStringLiteral("project_allowed")) == QJsonValue(false)) {
+      m_own->setItemData(m_own->count() - 1, tr("Not available: the project's design policy does not allow it"),
+                         Qt::ToolTipRole);
+    }
+  }
+  m_own->setCurrentIndex(std::max(0, m_own->findData(current)));
+  m_own->setEnabled(!names.isEmpty());
+  const QList<OwnDesignPreset> saved = ownDesignPresets();
+  const bool mine = !current.isEmpty() && std::any_of(saved.cbegin(), saved.cend(), [&current](const OwnDesignPreset& p) {
+                      return p.name == current;
+                    });
+  m_ownRename->setEnabled(mine);
+  m_ownDelete->setEnabled(mine);
+  qDebug().noquote() << QStringLiteral("Design Policy own presets: %1")
+                            .arg(names.isEmpty() ? QStringLiteral("none") : names.join(QStringLiteral(", ")));
+}
+
+void PolicyDialog::applyOwnPreset() {
+  const QString name = m_own->currentData().toString();
+  bool mine = false;
+  for (const OwnDesignPreset& own : ownDesignPresets()) {
+    mine = mine || own.name == name;
+  }
+  m_ownRename->setEnabled(mine);
+  m_ownDelete->setEnabled(mine);
+  for (const QJsonValue& value : std::as_const(m_projectPresets)) {
+    const QJsonObject entry = value.toObject();
+    if (name.isEmpty() || entry.value(QStringLiteral("preset")).toString() != name) {
+      continue;
+    }
+    const QJsonObject values = entry.value(QStringLiteral("policy")).toObject();
+    m_building = true;
+    for (Row& row : m_rows) {
+      row.box->setChecked(values.value(row.key).toBool(true));
+    }
+    m_building = false;
+    qDebug().noquote() << QStringLiteral("Policy dialog own preset %1").arg(name);
+    refresh();
+    return;
+  }
+}
+
+void PolicyDialog::saveOwnPreset() {
+  bool accepted = false;
+  const QString name =
+      dialogText(this, tr("Save as Preset"), tr("The preset's name:"), m_own->currentData().toString(), &accepted)
+          .trimmed();
+  if (!accepted || name.isEmpty()) {
+    return;
+  }
+  QList<OwnDesignPreset> presets = ownDesignPresets();
+  bool replaced = false;
+  for (OwnDesignPreset& own : presets) {
+    if (own.name.compare(name, Qt::CaseInsensitive) == 0) {
+      if (sheetQuestion(this, tr("Save as Preset"),
+                        tr("A preset of your own is named %1. Replace its settings with these?").arg(own.name)) !=
+          QMessageBox::Yes) {
+        return;
+      }
+      own.policy = policy();
+      replaced = true;
+    }
+  }
+  if (!replaced) {
+    presets.append({name, policy()});
+  }
+  QString error;
+  if (!storeOwnDesignPresets(presets, &error)) {
+    sheetWarning(this, tr("Save as Preset"), tr("The preset was not saved: %1").arg(error));
+    return;
+  }
+  listOwnPresets(name);
+  refresh();
+}
+
+void PolicyDialog::renameOwnPreset() {
+  const QString old = m_own->currentData().toString();
+  if (old.isEmpty()) {
+    return;
+  }
+  bool accepted = false;
+  const QString name = dialogText(this, tr("Rename Preset"), tr("The preset's new name:"), old, &accepted).trimmed();
+  if (!accepted || name.isEmpty() || name == old) {
+    return;
+  }
+  QList<OwnDesignPreset> presets = ownDesignPresets();
+  for (OwnDesignPreset& own : presets) {
+    if (own.name == old) {
+      own.name = name;
+    }
+  }
+  QString error;
+  if (!storeOwnDesignPresets(presets, &error)) {
+    sheetWarning(this, tr("Rename Preset"), tr("The preset was not renamed: %1").arg(error));
+    return;
+  }
+  // The default for new designs follows the new name.
+  GeneralSettings general = GeneralSettings::load();
+  if (general.newDesignPreset == old) {
+    general.newDesignPreset = name;
+    general.save();
+  }
+  listOwnPresets(name);
+  refresh();
+}
+
+void PolicyDialog::deleteOwnPreset() {
+  const QString name = m_own->currentData().toString();
+  if (name.isEmpty()) {
+    return;
+  }
+  if (sheetQuestion(this, tr("Delete Preset"),
+                    tr("Delete the preset %1? Components and designs that use its settings keep them.").arg(name)) !=
+      QMessageBox::Yes) {
+    return;
+  }
+  QList<OwnDesignPreset> presets = ownDesignPresets();
+  presets.erase(std::remove_if(presets.begin(), presets.end(),
+                               [&name](const OwnDesignPreset& own) { return own.name == name; }),
+                presets.end());
+  QString error;
+  if (!storeOwnDesignPresets(presets, &error)) {
+    sheetWarning(this, tr("Delete Preset"), tr("The preset was not deleted: %1").arg(error));
+    return;
+  }
+  listOwnPresets();
   refresh();
 }
 
@@ -291,7 +494,22 @@ void PolicyDialog::refresh() {
     return;
   }
   const QString preset = report.value(QStringLiteral("policy")).toObject().value(QStringLiteral("preset")).toString();
-  m_preset->setText(presetText(preset));
+  // An own preset by its name (mitcad#4973).
+  const QString ownPreset =
+      report.value(QStringLiteral("policy")).toObject().value(QStringLiteral("own_preset")).toString();
+  m_preset->setText(preset.isEmpty() && !ownPreset.isEmpty() ? ownPreset : presetText(preset));
+  // The project's enforced design policy holds the root (mitcad#4973): the
+  // settings it would refuse say why, and OK waits.
+  const QString refusal =
+      report.value(QStringLiteral("project_policy")).toObject().value(QStringLiteral("refusal")).toString();
+  if (!refusal.isEmpty()) {
+    m_message->setText(mitcad::modelMessage(refusal));
+    m_message->show();
+  }
+  if (m_ok != nullptr) {
+    m_ok->setEnabled(refusal.isEmpty());
+    m_ok->setToolTip(refusal.isEmpty() ? QString() : tr("The project's design policy does not allow these settings"));
+  }
   QStringList states;
   const QJsonArray settings = report.value(QStringLiteral("settings")).toArray();
   for (Row& row : m_rows) {
@@ -310,9 +528,10 @@ void PolicyDialog::refresh() {
     states << (allowed ? QStringLiteral("%1 allowed").arg(row.key)
                        : QStringLiteral("%1 blocked (%2)").arg(row.key).arg(count));
   }
-  const QString line = QStringLiteral("Policy dialog %1: %2; %3")
+  const QString line = QStringLiteral("Policy dialog %1: %2; %3%4")
                            .arg(m_name, preset.isEmpty() ? QStringLiteral("custom") : preset,
-                                states.join(QStringLiteral(", ")));
+                                states.join(QStringLiteral(", ")),
+                                refusal.isEmpty() ? QString() : QStringLiteral("; refused by the project's design policy"));
   if (line != m_logged) {
     m_logged = line;
     qDebug().noquote() << line;

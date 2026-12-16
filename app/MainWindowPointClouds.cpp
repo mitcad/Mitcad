@@ -103,7 +103,8 @@ void MainWindow::registerPointCloudCommands() {
                      QStringLiteral("insert point cloud")};
   insert.modelCommand = true;
   insert.inputs = {
-      textInput(QStringLiteral("file"), tr("File")),
+      textInput(QStringLiteral("file"), tr("File"))
+          .withTooltip(tr("The point cloud file's path: PLY, XYZ, PTS, CSV or TXT")),
       noteInput(
           QStringLiteral("choose"),
           [](const CommandState&) { return InputNote{QString(), {tr("Choose File…")}, {}}; },
@@ -172,11 +173,17 @@ void MainWindow::registerPointCloudCommands() {
   move.modelCommand = true;
   move.editedKind = QStringLiteral("point cloud");
   move.inputs = {
-      choiceInput(QStringLiteral("cloud"), tr("Point Cloud"), {}, QString()).withChoices(cloudChoices),
-      valueInput(QStringLiteral("angle"), tr("Turn About Z"), ValueKind::Angle, QStringLiteral("0 deg")),
-      valueInput(QStringLiteral("dx"), tr("X Distance"), ValueKind::Length, QStringLiteral("0 mm")),
-      valueInput(QStringLiteral("dy"), tr("Y Distance"), ValueKind::Length, QStringLiteral("0 mm")),
-      valueInput(QStringLiteral("dz"), tr("Z Distance"), ValueKind::Length, QStringLiteral("0 mm")),
+      choiceInput(QStringLiteral("cloud"), tr("Point Cloud"), {}, QString())
+          .withChoices(cloudChoices)
+          .withTooltip(tr("The point cloud that moves, of those inserted in the design")),
+      valueInput(QStringLiteral("angle"), tr("Turn About Z"), ValueKind::Angle, QStringLiteral("0 deg"))
+          .withTooltip(tr("Turns the cloud about the Z axis through its component's origin, before the move")),
+      valueInput(QStringLiteral("dx"), tr("X Distance"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withTooltip(tr("How far the cloud moves along X, after the turn")),
+      valueInput(QStringLiteral("dy"), tr("Y Distance"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withTooltip(tr("How far the cloud moves along Y, after the turn")),
+      valueInput(QStringLiteral("dz"), tr("Z Distance"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withTooltip(tr("How far the cloud moves along Z, after the turn")),
   };
   move.preselect = [](const Selection&, CommandState& state, const CommandContext& context) {
     keepNames(state, context);

@@ -656,12 +656,20 @@ fn a_snap_near_no_point_goes_onto_a_centre_line() {
         "{centre}"
     );
     // The top view's centre mark on the half hole: 6 below its centre,
-    // beyond the reach of its points, onto the mark's line.
+    // beyond the reach of its points, onto the mark's line: the point by
+    // its distance along that line from the centre (mitcad#5003), which a
+    // drawn line's end keeps as its reference.
     let place = point(&view(&doc, 2)["place"]);
     let (x, y) = (place[0] + 20.0, place[1] + 15.0);
     let mark = pick_at(&doc, 2, [x + 0.6, y - 6.0], "snap");
     assert_eq!(mark["center_line"], true, "{mark}");
-    assert_eq!(mark["pick"]["point"], "center", "{mark}");
+    assert_eq!(mark["pick"]["drawn"]["kind"], "center_mark", "{mark}");
+    assert_eq!(mark["pick"]["drawn"]["arm"], "down", "{mark}");
+    assert!(
+        near(mark["pick"]["along"].as_f64().unwrap_or(-1.0), 6.0),
+        "{mark}"
+    );
+    assert!(mark["pick"].get("point").is_none(), "{mark}");
     assert!(
         near(at(&mark)[0], x) && near(at(&mark)[1], y - 6.0),
         "{mark}"

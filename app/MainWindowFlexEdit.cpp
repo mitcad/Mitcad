@@ -12,13 +12,17 @@
 // for any other feature's item (mitcad#4143, app/COMMANDS.md "Double-click
 // in the view edits the feature"); editFeatureAtClick keeps the click's
 // place for the edit it opens (mitcad#4637: Fillet's and Chamfer's handles
-// on the edge nearest it).
+// on the edge nearest it). With Shift (mitcad#5089, app/COMMANDS.md
+// "Shift+double-click in the view opens the sketch") a face or a body opens
+// the sketch of the feature that made it instead (openSketchOfItem).
 #include "MainWindow.hpp"
 
 #include <cmath>
 
+#include <QAction>
 #include <QApplication>
 #include <QJsonArray>
+#include <QMenu>
 
 #include <Graphic3d_Camera.hxx>
 
@@ -26,6 +30,9 @@
 #include "commands/Commands.hpp"
 #include "flex/FlexEditController.hpp"
 #include "framework/CommandSession.hpp"
+#include "framework/Dialogs.hpp"
+#include "framework/Icons.hpp"
+#include "framework/TestSync.hpp"
 
 namespace mitcad {
 
@@ -135,6 +142,11 @@ bool MainWindow::featureDoubleClicked(const Selection& items, Qt::KeyboardModifi
   // tells the two clicks apart, for the mount route only (mitcad#4533: a
   // double-click on any item of a mounted component edits its mount).
   bool byBody = false;
+  // Shift+double-click on a face or a body (mitcad#5089): the sketch of the
+  // feature that made it, not the feature's edit. Its clicks are told apart
+  // from plain ones (another key), so a plain click and a Shift+click on
+  // one item are no double click of either.
+  bool sketchRoute = false;
   if (items.size() == 1 && modifiers == Qt::NoModifier) {
     uid = flexItemOf(items.front());
     flex = !uid.isEmpty();
@@ -145,6 +157,11 @@ bool MainWindow::featureDoubleClicked(const Selection& items, Qt::KeyboardModifi
       uid = QStringLiteral("body:%1|%2").arg(items.front().occurrence, items.front().owner);
       byBody = true;
     }
+  } else if (items.size() == 1 && modifiers == Qt::ShiftModifier &&
+             (items.front().kind == SelectKind::Face || items.front().kind == SelectKind::Body) &&
+             !items.front().creatingFeature().isEmpty()) {
+    uid = QStringLiteral("sketch:") + items.front().creatingFeature();
+    sketchRoute = true;
   }
   // The second click of a double click as the system classed the mouse
   // events, by their own times (OcctViewer::clickWasDoubleClick), not by
@@ -160,6 +177,19 @@ bool MainWindow::featureDoubleClicked(const Selection& items, Qt::KeyboardModifi
     return false;
   }
   m_editClickUid.clear();
+  if (sketchRoute) {
+    // A feature that uses no sketch (a fillet, a chamfer, a Flex item, an
+    // imported body) opens nothing: the second click selects as a
+    // Shift+click does.
+    const QString feature = items.front().creatingFeature();
+    const QStringList sketches = sketchesOfItem(items.front());
+    if (sketches.isEmpty()) {
+      qDebug().noquote() << QStringLiteral("Shift+double-click on an item of %1: no sketch to open").arg(feature);
+      return false;
+    }
+    openSketchOfItem(feature, sketches);
+    return true;
+  }
   if (flex) {
     qDebug().noquote() << QStringLiteral("Flex: double-click on %1 opens its edit session").arg(uid);
     editFeatureAtClick(uid);
@@ -188,6 +218,75 @@ bool MainWindow::featureDoubleClicked(const Selection& items, Qt::KeyboardModifi
   qDebug().noquote() << QStringLiteral("Double-click on an item of %1 opens Edit %2").arg(uid, name);
   editFeatureAtClick(uid);
   return true;
+}
+
+QStringList MainWindow::sketchesOfItem(const SelectionItem& item) const {
+  // A sketch's own items (a profile, a curve, a point, the sketch) have
+  // their own Edit Sketch (sketchOf); an edge or a vertex names no feature
+  // (mitcad#4143).
+  if (item.kind != SelectKind::Face && item.kind != SelectKind::Body) {
+    return {};
+  }
+  const QString feature = item.creatingFeature();
+  const DocumentSnapshot::Feature* made = feature.isEmpty() ? nullptr : m_snapshot.feature(feature);
+  if (made == nullptr) {
+    return {};
+  }
+  QStringList sketches;
+  for (const QString& sketch : made->sketches) {
+    if (!sketches.contains(sketch) && m_snapshot.feature(sketch) != nullptr) {
+      sketches << sketch;
+    }
+  }
+  return sketches;
+}
+
+QString MainWindow::sketchNameOf(const QString& sketch) const {
+  const DocumentSnapshot::Feature* entry = m_snapshot.feature(sketch);
+  return entry != nullptr && !entry->name.isEmpty() ? entry->name : tr("Sketch");
+}
+
+void MainWindow::openSketchOfItem(const QString& feature, const QStringList& sketches) {
+  if (sketches.isEmpty()) {
+    return;
+  }
+  // One sketch opens at once, as the context menu's Edit Sketch; editFeature
+  // keeps its rules for a linked design's sketch (mitcad#1416) and opens a
+  // planar or a 3D sketch in sketch mode (editSketch).
+  if (sketches.size() == 1) {
+    qDebug().noquote() << QStringLiteral("Shift+double-click on an item of %1 opens sketch %2").arg(feature, sketches.front());
+    editFeature(sketches.front());
+    return;
+  }
+  // Several (a sweep's profile and path, a loft's sections): their names in
+  // a menu at the pointer, as the Browser's sketch list shows them; choosing
+  // one opens it. Shown once the click is handled.
+  QStringList names;
+  for (const QString& sketch : sketches) {
+    names << QStringLiteral("%1 (%2)").arg(sketch, sketchNameOf(sketch));
+  }
+  qDebug().noquote() << QStringLiteral("Shift+double-click on an item of %1 offers sketches %2")
+                            .arg(feature, names.join(QStringLiteral(" | ")));
+  const QPoint at = m_viewer->mapToGlobal(m_viewer->clickPosition().toPoint());
+  TestSync::singleShot(0, this, [this, feature, sketches, at] {
+    QMenu menu(this);
+    for (const QString& sketch : sketches) {
+      QAction* action = menu.addAction(themeIcon(QStringLiteral("sketch")), sketchNameOf(sketch));
+      action->setData(sketch);
+    }
+    QAction* chosen = execMenu(&menu, at);
+    if (chosen == nullptr || menuReleased(&menu)) {
+      qDebug().noquote() << QStringLiteral("Shift+double-click on an item of %1: no sketch chosen").arg(feature);
+      return;
+    }
+    const QString sketch = chosen->data().toString();
+    // The design may have changed while the menu was open.
+    if (m_mode != Mode::Idle || m_snapshot.feature(sketch) == nullptr) {
+      return;
+    }
+    qDebug().noquote() << QStringLiteral("Shift+double-click on an item of %1 opens sketch %2").arg(feature, sketch);
+    editFeature(sketch);
+  });
 }
 
 // The double-click that opened an edit (mitcad#4637): where it was, in the

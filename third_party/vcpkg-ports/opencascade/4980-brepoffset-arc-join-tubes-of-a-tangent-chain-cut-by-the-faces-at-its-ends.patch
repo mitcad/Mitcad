@@ -1,0 +1,167 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset with the arc join (BRepOffset_Inter3d::ConnexIntByArc): the tubes
+along a chain of tangent edges, met at vertices without a sphere, are one
+smooth tube cut where the edge chain is split; each of them is now
+intersected with the offsets of the faces met at the chain's ends, not only
+the tube whose own edge ends there (mitcad#4980, follow-up of mitcad#4918).
+
+A boss thinner than twice the wall standing at a side (a cylinder 150
+across on the top of an extruded closed spline, its rim touching the side,
+offset 77 inside): its side's offset collapses, and the tubes round its
+foot circle, one per edge of the circle, cut the side's offset. With the
+cylinder's seam towards the side, the foot is one arc from side to side,
+and its tube was intersected with the side's offset at its ends. With the
+seam turned to the far side, the foot is split there and at the old seam's
+vertex as well: the arc between them ends at no edge of the side, its tube
+was never intersected with the side's offset, the side's offset got only
+part of its section with the tubes, its loop did not close, the loops
+dropped its whole top, and the solid was a shell of two faces (the side's
+offset and the bottom's, every edge used twice: marked closed), invalid.
+
+New: step 2 of ConnexIntByArc keeps, for each tube, the tubes along the
+tangent edges at its vertices without a sphere and the faces whose offsets
+it is intersected with there; a step 3 intersects each tube of a chain with
+the offsets of the faces kept for the other tubes of the chain (not its own
+two faces, nor a pair already done). A tube that does not reach such a face
+gets no section.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4980.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+index 2f1d97cb..d284c390 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+@@ -985,6 +985,29 @@ void BRepOffset_Inter3d::ConnexIntByArc(const NCollection_List<TopoDS_Shape>& /*
+   //---------------------------------------------------------------------
+   TopoDS_Vertex                            V[2];
+   NCollection_List<TopoDS_Shape>::Iterator it;
++  // (mitcad#4980) The tubes along tangent edges at a vertex without sphere
++  // (one smooth tube cut where an edge chain is split), and the faces each
++  // tube is intersected with at its ends: every tube of such a chain is
++  // intersected with the faces met at the chain's ends (below).
++  NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> aTubeMates;
++  NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> aFacesAtEnds;
++  const auto aAppendOnce = [](NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>& theMap,
++                              const TopoDS_Shape& theKey,
++                              const TopoDS_Shape& theS) {
++    NCollection_List<TopoDS_Shape>* pL = theMap.ChangeSeek(theKey);
++    if (pL == nullptr)
++    {
++      pL = theMap.Bound(theKey, NCollection_List<TopoDS_Shape>());
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator itL(*pL); itL.More(); itL.Next())
++    {
++      if (itL.Value().IsSame(theS))
++      {
++        return;
++      }
++    }
++    pL->Append(theS);
++  };
+   Message_ProgressScope                    aPSIntT(aPSOuter.Next(), "Intersecting tubes", 1, true);
+   for (Exp.Init(ShapeInit, TopAbs_EDGE); Exp.More(); Exp.Next(), aPSIntT.Next())
+   {
+@@ -1030,6 +1053,12 @@ void BRepOffset_Inter3d::ConnexIntByArc(const NCollection_List<TopoDS_Shape>& /*
+ 
+               isToSkip =
+                 (MTEV.Contains(E2) && (aL.IsEmpty() || (!aL.IsEmpty() && aL.First().Type() != OT)));
++              // (mitcad#4980) a tube along a tangent edge: the same smooth tube
++              if (MTEV.Contains(E2) && InitOffsetFace.HasImage(E2))
++              {
++                aAppendOnce(aTubeMates, E1, E2);
++                aAppendOnce(aTubeMates, E2, E1);
++              }
+             }
+ 
+             if (E1.IsSame(E2) || isToSkip)
+@@ -1105,6 +1134,14 @@ void BRepOffset_Inter3d::ConnexIntByArc(const NCollection_List<TopoDS_Shape>& /*
+                     Store(F1, F2, LInt1, LInt2);
+                   }
+                 }
++                for (NCollection_List<TopoDS_Shape>::Iterator itA(AncE2); itA.More(); itA.Next())
++                {
++                  if (!itA.Value().IsSame(AncE1.First()) && !itA.Value().IsSame(AncE1.Last())
++                      && InitOffsetFace.HasImage(itA.Value()))
++                  {
++                    aAppendOnce(aFacesAtEnds, E1, itA.Value());
++                  }
++                }
+               }
+             }
+           }
+@@ -1112,6 +1149,72 @@ void BRepOffset_Inter3d::ConnexIntByArc(const NCollection_List<TopoDS_Shape>& /*
+       }
+     }
+   }
++  //---------------------------------------------------------------------
++  // etape 3 (mitcad#4980): a chain of tubes along tangent edges is one
++  // smooth tube, cut where its edge chain is split (a boss's foot circle
++  // split at its side's seam and where it touches another face). Each
++  // tube of it is intersected with the offsets of the faces met at the
++  // chain's ends (above, the tubes ending there only), as one tube along
++  // the whole chain would be: the tubes of a boss's foot standing close to
++  // a side cross the side's offset, and only the tube whose edge ended at
++  // the side was cut by it. Where the seam of the boss's side lay
++  // elsewhere, the foot was split in other places, the side's offset got
++  // part of its section with the tube only, its loop did not close, and
++  // the offset's shell was invalid.
++  //---------------------------------------------------------------------
++  for (NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>::Iterator
++         aItM(aTubeMates);
++       aItM.More();
++       aItM.Next())
++  {
++    const TopoDS_Edge& E1 = TopoDS::Edge(aItM.Key());
++    if (!InitOffsetFace.HasImage(E1))
++    {
++      continue;
++    }
++    F1                                          = TopoDS::Face(InitOffsetFace.Image(E1).First());
++    const NCollection_List<TopoDS_Shape>& AncE1 = Analyse.Ancestors(E1);
++    // the chain through E1, tube by tube
++    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aChain;
++    aChain.Add(E1);
++    for (int i = 1; i <= aChain.Extent(); ++i)
++    {
++      if (const NCollection_List<TopoDS_Shape>* pMates = aTubeMates.Seek(aChain(i)))
++      {
++        for (NCollection_List<TopoDS_Shape>::Iterator itM(*pMates); itM.More(); itM.Next())
++        {
++          aChain.Add(itM.Value());
++        }
++      }
++    }
++    for (int i = 2; i <= aChain.Extent(); ++i)
++    {
++      const NCollection_List<TopoDS_Shape>* pFaces = aFacesAtEnds.Seek(aChain(i));
++      if (pFaces == nullptr)
++      {
++        continue;
++      }
++      for (NCollection_List<TopoDS_Shape>::Iterator itF(*pFaces); itF.More(); itF.Next())
++      {
++        const TopoDS_Shape& InitF2 = itF.Value();
++        bool                isOwn  = false;
++        for (NCollection_List<TopoDS_Shape>::Iterator itA(AncE1); itA.More() && !isOwn; itA.Next())
++        {
++          isOwn = itA.Value().IsSame(InitF2);
++        }
++        if (isOwn || !InitOffsetFace.HasImage(InitF2))
++        {
++          continue;
++        }
++        F2 = TopoDS::Face(InitOffsetFace.Image(InitF2).First());
++        if (!IsDone(F1, F2))
++        {
++          BRepOffset_Tool::Inter3D(F1, F2, LInt1, LInt2, mySide, NullEdge, NullFace, NullFace);
++          Store(F1, F2, LInt1, LInt2);
++        }
++      }
++    }
++  }
+ }
+ 
+ //=======================================================================

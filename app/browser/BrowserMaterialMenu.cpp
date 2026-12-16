@@ -378,6 +378,10 @@ void BrowserController::fillMaterialMenu(QMenu* submenu, QAction* more, const QS
     MaterialChoice choice;
     choice.key = item.key();
     choice.inDesign = !item.designId().isEmpty() && (!isBuiltIn(item) || usedByDesign(item));
+    // MitCad's library (the built-ins and the base library), not hidden by
+    // the user: offered by group (mitcad#4924).
+    choice.group = item.group;
+    choice.grouped = item.place == QStringLiteral("mitcad") && !item.hidden;
     choices.append(choice);
   }
   const MaterialMenuRows rows = materialMenuRows(choices, perTarget, recentMaterials());
@@ -394,8 +398,12 @@ void BrowserController::fillMaterialMenu(QMenu* submenu, QAction* more, const QS
   // Each entry's action with its material's name: the log's checked entry
   // is read from the actions as shown (mitcad#1149).
   QVector<QPair<QAction*, QString>> entryActions;
-  const auto addEntry = [this, submenu, more, &bodies, &component, &several, &entries, &entryActions, &checked,
-                         &checkedLook, &designMaterials, &appearances](const LibraryItem& item) {
+  // An entry in `into` before `before` (Material ▸ itself before More…, or
+  // a library group's submenu, mitcad#4924, at its end), its name added to
+  // `names`.
+  const auto addEntryTo = [this, submenu, &bodies, &component, &several, &entryActions, &checked, &checkedLook,
+                           &designMaterials, &appearances](const LibraryItem& item, QMenu* into, QAction* before,
+                                                           QStringList& names) {
     // Without a color of its own: a body's default look (the view's role).
     const QIcon icon =
         swatchIcon(item.displayColor.isValid() ? item.displayColor : viewColor(ColorRole::Body, false));
@@ -403,7 +411,7 @@ void BrowserController::fillMaterialMenu(QMenu* submenu, QAction* more, const QS
     const bool isChecked = item.key() == checked;
     // As the language shows a built-in material (mitcad#1689).
     const QString shown = item.shownName();
-    entries << shown;
+    names << shown;
     if (offered.size() >= 2) {
       // Its appearances (mitcad#1055): Material ▸ PLA Basic ▸ Black, the
       // targets' checked; filled and logged when it opens.
@@ -455,7 +463,7 @@ void BrowserController::fillMaterialMenu(QMenu* submenu, QAction* more, const QS
                                           .arg(item.shownName(), checkedLookName.isEmpty() ? QStringLiteral("none")
                                                                                            : checkedLookName);
               });
-      submenu->insertMenu(more, looks);
+      into->insertMenu(before, looks);
       return;
     }
     QAction* action = new QAction(icon, menuLabel(shown), submenu);
@@ -473,7 +481,10 @@ void BrowserController::fillMaterialMenu(QMenu* submenu, QAction* more, const QS
                 assignMaterialFromMenu(item, bodies, component, QString(), several);
               });
             });
-    submenu->insertAction(more, action);
+    into->insertAction(before, action);
+  };
+  const auto addEntry = [&addEntryTo, submenu, more, &entries](const LibraryItem& item) {
+    addEntryTo(item, submenu, more, entries);
   };
   for (const int index : rows.design) {
     addEntry(items[index]);
@@ -484,6 +495,28 @@ void BrowserController::fillMaterialMenu(QMenu* submenu, QAction* more, const QS
     }
     for (const int index : rows.recent) {
       addEntry(items[index]);
+    }
+  }
+  // MitCad's library materials by group (mitcad#4924): Metals ▸, General
+  // Plastics ▸, ... as the Materials window groups them, those the design
+  // has left out, so that a first material is picked without the Material
+  // tool. A material of two or more appearances keeps its submenu of them.
+  const QVector<MaterialGroupRows> groups = materialLibraryGroups(choices, rows, materialGroups());
+  if (!groups.isEmpty()) {
+    if (!entries.isEmpty()) {
+      submenu->insertSeparator(more);
+    }
+    for (const MaterialGroupRows& group : groups) {
+      const QString title = materialGroupTitle(group.group);
+      auto* groupMenu = new QMenu(menuLabel(title), submenu);
+      QStringList names;
+      for (const int index : group.items) {
+        addEntryTo(items[index], groupMenu, nullptr, names);
+      }
+      submenu->insertMenu(more, groupMenu);
+      entries << title;
+      qDebug().noquote() << QStringLiteral("Context menu Material %1: %2")
+                                .arg(title, names.join(QStringLiteral(" | ")));
     }
   }
   if (!entries.isEmpty()) {

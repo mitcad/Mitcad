@@ -30,7 +30,12 @@
 //! slots) the three ctests took at most 112 s, 81 s and 14.2 s of wall time
 //! (most of them 55-65 s, 51-60 s and 4-5 s): the first two limits stay,
 //! two and almost three times the worst of those; the third, whose worst
-//! was three times its usual, is now 25 s, 1.7 times its worst. A read back
+//! was three times its usual, is now 25 s, 1.7 times its worst. The checks'
+//! own records of the ctests' processor times after round 4 of mitcad#4693
+//! (fourteen bundle checks, each test on a cluster node or the main host):
+//! 56-69 s, 52-70 s and 3.1-7.4 s on the nodes, up to 88 s, 92 s and 9 s
+//! on the main host; the limits stay, 2.4 to 2.8 times the worst of those.
+//! A read back
 //! at its time before mitcad#4516 (384 s, 425 s and 38 s on an idle
 //! machine) fails them. Both times are printed (seen with `--nocapture`)
 //! and named in the message when the read is over the limit.

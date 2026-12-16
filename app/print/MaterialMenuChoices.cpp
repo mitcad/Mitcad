@@ -129,4 +129,92 @@ QStringList recentAppearanceRows(const QStringList& known, const QStringList& re
   return rows;
 }
 
+AppearanceMenuRows appearanceMenuRows(const QVector<AppearanceChoice>& known, const QStringList& used,
+                                      const QStringList& recent, int limit) {
+  AppearanceMenuRows rows;
+  QStringList others;
+  for (const AppearanceChoice& choice : known) {
+    if (choice.id.isEmpty() || rows.design.contains(choice.id) || others.contains(choice.id)) {
+      continue;
+    }
+    if (!choice.library || used.contains(choice.id)) {
+      rows.design << choice.id;
+    } else {
+      others << choice.id;
+    }
+  }
+  rows.recent = recentAppearanceRows(others, recent, limit);
+  return rows;
+}
+
+QStringList usedAppearances(const QJsonArray& bodies, const QJsonArray& materials) {
+  QStringList used;
+  const auto add = [&used](const QJsonValue& value) {
+    const QString id = value.toString();
+    if (!id.isEmpty() && !used.contains(id)) {
+      used << id;
+    }
+  };
+  for (const QJsonValue& value : bodies) {
+    const QJsonObject body = value.toObject();
+    add(body.value(QStringLiteral("appearance")));
+    for (const QJsonValue& face : body.value(QStringLiteral("face_appearances")).toArray()) {
+      add(face.toObject().value(QStringLiteral("appearance")));
+    }
+  }
+  for (const QJsonValue& value : materials) {
+    const QJsonObject material = value.toObject();
+    // A built-in material is the design's only while something names it.
+    const bool named = !material.value(QStringLiteral("bodies")).toArray().isEmpty() ||
+                       !material.value(QStringLiteral("components")).toArray().isEmpty();
+    if (material.value(QStringLiteral("built_in")).toBool() && !named) {
+      continue;
+    }
+    add(material.value(QStringLiteral("appearance")));
+    const QJsonObject perComponent = material.value(QStringLiteral("component_appearances")).toObject();
+    for (auto it = perComponent.begin(); it != perComponent.end(); ++it) {
+      add(it.value());
+    }
+  }
+  return used;
+}
+
+QString targetAppearance(const QJsonObject& body, const QString& face, const QString& materialLook) {
+  if (!face.isEmpty()) {
+    for (const QJsonValue& value : body.value(QStringLiteral("face_appearances")).toArray()) {
+      const QJsonObject own = value.toObject();
+      const bool same = own.value(QStringLiteral("face")).toString() == face ||
+                        own.value(QStringLiteral("faces")).toArray().contains(QJsonValue(face));
+      if (same && !own.value(QStringLiteral("appearance")).toString().isEmpty()) {
+        return own.value(QStringLiteral("appearance")).toString();
+      }
+    }
+  }
+  const QString own = body.value(QStringLiteral("appearance")).toString();
+  return own.isEmpty() ? materialLook : own;
+}
+
+QVector<MaterialGroupRows> materialLibraryGroups(const QVector<MaterialChoice>& items, const MaterialMenuRows& rows,
+                                                 const QStringList& groups) {
+  QVector<MaterialGroupRows> result;
+  const QString other = QStringLiteral("other");
+  for (const QString& group : groups) {
+    MaterialGroupRows row;
+    row.group = group;
+    for (int i = 0; i < items.size(); ++i) {
+      if (!items[i].grouped || rows.design.contains(i)) {
+        continue;
+      }
+      const QString own = groups.contains(items[i].group) ? items[i].group : other;
+      if (own == group) {
+        row.items.append(i);
+      }
+    }
+    if (!row.items.isEmpty()) {
+      result.append(row);
+    }
+  }
+  return result;
+}
+
 } // namespace mitcad

@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Projected Curve (mitcad#4962, GitHub mitcad/Mitcad#1669) for tools/ui-scripts/projected-curve.mitcad-ui: Cylinder1 (F1, F1.b0) 20 mm across, 60 long on YZ about the X axis (x 0 to 60); Box1 (F2) cuts its lower half away, so that its side F1:side0 is the upper half only (z 0 to 10); Plane1 (F3) 20 above XY; Sketch1 (F4) on it: a cubic through (10, 2), (30, 7) and (50, 2), c1, above the half cylinder."},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"type": "origin", "plane": "yz"},
+    "center": [0, 0], "diameter": 20, "height": 60, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"origin": [-70, -20, -20], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "corner": [0, 0], "length": 140, "width": 40, "height": 20, "operation": "cut", "participants": ["F1.b0"]}},
+  {"expect": {"body": "F1.b0", "has_face": "F1:side0", "min": [0, -10, 0], "max": [60, 10, 10], "tolerance": 1e-3}},
+  {"cmd": "add_feature", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": 20}}},
+  {"cmd": "sketch.create", "plane": "F3"},
+  {"cmd": "sketch.spline", "sketch": "F4", "points": [[10, 2], [30, 7], [50, 2]]}
+]

@@ -70,6 +70,16 @@ struct Sketch3dReference {
   QStringList users;
 };
 
+// A Mirror or pattern of the sketch (mitcad#4707), as the query lists it:
+// Edit Pattern opens its panel with these (mitcad#5038).
+struct Sketch3dPattern {
+  QString id;            // k9
+  QString type;          // mirror, rectangular, circular
+  QStringList originals; // the points and curves picked
+  QStringList copies;    // every instance's points and curves
+  QJsonObject json;      // `plane`, `directions` or `axes`, `expressions`, `values`
+};
+
 struct Sketch3dModel {
   QString uid;
   QString name;
@@ -144,6 +154,12 @@ struct Sketch3dModel {
   };
   std::vector<Segment> segmentsOf(const Sketch3dCurve& curve) const;
   std::optional<Segment> segment(const QString& id) const;
+
+  // Its Mirrors and patterns (mitcad#5038), and the one a point or curve
+  // is an original of (also a point of an original curve) or a copy of;
+  // null for none.
+  std::vector<Sketch3dPattern> patterns;
+  const Sketch3dPattern* patternOf(const QString& id) const;
 };
 
 // What names the features and components a source is in (mitcad#1652): a

@@ -155,6 +155,10 @@ struct BrowserNode {
     // its setup's id, name its name. Edit and a double-click open Pattern
     // on it.
     CamPattern,
+    // An operation's tool (2026-12-12): a row under the operation's, "T3
+    // 6 mm flat end mill"; uid its operation's id, camSetup its setup's.
+    // A double-click opens the operation, as its own row does.
+    CamOperationTool,
     // Construction sets (mitcad#2514): a component's sets, before its
     // Bodies folder (uid and name the set's name; `active` the set new
     // items join), each with the rows of its items under it: the item's
@@ -174,6 +178,13 @@ struct BrowserNode {
     // its id, name its name). A double-click shows the design there.
     Positions,
     Position,
+    // The design's purchased items (mitcad#5005): the Purchased Items
+    // folder, the root's last row while the design has any, and a row per
+    // item in the secondary text color (uid its designation, name its
+    // designation with its quantity when more than 1). A double-click
+    // opens Edit Purchased Item…, Delete removes it.
+    PurchasedItems,
+    PurchasedItem,
   };
 
   Type type = Type::None;
@@ -213,7 +224,9 @@ struct BrowserNode {
   // A body's or a sketch's row whose Selectable is off in its occurrence
   // (mitcad#3244, DocumentSnapshot::unselectable): the view does not pick
   // its geometry; the unselectable marker left of its eye, whatever its
-  // eye shows.
+  // eye shows. A placed component's row (mitcad#3292, mitcad#5140) while
+  // its occurrence or anything inside it (a body, a sketch, an occurrence)
+  // is left out: its Selectable is unchecked and turning it on clears them.
   bool unselectable = false;
   // A placed component's row (mitcad#3494): its Assembly Pose marker left
   // of its eye, in the isolated marker's place when neither that nor the
@@ -260,7 +273,7 @@ struct BrowserNode {
            type == Type::ImageReferences || type == Type::Features || type == Type::CamFolder ||
            type == Type::BodyFolder || type == Type::SketchBlocks || type == Type::ComponentFolder ||
            type == Type::SelectionSets || type == Type::PointClouds || type == Type::Decals ||
-           type == Type::ConstructionSet;
+           type == Type::ConstructionSet || type == Type::PurchasedItems;
   }
   // The selection item the row stands for; invalid for folders and settings.
   SelectionItem item() const;
@@ -469,6 +482,13 @@ public:
   // Whether a row's eye shows its item as shown: its light bulb on, not
   // left out by Isolate, not hidden with an occurrence above it.
   static bool eyeShown(const BrowserNode& node);
+  // The eye swipe (mitcad#5167): the row of a key eyeSwipePassed gives, as
+  // it is now (an invalid node when it has none), and a row's eye drawn on
+  // or off before its change runs (the swipe during a command's panel, which
+  // runs its rows' light bulbs at its end); the next rebuild draws it as
+  // the design has it.
+  BrowserNode nodeOfKey(const QString& key) const;
+  void previewEye(const QString& key, bool shown);
   // The selected rows Delete acts on when asked on `asked` (mitcad#2219):
   // those of its selection set, when it is a set's member row (their links
   // go, as Remove from Set), else those of no set (the items go, and with
@@ -827,6 +847,16 @@ signals:
   // The items of rows another presentation selected.
   void itemsPicked(const mitcad::Selection& items);
   void eyeClicked(const mitcad::BrowserNode& node);
+  // The eye swipe (mitcad#5167, GitHub mitcad/Mitcad#1700): a press on an
+  // eye (eyeClicked, its row toggled as a click) that moves past the drag
+  // distance starts it, with the row as it was before the press (and its
+  // key, as nodeOfKey takes it); then each
+  // further row with an eye the pointer passes, up or down, each once (its
+  // key: nodeOfKey); the release ends it, Esc during it cancels it. A swipe
+  // selects nothing.
+  void eyeSwipeStarted(const mitcad::BrowserNode& first, const QString& key);
+  void eyeSwipePassed(const QString& key);
+  void eyeSwipeEnded(bool cancelled);
   // The Assembly Pose marker left of a component row's eye (mitcad#3494).
   void assemblyPoseClicked(const mitcad::BrowserNode& node);
   void activateClicked(const mitcad::BrowserNode& node);
@@ -848,6 +878,9 @@ signals:
   // The Delete key: the selected rows rowsToDelete gives for the current
   // row (a selection set's member rows alone on a member row, mitcad#2219).
   void deleteRequested(const QVector<mitcad::BrowserNode>& nodes);
+  // Ctrl+C or Ctrl+V on a CAM row (idea C2, user 2026-12-14): its copy or
+  // paste, as its right-click has them.
+  void camClipboardRequested(const mitcad::BrowserNode& node, bool paste);
   void contextMenuRequested(const mitcad::BrowserNode& node, const QPoint& globalPosition);
   // Ctrl+F (Cmd+F on macOS) in the rows: the timeline's search (mitcad#179).
   void searchRequested();
@@ -868,6 +901,11 @@ signals:
   void curveHovered(const mitcad::BrowserNode& node);
   // An origin or construction plane, axis or point (mitcad#4506).
   void datumHovered(const mitcad::BrowserNode& node);
+  // The pointer came over a sketch's row (mitcad#4947: in the Sketches
+  // folder, under a feature using it or in an occurrence), or left it (an
+  // invalid node): the view draws the sketch's curves and points with the
+  // places its notices name. A sketch row sends this, not featureHovered.
+  void sketchHovered(const mitcad::BrowserNode& node);
   // The fx badge of a bound row (mitcad#862): the pointer rests on it
   // (`pinned` false) or it was clicked; `anchor` is the badge in global
   // coordinates. The controller shows the row's bindings card.
@@ -1075,6 +1113,7 @@ private:
   QSet<QString> m_loggedTransparent;
   // The Sketch Blocks folder's rows as last logged (mitcad#2110).
   QString m_loggedSketchBlocks;
+  QString m_loggedPurchasedItems; // mitcad#5005
   // The Selection Sets folder's rows as last logged (mitcad#2192).
   QString m_loggedSelectionSets;
   // The selection sets' eyes (mitcad#3263), set after the rebuild built
@@ -1199,7 +1238,8 @@ private:
   void hoverBodies(const BrowserNode& node);
   QString m_hoveredBodies;
   // The feature row under the pointer (mitcad#1327): featureHovered when
-  // it changes (its uid, empty: none).
+  // it changes (its uid, empty: none); a sketch's row (mitcad#4947):
+  // sketchHovered, its key "sketch-row:" and the row's keyOf.
   void hoverFeature(const BrowserNode& node);
   QString m_hoveredFeature;
   // The sketch curve row under the pointer (mitcad#1978): curveHovered

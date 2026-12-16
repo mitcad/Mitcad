@@ -80,6 +80,19 @@ public:
   // ("Extrude", "Create Sketch" while it asks for a plane) or the name of
   // the sketch edited; empty outside them.
   virtual QString activeCommandName() const { return {}; }
+  // A swipe over the Browser's eyes (mitcad#5167,
+  // BrowserController::eyeSwipeStarted): the undo depth the light bulbs it
+  // changes start from, its rows' changes then run as they are passed and
+  // become one step at its end (joinVisibilitySteps) or are taken back
+  // (takeBackVisibilitySteps); -1 when they cannot be steps of their own
+  // now (a command's panel keeps light bulbs outside its undo range): the
+  // swipe then runs them once, at its end.
+  virtual int visibilityMark() const { return -1; }
+  // The undo steps after `mark` made one step named `label` (one step keeps
+  // its own name); false when there is none.
+  virtual bool joinVisibilitySteps(int /*mark*/, const QString& /*label*/) { return false; }
+  // The undo steps after `mark` taken back, the view shown as before them.
+  virtual void takeBackVisibilitySteps(int /*mark*/) {}
   // A choice of the running command made outside its panel (mitcad#418:
   // BUILD's part picker): option `value` of its choice input `input`, as if
   // chosen in the panel, or `value` as the text of its text input `input`
@@ -261,6 +274,11 @@ public:
   // message band or the status line about it (`source`); the view paints
   // the places its notices name until the pointer leaves (an empty uid).
   virtual void previewNoticePlaces(const QString& /*source*/, const QString& /*feature*/) {}
+  // The pointer over a sketch's row in the browser (mitcad#4947): the view
+  // draws the sketch's curves and points in the hover colour, shown or
+  // hidden, where the row's occurrence places it, with the places its
+  // notices name; an invalid node when the pointer left the row.
+  virtual void previewBrowserSketch(const BrowserNode& /*node*/) {}
   // Motion studies and contact sets (mitcad#454): a study in the Motion
   // Study panel (a new one when `name` is empty), a contact set in its
   // command's panel.
@@ -315,6 +333,9 @@ public:
   virtual QString saveAsMeshBlocked(const Selection& /*items*/) const { return {}; }
   // Save as Holder… (TL6b): a body saved as a holder of the user's own.
   virtual void saveBodyAsHolder(const QString& /*body*/) {}
+  // Save as Fixture… (FX2): bodies and placed components saved as a fixture
+  // of the user's own.
+  virtual void saveAsFixture(const Selection& /*items*/) {}
   // Export… (mitcad#2298): File › Export's dialog with the bodies of the
   // items (as Save As Mesh takes them) as its selected bodies; why it
   // cannot (they stand for no body), empty when it can.
@@ -438,6 +459,33 @@ public:
   // stock the operations left out before the last of them leave, or from
   // the raw stock (`raw`).
   virtual void simulateCamOperations(int /*setup*/, const QList<int>& /*operations*/, bool /*raw*/) {}
+  // Generate of some operations of a setup (idea C3: an operation row's
+  // Generate), with the earlier ones they may follow.
+  virtual void generateCamOperations(int /*setup*/, const QList<int>& /*operations*/) {}
+  // New Operation After on an operation row (idea C9): the kind's panel
+  // with the operation's setup, tool and picks, the new one put after it.
+  virtual void newCamOperationAfter(int /*operation*/, const QString& /*type*/) {}
+  // New Operation on a setup's row (HR0, user 2026-12-14): the ribbon's
+  // operation commands for a mill or a lathe setup ({id, name, icon}), and
+  // one of them started with the new operation going into that setup.
+  struct CamCommandEntry {
+    QString id;
+    QString name;
+    QString icon;
+  };
+  virtual QVector<CamCommandEntry> camNewOperationCommands(bool /*turning*/) const { return {}; }
+  virtual void newCamOperationIn(int /*setup*/, const QString& /*command*/) {}
+  // Copy and Paste of CAM operations (idea C2), in this design or into
+  // another open one (user 2026-12-14): copied with their tools; pasted
+  // into another design without their picks.
+  virtual void copyCamOperations(const QList<int>& /*operations*/) {}
+  virtual bool hasCamOperationsCopied() const { return false; }
+  virtual void pasteCamOperations(int /*setup*/, int /*index*/) {}
+  // A whole setup (C2b): copied with its operations and machine; pasted
+  // as a new setup of this design.
+  virtual void copyCamSetup(int /*setup*/) {}
+  virtual bool hasCamSetupCopied() const { return false; }
+  virtual void pasteCamSetup() {}
   virtual void setCurrentCamOperation(int /*operation*/) {}
   // Toolpath patterns (PT2, cam/MainWindowCamPattern.cpp): Pattern on some
   // of a mill setup's operations (their Browser rows, in the setup's

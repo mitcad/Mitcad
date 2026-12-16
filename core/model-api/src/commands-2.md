@@ -3573,7 +3573,12 @@ touch over a face, which a sheet body cannot hold: leave a seam gap between
 them`; walls that pass into each other (more than 1e-6 mm deep) are refused,
 `sheet walls SheetFlange1 and SheetFlange3 pass through each other`. A wall
 is named by its feature, a further wall of it `SheetFlange3 (wall 2)`, a
-bend `SheetFlange1 (bend)`. No clearance is added. See
+bend `SheetFlange1 (bend)`. No clearance is added. Each wall is compared
+with its holes: a tab through a slot that is in the other wall when the
+flange is built (cut before it, or drawn as a hole in the flange's own
+profile) passes; a slot a later feature cuts does not count, and the
+refusal of a flange on one edge says so ([A tab through a
+slot](commands.md#a-tab-through-a-slot-mitcad5004)). See
 [the sheet-metal contract](../../../docs/sheet-metal.md).
 
 ### Corner joints of a closing flange (mitcad#1410)
@@ -4141,8 +4146,12 @@ A lip that still passes into a wall (one long enough to cross the tray)
 is refused naming the new flange's wall and the wall it hits, and what to
 change: `sheet walls SheetFlange2 (wall 2) and SheetFlange3 pass through
 each other. Flip the flange, or make it shorter or narrower (its Length or
-Width), so that its wall clears the sheet's other walls.` Every flange on
-one edge says so when its walls pass into or touch other walls. The
+Width), so that its wall clears the sheet's other walls. Where a tab goes
+through a slot, cut the slot in SheetFlange2 (wall 2) before this flange,
+or draw the slot as a hole in this flange's profile (Edit Profile).` Every
+flange on one edge says so when its walls pass into or touch other walls;
+the last sentence, naming the other feature's wall, only where they pass
+through a wall of another feature (mitcad#5004). The
 kernel's check of walls that meet compares the regions from the latest
 back, so the pair it names includes the newest wall that meets another.
 CLI `sheet_flange_lip`.
@@ -4861,6 +4870,15 @@ sketches](#section-curves-in-sketches)):
   edits. A read drops what it no longer needs: the sections of bodies
   changed, moved against the plane, hidden or out of its reach, and of
   another plane. A section the kernel cannot make is kept as nothing.
+  The kernel cannot stop inside one face's intersection with the plane, so
+  a body's section goes on past the cancel (mitcad#4163): it runs over a
+  detached copy of the body on a thread of its own while the read waits,
+  the cancel fails the read within milliseconds, and the next read of the
+  same body and plane takes the section that went on (or waits for its
+  rest) instead of starting it again. A section left for a body or plane
+  the next read no longer asks for is given up when that read starts
+  another. The kernel's time limit (`MITCAD_KERNEL_TIME_LIMIT`) counts from
+  the section's start; a section given up at it is kept as nothing.
 - The [key](#the-key-of-a-sketchs-body-geometry-mitcad1646) covers this
   answer as well: the same bodies and frame, the same section. A job that
   reads it in the background stops at a cancel between bodies.
@@ -7604,20 +7622,20 @@ and moved with an occurrence that moves to another parent. Tests:
 
 | Command | Fields | Result |
 |---|---|---|
-| `add_motion_study` | `name` (`Study<n>` when left out), `steps` (default 100), `keys` (each `joint` (uid or name), `motion`, `points` `[[step, value], …]`, a value a number in mm or radians or an expression in the motion's unit, `"90 deg"`) | `name`; undo step `Add Study1` |
+| `add_motion_study` | `name` (`Study<n>` when left out), `steps` (default 100), `keys` (each `joint` (uid or name), `motion`, `points` `[[step, value], …]`, a value a number in mm or radians or an expression in the motion's unit, `"90 deg"`; `occurrence`: a flexible occurrence the joint is keyed for alone, mitcad#4955) | `name`; undo step `Add Study1` |
 | `edit_motion_study` | `name`, `new_name`, `steps`, `keys` (all of them) | `name` |
 | `delete_motion_study` | `name` | |
-| `set_study_key` | `study`, `joint`, `motion`, `step`, `value` (where the joint is at the marker when left out: Add Key) | `joint`, `motion`, `step`, `value`; a point at the same step is replaced; undo step `Key Joint1 in Study1` |
-| `remove_study_key` | `study`, `joint`, `motion`, `step` (without it the whole key) | |
-| `play_study` | `study`, `step` | `values` (per joint uid, per motion), `fraction`, `contact`; the keyed joints driven from where they are straight to their values at the step, stopping at the first contact, and kept: one undo step `Play Study1` |
+| `set_study_key` | `study`, `joint`, `occurrence` (optional, mitcad#4955), `motion`, `step`, `value` (where the joint is at the marker when left out: Add Key; for the occurrence) | `joint`, `motion`, `step`, `value`, `occurrence`; a point at the same step is replaced; undo step `Key Joint1 in Study1` |
+| `remove_study_key` | `study`, `joint`, `occurrence` (optional, mitcad#4955), `motion`, `step` (without it the whole key) | |
+| `play_study` | `study`, `step` | `values` (per joint uid, per motion), `flexible` (keys for flexible occurrences: per occurrence uid, joint uid and motion, mitcad#4955), `fraction`, `contact`; the keyed joints driven from where they are straight to their values at the step, stopping at the first contact, and kept: one undo step `Play Study1` |
 | `add_contact_set` | `name` (`Contact<n>`), `occurrences` (paths from the root by uids or names, or one occurrence placed once), `suppressed` | `name` |
 | `edit_contact_set` | `name`, `new_name`, `occurrences`, `suppressed` | `name`; undo steps `Suppress Contact1`, `Unsuppress Contact1`, `Edit Contact1` |
 | `delete_contact_set` | `name` | |
 
 | Query | Fields | Result |
 |---|---|---|
-| `motion_studies` | | each study's `name`, `steps`, `keys` (`joint`, `joint_name`, `motion`, `points`) |
-| `study_values` | `study`, `step` | `values` per joint uid and motion at the step |
+| `motion_studies` | | each study's `name`, `steps`, `keys` (`joint`, `joint_name`, `motion`, `points`; `occurrence` and `occurrence_name` of a key for a flexible occurrence, mitcad#4955) |
+| `study_values` | `study`, `step` | `values` per joint uid and motion at the step; `flexible` per occurrence uid, joint uid and motion (mitcad#4955) |
 | `contact_sets` | | each set's `name`, `occurrences` (`path`, `name`), `suppressed` |
 | `contact_check` | | `overlaps`: the pairs of the active sets that pass through each other at the marker (`set`, `volume`, `bodies`) |
 
@@ -8283,16 +8301,26 @@ deleted, the mesh body is back). Default name `ConvertMesh<n>`.
 - The section: a loop of 12 or more corners on one circle, each chord at
   most 30 degrees and within the tolerance of its arc, is that circle (a
   cylindrical face); other loops are polygons without their corners in a
-  line (planar faces). A fitted circle may not reach across another loop,
-  and the section's volume must agree with the mesh's within the tolerance
-  times the boundary's length and the height.
+  line (planar faces), in which a run of three or more chords on one
+  circle, each at most 30 degrees and within the tolerance of the arc and
+  all turning the same way, is one arc (mitcad#5013,
+  `features/mesh_convert/outline.rs`): a rounded corner between two
+  straight edges, or a slot's round end, is one cylindrical face. The arc's
+  circle passes through the run's first, middle and last corners, so it
+  meets the edges on either side at their corners. A fitted circle or arc
+  may not reach across another loop, and the section's volume must agree
+  with the mesh's within the tolerance times the boundary's length and the
+  height.
 - The solid is the kernel's extrusion of the section, so its faces are
   named as an extrusion's after the feature: `<feature>:side(<segment>)`,
   `start(<region>)` at the low cap and `end(<region>)` at the high one. The
   section's edges are curves `c1`, `c2`, … loop by loop: an outer loop
   counter-clockwise from its lowest corner (smallest x, then y, in a frame
   whose x axis is the model axis least along the direction), its holes
-  clockwise, a circle one curve (`F4:side(c1[c4,c2])`, `F4:side(c5)`).
+  clockwise, a circle one curve (`F4:side(c1[c4,c2])`, `F4:side(c5)`), an
+  arc one curve between its neighbours like a line (a rounded rectangle's
+  section is `c1`…`c8`, its rounds and straight edges in turn: 4 planar
+  and 4 cylindrical side faces and the two caps).
 - Refused, with nothing converted: a body that is no mesh body (`body
   F2.b0 (from Extrude1) is not a mesh body; …`), a tolerance out of range
   (also when adding or editing the feature), an open or inside-out mesh, a
@@ -8301,9 +8329,17 @@ deleted, the mesh body is back). Default name `ConvertMesh<n>`.
   geometry was converted`).
 
 The `.solidcraft` import maps the file's mesh conversions onto it
-([.solidcraft import](commands.md#solidcraft-import)). Tests:
+([.solidcraft import](commands.md#solidcraft-import)); the `.f3d` import
+tries a conversion step of the file as it within 0.01 mm, then in the
+Faceted solid mode, each confirmed by the file's history (mitcad#2899; a
+mesh whose chords lie further than that from its rounds keeps them as
+chords there, mitcad#5013). Tests:
 `core/model/src/features/mesh_convert/tests.rs` (`core.model`: the
 conversion on meshes built there, the feature on the mock kernel),
+`outline_tests.rs` beside it (mitcad#5013: a rounded rectangle, a slot, a
+plate with rounded corners and a slot through it, arcs that would reach
+across a wall), `cli.f3d_reported_enclosure_meshes` (a reported design's
+converted meshes, their face counts printed),
 `cli.mesh_convert` and `cli.mesh_convert_reopen`
 (`tools/cli/tests/mesh_convert.json`: an STL file's plate through the OCCT
 kernel), the `.solidcraft` test design `mesh-convert`
@@ -8378,7 +8414,10 @@ solid body** of planar faces (`features/mesh_convert/faceted.rs`):
   one pair). The surface moves by at most the sliver's width.
 - **Faces:** neighbouring triangles merge into one planar face while their
   normals lie within `angle` of the first one's (the largest triangle
-  first) and their corners within `tolerance` of its plane. The face's
+  first) and their corners within `tolerance` of its plane. Faces are
+  planar only: a curved region of the mesh (a round, a hole's wall) stays
+  its planar facets, one face per facet that the angle does not merge (no
+  cylinder is fitted to a group of faces; mitcad#5013). The face's
   plane lies midway between its corners along that normal or the
   triangles' mean normal, whichever they spread less along, so that every
   corner lies within `tolerance` of it (mitcad#3476; the mean normal
@@ -10952,7 +10991,10 @@ library part):
   on fixed planes where the design has them (in its row), each with its
   `mount`, named `mount:<name>` (`mount:<name> (2)` when the name is
   taken); `update_links` and `update_library_parts` move them with a new
-  version or row (one the design no longer has stays where it was);
+  version or row (one the design no longer has stays where it was); a
+  design linked with its components puts a frame of one of its
+  components on the component made for it, so that it moves with that
+  part ([A linked design's part frames](commands.md#a-linked-designs-part-frames-and-study-keys-of-flexible-occurrences-mitcad4955));
 - a copy: the copied joint origins are the frames (a `mount:<name>` one
   gets its `mount` and its name back).
 
@@ -18339,6 +18381,10 @@ persistence:
 {"type": "envelope"}
 ```
 
+This section is the default shape, `wrap`; the smallest box holding the
+source (`shape` `box`, mitcad#5019) is in
+[commands.md, "Envelope: the Box shape"](commands.md#envelope-the-box-shape-mitcad5019).
+
 - **Source.** `occurrence` (an occurrence path from the feature's
   component, `"O1/O4"`; left out: the feature's own component) names the
   component whose bodies it wraps, with the bodies of the occurrences
@@ -19857,13 +19903,18 @@ until the driven values no longer move (a chain settles in as many solves
 as it is long). One that moves what it uses never settles and is refused
 as a circular dependency, naming the dimensions in the agents' detail.
 
-Errors in words (mitcad#1327): `parallel takes two lines, or a line and an
-arc or circle (its normal)`, `an angle between two directions must be
-greater than 0° and less than 180°; make them parallel instead`, `a
-tangent magnitude needs a spline end that is free or tangent: a natural
-end has its tangent already`, `the plane of a relation was not found`,
-`a driving dimension uses a driven dimension of the sketch that it moves
-itself (a circular dependency)`; ids only in the agents' detail.
+Errors in words (mitcad#1327): `a parallel relation takes two lines, or a
+line and an arc or circle (its normal)`, `an angle between two directions
+must be greater than 0° and less than 180°; make them parallel instead`,
+`a tangent magnitude needs a spline end that is free or tangent: a
+natural end has its tangent already`, `the plane of a relation was not
+found`, `a driving dimension uses a driven dimension of the sketch that
+it moves itself (a circular dependency)`; ids only in the agents' detail.
+The refusals of Parallel, Perpendicular, Angle and the segment relations
+are one whole text per relation (`an angle needs two different curves`,
+`an equal relation takes a control polygon segment with a line or another
+segment`), never the relation's word put into a shared text, so each
+translates as a whole (mitcad#5100).
 
 Tests: `core/sketch/src/spatial_relations_tests.rs` (each relation and
 dimension: solve, drag, redundant and contradicting ones, the file form),
@@ -21197,7 +21248,7 @@ Template files may be 16 MB.
 
 | Command | Fields | Result |
 |---|---|---|
-| `edit_drawing_title_block` | `drawing`, `sheet` (0), `title_block`: the whole block as a template has it (`width`, `height`, `lines`, `fields`, `images`, `projection_symbol`); `show_frame`, `show_title_block` (as they are when left out; mitcad#2325) | `drawing`, `sheet`; undo step `Edit title block of Sheet1 of Drawing1`; nothing changed is no undo step |
+| `edit_drawing_title_block` | `drawing`, `sheet` (0), `title_block`: the whole block as a template has it (`width`, `height`, `lines`, `fields`, `images`, `projection_symbol`); `show_frame`, `show_title_block` (as they are when left out; mitcad#2325); `revision_table` (its rows and columns, null for none; as it is when left out; mitcad#5159, "A revision table in Edit Title Block" in commands.md) | `drawing`, `sheet`; undo step `Edit title block of Sheet1 of Drawing1`; nothing changed is no undo step |
 
 It replaces the title block of the sheet's copy of its template; a sheet
 of the simple title block gets a copy of the ISO template (`id`
@@ -22367,8 +22418,12 @@ step that recomputes nothing (none when nothing changes).
   is gone, or one whose component does not own the reference.
 - **Stock** (`stock`): `{"kind": "around_bodies", "side", "top",
   "bottom"}` (the setup's bodies' bounding box in the work axes grown by
-  margins; the default with no margins) or `{"kind": "body", "body",
-  "occurrence"}`. `bodies` empty: every body as placed in the design (a
+  margins; the default with no margins), `{"kind": "fixed", "x", "y",
+  "z", "top"}` (idea I6a, a mill's: a box of a bought size along the work
+  axes, the bodies' box centred across and its top `top` under the
+  stock's top, 0 when left out; refused in words when the bodies do not
+  fit: "The bodies do not fit in the 90 x 70 x 12 stock: it needs at least
+  X 100.") or `{"kind": "body", "body", "occurrence"}`. `bodies` empty: every body as placed in the design (a
   component placed twice: both placements) but the stock body.
 - **Eye** (`visible`, default true; the file writes it only when false):
   the setup's toolpaths drawn in the view, the Browser's eye, kept in the
@@ -22551,13 +22606,13 @@ step that recomputes nothing (none when nothing changes).
 | `cam_operation_edit` | `operation`, `changes` (its fields; the optional values null to clear) | `{}`; undo `Edit CAM Operation`. `{"visible"}` alone is the operation's eye (S4b; default true, the file writes it only when false): its toolpath drawn in the view, one undo step named as a body's eye (`Hide Adaptive 1`, `Show Adaptive 1`), nothing checked and no toolpath out of date; a hidden operation still posts and simulates; `cam_setups` reports it when false |
 | `cam_operation_delete` | `operation` | `{}`; undo `Delete CAM Operation` |
 | `cam_operation_move` | `operation`, `index`, `setup` (another setup to move it into) | `{}`; undo `Move CAM Operation` |
-| `cam_operation_duplicate` | `operation` | `{"operation": id}`: a copy right after it, named with the next free number, not generated yet; undo `Duplicate CAM Operation` ([its section](commands-3.md#cam-duplicate-an-operation-mitcad3019)) |
+| `cam_operation_duplicate` | `operation`, `setup` (another setup to put the copy in; idea C2, Paste), `index` (its place there; past the end: last) | `{"operation": id}`: a copy right after it (or in `setup` at `index`, checked as a move into it is: its tool on that machine, the flips; in no pattern there), named with the next free number, not generated yet; undo `Duplicate CAM Operation` ([its section](commands-3.md#cam-duplicate-an-operation-mitcad3019)) |
 | `cam_machine_put` | `machine`: `{id, machine: {name, controller, travel, spindle, max_feed, rapid_feed, zones, tool_changer, park}, tools: {tools}}` | `{"machine": id}`; replaces the machine of its id; undo `Set CAM Machine`. Refused: a controller MitCad does not write for ("The machine Router has a controller MitCad does not write for."), a dialect of the other kind of machine ("The machine Router is a milling machine; Fanuc (turning) writes for lathes.", "The lathe Lathe needs a lathe controller; grbl writes for milling machines.", mitcad#2119), two tools of one number. A design file's machine whose controller MitCad does not write for (a design made in another build) is read and kept as it is: the design opens with its setups and toolpaths, and `cam_post` refuses in words (mitcad#2531) |
 | `cam_machine_delete` | `machine` | `{}`; refused while a setup uses it; undo `Delete CAM Machine` |
 | `cam_tool_put` | `machine`, `tool`: `{number (1-999), name, shape: {"kind": "flat" \| "ball" \| "bull" (corner_radius) \| "drill" (point_angle) \| "chamfer" (angle, tip_diameter) \| "engraver" (angle, tip_diameter) \| "spot_drill" (point_angle) \| "countersink" (angle, tip_diameter) \| "tapered" (taper_angle, tip, tip_diameter) \| "face_mill" (corner_radius) \| "slot_mill" (corner_radius) \| "dovetail_mill" (angle) \| "lollipop" \| "tap" (pitch, left_hand, forming, tap_drill) \| "thread_mill" (angle, pitch) \| "reamer" \| "counterbore" (pilot_diameter, pilot_length) \| "boring_head" (min_diameter, max_diameter) \| "probe" (see docs/cam.md "More milling kinds") \| "router" (profile, radius, angle, quirk, bearing, points: see "Router Edge and router bits")}, diameter, shank_diameter, flute_length (three diameters), length (stick-out: the flutes and 5 mm), flutes, holder, cutting: {spindle_rpm, feed, plunge_feed}, neck: {diameter, length}, tool_material ("hss" \| "cobalt" \| "carbide" \| "insert"), catalog: {vendor, part_number, notes}}`, lengths as values with units | `{"tool"}` as kept, in mm and degrees; replaces the tool of its number; undo `Set CAM Tool` |
 | `cam_tool_delete` | `machine`, `number` | `{}`; undo `Delete CAM Tool` |
-| `cam_generate` | `setup` (every setup when left out) | `{"setups": [{id, name, operations: [{id, name, state (up_to_date, failed, suppressed), cut_length (mm), duration (minutes), moves, error}], findings, spatial_checks_skipped, error}]}`; undo `Generate Toolpaths` when a fingerprint changed |
-| `cam_generate` | `setup` (every setup when left out) | `{"setups": [{id, name, operations: [{id, name, state (up_to_date, failed, suppressed), cut_length (mm), duration (minutes), moves, error}], findings (the machine check's; then per operation whose rapids cut the uncut stock when it runs on its own, LK0: `{kind: alone, message, operation (index in the program), move, at}`), error (the setup's own: its work frame, or no machine)}]}`; undo `Generate Toolpaths` when a fingerprint changed; an operation's failure stays in `cam_setups` until its inputs change (mitcad#2841) |
+| `cam_generate` | `setup` (every setup when left out), `operations` (idea C3: only these operations of one milling setup, each with every earlier operation of it, which it may follow; the later ones are not computed; the setup is the one they are in when left out; refused on a lathe setup, with none named or an unknown one) | `{"setups": [{id, name, operations: [{id, name, state (up_to_date, failed, suppressed), cut_length (mm), duration (minutes), moves, error}], findings, spatial_checks_skipped, checks_partial (with `operations`: the checks saw that part of the program only), error}]}`; undo `Generate Toolpaths` when a fingerprint changed |
+| `cam_generate` | `setup` (every setup when left out), `operations` (idea C3: only these operations of one milling setup, each with every earlier operation of it, which it may follow; the later ones are not computed; the setup is the one they are in when left out; refused on a lathe setup, with none named or an unknown one) | `{"setups": [{id, name, operations: [{id, name, state (up_to_date, failed, suppressed), cut_length (mm), duration (minutes), moves, error}], findings (the machine check's; then per operation whose rapids cut the uncut stock when it runs on its own, LK0: `{kind: alone, message, operation (index in the program), move, at}`), error (the setup's own: its work frame, or no machine)}]}`; undo `Generate Toolpaths` when a fingerprint changed; an operation's failure stays in `cam_setups` until its inputs change (mitcad#2841) |
 | `cam_machine_from_library` | `library` (`user`, `project`), `id`, `project` (the project's folder), `as_id` | `{"machine": id}`: the library's machine with its tools copied into the design, with its `origin`; undo `Set CAM Machine` |
 | `cam_machine_to_library` | `machine`, `library`, `project`, `as_id` | `{path, version}`: the design's machine written as the next version of its file; the copy names it as its `origin` (undo `Save CAM Machine`; the file stays) |
 
@@ -22567,7 +22622,7 @@ step that recomputes nothing (none when nothing changes).
 | `cam_setup_work` | `setup` (id or name; a new setup when left out), `changes` (the fields of `cam_setup_add` / `cam_setup_edit`) | `work`: the work that setup would have with those fields, as `cam_setups` gives it (`{error}` where a setup kept with them cannot be machined: a bar shorter than the part, no spindle axis), or `{error, refused: true}` with the reason the fields would be refused; the design is unchanged (the setup panel draws its work zero from it and warns with the `error`, mitcad#2837) |
 | `cam_operations` | `setup` | `{setup, operations}` as above |
 | `cam_toolpaths` | `setup`, `operations` (ids; all when left out) | `{setup, work, operations: [{id, name, state, toolpath: {moves: [{kind: rapid \| line \| arc, to, feed, center, ccw}]}, tool, spindle_rpm, cut_length, duration, bounds, error}], findings, spatial_checks_skipped}`: computed now, in work coordinates (`work` places them in the model); `findings` the machine check's (`{message, operation, at}`) when every operation computed |
-| `cam_post` | `setup`, `dialect`, `units` (`millimetres`, `inches`), `operations` (ids of the setup's operations; all when left out, mitcad#2806: [Post Process of some of a setup's operations](commands-3.md#cam-post-process-of-some-of-a-setups-operations-mitcad2806)) | `{text, extension, dialect, label, units}`: the setup's G-code, starting (after a tape mark) with four comment lines saying that MitCad CAM is highly experimental and the code is to be checked in a simulator and run with care before cutting, written even when comments are off. Refused while an operation fails or the setup has no machine, or when MitCad does not write for the dialect (the setup's, else its machine's controller): "MitCad does not write G-code for that controller." ("lathe G-code" on a lathe) |
+| `cam_post` | `setup`, `dialect`, `units` (`millimetres`, `inches`), `operations` (ids of the setup's operations; all when left out, mitcad#2806: [Post Process of some of a setup's operations](commands-3.md#cam-post-process-of-some-of-a-setups-operations-mitcad2806)), `copies` (idea B3: only these copies of the setup's toolpath patterns, numbered as Skipped Copies counts them; the others skipped for this post alone, the program named "<setup> - copy 3 only"; refused without a pattern, with none named or a number no pattern has) | `{text, extension, dialect, label, units}`: the setup's G-code, starting (after a tape mark) with four comment lines saying that MitCad CAM is highly experimental and the code is to be checked in a simulator and run with care before cutting, written even when comments are off. Refused while an operation fails or the setup has no machine, or when MitCad does not write for the dialect (the setup's, else its machine's controller): "MitCad does not write G-code for that controller." ("lathe G-code" on a lathe) |
 | `cam_points_path` | `setup` (a lathe setup), `points` (a points profile's rows, as `lathe.profiles` keeps them) | `{work, toolpath: {moves}}`: the contour the rows make, as Points Profile draws it while its panel is open: a rapid to the first point, then lines and arcs along the rows with their corners, in work coordinates (`work` as `cam_setups` gives it); `{error}` in words when the rows cannot be made ("The first point needs both X and Z."). The design is unchanged. Refused for a setup not on a lathe |
 | `cam_machines` | | `machines`: each with its `tools` and `used_by` (setup ids) |
 | `cam_dialects` | | `dialects`: `[{id, label, extension}]` |
@@ -22676,7 +22731,10 @@ With a drilling, `operation` (the one edited) and/or `changes` (its
 fields as `cam_operation_edit` takes them; a new one's with `kind` and
 `tool`, as `cam_operation_auto`), the answer also has `drilled`:
 `{picked, added}` the ids of the holes it picks and its Hole Selection
-adds, or `{error}` with the rule's refusal.
+adds, or `{error}` with the rule's refusal, and its `fix` where one is
+known (idea A1): `{bottom}` for a found blind hole too shallow, the
+deepest Bottom (work Z, rounded up to 0.01 mm) that keeps the tip in
+every found blind hole. The Drill panel offers it as a button.
 
 Tests: `core/model-tests/cam/src/holes_h1a_tests.rs` (a plate with
 through holes, a counterbore, a drill point, a half hole at the edge, a
@@ -22747,7 +22805,7 @@ every copy's cuts in their footprint. Each next operation is the earliest
 free to go that starts with the tool in the spindle, else the earliest
 free one, so an order already by tool stays as it is (no undo step).
 Needs the setup's toolpaths: refused when one fails, and on a lathe setup.
-Result: `changed`, `tool_changes` and `tool_changes_before` (each time the
+Result: `changed`, `seconds_before` and `seconds_after` (when it changed: the program's run time as `cam_timeline` gives it, before and after, idea A4), `tool_changes` and `tool_changes_before` (each time the
 tool is not the one before, the first counted), `kept`: each operation
 left apart from the others of its tool, with `after` (the operation it
 stays after) and `why` (`cuts_there`, `rest`, `manual_code`, `suppressed`,
@@ -29101,8 +29159,8 @@ internal error's `duplicate_key` (`mitcad-<hash>`) joins the issue with the
 same key as an occurrence.
 
 Error classes beyond "MitCad Cloud"'s: `too_large` (more than the policy's
-`max_report_bytes`, 200 MB, or `max_attachments`; refused before anything
-is sent, the message names the largest file); `forbidden` with the code
+`max_report_bytes`, without one the service's own default, 200 MiB since
+mitcad#5149, or `max_attachments`; refused before anything is sent, the message names the largest file); `forbidden` with the code
 `policy_private` (public asked under an organisation's policy that forces
 private).
 
@@ -31312,6 +31370,10 @@ only when there is one.
 |---|---|---|
 | `cam_tool_shape` | `tool` (as `cam_tool_put`'s) | `{tool, back_angle, insert, holder, nose_radius_from_code, outline: {insert, holder}}`: the tool as `cam_tool_put` would keep it, resolved by the same rules; for a turning tool or boring bar with an insert, its back angle (180 − approach − tip, degrees: the steepest wall falling towards the chuck it can follow down without its trailing edge cutting the wall behind it), the codes as read (`insert`: `{text, shape, shape_name, tip_angle, clearance, edge_length, inscribed_circle, thickness, nose_radius}`, `holder`: `{text, bar, clamping, shape, style, approach_angle, hand, size}`, null without a code), whether the nose radius is the insert code's, and the outline of the insert and of its holder as `[x, z]` polygons from the controlled point: a boring bar below the axis (the bore's side), a left-hand tool towards −Z. For other tools only `tool`, and for a milling tool `profile`: its revolved outline as `[r, h]` points in millimetres from the tip up (tip, neck, shank; null for a router bit), `tool_holder`: its holder of the holder library as `cam_holders` gives it (null without one) and `holder_note`: a shank outside what the holder grips ("BT40-ER16-70 grips shanks of 1 to 10 mm, not 12 mm.") or a holder named in words ("Shrink fit is not in the holder library: the simulation draws the machine's spindle nose above the tool."), null otherwise. Nothing is kept, and the design is unchanged |
 | `cam_tool_bodies` | `setup` | What Simulate's player draws for each operation's tool (simulation S4a): `{setup, operations: [{id, tool, body}]}`. `body` of a milling tool: `{kind: "mill", profile, flute_length, stick_out, holder, spindle}`: its revolved outline (`[r, h]` mm from the tip up, as `cam_tool_shape`'s `profile`), its holder of the holder library as `cam_holders` gives it (its outline from the holder's nose, which sits at the stick-out) or null (a holder of the user's own, TL6b: `{name, profile, gauge_length, nose_length, own: true, mesh: {vertices, triangles}}`, its picture the part's mesh as flat lists, `[x, y, h]` per vertex up from the nose's face, and no spindle nose), and without one the machine's spindle nose `{diameter, length}` (null when the machine has none). A turning tool or boring bar: `{kind: "turn", outline: {insert, holder}, inside, thickness, holder_size}`: the outlines as `cam_tool_shape`'s (`[x, z]` from the controlled point; an 80° insert in a 95° holder without codes), the insert's thickness (its code's, else 4.76 mm) and the holder's size (the tool's diameter). Other lathe tools and an operation whose tool is not in the library: null. Refused without a machine. Nothing is computed but the outlines |
+| `cam_table` | `setup` | The table of a milling setup's machine as Simulate draws it (FX1): `{setup, table}`, `table` null when the machine has none, else `{kind, origin, placed, boxes, holes, hole_diameter, counterbore, mesh}` in the setup's work coordinates (mm): `kind` "t_slot", "grid_plate", "bed" or "part"; `origin` the top's front left corner; `placed` "position" (the table's `position` and the setup's `placement` both known) or "under_stock" (centered under the stock, touching its bottom); `boxes` its material as `{min, max}`; `holes` a grid plate's, `{name, at: [x, y]}`, named by column letter and row number ("A1" front left); `hole_diameter` and `counterbore` (`[diameter, depth]`) or null. `mesh` a part file's own shape (FX2; its `boxes` empty): `{vertices, triangles}`, or null. Nothing is checked against the table |
+| `cam_table_from_file` | `path`, `up` ("z", the default, "y" or "x": the axis that is up in the file) | The table a part file makes (FX2, docs/cam.md "The machine's table"): `{table, bodies, triangles}`, `table` as a machine's `table` with `kind` "part", `file` (the file's name), `size` and `mesh` (`{vertices, triangles}`, base64 of little-endian f32 and u32), its top's front left corner the origin. Reads a MitCad design or a STEP, IGES, BRep, STL or OBJ file; refused in words when the part has no flat face looking up or too much detail |
+| `cam_fixtures` | `setup` | A milling setup's fixtures as Simulate draws them (FX2; the setup's `fixtures`, a list of bodies as its `bodies`): `{setup, fixtures: [{body, name, mesh: {vertices, triangles}}]}`, `name` as the findings name it (its component's placement, "Vise:1", else the body's name), the mesh as flat lists in the design's coordinates (mm). The tools are checked against them by `cam_generate` (`findings` of `kind` "fixture") and `cam_playback` (`problems` of `kind` "fixture"), each with `message`, `operation`, `move` and `at`; no toolpath and no program depends on them |
+| `cam_fixture_library` | `name` (optional) | The user's fixture library (FX2, docs/cam.md "The fixture library"): `{folder, fixtures: [{name, path}]}`, the design files of `cam/fixtures` in the user's CAM library by name. With `name` (case and spaces free) also `fixture`: `{name, min, max, bodies: [{name, mesh: {vertices, triangles}}]}`, its visible bodies in its own coordinates (mm); refused in words when there is none or it cannot be read |
 | `cam_holders` | `name` (optional) | The holder library (docs/cam.md "The holder library"): `{holders, tapers, systems, max_gauge_length}`: the common holders, each `{name, taper, system, kind ("collet_chuck", "drill_chuck"), gauge_length, grips: [min, max], nose_length, profile}` (`profile`: the revolved outline, `[r, h]` mm from the holder's nose up to the gauge line, starting and ending on the axis), the tapers `{name, flange_diameter, flange_height, systems: [{name, min_gauge_length}]}` and the nose systems `{name, kind, nose_diameter, nose_length, grips}`. With `name` (`BT40-ER32-70`, any spelling): `{holder}`, the holder it makes; refused in words when the library cannot make it ("A BT40 ER32 holder needs a gauge length of 63.5 to 400 mm.") or the name is not written as taper, system and gauge length. `cam_tool_put` keeps such a name as the library writes it and refuses one the library cannot make ("Tool 1: The holder library has no ER50 on BT30: …"); any other holder name is kept as given. `own` (TL6b): the holders of the user's own saved from bodies, the design's then the user's library's not in it, each `{name, id, gauge_length, diameter, in_design, library ("design" or "user"), path}`; `own_folder`: the user's library's holders folder (`cam/holders`, made when the first is saved; null without a user library); with `name` one of them is given first (`{holder: {name, profile, gauge_length, own: true}}`, the name case and spaces free) |
 | `cam_holder_from_body` | `body`, `deviation` (optional, mm) | `{name, gauge_length, diameter, outline, triangles}` (TL6b, Save as Holder…): the holder a body makes, modelled as it sits in the spindle (its axis on Z, the gauge line on the XY plane, the holder down along −Z; one drawn standing nose up on XY is turned over): `outline` its revolved outline below the gauge line, `[r, h]` mm up from the nose's face, starting and ending on the axis; `name` the body's. Meshed within `deviation`, else the finest of 0.01 to 0.2 mm whose mesh has at most 20,000 triangles. Refused in words when nothing is below the gauge line, it is not round about Z, or its mesh has more than 100,000 triangles. The design is unchanged |
 
@@ -31350,8 +31412,10 @@ title block and its exports follow Edit Parameters.
   `text` without a view), a text drawn in a view (`text` with a view), a
   leader note (`note`) and a title block field's `text` (as
   `edit_drawing_title_block` and a template give it). In a note or a text
-  only the references are filled in: its other braces are its own words
-  (`{title}` stays `{title}`). In a title block field the reference is one
+  the references are filled in, and its other names in braces only where
+  they name a property (mitcad#5049, "Properties in drawings' notes and
+  texts" in commands.md): its other braces are its own words (`{title}`
+  stays `{title}` while nothing is called Title). In a title block field the reference is one
   more of the names in braces beside `{title}`, `{material}` and the
   properties (`drawing_templates.rs`), whose meaning does not change.
 - **The value**, whenever the sheet is drawn (the `drawing` query, PDF,
@@ -35752,6 +35816,8 @@ What a post holds, its lines and values in braces:
 | `cam_my_post_from_library` | `library` (`user`, `project`), `id`, `project` (the project's folder) | `{controller}`: the library's post copied into the design as it is |
 | `cam_my_post_to_library` | `id`, `library`, `project` | `{path}`: the design's post written to `cam/posts/<id>.json` of the library; the design is unchanged |
 | `cam_holder_save` | `body`, `name`, `deviation` (optional), `replace` (optional) | `{id, name, path, gauge_length, diameter, replaced}` (TL6b): the body saved as a holder of the user's own to `cam/holders/<id>.json` of the user's library (`format: mitcad-cam-holder`: name, gauge length, outline and the body's mesh as `cam_holder_from_body` makes them; the mesh `{vertices, triangles}` packed as a point cloud's points are, base64 of little-endian f32 `x, y, h` and u32 corners), the id made from the name. A holder of that name (case and spaces free) is replaced only with `replace`; refused in words otherwise. The design is unchanged; a tool whose holder names it (`cam_tool_put`, a machine from a library) brings a copy into the design (`cam.holders`), which it then uses before the library's |
+| `cam_fixture_save` | `bodies` (as a setup's) and `occurrences` (placed components' paths: their visible bodies), at least one body in all, `name`, `replace` (optional) | `{name, path, bodies, replaced}` (FX2): the solid and mesh bodies saved as a design of their own, `cam/fixtures/<name>.mitcad` in the user's CAM library, without their features; the design is unchanged. Bodies that are fixtures of a setup keep their place to its stock (origin: the middle of the stock's underside, the setup's axes); others keep their component's coordinates, or the design's when they are of several components. A fixture of that name is replaced only with `replace` |
+| `cam_fixture_insert` | `name`, `setup` (optional) | `{name, component, component_name, occurrence, bodies, setup, machined_by}` (FX2): the user's fixture of that name copied into the design as a component of its own (no link). With `setup` its origin is put on the middle of the underside of that setup's stock, its axes along the setup's, and its visible bodies join the setup's `fixtures`; without, at the design's origin. One undo step. `machined_by`: the other milling setups that name no bodies, which therefore machine it too. Refused in words for a lathe setup, a setup whose work zero cannot be found, or a name the library has not |
 
 | Query | Fields | Result |
 |---|---|---|
@@ -36236,7 +36302,9 @@ keep their own tools and zones. `library` is `user` or `project`,
 | `cam_crib_changes` | `library`, `machine`, `project` | `{machine, version, tools: [{number, name, status (crib_only, up_to_date, library_changed, library_tool_gone), source, library_version, changes: [{field, now, then, own}]}]}` |
 | `cam_crib_groups` | `library`, `project` | `{groups: [{tool, members: [{machine, machine_name, number, name, own}]}]}`: the library's cribs' tools not from a standard library (lathe tools left out) grouped by the same tool (kind and its values, diameter, shank, flute length, flutes and neck to a thousandth) of the same name (case and spaces aside), never two tools of one machine in a group; `tool` the library tool the group would make, `own` the fields a member would keep as its own |
 | `cam_design_tool_changes` | `machine` (the design's), `project` | `{machine, crib: {library, id, version} or null, tools: [{number, name, status (same, crib_changed, not_in_crib), changes, used_by: [{operation, name, setup}]}]}` |
-| `cam_cutting_calculate` | a tool's row: `tool` (as `cam_tool_put` takes it), `material`, `machine` (a design machine's id, or `{min_rpm, max_rpm, max_feed, power_kw, rigidity}`); an operation's values: `setup`, `operation` (a new one when left out), `changes` (as `cam_operation_auto` takes them), `material` (the setup's `stock_material` when left out) | `{spindle_rpm, feed, plunge_feed, stepdown, stepover, vc, chip_load, power_kw, notes, material, cut}` and for a tool `row: {material, spindle_rpm, feed, plunge_feed}` (worked out for a full-width cut, so safe in every operation using the tool: the table's chip load, never raised for a light stepover), for an operation `changes` (`cutting`, and where it has them `stepover` and the whole `depths` with `step_down`, as `cam_operation_edit` takes them). Nothing is changed. Refused in words: a tool kind or operation it does not work out (slot, dovetail and lollipop mills, thread mills, counterbores, boring heads, probes, lathe tools and turning), no material, no machine |
+| `cam_cutting_calculate` | a tool's row: `tool` (as `cam_tool_put` takes it), `material`, `machine` (a design machine's id, or `{min_rpm, max_rpm, max_feed, power_kw, rigidity}`); an operation's values: `setup`, `operation` (a new one when left out), `changes` (as `cam_operation_auto` takes them), `material` (the setup's `stock_material` when left out) | `{spindle_rpm, feed, plunge_feed, stepdown, stepover, vc, chip_load, power_kw, notes, shop (true when a shop number was used), material, cut}`; the shop's numbers from the user library's cutting data (`cam_cutting_data`) replace the table's; an operation's own `coolant` slows steel and stainless (Mist 0.9, Air or Off 0.8, said in `notes`), a tool's row is worked out with flood and for a tool `row: {material, spindle_rpm, feed, plunge_feed}` (worked out for a full-width cut, so safe in every operation using the tool: the table's chip load, never raised for a light stepover), for an operation `changes` (`cutting`, and where it has them `stepover` and the whole `depths` with `step_down`, as `cam_operation_edit` takes them). Nothing is changed. Refused in words: a tool kind or operation it does not work out (slot, dovetail and lollipop mills, thread mills, counterbores, boring heads, probes, lathe tools and turning), no material, no machine |
+| `cam_cutting_data` | — | The shop's cutting data (calculator C1), the user CAM library's `cam/cutting-data.json`: `{folder, path, version (0: no file yet), mill_materials, router_materials, shop: {<material>: {carbide_vc, carbide_fz10, hss_vc, hss_fz10, carbide_drill_vc, carbide_drill_f10, hss_drill_vc, hss_drill_f10, tap_vc}}, materials: [{material, label, wood, defaults: {the same keys: MitCad's own numbers}}]}`. No file: 8 mill and 6 router materials, no shop numbers; no user library folder: the same with `folder` null. A damaged file is refused in words |
+| `cam_cutting_data_put` | `data: {mill_materials, router_materials, shop}`, `expected_version` (the version read; 0: there is none yet) | `{path, version}`: the file written as the next version, the design unchanged (no undo step). Refused: another save came in since the version read, an empty list, a material twice in a list, a shop number not above zero, no user library folder |
 | `cam_timeline` | `setup`; `operations` (ids; the whole setup when left out, as `cam_post`) | `{setup, work_offset ("G54"…), machine_origin ([x, y, z] or null: machine = work + it), rapid_feed, total (s), tool_changes, operator_stops, operations: [{id, name, tool: {number, name}, spindle_rpm, start, link, duration, moves: [[start, duration, kind, feed, x, y, z]]}], events: [{kind: retract (z) / tool_change (tool, name, previous, change: manual/controller/program) / spin_up (rpm) / park, start, duration}], tools: [{number, name, duration, operations}]}`, with `earlier_left_out` for a selection. Seconds to the µs; kinds `rapid`, `line`, `plunge`, `arc`; work coordinates. An operation's `duration` (its moves after the first) is `cam_generate`'s, its `link` the first rapid from where the tool was (after a tool change: from above its first point at the safe height); no acceleration, tool changes 0 s (docs/cam.md "Simulation timeline"). A lathe setup (two axes; live tools and the sub-spindle refused in words): `turning: true`, `machine_origin` null, moves at `[x radius, 0, z]` with kinds `rapid`, `line`, `arc`, `thread` and two more columns `rpm`, `per_rev` (null for a rapid), feeds per revolution timed at the spindle's speed of the move, events `reposition` (`to`, the tool change position) before each tool change and at the end, the turret's change `controller`. Refused without a machine or while an operation fails |
 | `cam_playback` | `setup`; `at` (`{done, fraction}`: moves of the program cut and the share of the next; the end when left out); `session` (the one the caller has); `operations` (ids: some of the setup's, as `cam_post`; a session of their own) and `start` (`earlier`, the default: from the stock the operations left out before the last one chosen leave, as Post takes them as cut; `raw`: from the raw stock), the first answer's `selection` `{operations, start, earlier, earlier_cut}`; `resolution`, `max_nodes`, `tolerance` as `cam_simulate` | A new session (`session` left out, not the model's, or the design changed): `{session, full: true, setup, work, grid, moves, operations: [{id, name, first, moves}], initial, heights, part, remaining, rapid_cuts (with `index`, the move's in the program), removed, keyframes: {count, interval, bytes}, at, tip}`; within it `{session, full: false, runs, at, tip}`, `runs` the nodes changed since its last answer (`0, -n` for unchanged). The stock is what a straight run to the place cuts, bit for bit; the session is built once (keyframes every 32 moves within 256 MB), reports progress and stops on cancel (docs/cam.md "Simulation playback"). A lathe setup (two axes, as `cam_timeline`): `turning: true`, `section` (the nodes' Z), `initial` and `heights` as `{inner, outer}` radii runs, `runs` the same way, `left`, `left_at`, `gouges`, `rapid_cuts` (`{message, operation, at}`), `zones` and `turret` per operation as `cam_simulate`; the end is `cam_simulate`'s turned stock to the bit |
 | `cam_tools_place` | `machine` (whole, as it is now), `tools` (as the machines keep them), `reserved` (numbers not to give) | `{machine, placed: [{from, to, name}], left_out: [{number, name, reason}]}`: the tools added as they would be: a tool keeps its number when it is free and within the machine's slots (a lathe's turret stations, else 1 to 999) and not `reserved`, else takes the next free one above it; a lathe tool is left out on a milling machine ("it is a lathe tool and this machine takes milling tools only"), a milling tool on a lathe without live tools; a live tool's `mount` is dropped on a milling machine. Nothing is kept |
@@ -37813,3 +37881,60 @@ kept, another version, saved and opened without a read; bound to a
 parameter of the design that widens; as a design of two parts, joined by
 the hinge, driven to 90° and refused at 120°, undone in one step; with
 options, the options' limit; a part alone without the hinge).
+
+## CAM: the post gate (H8)
+
+`cam_post` takes `check` (true: a milling program is checked first as
+Simulate checks it, on the grid of `resolution` and `max_nodes` as
+`cam_playback`'s), and `write_anyway`. Checked with problems: `{blocked:
+true, message, checks}`, no `text` ("Not written: Simulate finds a problem
+in this program. Fix it, or write it anyway."), `checks` as
+`cam_playback`'s `problems`. With `write_anyway` (checked whether or not
+`check` is given): written, with `checks` in the answer and the program
+listing them after the experimental notice (docs/cam.md "The post gate").
+Neither: written as before. Lathe setups are not checked. Tests:
+`core/model-tests/cam/src/post_gate_h8_tests.rs`.
+
+## CAM: an operation's notes (B4)
+
+`cam_operation_add` and `cam_operation_edit` take `notes` (a string, lines
+split by `\n`; `""` clears them, trailing blanks trimmed). Kept as the
+operation's `notes` (left out of the file and of `cam_data` when empty),
+written by every milling post as one comment line each after the
+operation's name comment (empty lines skipped; not where the post's
+comments are off). The fingerprint leaves them out: an edit of the notes
+alone keeps the toolpath up to date. Turning operations don't write them.
+Tests: `core/model-tests/cam/src/operation_notes_b4_tests.rs`.
+
+## CAM: a height picked in the model (2026-12-12)
+
+`{"query": "cam_height_of", "setup": <id>, "at": <reference>,
+"occurrence"?}` gives `{"z"}`: the work Z, in the setup's work
+coordinates, of a vertex, a sketch point or a point (`at` as an
+operation's inputs name them), of an edge level with the work plane (all
+of it at one Z) or of a flat face level with it. A face that is not flat
+or not level is refused with "A face for a height must be flat and level
+with the work plane.", an edge that is not level with "An edge for a
+height must be level with the work plane: pick a level edge, a point or
+a flat face." The operation panels' Pick boxes beside the heights use it.
+`cam_setups`' operations also give `tool_name`, the name of their tool
+in the setup's machine (left out where the machine has no such tool).
+Tests: `core/model-tests/cam/src/heights_from_model_tests.rs`.
+
+## CAM: work zero on a point of the stock's box or of the model's (2026-12-12)
+
+A mill setup's `wcs.origin` `{"kind": "stock", "corner"}` takes any of 26
+points of the stock's box, and `{"kind": "model", "corner"}` the same
+points of the machined bodies' own box (the model box: no margins, so the
+zero stays on the part however much stock is round it; refused with "A
+model box point needs bodies to machine." without bodies). `corner`:
+`<top|middle|bottom>[_<front|back>][_<left|right>]`, `<top|bottom>_center`
+for a face's middle: the corners (`top_front_left`), the middles of the
+edges (`top_front`, `middle_front_left`) and of the faces (`top_center`,
+`middle_front`); the 7 names of before keep their meaning. `cam_setups`'
+and `cam_setup_work`'s `work` gives `model_min` / `model_max` (work
+coordinates) where there are bodies. The Setup panel's Work Zero *Box
+point* shows both boxes' points as dots in the view (Show Points: both,
+the stock's or the model's), a click takes one (`InputDef::onToggle`).
+Tests: `core/model-tests/cam/src/work_zero_box_points_tests.rs`,
+`core/model/src/cam/mod.rs` `stock_point_tests`.

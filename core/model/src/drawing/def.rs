@@ -252,6 +252,19 @@ pub struct DrawingDefaults {
     pub thick_width: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extra_thick_width: Option<f64>,
+    /// Length Display (mitcad#5022): the lengths its dimensions, hole
+    /// callouts and tables write on every sheet whose Units are inches or
+    /// feet, as decimals of the unit, fractional inches (`122 1/2"`) or
+    /// feet and fractional inches (`10' 2 1/2"`); a metric sheet stays
+    /// decimal. Decimals when left out, so that drawings made before keep
+    /// their look. A dimension's own `format` may choose another.
+    #[serde(default, skip_serializing_if = "crate::LengthDisplay::is_decimal")]
+    pub length_display: crate::LengthDisplay,
+    /// Fraction Precision (mitcad#5022): the denominator its fractions are
+    /// rounded to, 2, 4, 8, 16, 32 or 64 (1/2 to 1/64 inch); 64, as the
+    /// design's display, when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fraction_precision: Option<u8>,
 }
 
 /// A drawing's Line Widths (mitcad#4683): the widths of its narrow, wide
@@ -398,7 +411,18 @@ impl DrawingDefaults {
         self.snap_grid.then(|| self.grid_step())
     }
 
+    /// The denominator its fractions are rounded to (mitcad#5022): its
+    /// Fraction Precision, 1/64 inch when left out.
+    pub fn fraction_precision(&self) -> u8 {
+        self.fraction_precision
+            .unwrap_or(crate::DEFAULT_FRACTION_PRECISION)
+    }
+
     fn check(&self) -> Result<(), String> {
+        // Its Fraction Precision (mitcad#5022).
+        if let Some(precision) = self.fraction_precision {
+            crate::check_fraction_precision(precision)?;
+        }
         // Its grid's step (mitcad#4137).
         if let Some(step) = self.grid
             && !(step.is_finite() && (MIN_GRID_STEP..=MAX_GRID_STEP).contains(&step))
@@ -593,6 +617,12 @@ pub struct DrawingView {
     /// a base view 1:1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scale: Option<f64>,
+    /// Its scale as an architectural scale (mitcad#5022), when it was
+    /// chosen or typed so: `5/8" = 1'-0"`, written in its label and the
+    /// title block in place of `1:19.2`. Kept only while it reads as its
+    /// own `scale`; a ratio chosen after it writes the ratio.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale_notation: Option<String>,
     /// Left out, a view other than a base view takes its parent's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<ViewStyle>,
@@ -2334,6 +2364,49 @@ impl DrawingSheet {
         Some((*parent, [dot(*origin, x), dot(*origin, y)]))
     }
 
+    /// A view's scale as an architectural scale (mitcad#5022), `5/8" =
+    /// 1'-0"`: its own notation while that reads as its own scale; a view
+    /// that takes its parent's scale (a projected view, a section, a
+    /// revolved cross-section) takes its parent's notation too. None for a
+    /// ratio, and for a detail that takes twice its parent's.
+    pub fn scale_notation(&self, id: u32) -> Option<String> {
+        let view = self.view(id)?;
+        if let ViewKind::Section {
+            parent: Some(parent),
+            placement: SectionPlacement::Revolved,
+            ..
+        } = &view.kind
+            && *parent != id
+        {
+            return self.scale_notation(*parent);
+        }
+        if let Some(scale) = view.scale {
+            let (read, text) = super::parse_architectural_scale(view.scale_notation.as_deref()?)?;
+            return ((read - scale).abs() <= 1e-9 * read.max(scale)).then_some(text);
+        }
+        match &view.kind {
+            ViewKind::Base { .. } | ViewKind::Detail { .. } => None,
+            kind => kind.parent().and_then(|p| self.scale_notation(p)),
+        }
+    }
+
+    /// A view's scale as the drawing writes it (mitcad#5022): its
+    /// architectural scale where it has one, else ISO 5455's ratio
+    /// (`1:2`).
+    pub fn scale_text(&self, id: u32) -> String {
+        self.scale_notation(id)
+            .unwrap_or_else(|| super::scale_text(self.scale(id)))
+    }
+
+    /// The view whose scale the title block gives: the first base view,
+    /// else the first view.
+    pub fn title_scale_view(&self) -> Option<&DrawingView> {
+        self.views
+            .iter()
+            .find(|v| matches!(v.kind, ViewKind::Base { .. }))
+            .or(self.views.first())
+    }
+
     /// A view's scale: its own, or after its parent's.
     pub fn scale(&self, id: u32) -> f64 {
         let Some(view) = self.view(id) else {
@@ -2747,10 +2820,9 @@ impl DrawingSheet {
                 ..
             } => None,
             ViewKind::Section { letter, .. } => Some(format!("SECTION {letter}-{letter}")),
-            ViewKind::Detail { letter, .. } => Some(format!(
-                "DETAIL {letter} ({})",
-                super::scale_text(self.scale(id))
-            )),
+            ViewKind::Detail { letter, .. } => {
+                Some(format!("DETAIL {letter} ({})", self.scale_text(id)))
+            }
             _ => None,
         }
     }

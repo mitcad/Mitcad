@@ -17,13 +17,24 @@
 # checked against a history (#125, #126). The stored bodies' volumes.
 # #127, in the lid, is retried with only the lid's items suppressed
 # before it built again, not the box's fillet #6 (mitcad#4795; before, it
-# rebuilt every item after #6 for 114 to 190 s, and longer).
-# Final bodies against the stored ones (mitcad#4794, the checks of
-# 14.12.2026): the box 754 faces against 514, its modelled threads from
-# #51 on in many more faces than the file's (mitcad#4833), eight cones
-# splines from #31 on (mitcad#4834); a second body 48 against 31, not yet
-# traced to its item (mitcad#4833). The volumes agree within 5e-7.
-face difference: 257
+# rebuilt every item after #6 for 114 to 190 s, and longer). #130, the
+# lid's fillet whose edges a suppressed item before it would make, is
+# retried the same way, not with the box's items (mitcad#4929; before, a
+# chamfer of the box went through over a hundred tries there until the
+# part's limit).
+# Final bodies against the stored ones (mitcad#4794): their faces the
+# stored ones' since the modelled threads come in with whole faces
+# (mitcad#4833; read so by both checks of 14.12.2026 after it,
+# mitcad#4927; before, the box 754 against 514 and a second body 48
+# against 31). The eight bevels of the box floor's outline arcs (the
+# chamfer #10) were fitted as cones within 1e-4 but kept their splines, the
+# converted body not checking valid; the vertices kept the kernel's
+# tolerance where the new curves may end up to 1e-4 from them, and now
+# cover that (mitcad#4927; the trace names the check's problems where it
+# still fails). The volumes agree within 5e-7. The check of 15.12.2026
+# (mitcad#4964): the box 474 faces against 514, the 40 fewer the file's
+# splits, and the second body 31 against 31 (the 17 more before were a
+# thread's pieces, as f9d49409's).
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#28,#29,#30,#31,#32,#33,#34,#35,#36,#37,#38,#39,#40,#41,#42,#43,#44,#45,#46,#47,#48,#49,#50,#51,#52,#53,#54,#55,#56,#57,#58,#59,#60,#61,#62,#63,#64,#65,#66,#67,#68,#69,#70,#71,#72,#73,#74,#75,#77,#78,#79,#80,#81,#82,#83,#84,#85,#86,#87,#88,#89,#90,#91,#92,#93,#94,#95,#96,#97,#98,#99,#100,#101,#102,#104,#105,#106,#107,#108,#109,#110,#111,#112,#113,#114,#115,#116,#117,#118,#119,#120,#121,#122,#123,#124,#125,#126,#128,#129,#132,#133,#134,#135,#136,#137,#138,#139
 inferred: #58,#59,#60,#61,#62,#63,#64,#65,#125,#126,#137
 volume tolerance: 1e-6

@@ -1,0 +1,134 @@
+# SPDX-License-Identifier: MIT
+# View › Visual Style › Shaded with Hidden Edges on Hover (mitcad#5160,
+# GitHub mitcad/Mitcad#1693) on hidden-edges-hover-style.json (in the root
+# Body1, F1.b0, and Body2, F2.b0, apart; the middle of the fitted view
+# empty). Run by tools/ui-hidden-edges-hover-style-test.sh (Linux, Floating
+# and Docked), which gives each layout its own ${MITCAD_TEST_WORK} for the
+# pictures:
+#   1. Shaded with Visible Edges Only at the start: Body1's top face under
+#      the pointer is the idle hover, no body revealed.
+#   2. View › Visual Style › Shaded with Hidden Edges on Hover from the menu
+#      bar: saved as the style (view/style 7); nothing under the pointer,
+#      drawn as Shaded (1-shaded.png).
+#   3. Body1's top face under the pointer: the face is the idle hover and
+#      Body1 is revealed (drawn see-through in the hover colour with its
+#      edges, those behind its faces too; 2-revealed.png shows how the
+#      face's hover lies on the revealed body's tint).
+#   4. The pointer leaves the view: the reveal ends (3-left.png); back on
+#      Body1's top face it shows again.
+#   5. Body2's top face: Body2 revealed instead.
+#   6. The pointer off the bodies: the reveal ends.
+#   7. Body1 revealed, then the pointer on Body2's Browser row: it left the
+#      view, so the reveal ends, and the row's hover highlights Body2 as
+#      before (1 body); back on Body1's top face in the view the row's
+#      hover ends and Body1 is revealed again.
+#   8. A click on Body1's top face selects it as in the other styles.
+#   9. Body1 revealed, then Shaded with Visible Edges Only again: the reveal
+#      ends with the style.
+expect-ever 'View area' 600
+wait-idle 600
+command view.fit
+wait-idle
+expect-ever '^Browser Root/Bodies/Body2 at ' 30
+
+# 1. The default style: the face hovered, nothing revealed.
+mark
+expect-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top of F1[.]b0$'
+wait-log '^Idle hover: face F1:top of F1[.]b0$' 20
+wait-idle
+expect-no-log '^View hover reveal: '
+mark
+view-pointer move 50 50 none
+wait-log '^Idle hover: nothing$' 20
+wait-idle
+
+# 2. The style from the View menu; nothing under the pointer.
+mark
+menu 'View/Visual Style/Shaded with Hidden Edges on Hover'
+wait-log '^Visual style Shaded with Hidden Edges on Hover$' 20
+expect-setting view/style 7
+wait-idle
+mark
+view-pointer move 50 50 none
+wait-idle
+expect-no-log '^View hover reveal: '
+screenshot '${MITCAD_TEST_WORK}/1-shaded.png'
+
+# 3. Body1 under the pointer: revealed.
+mark
+expect-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top of F1[.]b0$'
+wait-log '^Idle hover: face F1:top of F1[.]b0$' 20
+wait-log '^View hover reveal: F1[.]b0 shown$' 20
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/2-revealed.png'
+
+# 4. The pointer out of the view: the reveal ends; back on Body1 it shows.
+mark
+leave-widget modelView
+wait-log '^View hover reveal: hidden$' 20
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/3-left.png'
+mark
+expect-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top of F1[.]b0$'
+wait-log '^View hover reveal: F1[.]b0 shown$' 20
+wait-idle
+
+# 5. Body2 under the pointer: revealed instead.
+mark
+expect-pick-offset 'face F2[.]b0/F2:top' 0 0 '^face F2:top of F2[.]b0$'
+wait-log '^Idle hover: face F2:top of F2[.]b0$' 20
+wait-log '^View hover reveal: F2[.]b0 shown$' 20
+wait-idle
+
+# 6. Off the bodies: the reveal ends.
+mark
+view-pointer move 50 50 none
+wait-log '^Idle hover: nothing$' 20
+wait-log '^View hover reveal: hidden$' 20
+wait-idle
+
+# 7. A Browser row's hover, then the view's body again.
+mark
+expect-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top of F1[.]b0$'
+wait-log '^View hover reveal: F1[.]b0 shown$' 20
+wait-idle
+mark
+hover-logged '^Browser Root/Bodies/Body2 at '
+wait-log '^View hover reveal: hidden$' 20
+wait-log '^Browser hover highlight: Root/Bodies/Body2 [(]1 bodies[)], ' 20
+wait-idle
+mark
+expect-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top of F1[.]b0$'
+wait-log '^Browser hover highlight: none [(]0 bodies[)], ' 20
+wait-log '^View hover reveal: F1[.]b0 shown$' 20
+wait-idle
+mark
+view-pointer move 50 50 none
+wait-log '^View hover reveal: hidden$' 20
+wait-idle
+
+# 8. A pick in the style.
+mark
+click-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top of F1[.]b0$'
+wait-log '^Selected: 1 face' 20
+wait-idle
+mark
+key Escape
+wait-log '^Selected: nothing' 20
+wait-idle
+
+# 9. Another style ends the reveal.
+mark
+view-pointer move 50 50 none
+wait-idle
+mark
+expect-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top of F1[.]b0$'
+wait-log '^View hover reveal: F1[.]b0 shown$' 20
+wait-idle
+mark
+command view.style.visible_edges
+wait-log '^Visual style Shaded with Visible Edges Only$' 20
+wait-log '^View hover reveal: hidden$' 20
+expect-setting view/style 1
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL|OCCT view event failed'

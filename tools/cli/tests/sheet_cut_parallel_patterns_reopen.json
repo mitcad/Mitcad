@@ -1,0 +1,22 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT. Reopened, the patterns and mirrors of Sheet Cuts from a parallel sketch across bends (mitcad#4914) rebuild the same channel: each cut, pattern and mirror takes what it took before (62 on one face, 124 on two), the sheet stays valid and the Flat Pattern holds its 4 and then 10 cutouts of 3 x 10."},
+  {"expect":{"query":{"query":"feature","uid":"F13"},"result":{"def":{"stationary":{"feature":"F4","slot":0},"second_stationary":{"feature":"F5","slot":0}}}}},
+  {"cmd":"set_marker","position":8},
+  {"expect":{"feature":"F8","status":"ok","body":"F3.b0","volume":9194.637061435917}},
+  {"cmd":"set_marker","position":9},
+  {"expect":{"feature":"F9","status":"ok","body":"F3.b0","volume":9132.637061435917}},
+  {"cmd":"set_marker","position":10},
+  {"expect":{"feature":"F10","status":"ok","body":"F3.b0","volume":9070.637061435917}},
+  {"cmd":"set_marker","position":11},
+  {"expect":{"feature":"F11","status":"ok","body":"F3.b0","volume":9008.637061435917}},
+  {"expect":{"query":{"query":"sheet_state","body":"F3.b0"},"result":{"status":"valid"}}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":4445.486677646163,"regions":[{"loops":[{},{},{},{},{}]}]}}},
+  {"cmd":"set_marker","position":13},
+  {"expect":{"feature":"F13","status":"ok","body":"F3.b0","volume":8884.637061435917}},
+  {"cmd":"set_marker","position":14},
+  {"expect":{"feature":"F14","status":"ok","body":"F3.b0","volume":8760.637061435917}},
+  {"cmd":"set_marker","position":15},
+  {"expect":{"feature":"F15","status":"ok","body":"F3.b0","volume":8636.637061435917}},
+  {"expect":{"query":{"query":"sheet_state","body":"F3.b0"},"result":{"status":"valid"}}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":4265.486677646163,"regions":[{"loops":[{},{},{},{},{},{},{},{},{},{},{}]}]}}}
+]

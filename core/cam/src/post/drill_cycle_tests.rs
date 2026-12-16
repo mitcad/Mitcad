@@ -34,6 +34,7 @@ fn op(peck: bool, dwell: f64, reduction: f64) -> DrillOp {
         dwell,
         peck_reduction: reduction,
         min_peck: 1.0,
+        order: Default::default(),
     }
 }
 
@@ -48,6 +49,7 @@ fn program_of(o: &DrillOp) -> Program {
         spindle: SpindleDirection::Cw,
         coolant: Coolant::Off,
         toolpath: drill(o, &tool).unwrap(),
+        notes: String::new(),
     });
     p
 }
@@ -138,4 +140,145 @@ fn a_toolpath_without_dwells_serialises_as_before() {
     let json = serde_json::to_value(&path).unwrap();
     assert!(json.get("dwells").is_none());
     assert!(json["cycles"][0].get("dwell").is_none());
+}
+
+// B1: hops between holes along the retract height where the way is clear.
+
+use crate::ops::drill::{HopCheck, drill_with};
+use crate::spindle::SpindleModel;
+use crate::toolpath::P3;
+
+/// A flat top over `min`..`max` in X and Y at `z` (what the hop check
+/// reads of a box: its highest points).
+fn top(min: [f64; 2], max: [f64; 2], z: f64) -> Vec<[P3; 3]> {
+    let (a, b) = (min, max);
+    vec![
+        [[a[0], a[1], z], [b[0], a[1], z], [b[0], b[1], z]],
+        [[a[0], a[1], z], [b[0], b[1], z], [a[0], b[1], z]],
+    ]
+}
+
+fn hopping(points: Vec<[f64; 2]>, obstacles: Vec<[P3; 3]>, peck: bool) -> Program {
+    let tool = Tool::flat_end_mill(4, 5.0);
+    let mut o = op(peck, 0.0, 0.0);
+    o.points = points;
+    let check = HopCheck::new(obstacles, &SpindleModel::default(), &tool);
+    let mut p = Program::new("Holes", 15.0);
+    p.operations.push(ProgramOp {
+        copy: None,
+        name: "Drill".into(),
+        tool: tool.clone(),
+        spindle_rpm: 3000.0,
+        spindle: SpindleDirection::Cw,
+        coolant: Coolant::Off,
+        toolpath: drill_with(&o, &tool, Some(&check)).unwrap(),
+        notes: String::new(),
+    });
+    p
+}
+
+fn post_of(id: &str, p: &Program, cycles: bool) -> String {
+    let settings = PostSettings {
+        canned_cycles: cycles,
+        comments: false,
+        ..PostSettings::default()
+    };
+    post(p, dialect(id).unwrap().as_ref(), &settings, None).unwrap()
+}
+
+fn row() -> Vec<[f64; 2]> {
+    vec![[10.0, 0.0], [30.0, 0.0], [50.0, 0.0]]
+}
+
+fn stock() -> Vec<[P3; 3]> {
+    top([-20.0, -20.0], [80.0, 20.0], 0.0)
+}
+
+#[test]
+fn hops_at_the_retract_height_are_g99_and_the_tool_goes_up_after_g80() {
+    let g = post_of("linuxcnc", &hopping(row(), stock(), false), true);
+    assert!(
+        g.contains("\nG99 G81 X10 Y0 Z-9 R2 F150\nX30 Y0\nX50 Y0\nG80\nG0 Z10\n"),
+        "{g}"
+    );
+    let g = post_of("linuxcnc", &hopping(row(), stock(), true), true);
+    assert!(
+        g.contains("\nG99 G83 X10 Y0 Z-9 R2 Q3 F150\nX30 Y0\nX50 Y0\nG80\nG0 Z10\n"),
+        "{g}"
+    );
+}
+
+#[test]
+fn up_and_over_a_clamp_then_along_is_g98_until_the_hole_before_the_hops() {
+    // LinuxCNC goes across at the higher of where the tool is and the next
+    // hole's return height, Fanuc-like controllers where the tool is: G98
+    // until the hole before the hops, G99 from there on means the same on
+    // both.
+    let mut obstacles = stock();
+    obstacles.extend(top([18.0, -5.0], [22.0, 5.0], 15.0));
+    let g = post_of("linuxcnc", &hopping(row(), obstacles, false), true);
+    assert!(
+        g.contains("\nG98 G81 X10 Y0 Z-9 R2 F150\nG99 X30 Y0\nX50 Y0\nG80\nG0 Z10\n"),
+        "{g}"
+    );
+}
+
+#[test]
+fn along_then_up_and_over_is_written_as_moves() {
+    // A G98 at the hole after the hops would lift the way to it on
+    // LinuxCNC, a G99 there leaves the tool low on Fanuc: the moves.
+    let mut obstacles = stock();
+    obstacles.extend(top([38.0, -5.0], [42.0, 5.0], 15.0));
+    let p = hopping(row(), obstacles, false);
+    for id in ["linuxcnc", "haas_pre_ngc", "mach3", "grblhal"] {
+        let g = post_of(id, &p, true);
+        assert!(!g.contains("G81"), "{id}\n{g}");
+    }
+}
+
+#[test]
+fn written_out_the_hops_are_rapids_along_the_retract_height() {
+    let g = post_of("linuxcnc", &hopping(row(), stock(), false), false);
+    for code in ["G81", "G98", "G99"] {
+        assert!(!g.contains(code), "{code}\n{g}");
+    }
+    // Up to the clearance height (Z10) only before the first hole and
+    // after the last.
+    assert_eq!(g.matches("Z10").count(), 2, "{g}");
+    assert!(g.contains("Z2\nX30\n") || g.contains("Z2\nG0 X30\n"), "{g}");
+}
+
+#[test]
+fn where_haas_feeds_across_the_cycles_start_again_from_the_height_it_feeds_at() {
+    // Haas's rapids dog-leg, so a hole across in X and Y together is
+    // reached by a G1 that starts the cycles again from where it is; from
+    // the retract height every later hole is G99 and the tool goes up by
+    // its own line.
+    let holes = vec![[10.0, 10.0], [30.0, 25.0], [30.0, 40.0]];
+    let g = post_of(
+        "haas_pre_ngc",
+        &hopping(holes.clone(), stock(), false),
+        true,
+    );
+    assert!(
+        g.contains("\nG99 G81 X10. Y10. Z-9. R2. F150.\nG1 X30. Y25. F"),
+        "{g}"
+    );
+    assert!(
+        g.contains("\nG99 G81 X30. Y25. Z-9. R2. F150.\nX30. Y40.\nG80\nG0 Z10.\n"),
+        "{g}"
+    );
+    // A clamp on the diagonal: up and over it by G1 at the clearance
+    // height, the cycles again from there.
+    let mut obstacles = stock();
+    obstacles.extend(top([18.0, 15.0], [22.0, 20.0], 15.0));
+    let g = post_of("haas_pre_ngc", &hopping(holes, obstacles, false), true);
+    assert!(
+        g.contains("\nG98 G81 X10. Y10. Z-9. R2. F150.\nG1 X30. Y25. F"),
+        "{g}"
+    );
+    assert!(
+        g.contains("\nG99 G81 X30. Y25. Z-9. R2. F150.\nX30. Y40.\nG80\nG0 Z10.\n"),
+        "{g}"
+    );
 }

@@ -166,7 +166,8 @@ void MainWindow::printDrawingBook() {
   printer.setCreator(QStringLiteral("MitCad"));
   printer.setFullPage(true);
   printer.setPageLayout(printing::sheetLayout(pages.first().size));
-  if (!printing::askPrinter(printer, this, static_cast<int>(pages.size()))) {
+  // A paper that would print pages scaled is asked about first (mitcad#4582).
+  if (!askSheetPrinter(printer, pages)) {
     return;
   }
   int fitted = 0;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Machines and Tools… (mitcad#1013; CamMachinesDialog.hpp).
 #include "CamMachinesDialog.hpp"
+#include "CamMachineTable.hpp"
 #include "CamMachinesShared.hpp"
 #include "CamToolEditor.hpp"
 
@@ -1549,6 +1550,16 @@ void CamMachinesDialog::editMachine() {
   changer->setCurrentIndex(std::max(0, changer->findData(changerKind)));
   changer->setToolTip(tr("Who changes the tools: the operator, or the controller's changer"));
   form->addRow(tr("Tool Changer"), changer);
+  // Where the spindle goes straight up to (G53) before each tool change and
+  // at the end, on the posts that write it (LinuxCNC, Mach3, Mach4):
+  // empty, machine zero (2026-12-13).
+  const QJsonValue changeZ = body.value(QStringLiteral("tool_change_z"));
+  QLineEdit* toolChangeZ =
+      field(QStringLiteral("camMachineToolChangeZ"), changeZ.isDouble() ? mm(changeZ.toDouble()) : QString(),
+            tr("Machine Z (G53) the spindle rises to before each tool change and at the end; empty: zero"));
+  toolChangeZ->setPlaceholderText(tr("0 (machine zero)"));
+  form->addRow(tr("Tool Change Height (machine Z)"), toolChangeZ);
+  form->setRowVisible(toolChangeZ, !lathe);
   // The tool changer of a lathe is its turret.
   form->setRowVisible(changer, !lathe);
   // A lathe's own: the turret and the chuck (mitcad#2230).
@@ -1823,6 +1834,24 @@ void CamMachinesDialog::editMachine() {
   // is shown or edited (mitcad#2412).
   const auto latheYAxis = [lathe, liveTools, yAxis] { return lathe && liveTools->isChecked() && yAxis->isChecked(); };
   tabs->addTab(machineZonesPage(&dialog, zones, lathe, false, latheYAxis), tr("Keep-Out Zones"));
+  // The table of a mill or a router (FX1).
+  auto* tablePage = new CamMachineTablePage(
+      body.value(QStringLiteral("table")).toObject(), [this](const QString& path, const QString& up, QString* problem) {
+        try {
+          return m_host
+              .query({{QStringLiteral("query"), QStringLiteral("cam_table_from_file")},
+                      {QStringLiteral("path"), path},
+                      {QStringLiteral("up"), up}})
+              .toObject()
+              .value(QStringLiteral("table"))
+              .toObject();
+        } catch (const std::exception& e) {
+          *problem = modelMessage(userText(QString::fromUtf8(e.what())));
+          return QJsonObject();
+        }
+      });
+  const int tableTab = tabs->addTab(tablePage, tr("Table"));
+  tabs->setTabVisible(tableTab, !lathe);
   // The sub-spindle's page, with the sub-spindle (mitcad#2375), and the
   // zones moving with it (mitcad#2392).
   const int subTab = tabs->addTab(subPage, tr("Sub-Spindle"));
@@ -1869,6 +1898,17 @@ void CamMachinesDialog::editMachine() {
         (!lathe && !lengthOf(noseLength, tr("Spindle Nose Length"), false, &values[4])) ||
         !lengthOf(maxFeed, tr("Fastest Feed per Minute"), false, &values[5]) ||
         !lengthOf(rapid, tr("Rapid Rate per Minute"), false, &values[6])) {
+      return;
+    }
+    QJsonObject table;
+    QString tableProblem;
+    if (!lathe && !tablePage->read(
+                      [this](const QString& typed, double* value) {
+                        return evaluate(typed, QStringLiteral("length"), value);
+                      },
+                      &table, &tableProblem)) {
+      tabs->setCurrentIndex(tableTab);
+      message->setText(tableProblem);
       return;
     }
     double chuck[2] = {};
@@ -2063,6 +2103,24 @@ void CamMachinesDialog::editMachine() {
     body.insert(QStringLiteral("max_feed"), values[5]);
     body.insert(QStringLiteral("rapid_feed"), values[6]);
     body.insert(QStringLiteral("zones"), zones);
+    // Written only when there is one.
+    if (table.isEmpty()) {
+      body.remove(QStringLiteral("table"));
+    } else {
+      body.insert(QStringLiteral("table"), table);
+    }
+    if (!lathe) {
+      const QString typed = toolChangeZ->text().trimmed();
+      double z = 0.0;
+      if (typed.isEmpty()) {
+        body.remove(QStringLiteral("tool_change_z"));
+      } else if (!evaluate(typed, QStringLiteral("length"), &z) || z > 0.0) {
+        message->setText(tr("The Tool Change Height must be a machine Z at or under zero (as -2 mm), or empty."));
+        return;
+      } else {
+        body.insert(QStringLiteral("tool_change_z"), z);
+      }
+    }
     if (!lathe && changer->currentData().toString() != changerKind) {
       body.insert(QStringLiteral("tool_changer"),
                   QJsonObject{{QStringLiteral("kind"), changer->currentData().toString()}});

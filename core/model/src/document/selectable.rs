@@ -14,6 +14,11 @@
 //! occurrence places, the occurrences inside it too, is left out, whatever
 //! their own entries say; the other occurrences of the component stay as
 //! they are.
+//!
+//! Turning that occurrence selectable again (mitcad#5140) also removes
+//! every entry inside it, a body's or a sketch's in it and those of the
+//! occurrences inside it, in the same undo step, so that the view picks all
+//! it places again; turning it off adds its entry alone.
 
 use std::collections::BTreeSet;
 
@@ -66,6 +71,16 @@ impl Unselectable {
     /// sketch, with an occurrence path.
     pub fn is_occurrence(&self) -> bool {
         self.body.is_none() && self.sketch.is_none() && !self.occurrence.is_empty()
+    }
+
+    /// Whether this entry is inside the occurrence at `path` (mitcad#5140):
+    /// the occurrence's own entry, a body's or a sketch's that it places, or
+    /// any of those of an occurrence inside it. Never one of the root's, and
+    /// never inside an empty path.
+    pub fn within(&self, path: &[OccurrenceUid]) -> bool {
+        !path.is_empty()
+            && !self.occurrence.is_empty()
+            && path_uids(&self.occurrence).is_ok_and(|uids| uids.starts_with(path))
     }
 }
 
@@ -130,7 +145,26 @@ impl<K: Kernel> Document<K> {
                 }
             }
         }
-        if self.state.display.unselectable.contains(&item) != selectable {
+        // A whole occurrence turned selectable (mitcad#5140): its own entry
+        // and every entry inside it go, in this one step.
+        let inside: Vec<Unselectable> = if selectable && item.is_occurrence() {
+            let uids = path_uids(&item.occurrence).map_err(invalid)?;
+            self.state
+                .display
+                .unselectable
+                .iter()
+                .filter(|entry| entry.within(&uids))
+                .cloned()
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let changes = if selectable && item.is_occurrence() {
+            !inside.is_empty()
+        } else {
+            self.state.display.unselectable.contains(&item) == selectable
+        };
+        if !changes {
             return Ok(());
         }
         // Whole labels, each a message of its own (mitcad#1284).
@@ -141,6 +175,9 @@ impl<K: Kernel> Document<K> {
         };
         self.apply_with(|state| {
             if selectable {
+                for entry in &inside {
+                    state.display.unselectable.remove(entry);
+                }
                 state.display.unselectable.remove(&item);
             } else {
                 state.display.unselectable.insert(item);

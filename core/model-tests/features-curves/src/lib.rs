@@ -71,3 +71,6 @@ mod curve_on_faces_4640_tests;
 // Component, Save as Component, Reparent, Replace Component and Reorient
 // Design (mitcad#4725).
 mod curve_on_faces_carried_4725_tests;
+// Projected Curve: sketch curves projected onto faces or bodies along the
+// sketch's normal or a picked direction, one way or both (mitcad#4962).
+mod projected_curve_4962_tests;

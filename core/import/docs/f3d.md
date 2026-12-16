@@ -12,7 +12,9 @@ Entry points:
   report.json] [--design <doc>] [--dump dump.json] [--no-verify]
   [--no-fallback] [--no-compare] [--time-limit S] [--hang-limit S]
   [--threads N] [--references DIR]... [--no-references] [--json]`;
-  `--bodies-only` imports the bodies without the history;
+  `--bodies-only` imports the bodies without the history; `--last-item N`
+  replays the timeline up to item N, the items after it taking the file's
+  bodies as after a stop (mitcad#4951);
 - the document command `{"cmd": "import_f3d", "path": …}` and
   `Document::import_f3d_timeline(path, json)`, implemented in
   `core/ffi/src/f3d_import.rs`;

@@ -222,7 +222,7 @@ ui_step "Escape (clear the selection)"     ui_key Escape
 echo "--- The Appearance tool: the picker, and a face"
 ui_mark
 ui_step "right-click Body2"                ui_click_logged "Browser Root/Bodies/Body2" 3
-ui_step "choose Appearance..."             ui_menu_choose "Appearance..."
+ui_step "Appearance > More..."             ui_menu_choose "Appearance" "More..."
 ui_expect_new "Appearance tool for F2.b0" "Appearance… opens the Appearance tool"
 not_since "Appearances dialog opened" "no window opened"
 ui_expect_new "Panel Appearance input value at" "the picker button's place is logged"

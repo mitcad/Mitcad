@@ -137,7 +137,7 @@ ui_step "Ctrl+click Body3"                 xdotool mousemove $(ui_logged_at "Bro
 ui_expect_new "Browser selected: Root/Bodies/Body2, Root/Bodies/Body3" "Body2 and Body3 selected"
 ui_mark
 ui_step "right-click Body3"                ui_click_logged "Browser Root/Bodies/Body3" 3
-ui_step "choose Appearance..."             ui_menu_choose "Appearance..."
+ui_step "Appearance > More..."             ui_menu_choose "Appearance" "More..."
 expect_new_match 'Appearance tool for (F2\.b0, F3\.b0|F3\.b0, F2\.b0)$' "the Appearance tool for both selected bodies"
 ui_step "Cancel (Escape)"                  ui_key Escape
 ui_mark

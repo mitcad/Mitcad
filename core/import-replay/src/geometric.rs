@@ -595,6 +595,19 @@ fn dump_folder() -> Option<std::path::PathBuf> {
     std::env::var_os("MITCAD_IMPORT_DUMP").map(std::path::PathBuf::from)
 }
 
+/// Whether the faces of an item's result that its state lacks, and those
+/// of its state the result lacks, are traced each time a definition's
+/// result is checked (`MITCAD_IMPORT_TRACE_DIFF`, with
+/// `MITCAD_IMPORT_TRACE`: the items' names separated by commas, or `all`),
+/// also for a result its volumes take (mitcad#5101: a pattern whose copies
+/// came within the volumes, their faces never measured, and the next
+/// pattern's copies of them refused by their faces).
+fn traces_difference(name: &str) -> bool {
+    tracing()
+        && std::env::var("MITCAD_IMPORT_TRACE_DIFF")
+            .is_ok_and(|v| v.split(',').any(|n| n.trim() == "all" || n.trim() == name))
+}
+
 thread_local! {
     /// The number the trace gives the item being replayed (`item N: …`),
     /// for the dump's file names (mitcad#4933: two items of one name in
@@ -691,6 +704,9 @@ impl<K: crate::ImportKernel> crate::Importer<'_, K> {
     ) -> Result<Taken, String> {
         if let Some(states) = states {
             self.dump_item(name, before, states);
+            if traces_difference(name) {
+                self.trace_face_difference(name, states.after);
+            }
         }
         let off = history::own_difference(own, target, current);
         let (Some(o), Some(change)) = (off, own) else {
@@ -718,7 +734,12 @@ impl<K: crate::ImportKernel> crate::Importer<'_, K> {
                 return Ok(unasked);
             };
             return match states.and_then(|s| self.faces_verdict(name, before, s, 0.0, true)) {
-                Some((Verdict::Differs(why), _)) => Err(loosely_by_volume(loose, &why)),
+                Some((Verdict::Differs(why), _)) => {
+                    // (Its change is the file's: the operations it was
+                    // measured against are its own, mitcad#5075.)
+                    self.faces_refused = true;
+                    Err(loosely_by_volume(loose, &why))
+                }
                 Some((Verdict::Agrees(why), on_state)) => Ok(Taken {
                     off,
                     faces: Some(why),
@@ -1755,6 +1776,63 @@ mod tests {
         assert!(!lies(&ours, &ours));
         // No verdict: nothing measured.
         assert!(!lies_on(&[], &[], None));
+    }
+
+    /// A result evaluated ahead, on a worker, is taken into the document
+    /// before its faces are asked (mitcad#4965): they are measured on the
+    /// document's bodies, which a result still on its worker left as they
+    /// were before the item.
+    #[test]
+    fn a_result_evaluated_ahead_is_in_the_document_before_its_faces_are_asked() {
+        let taken_in = crate::taken_in_before_its_check;
+        // The reported rounding: its change the file's (0.0000 mm³ off) but
+        // 9.9e-5 off its state, a difference of its own: its faces are
+        // asked (mitcad#4830), so it is taken in first.
+        assert!(taken_in(true, Some(0.0), Some(9.9e-5)));
+        // A change the volumes do not settle: as before.
+        assert!(taken_in(true, Some(2.0 * history::UNSETTLED), None));
+        // The volumes settle it and it is its state: its faces are not
+        // asked, it stays on its worker until it is taken.
+        assert!(!taken_in(true, Some(0.2 * history::UNSETTLED), None));
+        // No change of the file's to compare with: nothing asked.
+        assert!(!taken_in(true, None, Some(9.9e-5)));
+        // Evaluated in the document: in it already.
+        assert!(!taken_in(false, Some(0.0), Some(9.9e-5)));
+        // What its faces said while it was still on its worker: none of its
+        // own, and the file's 137 new faces measured against the bodies
+        // before it, one of 62.8 mm² 0.41 mm off on a body the replay's
+        // item had not changed. The rule without the faces on such bodies
+        // has nothing to judge (no verdict: never on its state, mitcad#4841),
+        // the rule with them refused it (bundle-dev-895: the item fell back).
+        let theirs = [stray(4803.7, 0.0), stray(62.8, 0.413)];
+        assert_eq!(settled(&[], &theirs), None);
+        assert!(matches!(
+            judge(&[], &theirs, 0.0),
+            Some(Verdict::Differs(_))
+        ));
+        // In the document, its 131 new faces and the file's 137 lie on each
+        // other but at their corners (10 of its faces, 0.3 % of their area,
+        // up to 0.139 mm off): it agrees, and as its corners are off, a
+        // closer definition is still looked for (mitcad#4841).
+        let ours = [
+            face(4850.0, 0.004),
+            face(5.24, 0.079),
+            face(1.99, 0.139),
+            face(1.99, 0.139),
+            face(1.61, 0.012),
+        ];
+        let theirs = [
+            face(4850.0, 0.004),
+            face(5.74, 0.072),
+            face(1.91, 0.114),
+            face(1.91, 0.114),
+        ];
+        let verdict = settled(&ours, &theirs);
+        assert!(
+            matches!(&verdict, Some(Verdict::Agrees(why)) if why.contains("corner")),
+            "{verdict:?}"
+        );
+        assert!(!lies_on(&ours, &theirs, verdict.as_ref()));
     }
 
     /// The dump's files carry the trace's item number, so that items of

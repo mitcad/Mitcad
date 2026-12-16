@@ -1,0 +1,23 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of the 3D sketch Mirror and patterns UI test (mitcad#5038; tools/ui-sketch3d-patterns-test.sh, tools/ui-scripts/sketch3d-patterns.mitcad-ui): Plane1 (F1) through (-5, 0, 0) square to X; Axis1 (F2) through (0, -10, 0) along X; Axis2 (F3) through (-15, 0, 0) along Y; Axis3 (F4) through (100, 40, 0) along Z; the four drawn 10 mm across so that the view's fit frames the sketch; 3DSketch1 (F5) on XY after them, with the point p1 at (0, 60, 16), the line c4 from p2 (20, 4, 0) to p3 (40, 8, 12), the arc c8 about p6 (52, 0, 8) from p5 (60, 0, 8) to p7 (52, 8, 8) and the fit point spline c13 through p9 (68, 12, 4), p10 (76, 20, 12), p11 (84, 24, 20) and p12 (92, 16, 32). The curves are long enough on the screen that a click on one picks it, not one of its points. All geometry is synthetic."},
+  {"cmd": "add_feature", "def": {"type": "construction_plane", "definition": {"type": "fixed", "origin": [-5, 0, 0], "x_axis": [0, 1, 0], "y_axis": [0, 0, 1]}}},
+  {"cmd": "add_feature", "def": {"type": "construction_axis", "definition": {"type": "fixed", "origin": [0, -10, 0], "direction": [1, 0, 0]}}},
+  {"cmd": "add_feature", "def": {"type": "construction_axis", "definition": {"type": "fixed", "origin": [-15, 0, 0], "direction": [0, 1, 0]}}},
+  {"cmd": "add_feature", "def": {"type": "construction_axis", "definition": {"type": "fixed", "origin": [100, 40, 0], "direction": [0, 0, 1]}}},
+  {"cmd": "set_datum_display_size", "uid": "F1", "size": 10},
+  {"cmd": "set_datum_display_size", "uid": "F2", "size": 10},
+  {"cmd": "set_datum_display_size", "uid": "F3", "size": 10},
+  {"cmd": "set_datum_display_size", "uid": "F4", "size": 10},
+  {"cmd": "sketch3d.create"},
+  {"cmd": "sketch3d.add_point", "sketch": "F5", "at": [0, 60, 16]},
+  {"cmd": "sketch3d.add_line", "sketch": "F5", "start": [20, 4, 0], "end": [40, 8, 12]},
+  {"cmd": "sketch3d.add_arc", "sketch": "F5", "mode": "center", "start": [60, 0, 8], "end": [52, 8, 8],
+    "center": [52, 0, 8], "normal": [0, 0, 1]},
+  {"cmd": "sketch3d.add_spline", "sketch": "F5", "points": [[68, 12, 4], [76, 20, 12], [84, 24, 20], [92, 16, 32]]},
+  {"expect": {"query": {"query": "sketch3d", "uid": "F5"}, "result": {
+    "curves": [{"id": "c4", "type": "line", "start": "p2", "end": "p3"},
+               {"id": "c8", "type": "arc", "center": "p6", "start": "p5", "end": "p7"},
+               {"id": "c13", "type": "fitted_spline"}]}}},
+  {"expect": {"feature": "3DSketch1", "status": "ok"}}
+]

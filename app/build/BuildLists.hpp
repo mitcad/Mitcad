@@ -21,6 +21,7 @@
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QJsonValue>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -38,6 +39,7 @@ class QFrame;
 class QLabel;
 class QDoubleSpinBox;
 class QLineEdit;
+class QPoint;
 class QPushButton;
 class QShowEvent;
 class QTabWidget;
@@ -228,6 +230,29 @@ private:
   QFrame* m_filterPopup = nullptr;
   QLineEdit* m_filterField = nullptr;
   QString m_filterHeading;
+
+  // The design's own purchased items (mitcad#5005, PurchasedItems.hpp):
+  // Add Purchased Item… (the button beside Assign Missing Part Numbers and
+  // the rows' menu), a row's Edit Purchased Item… and Remove Purchased Item,
+  // and its Component, Quantity, Supplier and Part Number cells typed in
+  // place (edit_purchased_item); an inserted design's items stay read-only.
+  // Each needs the window's host.
+  void addPurchasedRow();
+  void editPurchasedRow(const QString& designation);
+  void removePurchasedRow(const QString& designation);
+  void partsMenu(const QPoint& at);
+  bool ownPurchased(const QJsonObject& row) const;
+  void markPurchasedCell(QTableWidgetItem* item, const QJsonObject& row, const QString& heading);
+  void purchasedCellChanged(QTableWidgetItem* item, const QJsonObject& row, const QString& heading);
+  // The name of the component a row of the list stands for, by its uid;
+  // empty when none is listed.
+  QString componentNameOf(const QJsonValue& component) const;
+  QPushButton* m_addPurchased = nullptr;
+  // The `purchased_items` query's items of the design and its root's uid,
+  // read with the list.
+  QJsonArray m_ownItems;
+  QStringList m_ownNames;
+  QJsonValue m_root;
 };
 
 } // namespace build

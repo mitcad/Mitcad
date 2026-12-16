@@ -13,7 +13,10 @@
 // as pages with shared columns and continued captions (the Keyboard and
 // Mouse Overview's cheat sheet) on a paged device that records the texts
 // and pages, the BUILD lists' pages as before, the list PDF's paper (A4,
-// Letter), and the cheat sheet's paper from File › Print's.
+// Letter), and the cheat sheet's paper from File › Print's. mitcad#4582: a
+// sheet on a printer's paper keeps its size on paper of its size in either
+// orientation and on a larger paper, a smaller paper scales it, and the
+// question before printing names those pages with their scale.
 #include "UnitTests.hpp"
 #include "build/ListPages.hpp"
 #include "printing/PaperPrint.hpp"
@@ -1469,6 +1472,164 @@ void waitForWorkTests() {
   CHECK(printer != nullptr);
 }
 
+// A drawing's sheets on a printer's paper (mitcad#4582, GitHub #1599: a
+// 1:1 landscape ANSI A sheet came out at 3.875 in for 5 in, the scale of
+// fitting it to portrait Letter). A sheet keeps its size on paper of its
+// size in either orientation (turned a quarter on the other one), and on a
+// larger paper; only a smaller paper scales it, and scaledSheets names
+// those pages with their scale for the question before printing.
+void sheetPlacementTests() {
+  const QSizeF ansiA(279.4, 215.9);       // landscape
+  const QSizeF letter(215.9, 279.4);      // portrait paper
+  const QSizeF a3(420.0, 297.0);          // landscape
+  const QSizeF a4(210.0, 297.0);          // portrait
+  const QSizeF cutSheet(190.0, 190.0);
+  const auto mappedBounds = [](const SheetPlacement& placement, const QSizeF& sheet) {
+    return placement.toPaper.mapRect(QRectF(QPointF(0.0, 0.0), sheet));
+  };
+  const auto sameRect = [](const QRectF& a, const QRectF& b) {
+    return near(a.left(), b.left(), 1e-9) && near(a.top(), b.top(), 1e-9) && near(a.width(), b.width(), 1e-9) &&
+           near(a.height(), b.height(), 1e-9);
+  };
+  // The paper of the sheet's size and orientation: as it is.
+  {
+    const SheetPlacement placed = placeSheet(ansiA, ansiA);
+    CHECK(!placed.turned && !placed.scaled() && placed.toPaper.isIdentity());
+  }
+  // The reported case: the same paper in portrait, as a driver that keeps
+  // its own orientation leaves it. Turned, at its size: the 5 in span
+  // (127 mm) across the sheet is 127 mm down the paper, the sheet's top
+  // along the paper's left edge.
+  {
+    const SheetPlacement placed = placeSheet(ansiA, letter);
+    CHECK(placed.turned && !placed.scaled() && near(placed.scale, 1.0, 1e-12));
+    CHECK(sameRect(mappedBounds(placed, ansiA), QRectF(QPointF(0.0, 0.0), letter)));
+    const QLineF span = placed.toPaper.map(QLineF(76.2, 100.0, 203.2, 100.0));
+    CHECK(near(span.length(), 127.0, 1e-9) && near(span.dx(), 0.0, 1e-9));
+    CHECK(near(placed.toPaper.map(QPointF(0.0, 0.0)).x(), 0.0, 1e-9));
+    CHECK(near(placed.toPaper.map(QPointF(0.0, 0.0)).y(), letter.height(), 1e-9));
+    CHECK(near(placed.toPaper.map(QPointF(ansiA.width(), 0.0)).y(), 0.0, 1e-9));
+  }
+  // Within 0.5 mm of the paper's size: its paper, not scaled.
+  CHECK(!placeSheet(QSizeF(297.3, 210.0), QSizeF(297.0, 210.0)).scaled());
+  CHECK(!placeSheet(QSizeF(297.3, 210.0), QSizeF(210.0, 297.0)).scaled());
+  // A larger paper keeps the scale, centred, unturned when it fits both
+  // ways; a sheet that fits only turned is turned.
+  {
+    const SheetPlacement placed = placeSheet(a4, QSizeF(297.0, 420.0));
+    CHECK(!placed.turned && !placed.scaled());
+    CHECK(sameRect(mappedBounds(placed, a4), QRectF(43.5, 61.5, 210.0, 297.0)));
+    const SheetPlacement cut = placeSheet(cutSheet, letter);
+    CHECK(!cut.turned && !cut.scaled());
+    const SheetPlacement wide = placeSheet(QSizeF(250.0, 100.0), letter);
+    CHECK(wide.turned && !wide.scaled());
+    CHECK(sameRect(mappedBounds(wide, QSizeF(250.0, 100.0)), QRectF(57.95, 14.7, 100.0, 250.0)));
+  }
+  // A smaller paper: scaled down, turned when that shows it larger, centred.
+  {
+    const SheetPlacement placed = placeSheet(a3, a4);
+    CHECK(placed.turned && placed.scaled() && near(placed.scale, 210.0 / 297.0, 1e-12));
+    const QRectF bounds = mappedBounds(placed, a3);
+    CHECK(near(bounds.center().x(), 105.0, 1e-9) && near(bounds.center().y(), 148.5, 1e-9));
+    CHECK(near(bounds.width(), 210.0, 1e-9) && bounds.height() <= 297.0 + 1e-9);
+    const SheetPlacement upright = placeSheet(QSizeF(300.0, 400.0), a4);
+    CHECK(!upright.turned && near(upright.scale, 0.7, 1e-12));
+  }
+
+  // A mixed-size drawing book on one portrait Letter paper: the A3 sheet
+  // alone prints scaled; on pages of their own sizes (a PDF file) none.
+  const QVector<QSizeF> book{ansiA, letter, a3, cutSheet};
+  {
+    const std::vector<ScaledSheet> scaled = scaledSheets(book, {1, 2, 3, 4}, &letter);
+    CHECK(scaled.size() == 1);
+    if (scaled.size() == 1) {
+      CHECK(scaled[0].page == 3 && near(scaled[0].scale, 279.4 / 420.0, 1e-12));
+    }
+    CHECK(scaledSheets(book, {1, 2, 4}, &letter).empty());
+    CHECK(scaledSheets(book, {1, 2, 3, 4}, nullptr).empty());
+    // On portrait A4 the Letter sheets do not fit either.
+    const std::vector<ScaledSheet> onA4 = scaledSheets(book, {1, 2, 3, 4}, &a4);
+    CHECK(onA4.size() == 3);
+    if (onA4.size() == 3) {
+      CHECK(onA4[0].page == 1 && onA4[1].page == 2 && onA4[2].page == 3);
+      CHECK(near(onA4[0].scale, 210.0 / 215.9, 1e-12));
+    }
+  }
+  // A PDF printer: each sheet on a page of its size; a page range of the
+  // printer's picks the sheets asked about.
+  {
+    QVector<PrintPicture> sheets;
+    for (const QSizeF& size : book) {
+      PrintPicture sheet;
+      sheet.size = size;
+      sheet.paint = [](QPainter&, double) {};
+      sheets << sheet;
+    }
+    QPrinter printer(QPrinter::HighResolution);
+    printer.setOutputFormat(QPrinter::PdfFormat);
+    CHECK(scaledSheets(printer, sheets).empty());
+  }
+  // A sheet's page of its size: a size just off a standard paper's is its
+  // own, so that it is not scaled on it.
+  {
+    const QPageLayout own = sheetLayout(QSizeF(297.8, 210.0));
+    CHECK(!placeSheet(QSizeF(297.8, 210.0), own.fullRect(QPageLayout::Millimeter).size()).scaled());
+    CHECK(sheetLayout(QSizeF(297.0, 210.0)).pageSize().id() == QPageSize::A4);
+  }
+
+  // The question's texts, in a locale of its own.
+  const QLocale saved;
+  QLocale::setDefault(QLocale::c());
+  CHECK(scalePercent(0.772727) == QStringLiteral("77.3%"));
+  CHECK(scalePercent(1.0) == QStringLiteral("100%"));
+  CHECK(scalePercent(1.41421) == QStringLiteral("141.4%"));
+  CHECK(scalePercent(0.5) == QStringLiteral("50%"));
+  {
+    const ScaledSheetsText one = scaledSheetsText({{1, 0.772727}}, 1);
+    CHECK(one.text.contains(QStringLiteral("77.3%")) && one.details.isEmpty());
+    CHECK(scaledSheetsText({}, 3).text.isEmpty());
+    const ScaledSheetsText some = scaledSheetsText({{3, 279.4 / 420.0}}, 4);
+    CHECK(!some.text.isEmpty() && some.details == QStringLiteral("Page 3 at 66.5% of its size"));
+    std::vector<ScaledSheet> many;
+    for (int page = 1; page <= 14; ++page) {
+      many.push_back({page, 0.5});
+    }
+    const QStringList lines = scaledSheetsText(many, 14).details.split(QLatin1Char('\n'));
+    CHECK(lines.size() == 13);
+    if (lines.size() == 13) {
+      CHECK(lines.front() == QStringLiteral("Page 1 at 50% of its size"));
+      CHECK(lines.back().contains(QStringLiteral("2")));
+    }
+  }
+  QLocale::setDefault(saved);
+
+  // Painted as printSheets paints it: the 5 in line of the landscape sheet
+  // on the portrait paper is 5 in long on the device, upright.
+  PrintPicture sheet;
+  sheet.size = ansiA;
+  sheet.paint = [](QPainter& painter, double scale) {
+    painter.setPen(QPen(Qt::black, 0.35 / scale));
+    painter.drawLine(QLineF(76.2, 100.0, 203.2, 100.0));
+  };
+  constexpr int kDpi = 600;
+  constexpr double pixelsPerMm = kDpi / 25.4;
+  PenRecordingDevice device(kDpi, letter);
+  {
+    QPainter painter(&device);
+    paintSheet(painter, pixelsPerMm, sheet, placeSheet(sheet.size, letter));
+  }
+  int lines = 0;
+  for (const StrokedItem& item : device.stroked()) {
+    if (!item.line.isNull()) {
+      ++lines;
+      CHECK(near(item.line.length(), 127.0 * pixelsPerMm, 0.5));
+      CHECK(near(item.line.dx(), 0.0, 0.5));
+      CHECK(near(item.line.p1().x(), 100.0 * pixelsPerMm, 0.5));
+    }
+  }
+  CHECK(lines == 1);
+}
+
 } // namespace
 
 int paperPrintTests() {
@@ -1486,6 +1647,7 @@ int paperPrintTests() {
   drawingPdfTests();
   drawingHiddenEdgePrintTests();
   waitForWorkTests();
+  sheetPlacementTests();
   return failures;
 }
 MITCAD_UNIT_TEST(paperPrintTests);

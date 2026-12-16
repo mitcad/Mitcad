@@ -237,6 +237,21 @@ int navigationPreferencesTests() {
   }
   CHECK(form.chosen().middleClickAccepts);
 
+  // Roll near the edge (mitcad#5006): off by default, beside the orbit
+  // center; its tooltip names the band and Constrained orbit.
+  auto* edgeRoll = form.findChild<QCheckBox*>(QStringLiteral("navigationOrbitEdgeRoll"));
+  CHECK(edgeRoll);
+  if (edgeRoll) {
+    CHECK(!edgeRoll->isChecked() && edgeRoll->text() == QStringLiteral("Roll near the edge"));
+    CHECK(edgeRoll->toolTip().contains(QStringLiteral("outer fifth")) &&
+          edgeRoll->toolTip().contains(QStringLiteral("Constrained orbit")) && edgeRoll->toolTip().size() <= 100);
+    CHECK(!form.chosen().orbitEdgeRoll);
+    const int before = changes;
+    edgeRoll->setChecked(true);
+    CHECK(changes > before);
+  }
+  CHECK(form.chosen().orbitEdgeRoll);
+
   // The 3D mouse's tab (mitcad#951): its speed, a reversed axis, an axis
   // off, a lock and a button's command go into the settings.
   auto* spaceSpeed = form.findChild<QSlider*>(QStringLiteral("navigationSpaceMouseSpeed"));
@@ -346,6 +361,8 @@ int navigationPreferencesTests() {
     CHECK(reopened.chosen().keepZoomOnFaces && reopenedKeepZoom && reopenedKeepZoom->isChecked());
     auto* reopenedAccepts = reopened.findChild<QCheckBox*>(QStringLiteral("navigationMiddleClickAccepts"));
     CHECK(reopened.chosen().middleClickAccepts && reopenedAccepts && reopenedAccepts->isChecked()); // mitcad#4136
+    auto* reopenedRoll = reopened.findChild<QCheckBox*>(QStringLiteral("navigationOrbitEdgeRoll"));
+    CHECK(reopened.chosen().orbitEdgeRoll && reopenedRoll && reopenedRoll->isChecked()); // mitcad#5006
     CHECK(reopened.chosen().spaceMouse.speed == 2.0 && reopened.chosen().spaceMouse.reversed[0] &&
           !reopened.chosen().spaceMouse.axisOn[5] && reopened.chosen().spaceMouse.lockRotation);
     CHECK(reopened.chosen().spaceMouse.buttons == (QStringList{QStringLiteral("view.home"), QString()}));
@@ -669,6 +686,61 @@ int navigationPreferencesTests() {
     CHECK(customPage.chosen().scheme == NavigationScheme::Custom &&
           customPage.chosen().preset == NavigationPreset::None);
     CHECK(customTable && customTable->rowCount() == custom.customBindings.size());
+  }
+  // Ignore weaker axes at Off and Dominant axis only unticked (mitcad#5095,
+  // GitHub mitcad/Mitcad#1689): both reach the settings at once, hold
+  // through a save and a reload (a restart), and the reopened tab shows
+  // them so.
+  {
+    NavigationSettings saved;
+    saved.spaceMouse.dominantAxis = true;
+    saved.spaceMouse.crossTalk = 85;
+    NavigationPreferences page(saved, schemes);
+    int pageChanges = 0;
+    page.changed = [&pageChanges] { ++pageChanges; };
+    auto* pageCrossTalk = page.findChild<QSpinBox*>(QStringLiteral("navigationSpaceMouseCrossTalk"));
+    auto* pageDominant = page.findChild<QCheckBox*>(QStringLiteral("navigationSpaceMouseDominant"));
+    CHECK(pageCrossTalk && pageDominant);
+    if (pageCrossTalk && pageDominant) {
+      CHECK(pageDominant->isChecked() && !pageCrossTalk->isEnabled());
+      pageDominant->setChecked(false);
+      CHECK(pageCrossTalk->isEnabled() && !page.chosen().spaceMouse.dominantAxis);
+      pageCrossTalk->setValue(0);
+      CHECK(pageCrossTalk->text() == QStringLiteral("Off") && page.chosen().spaceMouse.crossTalk == 0);
+      CHECK(pageChanges >= 2);
+    }
+    QTemporaryDir offFolder;
+    CHECK(offFolder.isValid());
+    if (offFolder.isValid()) {
+      const QString path = offFolder.filePath(QStringLiteral("off.ini"));
+      {
+        QSettings store(path, QSettings::IniFormat);
+        saveNavigationDetails(store, page.chosen());
+        store.sync();
+        CHECK(store.value(QStringLiteral("view/spaceMouseCrossTalk")).toInt() == 0);
+        CHECK(!store.value(QStringLiteral("view/spaceMouseDominantAxis")).toBool());
+      }
+      NavigationSettings restarted;
+      {
+        QSettings store(path, QSettings::IniFormat);
+        loadNavigationDetails(store, restarted);
+      }
+      CHECK(restarted.spaceMouse.crossTalk == 0 && !restarted.spaceMouse.dominantAxis);
+      NavigationPreferences reopenedOff(restarted, schemes);
+      auto* offCrossTalk = reopenedOff.findChild<QSpinBox*>(QStringLiteral("navigationSpaceMouseCrossTalk"));
+      auto* offDominant = reopenedOff.findChild<QCheckBox*>(QStringLiteral("navigationSpaceMouseDominant"));
+      CHECK(offCrossTalk && offCrossTalk->value() == 0 && offCrossTalk->text() == QStringLiteral("Off") &&
+            offCrossTalk->isEnabled());
+      CHECK(offDominant && !offDominant->isChecked());
+    }
+    // The driver's own Dominant hint: only while the driver's Dominant
+    // could not be turned off for MitCad.
+    CHECK(page.findChild<QLabel*>(QStringLiteral("navigationSpaceMouseDriverDominantHint")) == nullptr);
+    spaceMouseStatus().driverDominant = true;
+    NavigationPreferences hinted(saved, schemes);
+    auto* hint = hinted.findChild<QLabel*>(QStringLiteral("navigationSpaceMouseDriverDominantHint"));
+    spaceMouseStatus().driverDominant = false;
+    CHECK(hint && hint->text().contains(QStringLiteral("turn off Dominant")) && hint->wordWrap());
   }
   return failures;
 }

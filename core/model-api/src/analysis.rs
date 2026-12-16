@@ -600,7 +600,10 @@ fn separation_json(s: &Separation) -> Value {
 }
 
 fn comparison_json(c: &Comparison) -> Value {
-    let deviation = |d: &analysis::Deviation| json!({"max": d.max, "rms": d.rms, "at": d.at, "samples": d.samples});
+    let deviation = |d: &analysis::Deviation| {
+        json!({"max": d.max, "rms": d.rms, "at": d.at, "samples": d.samples, "points": d.points,
+               "every_face": d.every_face})
+    };
     json!({
         "step_bodies": c.step_bodies,
         "volume": c.volume_a,
@@ -609,6 +612,7 @@ fn comparison_json(c: &Comparison) -> Value {
         "volume_only_step": c.b_minus_a,
         "relative_difference": c.relative_difference,
         "max_deviation": c.max_deviation,
+        "complete": c.complete,
         "mitcad_to_step": deviation(&c.a_to_b),
         "step_to_mitcad": deviation(&c.b_to_a),
         "bounds_difference": c.bounds_difference,

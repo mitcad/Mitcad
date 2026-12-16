@@ -290,6 +290,67 @@ pub fn write_tool_library(
     Ok((path, version))
 }
 
+/// MitCad's default tool libraries (`resources/cam/tools`, made by
+/// `tools/cam-default-libraries`): copied into the user's library folder
+/// once, then the user's own to change or delete (user 2026-12-14).
+pub const DEFAULT_TOOL_LIBRARIES: &[(&str, &str)] = &[
+    (
+        "mitcad-milling-metric",
+        include_str!("../../../../resources/cam/tools/mitcad-milling-metric.json"),
+    ),
+    (
+        "mitcad-drills-metric",
+        include_str!("../../../../resources/cam/tools/mitcad-drills-metric.json"),
+    ),
+];
+
+/// The list, in a library folder's `cam/tools`, of the default libraries
+/// copied there once: one listed is never copied again (deleted, it stays
+/// deleted; changed, it is never overwritten).
+pub const DEFAULTS_INSTALLED: &str = ".mitcad-default-libraries";
+
+/// Whether the default libraries are copied: on unless
+/// `MITCAD_DEFAULT_TOOL_LIBRARIES` is 0 (the UI tests' empty libraries).
+pub fn default_tool_libraries_used() -> bool {
+    std::env::var("MITCAD_DEFAULT_TOOL_LIBRARIES").map_or(true, |v| v.trim() != "0")
+}
+
+/// Copies the default tool libraries the folder has never had into its
+/// `cam/tools` and lists them in [`DEFAULTS_INSTALLED`]; a file of the
+/// same id already there is left as it is (and listed). Returns the ids
+/// copied.
+pub fn install_default_tool_libraries(folder: &Path) -> Result<Vec<String>, String> {
+    let dir = folder.join(TOOL_LIBRARIES_DIR);
+    let list = dir.join(DEFAULTS_INSTALLED);
+    let done: Vec<String> = std::fs::read_to_string(&list)
+        .unwrap_or_default()
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(str::to_owned)
+        .collect();
+    let mut listed = done.clone();
+    let mut copied = Vec::new();
+    for (id, text) in DEFAULT_TOOL_LIBRARIES {
+        if done.iter().any(|d| d == id) {
+            continue;
+        }
+        let path = dir.join(format!("{id}.json"));
+        if !path.exists() {
+            std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+            copied.push((*id).to_owned());
+        }
+        listed.push((*id).to_owned());
+    }
+    if listed.len() != done.len() {
+        let mut text = listed.join("\n");
+        text.push('\n');
+        std::fs::write(&list, text).map_err(|e| format!("{}: {e}", list.display()))?;
+    }
+    Ok(copied)
+}
+
 /// Takes a standard library's file out of a library folder.
 pub fn remove_tool_library(folder: &Path, id: &str) -> Result<(), String> {
     if !valid_id(id) {

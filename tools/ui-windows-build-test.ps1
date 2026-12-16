@@ -102,7 +102,7 @@ $fileLogged = $file -replace '\\', '/'
 $pdfLogged = $pdf -replace '\\', '/'
 
 function Run-Cli([string]$What, [string[]]$Arguments) {
-  $output = & $cli @Arguments 2>&1
+  $output = Ui-Run $cli @Arguments
   if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli ${What}: $($output -join ' / ')" }
 }
 # Design name script: the commands saved as the library's design <name>.

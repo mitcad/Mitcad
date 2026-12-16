@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: MIT
+# Envelope's Box shape in the panel (mitcad#5019; app/COMMANDS.md
+# "Envelope: the Box shape"), on envelope-box.json: an L bracket turned 30
+# degrees about z (Body1, 60000 mm3), its corners at x -20 .. 86.603,
+# y 0 .. 84.641, z 0 .. 60.
+#   1. Envelope with Shape Box: the detail size inputs go, Orientation,
+#      Offset, Offset per Side and Round To come; Offset 5 mm: the preview's
+#      information is the box square to the component's axes touching the
+#      bracket's extremes grown by 5 mm, 116.603 x 94.641 x 70 mm; OK makes
+#      it a body (772476.80 mm3) in one undo step.
+#   2. Envelope1 edited from the timeline: Shape Box and Offset 5 mm as
+#      committed; Offset per Side on shows the six sides at 5 mm, Low Z
+#      Offset 0 mm and Round To 10 mm: 116.603 x 94.641 x 65 rounded to
+#      120 x 100 x 70 mm (840000 mm3); Undo brings the first box back.
+# Run by tools/ui-envelope-box-test.sh.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+expect-model-bodies 1 60000
+capture-undo-depth start
+
+# 1. A new Envelope, Shape Box, Offset 5 mm.
+mark
+command solid.envelope
+wait-log '^Command Envelope started' 30
+wait-idle
+qt-choice input_shape 'Box'
+expect-choice-text shape '^Box$'
+wait-log '^Panel Envelope input offset at ' 30
+wait-log '^Panel Envelope input round at ' 30
+type-in '^Panel Envelope input offset at ' '5 mm'
+wait-log '^Preview Envelope: ok, info: box 116[.]603 × 94[.]641 × 70 mm' 60
+wait-idle 30
+mark
+button '^OK$'
+wait-log 'Added box envelope of the active component square to the component.s axes, offset 5 mm, rounded to 0 mm' 60
+wait-idle 60
+expect-model-bodies 2 832476.8035
+expect-undo-depth ${start} 1
+
+# 2. Edited: per side, the bottom on the bracket's, rounded to 10 mm.
+wait-log '^Timeline Envelope1 at ' 30
+mark
+dblclick-logged '^Timeline Envelope1 at '
+wait-log 'Editing F3 with Envelope' 30
+wait-idle
+expect-choice-text shape '^Box$'
+wait-log '^Preview Envelope: ok, info: box 116[.]603 × 94[.]641 × 70 mm' 60
+mark
+click-logged '^Panel Envelope input per_side at '
+wait-log '^Panel Envelope input offset_z_min at ' 30
+type-in '^Panel Envelope input offset_z_min at ' '0 mm'
+wait-log '^Preview Envelope: ok, info: box 116[.]603 × 94[.]641 × 65 mm' 60
+type-in '^Panel Envelope input round at ' '10 mm'
+wait-log '^Preview Envelope: ok, info: box 120 × 100 × 70 mm' 60
+wait-idle 30
+mark
+button '^OK$'
+wait-idle 60
+expect-model-bodies 2 900000
+expect-undo-depth ${start} 2
+command edit.undo
+wait-idle 60
+expect-model-bodies 2 832476.8035
+expect-undo-depth ${start} 1

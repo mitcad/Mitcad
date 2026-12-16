@@ -195,7 +195,7 @@ fn a_tangent_tie_moves_to_the_spline_and_position_there_is_refused() {
                "endpoint_conditions": [{"point": b.arc_end, "condition": "position"}]}),
     );
     assert!(
-        error.contains("tangent constraint ties the path"),
+        error.contains("a Tangent constraint at an end of the path ties it"),
         "{error}"
     );
     assert_eq!(sketch(&d)["entities"], before["entities"]);

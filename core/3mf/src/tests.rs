@@ -29,6 +29,7 @@ fn cube(at: [f64; 3], size: f64) -> Mesh {
         vertices,
         triangles,
         triangle_colors: Vec::new(),
+        triangle_paint: Vec::new(),
     }
 }
 
@@ -999,4 +1000,264 @@ fn triangle_colors_are_written_as_base_materials_and_read_back() {
     let mut expected = colors.clone();
     expected[4] = None;
     assert_eq!(imported.model.parts[0].mesh.triangle_colors, expected);
+}
+
+/// A painting of `triangles` triangles: `state` on those listed.
+fn painting(attribute: &str, triangles: usize, painted: &[(usize, u8)]) -> TrianglePaint {
+    let mut values = vec![String::new(); triangles];
+    for &(t, state) in painted {
+        values[t] = paint::whole_triangle(state).unwrap();
+    }
+    TrianglePaint {
+        attribute: attribute.to_owned(),
+        values,
+    }
+}
+
+/// A slicer's paintings of the triangles (mitcad#4406): the Bambu
+/// family's support painting beside its colour painting and a base
+/// material colour on the same triangle, and PrusaSlicer's under its
+/// namespace, written on exactly the painted triangles and read back.
+#[test]
+fn triangle_paintings_are_written_on_their_triangles_and_read_back() {
+    let white = from_bytes([0xF6, 0xF6, 0xF3]);
+    let gold = from_bytes([0xE8, 0xAD, 0x23]);
+    let mut mesh = cube([0.0; 3], 10.0);
+    let count = mesh.triangles.len();
+    let mut colors = vec![None; count];
+    colors[2] = Some(gold);
+    mesh.triangle_colors = colors.clone();
+    mesh.triangle_paint = vec![
+        painting(
+            paint::BAMBU_SUPPORTS,
+            count,
+            &[
+                (2, paint::ENFORCER),
+                (3, paint::ENFORCER),
+                (5, paint::BLOCKER),
+            ],
+        ),
+        painting(paint::BAMBU_COLORS, count, &[(2, 3)]),
+    ];
+    let model = Model {
+        name: "Painted".to_owned(),
+        parts: vec![part("Body1", mesh, Some(white), vec![Placement::IDENTITY])],
+        ..Model::default()
+    };
+    let data = write(&model).unwrap();
+    let xml = model_xml(&data);
+    assert_eq!(xml.matches("paint_supports=\"4\"").count(), 2, "{xml}");
+    assert_eq!(xml.matches("paint_supports=\"8\"").count(), 1, "{xml}");
+    // Triangle 2 keeps its colour, its support state and its filament.
+    assert!(
+        xml.contains(" pid=\"1\" p1=\"1\" paint_supports=\"4\" paint_color=\"0C\"/>"),
+        "{xml}"
+    );
+    let back = read(&data).unwrap();
+    let mesh = &back.parts[0].mesh;
+    assert_eq!(mesh.triangle_colors, colors);
+    assert_eq!(mesh.triangle_paint, model.parts[0].mesh.triangle_paint);
+    let imported = read_for_import(&data).unwrap();
+    assert_eq!(
+        imported.model.parts[0].mesh.triangle_paint,
+        model.parts[0].mesh.triangle_paint
+    );
+    let states: Vec<Option<u8>> = mesh.triangle_paint[0]
+        .values
+        .iter()
+        .map(|v| paint::whole_triangle_state(v.as_str()))
+        .collect();
+    assert_eq!(states[2], Some(paint::ENFORCER));
+    assert_eq!(states[5], Some(paint::BLOCKER));
+    assert_eq!(states.iter().flatten().count(), 3);
+
+    // PrusaSlicer's, under its namespace.
+    let mut prusa = model.clone();
+    prusa.parts[0].mesh.triangle_paint = vec![painting(
+        paint::PRUSA_SUPPORTS,
+        count,
+        &[(0, paint::BLOCKER), (1, paint::ENFORCER)],
+    )];
+    // Without the namespace its prefix is refused in words.
+    let error = write(&prusa).unwrap_err().to_string();
+    assert!(error.contains("needs the namespace"), "{error}");
+    prusa.namespaces = vec![("slic3rpe".to_owned(), paint::SLIC3RPE_NAMESPACE.to_owned())];
+    let data = write(&prusa).unwrap();
+    let xml = model_xml(&data);
+    assert_eq!(xml.matches("slic3rpe:custom_supports=").count(), 2, "{xml}");
+    assert!(xml.contains("slic3rpe:custom_supports=\"8\""), "{xml}");
+    let back = read(&data).unwrap();
+    assert_eq!(
+        back.parts[0].mesh.triangle_paint,
+        prusa.parts[0].mesh.triangle_paint
+    );
+
+    // A model without paintings writes none and reads none.
+    let plain = Model {
+        parts: vec![part(
+            "Body1",
+            cube([0.0; 3], 10.0),
+            None,
+            vec![Placement::IDENTITY],
+        )],
+        ..Model::default()
+    };
+    let data = write(&plain).unwrap();
+    assert!(!model_xml(&data).contains("paint"));
+    assert!(read(&data).unwrap().parts[0].mesh.triangle_paint.is_empty());
+
+    // One value per triangle, each attribute once, no core attribute.
+    let mut short = model.clone();
+    short.parts[0].mesh.triangle_paint[0].values.pop();
+    let error = write(&short).unwrap_err().to_string();
+    assert!(
+        error.contains("11 values of paint_supports for 12"),
+        "{error}"
+    );
+    let mut twice = model.clone();
+    twice.parts[0].mesh.triangle_paint[1].attribute = paint::BAMBU_SUPPORTS.to_owned();
+    let error = write(&twice).unwrap_err().to_string();
+    assert!(error.contains("twice"), "{error}");
+    let mut core_attribute = model.clone();
+    core_attribute.parts[0].mesh.triangle_paint[1].attribute = "p1".to_owned();
+    let error = write(&core_attribute).unwrap_err().to_string();
+    assert!(error.contains("no attribute"), "{error}");
+}
+
+/// A tetrahedron with its corner at `at` and edges `size` along the axes,
+/// its triangles facing outwards.
+fn tetrahedron(at: [f64; 3], size: f64) -> Mesh {
+    let corner = |d: [f64; 3]| std::array::from_fn(|k| at[k] + size * d[k]);
+    Mesh {
+        vertices: vec![
+            corner([0.0, 0.0, 0.0]),
+            corner([1.0, 0.0, 0.0]),
+            corner([0.0, 1.0, 0.0]),
+            corner([0.0, 0.0, 1.0]),
+        ],
+        triangles: vec![[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]],
+        triangle_colors: Vec::new(),
+        triangle_paint: Vec::new(),
+    }
+}
+
+/// mitcad#5116: a design of about 10,000 bodies (an architectural model
+/// imported from a `.f3d` file, in inches, each body coloured) writes as
+/// one 3MF file whose model part is compressed as it is written, and reads
+/// back with every body in its place.
+#[test]
+fn ten_thousand_bodies_write_and_read_back() {
+    let count = 10_000;
+    let parts: Vec<Part> = (0..count)
+        .map(|i| {
+            let at = [f64::from(i % 100) * 3.0, f64::from(i / 100) * 3.0, 0.0];
+            let shade = f64::from(i % 7) / 6.0;
+            part(
+                &format!("Body{}", i + 1),
+                tetrahedron(at, 2.0),
+                Some([shade, 0.5, 1.0 - shade]),
+                vec![Placement::IDENTITY],
+            )
+        })
+        .collect();
+    assert!(parts[0].mesh.volume() > 0.0);
+    let model = Model {
+        name: "Large design".to_owned(),
+        parts,
+        unit: Unit::Inch,
+        ..Model::default()
+    };
+    let data = write(&model).unwrap();
+    let xml = model_xml(&data);
+    assert!(xml.len() > 1 << 20, "{} bytes", xml.len());
+    assert!(xml.starts_with("<?xml"));
+    assert!(xml.ends_with("</build>\n</model>\n"));
+    assert_eq!(xml.matches("<object ").count(), count as usize + 1);
+    assert_eq!(xml.matches("<base ").count(), count as usize);
+    let back = read(&data).unwrap();
+    assert_eq!(back.parts.len(), count as usize);
+    for (written, read) in model.parts.iter().zip(&back.parts) {
+        assert_eq!(read.name, written.name);
+        assert_eq!(read.mesh.triangles, written.mesh.triangles);
+        // In millimetres, as read gives them.
+        for (a, b) in read.mesh.vertices.iter().zip(&written.mesh.vertices) {
+            for k in 0..3 {
+                assert!((a[k] - b[k] * 25.4).abs() < 1e-6, "{a:?} {b:?}");
+            }
+        }
+    }
+}
+
+/// mitcad#5116: one body's mesh larger than a piece of the model part
+/// (a torus of 60,000 triangles, megabytes of text) goes into the file
+/// whole across the pieces.
+#[test]
+fn a_mesh_across_pieces_of_the_model_part_reads_back_whole() {
+    let (around, across) = (200u32, 150u32);
+    let index = |i: u32, j: u32| (i % around) * across + (j % across);
+    let mut vertices = Vec::new();
+    for i in 0..around {
+        let u = f64::from(i) / f64::from(around) * std::f64::consts::TAU;
+        for j in 0..across {
+            let v = f64::from(j) / f64::from(across) * std::f64::consts::TAU;
+            let r = 40.0 + 10.0 * v.cos();
+            vertices.push([r * u.cos(), r * u.sin(), 10.0 * v.sin()]);
+        }
+    }
+    let mut triangles = Vec::new();
+    for i in 0..around {
+        for j in 0..across {
+            let (a, b, c, d) = (
+                index(i, j),
+                index(i + 1, j),
+                index(i + 1, j + 1),
+                index(i, j + 1),
+            );
+            triangles.push([a, b, c]);
+            triangles.push([a, c, d]);
+        }
+    }
+    let mut mesh = Mesh {
+        vertices,
+        triangles,
+        triangle_colors: Vec::new(),
+        triangle_paint: Vec::new(),
+    };
+    if mesh.volume() < 0.0 {
+        for t in &mut mesh.triangles {
+            t.swap(1, 2);
+        }
+    }
+    assert_eq!(mesh.check_closed(), Ok(()));
+    let model = Model {
+        name: "Ring".to_owned(),
+        parts: vec![part("Ring", mesh, None, vec![Placement::IDENTITY])],
+        ..Model::default()
+    };
+    let data = write(&model).unwrap();
+    assert!(model_xml(&data).len() > 3 << 20);
+    let back = read(&data).unwrap();
+    let (written, read) = (&model.parts[0].mesh, &back.parts[0].mesh);
+    assert_eq!(read.triangles, written.triangles);
+    assert_eq!(read.vertices.len(), written.vertices.len());
+    assert!((read.volume() - written.volume()).abs() < 1e-3 * written.volume());
+}
+
+/// mitcad#5116: meshes whose model part cannot be a zip entry (4 GB) are
+/// refused in words before anything is written; just below the limit they
+/// are not.
+#[test]
+fn meshes_too_large_for_one_file_are_refused_in_words() {
+    use crate::write::check_model_size;
+    // 38 bytes the shortest triangle's line: 113,025,455 of them fit.
+    assert_eq!(check_model_size(0, 113_025_455), Ok(()));
+    let error = check_model_size(0, 113_025_456).unwrap_err().to_string();
+    assert!(error.contains("too large for one 3MF file"), "{error}");
+    assert!(error.contains("about 113.0 million triangles"), "{error}");
+    assert!(error.contains("coarser refinement"), "{error}");
+    let error = check_model_size(60_000_000, 120_000_000)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("about 120.0 million triangles"), "{error}");
+    assert_eq!(check_model_size(10_000 * 8, 10_000 * 12), Ok(()));
 }

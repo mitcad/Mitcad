@@ -99,6 +99,13 @@ fn what_changed(old: &SharedSettings, new: &SharedSettings) -> String {
         }
         _ => {}
     }
+    // The design policy (mitcad#4973).
+    match (&old.design_policy, &new.design_policy) {
+        (None, Some(p)) => parts.push(format!("design policy {}", p.summary())),
+        (Some(_), None) => parts.push("design policy off".to_owned()),
+        (Some(a), Some(b)) if a != b => parts.push(format!("design policy {}", b.summary())),
+        _ => {}
+    }
     parts.join(", ")
 }
 
@@ -125,6 +132,8 @@ impl ProjectRepo {
                 remember(self.root(), &path)?;
                 json!({ "path": path })
             }
+            // The designs that do not match the design policy (mitcad#4973).
+            "design_policy_report" => self.design_policy_report()?,
             _ => match self.part_number_command(name, command)? {
                 // Part numbers (mitcad#3538).
                 Some(answer) => answer,

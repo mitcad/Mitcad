@@ -8,7 +8,13 @@
 // two-key shortcut that starts nothing longer (G, L) runs at once. Keys
 // that start no such pair, and keys in a text field or another window, are
 // left to Qt. A key that continues no shortcut ends the sequence, as in Qt.
+// mitcad#5001: the same keys typed with a Russian layout (Cyrillic letters
+// with the native codes of the Latin places) behave as the Latin keys, a
+// one-key shortcut by its place included; a text field types the letter, a
+// widget that keeps the Latin key from the shortcuts keeps it too, and a
+// Latin layout's key is never matched by its place.
 #include "UnitTests.hpp"
+#include "framework/KeyPosition.hpp"
 #include "framework/ShortcutSequenceWait.hpp"
 
 #include <cstdio>
@@ -255,6 +261,118 @@ void placeTests() {
   CHECK(w.ran.isEmpty());
 }
 
+// A key typed with a Russian layout (mitcad#5001): the Cyrillic letter at
+// the place of `latin`, with the native codes this platform gives that
+// place, as the application delivers it (offered, pressed, released).
+bool pressRussian(mitcad::ShortcutSequenceWait& wait, QWidget* widget, Qt::Key latin,
+                  Qt::KeyboardModifiers modifiers = Qt::NoModifier, bool offeredTwice = false) {
+  const int code = mitcad::russianLetterAt(latin);
+  const mitcad::NativeKeyCode native = mitcad::nativeCodeOf(mitcad::platformNativeKeyCodes(), latin);
+  const QString typed(QChar(static_cast<char16_t>(code + 0x20))); // lower case
+  QKeyEvent offer(QEvent::ShortcutOverride, code, modifiers, native.scanCode, native.virtualKey, 0, typed);
+  offer.ignore();
+  const bool taken = wait.handle(widget, &offer);
+  CHECK(taken == offer.isAccepted());
+  if (offeredTwice) {
+    QKeyEvent again(QEvent::ShortcutOverride, code, modifiers, native.scanCode, native.virtualKey, 0, typed);
+    again.ignore();
+    CHECK(wait.handle(widget, &again) == taken);
+  }
+  QKeyEvent down(QEvent::KeyPress, code, modifiers, native.scanCode, native.virtualKey, 0, typed);
+  CHECK(wait.handle(widget, &down) == taken);
+  QKeyEvent up(QEvent::KeyRelease, code, modifiers, native.scanCode, native.virtualKey, 0, typed);
+  CHECK(wait.handle(widget, &up) == taken);
+  return taken;
+}
+
+// A widget that keeps C from the window's shortcuts (as a drawing keeps
+// the model's keys).
+class KeepsC : public QWidget {
+public:
+  using QWidget::QWidget;
+
+protected:
+  bool event(QEvent* event) override {
+    if (event->type() == QEvent::ShortcutOverride && static_cast<QKeyEvent*>(event)->key() == Qt::Key_C) {
+      event->accept();
+      return true;
+    }
+    return QWidget::event(event);
+  }
+};
+
+void russianLayoutTests() {
+  Window w;
+  mitcad::ShortcutSequenceWait wait(w.hooks(), nullptr);
+  // G, R and the pause: as with the Latin keys, the keys so far Latin.
+  CHECK(pressRussian(wait, w.view, Qt::Key_G));
+  CHECK(wait.pending() == keys("G"));
+  CHECK(pressRussian(wait, w.view, Qt::Key_R, Qt::NoModifier, true));
+  CHECK(wait.pending() == keys("G, R"));
+  CHECK(wait.waiting());
+  settle();
+  CHECK(w.ran.isEmpty());
+  wait.pauseElapsed();
+  settle();
+  CHECK(w.ran == QStringList{QStringLiteral("rectangle")});
+  // G, R, R: only the longer command.
+  w.ran.clear();
+  CHECK(pressRussian(wait, w.view, Qt::Key_G, Qt::NoModifier, true));
+  CHECK(pressRussian(wait, w.view, Qt::Key_R));
+  CHECK(pressRussian(wait, w.view, Qt::Key_R));
+  CHECK(wait.pending().isEmpty());
+  settle();
+  CHECK(w.ran == QStringList{QStringLiteral("rounded")});
+  // Mixed with the Latin keys: Latin G, then the Russian layout's L.
+  w.ran.clear();
+  CHECK(press(wait, w.view, Qt::Key_G));
+  CHECK(pressRussian(wait, w.view, Qt::Key_L));
+  settle();
+  CHECK(w.ran == QStringList{QStringLiteral("line")});
+  // A one-key shortcut runs at once, taken here (offered twice: once).
+  w.ran.clear();
+  CHECK(pressRussian(wait, w.view, Qt::Key_C, Qt::NoModifier, true));
+  settle();
+  CHECK(w.ran == QStringList{QStringLiteral("circle")});
+  // With Shift it is Shift+C, a key of no command: left to Qt.
+  w.ran.clear();
+  CHECK(!pressRussian(wait, w.view, Qt::Key_C, Qt::ShiftModifier));
+  // A key of no command and a key that continues no shortcut.
+  CHECK(!pressRussian(wait, w.view, Qt::Key_Q));
+  CHECK(pressRussian(wait, w.view, Qt::Key_G));
+  CHECK(pressRussian(wait, w.view, Qt::Key_X));
+  CHECK(wait.pending().isEmpty());
+  settle();
+  CHECK(w.ran.isEmpty());
+  // A text field types the letter; another window's keys are not these.
+  CHECK(!pressRussian(wait, w.field, Qt::Key_C));
+  CHECK(!pressRussian(wait, w.field, Qt::Key_G));
+  CHECK(!pressRussian(wait, &w.other, Qt::Key_C));
+  settle();
+  CHECK(w.ran.isEmpty());
+  // A widget that keeps C from the shortcuts keeps the key at its place:
+  // nothing runs.
+  auto* keeps = new KeepsC(&w.window);
+  const mitcad::NativeKeyCode c = mitcad::nativeCodeOf(mitcad::platformNativeKeyCodes(), Qt::Key_C);
+  QKeyEvent offer(QEvent::ShortcutOverride, mitcad::russianLetterAt(Qt::Key_C), Qt::NoModifier, c.scanCode,
+                  c.virtualKey, 0);
+  offer.ignore();
+  CHECK(wait.handle(keeps, &offer));
+  CHECK(offer.isAccepted());
+  QKeyEvent down(QEvent::KeyPress, mitcad::russianLetterAt(Qt::Key_C), Qt::NoModifier);
+  CHECK(!wait.handle(keeps, &down));
+  settle();
+  CHECK(w.ran.isEmpty());
+  // A Latin layout's key is never matched by its place: C at V's place
+  // (another Latin layout) is C, Qt's.
+  const mitcad::NativeKeyCode v = mitcad::nativeCodeOf(mitcad::platformNativeKeyCodes(), Qt::Key_V);
+  QKeyEvent latin(QEvent::ShortcutOverride, Qt::Key_C, Qt::NoModifier, v.scanCode, v.virtualKey, 0,
+                  QStringLiteral("c"));
+  latin.ignore();
+  CHECK(!wait.handle(w.view, &latin));
+  CHECK(!latin.isAccepted());
+}
+
 } // namespace
 
 int shortcutSequenceWaitTests() {
@@ -265,6 +383,7 @@ int shortcutSequenceWaitTests() {
   immediateTests();
   offeredTwiceTests();
   placeTests();
+  russianLayoutTests();
   return failures;
 }
 MITCAD_UNIT_TEST(shortcutSequenceWaitTests);

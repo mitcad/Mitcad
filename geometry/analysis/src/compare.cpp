@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -129,6 +130,42 @@ TopoDS_Shape surface_of(const TopoDS_Shape& shape) {
   return faces;
 }
 
+// The points sampled on a shape, in the order they are to be measured:
+// the first `first_round` of them one on each face that has any.
+struct Samples {
+  std::vector<gp_Pnt> points;
+  std::size_t first_round = 0;
+};
+
+// The points inside a face on a `side` x `side` grid of its parameter box
+// (`side` odd), the middle first, where a fillet or a bulge deviates
+// most, then outwards ring by ring.
+std::vector<gp_Pnt> face_grid(const BRepAdaptor_Surface& surface, const BRepTopAdaptor_FClass2d& classifier,
+                              double u0, double u1, double v0, double v1, int side) {
+  const int middle = side / 2;
+  std::vector<std::pair<int, int>> cells;
+  cells.reserve(static_cast<std::size_t>(side) * static_cast<std::size_t>(side));
+  for (int i = 0; i < side; ++i) {
+    for (int j = 0; j < side; ++j) {
+      cells.emplace_back(i, j);
+    }
+  }
+  const auto ring = [middle](const std::pair<int, int>& cell) {
+    return std::max(std::abs(cell.first - middle), std::abs(cell.second - middle));
+  };
+  std::stable_sort(cells.begin(), cells.end(),
+                   [&ring](const std::pair<int, int>& p, const std::pair<int, int>& q) { return ring(p) < ring(q); });
+  std::vector<gp_Pnt> points;
+  for (const auto& [i, j] : cells) {
+    const double u = u0 + (u1 - u0) * (i + 0.5) / side;
+    const double v = v0 + (v1 - v0) * (j + 0.5) / side;
+    if (classifier.Perform(gp_Pnt2d(u, v)) == TopAbs_IN) {
+      points.push_back(surface.Value(u, v));
+    }
+  }
+  return points;
+}
+
 using ShapeSet = NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>;
 using Ancestors =
     NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>;
@@ -174,7 +211,12 @@ bool only_on(const NCollection_List<TopoDS_Shape>& owners, const ShapeSet& slive
 
 // Points on the faces of a shape: a grid in each face's parameter range
 // with about `target` points over the whole area, plus the vertices and the
-// midpoints of the edges.
+// midpoints of the edges. They come in the order that reaches every face
+// first (mitcad#4992): one point of each face (its middle one), the edges'
+// midpoints, the faces' other points a round over the faces at a time,
+// then the vertices. (Face by face, a comparison its time cut short had
+// measured some faces only: a body with four small corner faces 0.067 mm
+// off read as within 0.00001 mm.)
 //
 // Faces narrower than `sliver_width` (narrower_than; 0: none) give no
 // points, nor do the vertices and edges that lie on such faces only: the
@@ -183,8 +225,7 @@ bool only_on(const NCollection_List<TopoDS_Shape>& owners, const ShapeSet& slive
 // long, standing on a rounded tooth's tip where the file's rounding ended
 // on the tip's edges, and its top vertex measured 2.1 mm from the replay's
 // body, whose volume was the file's within 5e-7 (mitcad#5063).
-std::vector<gp_Pnt> sample(const TopoDS_Shape& shape, std::size_t target, double* area = nullptr,
-                           double sliver_width = 0.0) {
+Samples sample(const TopoDS_Shape& shape, std::size_t target, double* area = nullptr, double sliver_width = 0.0) {
   std::vector<std::pair<TopoDS_Face, double>> faces;
   double total = 0.0;
   for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next()) {
@@ -201,7 +242,7 @@ std::vector<gp_Pnt> sample(const TopoDS_Shape& shape, std::size_t target, double
       slivers.Add(face);
     }
   }
-  std::vector<gp_Pnt> points;
+  std::vector<std::vector<gp_Pnt>> on_faces;
   for (const auto& [face, face_area] : faces) {
     TopLoc_Location location;
     if (BRep_Tool::Surface(face, location).IsNull() || slivers.Contains(face)) {
@@ -209,8 +250,7 @@ std::vector<gp_Pnt> sample(const TopoDS_Shape& shape, std::size_t target, double
     }
     const double share = total > 0.0 ? static_cast<double>(target) * face_area / total : 0.0;
     const auto count = std::max<std::size_t>(4, static_cast<std::size_t>(std::lround(share)));
-    // An odd grid samples the middle of the parameter range, where a
-    // fillet or a bulge deviates most.
+    // An odd grid samples the middle of the parameter range.
     const auto side = static_cast<int>(std::ceil(std::sqrt(static_cast<double>(count)))) | 1;
     double u0 = 0.0;
     double u1 = 0.0;
@@ -219,16 +259,27 @@ std::vector<gp_Pnt> sample(const TopoDS_Shape& shape, std::size_t target, double
     BRepTools::UVBounds(face, u0, u1, v0, v1);
     const BRepAdaptor_Surface surface(face);
     const BRepTopAdaptor_FClass2d classifier(face, Precision::PConfusion());
-    for (int i = 0; i < side; ++i) {
-      for (int j = 0; j < side; ++j) {
-        const double u = u0 + (u1 - u0) * (i + 0.5) / side;
-        const double v = v0 + (v1 - v0) * (j + 0.5) / side;
-        if (classifier.Perform(gp_Pnt2d(u, v)) == TopAbs_IN) {
-          points.push_back(surface.Value(u, v));
-        }
+    std::vector<gp_Pnt> points = face_grid(surface, classifier, u0, u1, v0, v1, side);
+    // A narrow face (a strip, a corner patch, a triangle in a corner of its
+    // parameter box) may have no point of the grid inside: finer grids,
+    // odd too, until one has, as many points as its share at most.
+    for (int finer = 2 * side + 1; points.empty() && finer <= 63; finer = 2 * finer + 1) {
+      points = face_grid(surface, classifier, u0, u1, v0, v1, finer);
+      if (points.size() > count) {
+        points.resize(count);
       }
     }
+    if (!points.empty()) {
+      on_faces.push_back(std::move(points));
+    }
   }
+  Samples out;
+  std::size_t rounds = 0;
+  for (const std::vector<gp_Pnt>& points : on_faces) {
+    out.points.push_back(points.front());
+    rounds = std::max(rounds, points.size());
+  }
+  out.first_round = out.points.size();
   // (The faces of each vertex and edge only where there are slivers.)
   Ancestors vertex_faces;
   Ancestors edge_faces;
@@ -240,14 +291,6 @@ std::vector<gp_Pnt> sample(const TopoDS_Shape& shape, std::size_t target, double
     const NCollection_List<TopoDS_Shape>* found = owners.Seek(item);
     return found != nullptr && only_on(*found, slivers);
   };
-  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> vertices;
-  TopExp::MapShapes(shape, TopAbs_VERTEX, vertices);
-  for (int i = 1; i <= vertices.Extent(); ++i) {
-    if (on_slivers_only(vertex_faces, vertices(i))) {
-      continue;
-    }
-    points.push_back(BRep_Tool::Pnt(TopoDS::Vertex(vertices(i))));
-  }
   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
   TopExp::MapShapes(shape, TopAbs_EDGE, edges);
   for (int i = 1; i <= edges.Extent(); ++i) {
@@ -256,9 +299,24 @@ std::vector<gp_Pnt> sample(const TopoDS_Shape& shape, std::size_t target, double
       continue;
     }
     const BRepAdaptor_Curve curve(edge);
-    points.push_back(curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter())));
+    out.points.push_back(curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter())));
   }
-  return points;
+  for (std::size_t k = 1; k < rounds; ++k) {
+    for (const std::vector<gp_Pnt>& points : on_faces) {
+      if (k < points.size()) {
+        out.points.push_back(points[k]);
+      }
+    }
+  }
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> vertices;
+  TopExp::MapShapes(shape, TopAbs_VERTEX, vertices);
+  for (int i = 1; i <= vertices.Extent(); ++i) {
+    if (on_slivers_only(vertex_faces, vertices(i))) {
+      continue;
+    }
+    out.points.push_back(BRep_Tool::Pnt(TopoDS::Vertex(vertices(i))));
+  }
+  return out;
 }
 
 // The squared distance of a point from a box (0 inside it, and for a void
@@ -365,28 +423,38 @@ public:
   FaceProjection& operator=(const FaceProjection&) = delete;
 
   // Lowers `best` to the squared distance of `p` from a point inside the
-  // face where the distance has a minimum, when one is nearer.
-  void nearer(const gp_Pnt& p, double& best) {
+  // face where the distance has a minimum, when one is nearer. A point
+  // found within `enough` (a squared distance) needs no search from the
+  // face's seeds.
+  void nearer(const gp_Pnt& p, double& best, double enough = 0.0) {
     if (!m_ready) {
       return;
     }
     m_extrema.Perform(p);
     if (m_extrema.IsDone()) {
+      // The nearest minimum first: the first inside the face is the one,
+      // and the others need no classification (each one walks the face's
+      // edges, mitcad#4992).
+      std::vector<std::pair<double, int>> minima;
       for (int i = 1; i <= m_extrema.NbExt(); ++i) {
         const double d = m_extrema.SquareDistance(i);
-        if (d >= best) {
-          continue;
+        if (d < best) {
+          minima.emplace_back(d, i);
         }
+      }
+      std::sort(minima.begin(), minima.end());
+      for (const auto& [d, i] : minima) {
         double u = 0.0;
         double v = 0.0;
         m_extrema.Point(i).Parameter(u, v);
         if (inside(u, v)) {
           best = d;
+          break;
         }
       }
     }
     // A point found on the face needs nothing more.
-    if (m_free_form && best > Precision::SquareConfusion()) {
+    if (m_free_form && best > std::max(Precision::SquareConfusion(), enough)) {
       nearer_from_seeds(p, best);
     }
   }
@@ -564,10 +632,13 @@ private:
 // and as BRepExtrema_DistShapeShape does, a face or edge whose bounding box
 // lies farther than the nearest distance found so far is left out. A face
 // is measured with FaceProjection, which finds it also on the turns of a
-// periodic surface past the first (mitcad#4604).
+// periodic surface past the first (mitcad#4604). With a resolution, a
+// point found that near the shape (on a vertex or a face) is measured:
+// the faces and edges left are not tried (mitcad#4992).
 class SurfaceDistance {
 public:
-  explicit SurfaceDistance(const TopoDS_Shape& shape) {
+  explicit SurfaceDistance(const TopoDS_Shape& shape, double resolution = 0.0)
+      : m_enough(resolution > 0.0 ? resolution * resolution : 0.0) {
     NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> vertices;
     TopExp::MapShapes(shape, TopAbs_VERTEX, vertices);
     for (int i = 1; i <= vertices.Extent(); ++i) {
@@ -605,7 +676,9 @@ public:
     for (const gp_Pnt& vertex : m_vertices) {
       best = std::min(best, p.SquareDistance(vertex));
     }
-    const TopoDS_Vertex at = BRepBuilderAPI_MakeVertex(p).Vertex();
+    if (best <= m_enough) {
+      return std::sqrt(best);
+    }
     // The faces first, nearest box first: a point on or near a face finds
     // its distance there, and the boxes of the others leave them out.
     for (const std::size_t k : nearest_first(m_faces, p)) {
@@ -613,8 +686,12 @@ public:
       if (square_distance(item.box, p) > best) {
         break;
       }
-      item.projection->nearer(p, best);
+      item.projection->nearer(p, best, m_enough);
+      if (best <= m_enough) {
+        return std::sqrt(best);
+      }
     }
+    const TopoDS_Vertex at = BRepBuilderAPI_MakeVertex(p).Vertex();
     for (const std::size_t k : nearest_first(m_edges, p)) {
       Edge& item = m_edges[k];
       if (square_distance(item.box, p) > best) {
@@ -661,39 +738,100 @@ private:
     return indices;
   }
 
+  // The squared resolution (0: none).
+  double m_enough = 0.0;
   std::vector<gp_Pnt> m_vertices;
   std::vector<Edge> m_edges;
   std::vector<Face> m_faces;
 };
 
-Deviation deviation(const std::vector<gp_Pnt>& points, const TopoDS_Shape& surface,
-                    const Deadline& deadline) {
-  Deviation result;
-  if (points.empty() || !TopExp_Explorer(surface, TopAbs_FACE).More()) {
-    return result;
+// One direction of a comparison: the points sampled on one shape, measured
+// from the other's surface one at a time.
+class Direction {
+public:
+  Direction(const TopoDS_Shape& shape, std::size_t target, const TopoDS_Shape& other, double resolution,
+            double* area, double sliver_width = 0.0)
+      : m_samples(sample(shape, target, area, sliver_width)), m_surface(surface_of(other)),
+        m_measurable(TopExp_Explorer(m_surface, TopAbs_FACE).More()), m_distance(m_surface, resolution) {
+    m_result.points = m_samples.points.size();
   }
-  SurfaceDistance distance(surface);
-  double sum = 0.0;
-  for (const gp_Pnt& p : points) {
-    if (over(deadline)) {
-      break;
-    }
-    const std::optional<double> found = distance(p);
+
+  Direction(const Direction&) = delete;
+  Direction& operator=(const Direction&) = delete;
+
+  // Every point tried (none when the other shape has no face).
+  bool done() const { return !m_measurable || m_next >= m_samples.points.size(); }
+
+  // The share of its points tried.
+  double progress() const {
+    return m_samples.points.empty() ? 1.0
+                                    : static_cast<double>(m_next) / static_cast<double>(m_samples.points.size());
+  }
+
+  // Measures the next point.
+  void measure_next() {
+    const Clock::time_point started = Clock::now();
+    const gp_Pnt& p = m_samples.points[m_next++];
+    const std::optional<double> found = m_distance(p);
+    m_spent += Clock::now() - started;
     if (!found) {
-      continue;
+      return;
     }
     const double d = *found;
-    sum += d * d;
-    ++result.samples;
-    if (d > result.max || result.samples == 1) {
-      result.max = d;
-      result.at = detail::vec(p);
+    m_sum += d * d;
+    ++m_result.samples;
+    if (d > m_result.max || m_result.samples == 1) {
+      m_result.max = d;
+      m_result.at = detail::vec(p);
     }
   }
-  if (result.samples > 0) {
-    result.rms = std::sqrt(sum / static_cast<double>(result.samples));
+
+  Deviation result() const {
+    Deviation out = m_result;
+    if (out.samples > 0) {
+      out.rms = std::sqrt(m_sum / static_cast<double>(out.samples));
+    }
+    out.every_face = m_measurable && !m_samples.points.empty() && m_next >= m_samples.first_round;
+    out.seconds = std::chrono::duration<double>(m_spent).count();
+    return out;
   }
-  return result;
+
+  // Every point measured.
+  bool complete() const { return !m_samples.points.empty() && m_result.samples == m_samples.points.size(); }
+
+private:
+  Samples m_samples;
+  TopoDS_Shape m_surface;
+  bool m_measurable = false;
+  SurfaceDistance m_distance;
+  Deviation m_result;
+  double m_sum = 0.0;
+  std::size_t m_next = 0;
+  Clock::duration m_spent{};
+};
+
+// Measures the directions' points in turns, by the deadline and at most
+// `most` points in all (0: all): the one with the smaller share of its
+// points tried goes next, so that both get their share of the time, and
+// each reaches all its faces early (`sample`'s order). One direction
+// measured first took the whole time on a body of 31 faces: 561 points one
+// way and none the other, its four corner faces off by 0.067 mm unseen
+// (mitcad#4992).
+void measure(const std::vector<Direction*>& directions, const Deadline& deadline, std::size_t most) {
+  std::size_t measured = 0;
+  for (;;) {
+    Direction* next = nullptr;
+    for (Direction* direction : directions) {
+      if (!direction->done() && (next == nullptr || direction->progress() < next->progress())) {
+        next = direction;
+      }
+    }
+    if (next == nullptr || over(deadline) || (most > 0 && measured >= most)) {
+      return;
+    }
+    next->measure_next();
+    ++measured;
+  }
 }
 
 } // namespace
@@ -725,26 +863,36 @@ Comparison compare(const TopoDS_Shape& a, const TopoDS_Shape& b, const CompareOp
   }
   // The deviations first: with a time limit, the booleans (which may not
   // finish) get what is left.
+  // Both directions' points first, then measured in turns (mitcad#4992).
   double area_a = 0.0;
   double area_b = 0.0;
-  const std::vector<gp_Pnt> points_a = sample(a, options.samples, &area_a);
-  result.a_to_b = deviation(points_a, surface_of(b), deadline);
-  // Whether every point was measured both ways.
-  bool sampled = !points_a.empty() && result.a_to_b.samples == points_a.size();
+  Direction a_to_b(a, options.samples, b, options.resolution, &area_a);
+  std::optional<Direction> b_to_a;
+  std::vector<Direction*> directions{&a_to_b};
   if (options.symmetric) {
-    const std::vector<gp_Pnt> points_b = sample(b, options.samples, &area_b, options.b_sliver_width);
-    result.b_to_a = deviation(points_b, surface_of(a), deadline);
-    sampled = sampled && !points_b.empty() && result.b_to_a.samples == points_b.size();
-  } else {
-    sampled = false;
+    // B's slivers give no points (mitcad#5063).
+    b_to_a.emplace(b, options.samples, a, options.resolution, &area_b, options.b_sliver_width);
+    directions.push_back(&*b_to_a);
   }
+  measure(directions, deadline, options.most_points);
+  result.a_to_b = a_to_b.result();
+  result.complete = a_to_b.complete();
+  if (b_to_a) {
+    result.b_to_a = b_to_a->result();
+    result.complete = result.complete && b_to_a->complete();
+  }
+  // Whether every point was measured both ways.
+  const bool sampled = result.complete && options.symmetric;
   result.max_deviation = std::max(result.a_to_b.max, result.b_to_a.max);
 
   const TopoDS_Shape solids_a = oriented_solids(a);
   const TopoDS_Shape solids_b = oriented_solids(b);
   result.volume_a = solid_volume(solids_a);
   result.volume_b = solid_volume(solids_b);
-  if (!(sampled && options.booleans_above > 0.0 && result.max_deviation <= options.booleans_above)) {
+  // (An infinite limit: never, whatever was sampled; mitcad#4917.)
+  const bool never = std::isinf(options.booleans_above) && options.booleans_above > 0.0;
+  if (!never &&
+      !(sampled && options.booleans_above > 0.0 && result.max_deviation <= options.booleans_above)) {
     result.a_minus_b = difference(solids_a, solids_b, options.fuzzy, deadline);
     result.b_minus_a = difference(solids_b, solids_a, options.fuzzy, deadline);
   }

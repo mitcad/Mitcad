@@ -47,6 +47,8 @@ mod operations;
 pub use listing::FOLDER_PLACEHOLDER;
 // Other files of a project (mitcad#2204).
 mod files;
+// The designs that do not match a project's design policy (mitcad#4973).
+mod design_policy;
 pub use files::LARGE_FILE;
 
 use std::fmt::Write;
@@ -832,6 +834,12 @@ pub(crate) fn describe_project(name: &str, answer: &Value) -> Option<String> {
             Some(false) => writeln!(out, "Web viewer: on, updated by Update Web Viewer only"),
             None => Ok(()),
         };
+        // The design policy (mitcad#4973), when the project has one.
+        if let Ok((settings, _)) = SharedSettings::from_json(shared, false)
+            && let Some(policy) = settings.design_policy
+        {
+            let _ = writeln!(out, "Design policy: {}", policy.summary());
+        }
         let _ = match local["live"]["mode"].as_str() {
             Some("off") => writeln!(out, "Live updates on this computer: off"),
             Some("broker") => writeln!(
@@ -925,6 +933,31 @@ pub(crate) fn describe_project(name: &str, answer: &Value) -> Option<String> {
                 "Opened last: {}",
                 answer["path"].as_str().unwrap_or("")
             );
+        }
+        // The designs that do not match the design policy (mitcad#4973).
+        "design_policy_report" => {
+            let _ = match answer["policy"]["summary"].as_str() {
+                Some(summary) => writeln!(out, "Design policy: {summary}"),
+                None => writeln!(out, "Design policy: none"),
+            };
+            let _ = writeln!(
+                out,
+                "{} of {} designs do not match it",
+                answer["not_matching"].as_u64().unwrap_or(0),
+                answer["designs"].as_u64().unwrap_or(0)
+            );
+            for design in answer["designs_not_matching"]
+                .as_array()
+                .into_iter()
+                .flatten()
+            {
+                let _ = writeln!(
+                    out,
+                    "  {} ({})",
+                    design["path"].as_str().unwrap_or(""),
+                    design["preset_label"].as_str().unwrap_or("other settings")
+                );
+            }
         }
         // A project's folders and designs (mitcad#144).
         _ => return operations::describe(name, answer),

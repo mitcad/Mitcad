@@ -624,6 +624,7 @@ impl<K: Kernel> DrawingOps<K> for Document<K> {
                     kind,
                     place: [0.0, 0.0],
                     scale: Some(1.0),
+                    scale_notation: None,
                     style: Some(ViewStyle {
                         // A section shows no hidden edges; an isometric
                         // view starts without them (mitcad#4116).

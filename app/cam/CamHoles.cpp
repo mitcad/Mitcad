@@ -65,4 +65,57 @@ QString holeSelectionWords(const QJsonObject& answer, const std::function<QStrin
   return tr("%1: %2 picked, %3 found, %4").arg(count).arg(picked.size()).arg(added.size()).arg(list);
 }
 
+std::vector<HoleMark> holeMarks(const QJsonObject& answer) {
+  const QJsonObject drilled = answer.value(QStringLiteral("drilled")).toObject();
+  std::vector<int> drilledIds;
+  for (const char* key : {"picked", "added"}) {
+    for (const auto& id : drilled.value(QLatin1String(key)).toArray()) {
+      drilledIds.push_back(id.toInt());
+    }
+  }
+  // Each hole's group, by the groups' order.
+  std::vector<std::pair<int, int>> groupOf;
+  const QJsonArray groups = answer.value(QStringLiteral("groups")).toArray();
+  for (int g = 0; g < groups.size(); ++g) {
+    for (const auto& id : groups.at(g).toObject().value(QStringLiteral("holes")).toArray()) {
+      groupOf.emplace_back(id.toInt(), g);
+    }
+  }
+  std::vector<HoleMark> marks;
+  const QJsonArray holes = answer.value(QStringLiteral("holes")).toArray();
+  for (int i = 0; i < holes.size(); ++i) {
+    const QJsonObject hole = holes.at(i).toObject();
+    const int id = hole.value(QStringLiteral("id")).toInt(i);
+    if (hole.value(QStringLiteral("kind")).toString() == QStringLiteral("boss") ||
+        hole.value(QStringLiteral("open")) == QJsonValue(false)) {
+      continue;
+    }
+    const QJsonArray center = hole.value(QStringLiteral("center")).toArray();
+    if (center.size() != 2) {
+      continue;
+    }
+    double diameter = hole.value(QStringLiteral("diameter")).toDouble();
+    for (const auto& step : hole.value(QStringLiteral("steps")).toArray()) {
+      diameter = std::max(diameter, step.toObject().value(QStringLiteral("diameter")).toDouble());
+    }
+    if (!(diameter > 0)) {
+      continue;
+    }
+    HoleMark mark;
+    mark.x = center.at(0).toDouble();
+    mark.y = center.at(1).toDouble();
+    mark.z = hole.value(QStringLiteral("top")).toDouble();
+    mark.radius = diameter / 2.0;
+    for (const auto& [hid, g] : groupOf) {
+      if (hid == id) {
+        mark.group = g;
+        break;
+      }
+    }
+    mark.drilled = std::find(drilledIds.begin(), drilledIds.end(), id) != drilledIds.end();
+    marks.push_back(mark);
+  }
+  return marks;
+}
+
 } // namespace mitcad::cam

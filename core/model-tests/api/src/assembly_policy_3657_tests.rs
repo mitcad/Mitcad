@@ -603,7 +603,9 @@ fn a_mirrors_copy_is_released_moved_and_deleted() {
                "objects": {"type": "components", "occurrences": [source.to_string()]},
                "plane": "yz"}}),
     ));
-    let copy = occurrence_at(&doc, component, [-20.0, 0.0, 0.0]);
+    // Its block (10 x 10, from its origin) turned about y = 5, the middle
+    // of its contents (mitcad#5135): its origin at (-20, 10, 0).
+    let copy = occurrence_at(&doc, component, [-20.0, 10.0, 0.0]);
     run(
         &mut doc,
         json!({"cmd": "release_pattern_copy", "occurrence": copy.to_string()}),

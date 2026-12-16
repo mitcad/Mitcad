@@ -21,17 +21,17 @@ param(
 Ui-Init $App $Out $QtBin @{}
 $work = Join-Path $script:UiOut 'files'
 New-Item -ItemType Directory -Force $work | Out-Null
-$output = & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/replace-component-bracket.json') --save (Join-Path $work 'Bracket.mitcad') 2>&1
+$output = Ui-Run $Cli run (Join-Path $PSScriptRoot 'ui-scripts/replace-component-bracket.json') --save (Join-Path $work 'Bracket.mitcad')
 $status = $LASTEXITCODE
 if ($status -eq 0) {
-  $output = & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/replace-component-bracket-v2.json') --save (Join-Path $work 'Bracket_v2.mitcad') 2>&1
+  $output = Ui-Run $Cli run (Join-Path $PSScriptRoot 'ui-scripts/replace-component-bracket-v2.json') --save (Join-Path $work 'Bracket_v2.mitcad')
   $status = $LASTEXITCODE
 }
 if ($status -ne 0) { Ui-Fail "mitcad-cli: the brackets were not made: $($output -join ' / ')" }
 # The holder made in the brackets' folder: its link is Bracket.mitcad.
 Push-Location $work
 try {
-  $output = & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/replace-component-holder.json') --save (Join-Path $work 'holder.mitcad') 2>&1
+  $output = Ui-Run $Cli run (Join-Path $PSScriptRoot 'ui-scripts/replace-component-holder.json') --save (Join-Path $work 'holder.mitcad')
   if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: the holder was not made: $($output -join ' / ')" }
 } finally {
   Pop-Location

@@ -143,7 +143,7 @@ expect-log '^Command Gear started'
 wait-log '^Pick places:' 20
 # Gear waits for its pick (mitcad#656): the panel's own "Pick where the
 # gear goes" before the click, which the check after it leaves out.
-wait-log '^Panel Gear error: Pick where the gear goes$' 30
+wait-log '^Panel Gear message: hint: Pick where the gear goes$' 30
 wait-idle
 mark
 click-pick 'face F4[.]b0/F4:end'

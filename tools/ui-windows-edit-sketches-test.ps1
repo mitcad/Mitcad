@@ -73,7 +73,7 @@ Set-Content -Encoding ascii $modelJson (@'
   {"cmd": "set_feature_visible", "uid": "F3", "visible": true}
 ]
 '@).Replace('RECT', $rect)
-$output = & $cli run $modelJson --save $design 2>&1
+$output = Ui-Run $cli run $modelJson --save $design
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $design)) { Ui-Fail "mitcad-cli: $($output -join ' / ')" }
 
 Ui-StartApp 'edit-sketches' @('--open', $design)
@@ -143,7 +143,7 @@ Set-Content -Encoding ascii $check @'
   {"expect": {"body": "Body1", "volume": 6000, "tolerance": 1e-6}}
 ]
 '@
-$checked = & $cli run $check --open $design 2>&1
+$checked = Ui-Run $cli run $check --open $design
 if ($LASTEXITCODE -ne 0) { Ui-Fail "the saved design: $($checked -join ' / ')" }
 Write-Host 'ok   Sketch1''s light bulb not set, Sketch2''s on, Extrude1 15 mm'
 

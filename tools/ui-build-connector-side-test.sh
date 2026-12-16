@@ -6,7 +6,8 @@
 # check-all sources: core/model/src/build core/model-build core/model-api/src/build.rs core/vcs/src/library tools/cli
 # check-all sources: tools/ui-scripts/build-connector-side.mitcad-ui tools/ui-scripts/build-connector-side.json
 # check-all sources: tools/ui-scripts/build-connector-side-profile.json tools/ui-scripts/build-connector-side-bracket.json
-# check-all sources: tools/ui-scripts/build-connector-side-library.json
+# check-all sources: tools/ui-scripts/build-connector-side-library.json app/framework/KeyPosition.cpp
+# check-all sources: app/framework/TypedTextLog.cpp
 # A connector's side and slot (mitcad#3654) through the real UI, the shared
 # input script tools/ui-scripts/build-connector-side.mitcad-ui (also run by
 # tools/ui-windows-build-connector-side-test.ps1 and
@@ -18,7 +19,9 @@
 # default on the first slot with its wall towards the side's middle; the
 # panel's Flip and the F key over the view put the wall on the other edge
 # and back; Tab steps Slot to slot 2, connected there; Each Slot connects
-# one on each slot.
+# one on each slot. mitcad#5001: then F's place with the display's real
+# Russian XKB layout, typed through XTest (ui_keyboard_layout), reverses
+# Flip as F does.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-build-connector-side-test.sh
@@ -66,8 +69,40 @@ wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log ', slot 1 of 2 slot_x+_1, flip off, leans 0,1,0' 'the default: slot 1, the wall towards the middle'
 ui_expect_log ', slot 1 of 2 slot_x+_1, flip on, leans 0,-1,0' 'Flip: the wall on the other edge'
 ui_expect_log 'Connector: F reverses Flip' 'F over the view reverses Flip'
+ui_expect_log "Connector: F reverses Flip (by the key's position)" "a Russian layout's key at F's place reverses Flip"
 ui_expect_log 'Connector: Tab steps Slot' 'Tab steps Slot'
 ui_expect_log ', flipped, slot 2' 'connected on slot 2, flipped'
 ui_expect_log ', flipped, each slot (2)' 'one connected on each slot'
 ui_expect_log 'TestDriver: done' 'Flip and Slot through the Connector panel'
+
+# mitcad#5001 on a real keyboard layout (Linux X11): the display's layout
+# set to Russian (ui_keyboard_layout) and F's place typed through XTest, so
+# that Qt makes the event as from a person's keyboard (the driver's
+# key-russian above imitates one): the Cyrillic letter at F's place, with
+# the pointer over the view, reverses Flip as F does and starts no Fillet
+# (F's command), and the key log (MITCAD_LOG_KEYS) records its native codes.
+# Last in the test: the layout stays for the rest of the display's life.
+export MITCAD_LOG_KEYS=1
+unset MITCAD_TEST_INPUT
+ui_start_app --ui=qt --no-mcp --no-native-dialogs --open "$work/build-connector-side.mitcad"
+ui_mark
+ui_step "Connector (command search)" ui_command "Connector"
+ui_expect_new 'Command Connector started' 'real layout: Connector started' 30
+ui_expect_new ', slot 1 of 2 slot_x+_1, flip off, leans 0,1,0' 'real layout: the default, not flipped' 30
+ui_focus_main
+ui_step "the pointer over the view" xdotool mousemove $(ui_view_at 4 90)
+if ui_keyboard_layout ru; then
+  ui_mark
+  ui_step "the Russian letter at F's place" ui_key Cyrillic_a
+  ui_expect_new "Connector: F reverses Flip (by the key's position)" "real Russian layout: F's place reverses Flip" 10
+  ui_expect_new ', slot 1 of 2 slot_x+_1, flip on, leans 0,-1,0' 'real Russian layout: the wall on the other edge' 30
+  grep -qF 'Command Fillet started' < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") &&
+    ui_fail "real Russian layout: F's place also started Fillet"
+  echo "ok   real Russian layout: F's place starts no Fillet"
+  grep -a '^Key of another script: ' "$UI_LOG" | sort -u | sed 's/^/record (Linux X11, ru) /'
+  grep -qaE '^Key of another script: U\+0410 .*native scan code 41,.* at the place of F$' "$UI_LOG" ||
+    ui_fail "the key log has no native codes of F's place (Russian А, XKB keycode 41)"
+  echo "ok   real Russian layout: the key log records F's place"
+  ui_step "Esc ends Connector" ui_key Escape
+fi
 ui_finish 'UI connector side and slot'

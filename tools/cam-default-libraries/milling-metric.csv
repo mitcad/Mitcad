@@ -1,0 +1,95 @@
+library,id,family,name,kind,params,D,flute,shank,OAL,stickout,flutes,tool_material,note,check
+milling-metric,mm-em3a-2,Aluminium end mill 3F,2 mm 3F aluminium end mill,flat,,2,6,4,50,8,3,carbide,"uncoated/DLC, high helix; aluminium, plastics",
+milling-metric,mm-em3a-3,Aluminium end mill 3F,3 mm 3F aluminium end mill,flat,,3,8,4,50,12,3,carbide,"uncoated/DLC, high helix; aluminium, plastics",
+milling-metric,mm-em3a-4,Aluminium end mill 3F,4 mm 3F aluminium end mill,flat,,4,10,4,50,16,3,carbide,"uncoated/DLC, high helix; aluminium, plastics",
+milling-metric,mm-em3a-5,Aluminium end mill 3F,5 mm 3F aluminium end mill,flat,,5,13,5,50,20,3,carbide,"uncoated/DLC, high helix; aluminium, plastics",
+milling-metric,mm-em3a-6,Aluminium end mill 3F,6 mm 3F aluminium end mill,flat,,6,15,6,50,24,3,carbide,"uncoated/DLC, high helix; aluminium, plastics",
+milling-metric,mm-em3a-8,Aluminium end mill 3F,8 mm 3F aluminium end mill,flat,,8,20,8,60,32,3,carbide,"uncoated/DLC, high helix; aluminium, plastics",
+milling-metric,mm-em3a-10,Aluminium end mill 3F,10 mm 3F aluminium end mill,flat,,10,25,10,75,40,3,carbide,"uncoated/DLC, high helix; aluminium, plastics",
+milling-metric,mm-em3a-12,Aluminium end mill 3F,12 mm 3F aluminium end mill,flat,,12,30,12,75,48,3,carbide,"uncoated/DLC, high helix; aluminium, plastics",
+milling-metric,mm-em3a-16,Aluminium end mill 3F,16 mm 3F aluminium end mill,flat,,16,40,16,100,64,3,carbide,"uncoated/DLC, high helix; aluminium, plastics",
+milling-metric,mm-em3a-20,Aluminium end mill 3F,20 mm 3F aluminium end mill,flat,,20,45,20,100,70.0,3,carbide,"uncoated/DLC, high helix; aluminium, plastics",?
+milling-metric,mm-em4-2,General end mill 4F,2 mm 4F end mill,flat,,2,6,4,50,8,4,carbide,"AlTiN class; steel, stainless, cast iron",
+milling-metric,mm-em4-3,General end mill 4F,3 mm 4F end mill,flat,,3,8,4,50,12,4,carbide,"AlTiN class; steel, stainless, cast iron",
+milling-metric,mm-em4-4,General end mill 4F,4 mm 4F end mill,flat,,4,10,4,50,16,4,carbide,"AlTiN class; steel, stainless, cast iron",
+milling-metric,mm-em4-5,General end mill 4F,5 mm 4F end mill,flat,,5,13,5,50,20,4,carbide,"AlTiN class; steel, stainless, cast iron",
+milling-metric,mm-em4-6,General end mill 4F,6 mm 4F end mill,flat,,6,15,6,50,24,4,carbide,"AlTiN class; steel, stainless, cast iron",
+milling-metric,mm-em4-8,General end mill 4F,8 mm 4F end mill,flat,,8,20,8,60,32,4,carbide,"AlTiN class; steel, stainless, cast iron",
+milling-metric,mm-em4-10,General end mill 4F,10 mm 4F end mill,flat,,10,25,10,75,40,4,carbide,"AlTiN class; steel, stainless, cast iron",
+milling-metric,mm-em4-12,General end mill 4F,12 mm 4F end mill,flat,,12,30,12,75,48,4,carbide,"AlTiN class; steel, stainless, cast iron",
+milling-metric,mm-em4-16,General end mill 4F,16 mm 4F end mill,flat,,16,40,16,100,64,4,carbide,"AlTiN class; steel, stainless, cast iron",
+milling-metric,mm-em4-20,General end mill 4F,20 mm 4F end mill,flat,,20,45,20,100,70.0,4,carbide,"AlTiN class; steel, stainless, cast iron",?
+milling-metric,mm-em2m-0p5,Micro end mill 2F,0.5 mm 2F micro end mill,flat,,0.5,1.5,4,50,4,2,carbide,,?
+milling-metric,mm-em2m-1,Micro end mill 2F,1 mm 2F micro end mill,flat,,1,3,4,50,5,2,carbide,,
+milling-metric,mm-em2m-1p5,Micro end mill 2F,1.5 mm 2F micro end mill,flat,,1.5,4,4,50,6,2,carbide,,
+milling-metric,mm-bull-6-r0p5,Bull nose 4F,6 mm R0.5 4F bull nose,bull,corner_radius=0.5,6,15,6,50,24,4,carbide,,?
+milling-metric,mm-bull-8-r0p5,Bull nose 4F,8 mm R0.5 4F bull nose,bull,corner_radius=0.5,8,20,8,60,32,4,carbide,,?
+milling-metric,mm-bull-10-r0p5,Bull nose 4F,10 mm R0.5 4F bull nose,bull,corner_radius=0.5,10,25,10,75,40,4,carbide,,?
+milling-metric,mm-bull-10-r1,Bull nose 4F,10 mm R1 4F bull nose,bull,corner_radius=1,10,25,10,75,40,4,carbide,,?
+milling-metric,mm-bull-12-r1,Bull nose 4F,12 mm R1 4F bull nose,bull,corner_radius=1,12,30,12,75,48,4,carbide,,?
+milling-metric,mm-bull-16-r1,Bull nose 4F,16 mm R1 4F bull nose,bull,corner_radius=1,16,40,16,100,64,4,carbide,,?
+milling-metric,mm-ball-1,Ball end mill 2F,1 mm 2F ball end mill,ball,,1,2,4,50,4,2,carbide,,?
+milling-metric,mm-ball-2,Ball end mill 2F,2 mm 2F ball end mill,ball,,2,4,4,50,8,2,carbide,,?
+milling-metric,mm-ball-3,Ball end mill 2F,3 mm 2F ball end mill,ball,,3,6,4,50,12,2,carbide,,?
+milling-metric,mm-ball-4,Ball end mill 2F,4 mm 2F ball end mill,ball,,4,8,4,50,16,2,carbide,,?
+milling-metric,mm-ball-6,Ball end mill 2F,6 mm 2F ball end mill,ball,,6,12,6,50,24,2,carbide,,?
+milling-metric,mm-ball-8,Ball end mill 2F,8 mm 2F ball end mill,ball,,8,16,8,60,32,2,carbide,,?
+milling-metric,mm-ball-10,Ball end mill 2F,10 mm 2F ball end mill,ball,,10,20,10,75,40,2,carbide,,?
+milling-metric,mm-ball-12,Ball end mill 2F,12 mm 2F ball end mill,ball,,12,24,12,75,48,2,carbide,,?
+milling-metric,mm-spot-6,Spot drill 90°,6 mm 90° spot drill,spot_drill,point_angle=90,6,3.0,6,50,24,2,carbide,also small chamfers,?
+milling-metric,mm-spot-8,Spot drill 90°,8 mm 90° spot drill,spot_drill,point_angle=90,8,4.0,8,60,32,2,carbide,also small chamfers,?
+milling-metric,mm-spot-10,Spot drill 90°,10 mm 90° spot drill,spot_drill,point_angle=90,10,5.0,10,75,40,2,carbide,also small chamfers,?
+milling-metric,mm-spot-12,Spot drill 90°,12 mm 90° spot drill,spot_drill,point_angle=90,12,6.0,12,75,48,2,carbide,also small chamfers,?
+milling-metric,mm-tap-sp-M3,"Tap, spiral point (through)",M3x0.5 spiral point tap,tap,pitch=0.5; tap_drill=2.5,3,9,3.5,56,12,3,hss,"HSS-E, through holes",?
+milling-metric,mm-tap-sp-M4,"Tap, spiral point (through)",M4x0.7 spiral point tap,tap,pitch=0.7; tap_drill=3.3,4,12,4.5,63,16,3,hss,"HSS-E, through holes",?
+milling-metric,mm-tap-sp-M5,"Tap, spiral point (through)",M5x0.8 spiral point tap,tap,pitch=0.8; tap_drill=4.2,5,13,6,70,20,3,hss,"HSS-E, through holes",?
+milling-metric,mm-tap-sp-M6,"Tap, spiral point (through)",M6x1.0 spiral point tap,tap,pitch=1.0; tap_drill=5.0,6,15,6,80,24,3,hss,"HSS-E, through holes",?
+milling-metric,mm-tap-sp-M8,"Tap, spiral point (through)",M8x1.25 spiral point tap,tap,pitch=1.25; tap_drill=6.8,8,18,8,90,32,3,hss,"HSS-E, through holes",?
+milling-metric,mm-tap-sp-M10,"Tap, spiral point (through)",M10x1.5 spiral point tap,tap,pitch=1.5; tap_drill=8.5,10,20,10,100,40,3,hss,"HSS-E, through holes",?
+milling-metric,mm-tap-sp-M12,"Tap, spiral point (through)",M12x1.75 spiral point tap,tap,pitch=1.75; tap_drill=10.2,12,24,9,110,48,3,hss,"HSS-E, through holes",?
+milling-metric,mm-tap-sf-M3,"Tap, spiral flute (blind)",M3x0.5 spiral flute tap,tap,pitch=0.5; tap_drill=2.5,3,9,3.5,56,12,3,hss,"HSS-E, blind holes",?
+milling-metric,mm-tap-sf-M4,"Tap, spiral flute (blind)",M4x0.7 spiral flute tap,tap,pitch=0.7; tap_drill=3.3,4,12,4.5,63,16,3,hss,"HSS-E, blind holes",?
+milling-metric,mm-tap-sf-M5,"Tap, spiral flute (blind)",M5x0.8 spiral flute tap,tap,pitch=0.8; tap_drill=4.2,5,13,6,70,20,3,hss,"HSS-E, blind holes",?
+milling-metric,mm-tap-sf-M6,"Tap, spiral flute (blind)",M6x1.0 spiral flute tap,tap,pitch=1.0; tap_drill=5.0,6,15,6,80,24,3,hss,"HSS-E, blind holes",?
+milling-metric,mm-tap-sf-M8,"Tap, spiral flute (blind)",M8x1.25 spiral flute tap,tap,pitch=1.25; tap_drill=6.8,8,18,8,90,32,3,hss,"HSS-E, blind holes",?
+milling-metric,mm-tap-sf-M10,"Tap, spiral flute (blind)",M10x1.5 spiral flute tap,tap,pitch=1.5; tap_drill=8.5,10,20,10,100,40,3,hss,"HSS-E, blind holes",?
+milling-metric,mm-tap-sf-M12,"Tap, spiral flute (blind)",M12x1.75 spiral flute tap,tap,pitch=1.75; tap_drill=10.2,12,24,9,110,48,3,hss,"HSS-E, blind holes",?
+milling-metric,mm-tap-fm-M3,"Tap, forming",M3x0.5 forming tap,tap,pitch=0.5; forming; tap_drill=2.8,3,9,3.5,56,12,0,hss,no chips; bigger drill,?
+milling-metric,mm-tap-fm-M4,"Tap, forming",M4x0.7 forming tap,tap,pitch=0.7; forming; tap_drill=3.7,4,12,4.5,63,16,0,hss,no chips; bigger drill,?
+milling-metric,mm-tap-fm-M5,"Tap, forming",M5x0.8 forming tap,tap,pitch=0.8; forming; tap_drill=4.6,5,13,6,70,20,0,hss,no chips; bigger drill,?
+milling-metric,mm-tap-fm-M6,"Tap, forming",M6x1.0 forming tap,tap,pitch=1.0; forming; tap_drill=5.6,6,15,6,80,24,0,hss,no chips; bigger drill,?
+milling-metric,mm-tap-fm-M8,"Tap, forming",M8x1.25 forming tap,tap,pitch=1.25; forming; tap_drill=7.4,8,18,8,90,32,0,hss,no chips; bigger drill,?
+milling-metric,mm-ream-3,Reamer H7,3 mm H7 reamer,reamer,,3,12,3,50,14,6,carbide,,?
+milling-metric,mm-ream-4,Reamer H7,4 mm H7 reamer,reamer,,4,15,4,50,17,6,carbide,,?
+milling-metric,mm-ream-5,Reamer H7,5 mm H7 reamer,reamer,,5,15,5,50,20,6,carbide,,?
+milling-metric,mm-ream-6,Reamer H7,6 mm H7 reamer,reamer,,6,20,6,50,24,6,carbide,,?
+milling-metric,mm-ream-8,Reamer H7,8 mm H7 reamer,reamer,,8,25,8,60,32,6,carbide,,?
+milling-metric,mm-ream-10,Reamer H7,10 mm H7 reamer,reamer,,10,30,10,75,40,6,carbide,,?
+milling-metric,mm-ream-12,Reamer H7,12 mm H7 reamer,reamer,,12,30,12,75,48,6,carbide,,?
+milling-metric,mm-csk-6p3,Countersink 90°,6.3 mm 90° countersink,countersink,angle=90; tip_diameter=1.5,6.3,2.4,5,45,26,3,hss,DIN 335,?
+milling-metric,mm-csk-10p4,Countersink 90°,10.4 mm 90° countersink,countersink,angle=90; tip_diameter=2.5,10.4,3.95,6,50,41.0,3,hss,DIN 335,?
+milling-metric,mm-csk-16p5,Countersink 90°,16.5 mm 90° countersink,countersink,angle=90; tip_diameter=3.2,16.5,6.65,10,60,45.0,3,hss,DIN 335,?
+milling-metric,mm-csk-20p5,Countersink 90°,20.5 mm 90° countersink,countersink,angle=90; tip_diameter=3.5,20.5,8.5,10,63,48.0,3,hss,DIN 335,?
+milling-metric,mm-cbore-M3,Counterbore (cap screw),M3 counterbore 6.5/3.4,counterbore,pilot_diameter=3.4; pilot_length=5,6.5,10,5,71,26,3,hss,ISO 4762 heads,?
+milling-metric,mm-cbore-M4,Counterbore (cap screw),M4 counterbore 8/4.5,counterbore,pilot_diameter=4.5; pilot_length=5,8,10,5,71,32,3,hss,ISO 4762 heads,?
+milling-metric,mm-cbore-M5,Counterbore (cap screw),M5 counterbore 10/5.5,counterbore,pilot_diameter=5.5; pilot_length=5,10,10,8,80,40,3,hss,ISO 4762 heads,?
+milling-metric,mm-cbore-M6,Counterbore (cap screw),M6 counterbore 11/6.6,counterbore,pilot_diameter=6.6; pilot_length=5,11,10,8,80,44,3,hss,ISO 4762 heads,?
+milling-metric,mm-cbore-M8,Counterbore (cap screw),M8 counterbore 15/9,counterbore,pilot_diameter=9; pilot_length=5,15,10,12.5,100,60,3,hss,ISO 4762 heads,?
+milling-metric,mm-cbore-M10,Counterbore (cap screw),M10 counterbore 18/11,counterbore,pilot_diameter=11; pilot_length=5,18,10,12.5,100,72,3,hss,ISO 4762 heads,?
+milling-metric,mm-tmill-4,Thread mill single-form 60°,4 mm 60° single-form thread mill,thread_mill,angle=60,4,1.5,4,50,16,3,carbide,M6 and up,?
+milling-metric,mm-tmill-6,Thread mill single-form 60°,6 mm 60° single-form thread mill,thread_mill,angle=60,6,1.5,6,50,24,3,carbide,M10 and up,?
+milling-metric,mm-tmill-10,Thread mill single-form 60°,10 mm 60° single-form thread mill,thread_mill,angle=60,10,1.5,10,75,40,3,carbide,M16 and up,?
+milling-metric,mm-bhead-50,Boring head,50 mm boring head,boring_head,min_diameter=8; max_diameter=60,20,30,20,0,110,1,insert,set D to the bore,?
+milling-metric,mm-cham-6,Chamfer mill 90°,6 mm 90° chamfer mill,chamfer,angle=90; tip_diameter=0,6,3.0,6,50,24,3,carbide,deburring,?
+milling-metric,mm-cham-10,Chamfer mill 90°,10 mm 90° chamfer mill,chamfer,angle=90; tip_diameter=0,10,5.0,10,75,40,3,carbide,deburring,?
+milling-metric,mm-cham-12,Chamfer mill 90°,12 mm 90° chamfer mill,chamfer,angle=90; tip_diameter=0,12,6.0,12,75,48,3,carbide,deburring,?
+milling-metric,mm-face-50,Face mill 45°,50 mm 45° face mill,face_mill,,50,6,22,0,60,5,insert,45° lead cuts as flat for now,?
+milling-metric,mm-face-63,Face mill 45°,63 mm 45° face mill,face_mill,,63,6,22,0,60,6,insert,45° lead cuts as flat for now,?
+milling-metric,mm-shoulder-16,Shoulder mill 90° (APKT 1135),16 mm 90° shoulder mill,flat,,16,9,16,100,64,2,insert,indexable,?
+milling-metric,mm-shoulder-25,Shoulder mill 90° (APKT 1135),25 mm 90° shoulder mill,flat,,25,9,25,150,100,3,insert,indexable,?
+milling-metric,mm-tslot-12p5x3,T-slot / keyseat,12.5 x 3 mm T-slot cutter,slot_mill,,12.5,3,6,50,41.0,4,carbide,neck = shank,?
+milling-metric,mm-tslot-16x4,T-slot / keyseat,16 x 4 mm T-slot cutter,slot_mill,,16,4,8,60,48.0,4,carbide,neck = shank,?
+milling-metric,mm-tslot-25x6,T-slot / keyseat,25 x 6 mm T-slot cutter,slot_mill,,25,6,12,80,62.0,4,carbide,neck = shank,?
+milling-metric,mm-engr-60,Engraver,60° engraver 0.2 tip,engraver,angle=60; tip_diameter=0.2,6,5,6,50,24,1,carbide,,?
+milling-metric,mm-engr-90,Engraver,90° engraver 0.2 tip,engraver,angle=90; tip_diameter=0.2,6,5,6,50,24,1,carbide,,?
+milling-metric,mm-probe-4,Probe,"3D probe, 4 mm ball",probe,,4,30,6,0,60,0,,never cuts,?

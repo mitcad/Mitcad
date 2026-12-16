@@ -90,7 +90,8 @@ const char* const kUsage = R"(usage:
       Before the report, a line for each item a place_on_plate took off
       another plate, such as Plates: Body1 moved from one to two (count 2),
       written to stderr with --json.
-      --save writes the resulting design.
+      --save writes the resulting design, with a preview drawn when it has
+      none (see convert).
       --preview evaluates the add_feature or edit_feature command in
       <command.json> after the script as a command panel previews it,
       nothing committed, and writes its answer (status, bodies, a
@@ -160,7 +161,7 @@ const char* const kUsage = R"(usage:
                         [--geometric-tolerance <mm>] [--retry-bodies keep|replace]
                         [--accept-deviations all|none|<index>,...]
                         [--own-start-time-scale <factor>] [--count-items]
-                        [--set <name>=<expression>]...
+                        [--last-item <index>] [--set <name>=<expression>]...
       Imports an .f3d or .f3z design with its timeline: parameters,
       sketches and features replayed as MitCad features, checked against
       the file's ASM history; an item that cannot be replayed becomes a
@@ -172,6 +173,9 @@ const char* const kUsage = R"(usage:
       after --time-limit seconds the remaining items take the file's bodies;
       with --hang-limit the import runs again when the geometry kernel does
       not return for that long, the item it hung on taking the file's bodies.
+      --last-item replays the timeline up to the item with that index: the
+      items after it take the file's bodies without being replayed, as
+      after a stop, and the final bodies are compared by volume only.
       --own-start-time-scale multiplies the time an item is first tried
       from the state before the operations it made (30 s, half of its
       time) and a thread's offset of the faces it sizes (2 s), e.g. by
@@ -613,11 +617,16 @@ const char* const kUsage = R"(usage:
       and JPEG are as the view shows the render (exposure, view transform);
       EXR is the render's linear light without them.
   mitcad-cli convert <file.mitcad> <out.mitcad> [--format v2|v3|auto]
-      Writes a design again without computing it: v3 (a design in a
+      Writes a design again: v3 (a design in a
       project) refers to B-rep data in the project's store (the output must
       be in a project), v2 is a single-file design with the data inside,
       auto (default) is v3 in a project and v2 elsewhere. --save of the other commands writes as
       auto does.
+      Every save of mitcad-cli (convert and --save) keeps the preview a
+      design has, the picture file managers show as its thumbnail; a design
+      without one is computed and gets one drawn: the bodies it shows from
+      the isometric view, 256 x 192 pixels. A design with no body to draw
+      is saved without one, with a warning.
 )";
 
 // After the commands of other files (library.cpp).
@@ -672,7 +681,6 @@ using mitcad::cli::open_document;
 using mitcad::cli::parse_arguments;
 using mitcad::cli::save_document;
 using mitcad::cli::StoreOptions;
-using mitcad::cli::warn_dropped_fields;
 
 // A JSON array of strings from a comma-separated list.
 std::string string_list(const std::string& text) {
@@ -1640,8 +1648,9 @@ int convert(const std::vector<std::string>& args) {
   for (const rust::String& warning : document->load_warnings()) {
     std::cerr << "warning: " << std::string(warning) << "\n";
   }
-  warn_dropped_fields(*document, a.positional[1]);
-  const std::string text(document->save_design(a.positional[1], format));
+  // Through save_document: a design without a preview gets one drawn
+  // (mitcad#5009).
+  const std::string text(save_document(*document, a.positional[1], format));
   std::cout << "Wrote " << a.positional[1] << " (version " << json_count(text, "version") << ", "
             << text.size() << " bytes)\n";
   return 0;

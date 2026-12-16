@@ -16,7 +16,9 @@
 // default button for its rotation lock key (mitcad#1910); two designs on
 // the process's one connection, the input reaching the active one only
 // (mitcad#2297); a SpaceMouse Enterprise's QuickView keys' tap and hold
-// and its Rotation Toggle (mitcad#2642).
+// and its Rotation Toggle (mitcad#2642); every axis at once with both
+// filters off, and the vendor's driver asked for no dominant axis
+// (mitcad#5095).
 #include "UnitTests.hpp"
 #include <algorithm>
 #include <array>
@@ -2205,6 +2207,125 @@ void twoDesignTests() {
   qInstallMessageHandler(previous);
 }
 
+// Every axis at once with both filters off (mitcad#5095, GitHub
+// mitcad/Mitcad#1689): with Dominant axis only unticked and Ignore weaker
+// axes at Off, a motion along several axes moves the view along each of
+// them, a weak one beside a strong one too, frame after frame through the
+// controller and its memory, and the camera turns about the blended axis;
+// the default's 50 % and Dominant axis only still keep one; the driver
+// clients ask the vendor's driver for every axis and no dominant one.
+void blendedMotionTests() {
+  using namespace mitcad;
+  SpaceMouseSettings settings;
+  settings.dominantAxis = false;
+  settings.crossTalk = 0;
+  // A tilt with a spin a quarter as strong: both reach the rates, each as
+  // its own deflection asks.
+  const SpaceMouseAxes tiltAndSpin{0.0, 0.0, 0.0, 0.8, 0.2, 0.0};
+  SpaceMouseRates rates = spaceMouseRates(settings, tiltAndSpin, false);
+  CHECK(nearly(rates.pitch, spaceMouseResponse(0.8) * kSpaceMouseTurnRate));
+  CHECK(nearly(rates.yaw, spaceMouseResponse(0.2) * kSpaceMouseTurnRate) && rates.yaw > 0.0);
+  CHECK(rates.roll == 0.0 && rates.panX == 0.0 && rates.panY == 0.0 && rates.zoom == 0.0);
+  // Unchanged: the default's 50 % drops the weak spin, and Dominant axis
+  // only keeps the tilt alone at any share.
+  rates = spaceMouseRates(SpaceMouseSettings(), tiltAndSpin, false);
+  CHECK(rates.pitch > 0.0 && rates.yaw == 0.0);
+  SpaceMouseSettings dominantOnly = settings;
+  dominantOnly.dominantAxis = true;
+  rates = spaceMouseRates(dominantOnly, tiltAndSpin, false);
+  CHECK(rates.pitch > 0.0 && rates.yaw == 0.0 && rates.roll == 0.0);
+  // Tilt, spin and roll together, and a translation with a rotation.
+  const SpaceMouseAxes threeTurns{0.0, 0.0, 0.0, -0.6, 0.35, 0.15};
+  rates = spaceMouseRates(settings, threeTurns, false);
+  CHECK(rates.pitch < 0.0 && rates.yaw > 0.0 && rates.roll > 0.0 && rates.panX == 0.0 && rates.zoom == 0.0);
+  const SpaceMouseAxes panZoomAndSpin{0.5, 0.0, -0.1, 0.0, 0.3, 0.0};
+  rates = spaceMouseRates(settings, panZoomAndSpin, false);
+  CHECK(rates.panX > 0.0 && rates.zoom < 0.0 && rates.yaw > 0.0 && rates.pitch == 0.0 && rates.roll == 0.0);
+
+  // Through the controller, as a device sends a motion's frames: every
+  // frame moves the view along all three turns, the settings read through
+  // its hook, its memory learning the reach and holding nothing.
+  SpaceMouseRates last;
+  int frames = 0;
+  SpaceMouseController::Hooks hooks;
+  hooks.settings = [&settings] { return settings; };
+  hooks.flat = [] { return false; };
+  hooks.rates = [&last, &frames](const SpaceMouseRates& next) {
+    last = next;
+    ++frames;
+  };
+  const auto factory = []() -> std::unique_ptr<SpaceMouseBackend> { return std::make_unique<FakeBackend>(true); };
+  {
+    SpaceMouseController controller(std::move(hooks), factory);
+    bool everyFrameBlends = true;
+    // From 0.4 on, so that the roll (a quarter of the tilt) is past the
+    // dead zone in every frame.
+    for (const double share : {0.4, 0.7, 1.0, 1.0, 0.6}) {
+      SpaceMouseAxes frame{};
+      for (std::size_t axis = 0; axis < 6; ++axis) {
+        frame[axis] = threeTurns[axis] * share;
+      }
+      const int before = frames;
+      controller.motion(frame, true);
+      everyFrameBlends = everyFrameBlends && frames > before && last.pitch < 0.0 && last.yaw > 0.0 && last.roll > 0.0;
+    }
+    CHECK(everyFrameBlends);
+    controller.motion(panZoomAndSpin, true);
+    CHECK(last.panX > 0.0 && last.zoom < 0.0 && last.yaw > 0.0);
+    controller.motion(SpaceMouseAxes{}, true);
+    CHECK(!last.moving());
+  }
+
+  // The camera turns about the blended axis: a tilt alone keeps the eye in
+  // the plane across the view, a spin alone in the level plane, the two
+  // together take it out of both; each of three turns changes the result.
+  SpaceMousePose pose;
+  pose.eye = {0.0, -100.0, 0.0};
+  pose.target = {0.0, 0.0, 0.0};
+  pose.up = {0.0, 0.0, 1.0};
+  pose.height = 50.0;
+  const SpaceMouseVec pivot{0.0, 0.0, 0.0};
+  const SpaceMouseRates blended = spaceMouseRates(settings, tiltAndSpin, false);
+  SpaceMouseRates tiltOnly = blended;
+  tiltOnly.yaw = 0.0;
+  SpaceMouseRates spinOnly = blended;
+  spinOnly.pitch = 0.0;
+  for (const bool horizon : {false, true}) {
+    SpaceMouseStyle style;
+    style.lockHorizon = horizon;
+    const SpaceMousePose both = spaceMouseMove(pose, pivot, blended, 0.2, style);
+    const SpaceMousePose tilted = spaceMouseMove(pose, pivot, tiltOnly, 0.2, style);
+    const SpaceMousePose spun = spaceMouseMove(pose, pivot, spinOnly, 0.2, style);
+    CHECK(nearly(tilted.eye[0], 0.0, 1e-9) && std::abs(tilted.eye[2]) > 1.0);
+    CHECK(nearly(spun.eye[2], 0.0, 1e-9) && std::abs(spun.eye[0]) > 0.1);
+    CHECK(std::abs(both.eye[0]) > 0.1 && std::abs(both.eye[2]) > 1.0);
+  }
+  const SpaceMouseRates turns = spaceMouseRates(settings, threeTurns, false);
+  const SpaceMousePose all = spaceMouseMove(pose, pivot, turns, 0.2, SpaceMouseStyle());
+  for (double SpaceMouseRates::*rate : {&SpaceMouseRates::pitch, &SpaceMouseRates::yaw, &SpaceMouseRates::roll}) {
+    SpaceMouseRates without = turns;
+    without.*rate = 0.0;
+    const SpaceMousePose other = spaceMouseMove(pose, pivot, without, 0.2, SpaceMouseStyle());
+    CHECK(!nearlySame(all.eye, other.eye, 1e-6) || !nearlySame(all.up, other.up, 1e-6));
+  }
+
+  // The vendor's driver asked for every axis and no dominant one: SiApp's
+  // Dominant filter off (the SDK's numbers), the client framework's six
+  // axes on and its Dominant switch off ('3dss').
+  const auto filters = spaceMouseSiAppFilters();
+  CHECK(std::any_of(filters.begin(), filters.end(), [](const SiSyncFilterSetting& setting) {
+    return setting.filter == SiSyncFilter::Dominant && setting.value == SiSyncFilterValue::Off;
+  }));
+  CHECK(static_cast<int>(SiSyncFilter::Dominant) == 3 && static_cast<int>(SiSyncFilterValue::Off) == 0);
+  const std::uint32_t switches = spaceMouseConnexionSwitches();
+  CHECK((switches & kConnexionSwitchDominant) == 0);
+  for (int axis = 0; axis < 6; ++axis) {
+    CHECK((switches & (std::uint32_t(0x0004) << axis)) != 0);
+  }
+  CHECK(kConnexionCtlSetSwitches == ((std::uint32_t('3') << 24) | (std::uint32_t('d') << 16) |
+                                     (std::uint32_t('s') << 8) | std::uint32_t('s')));
+}
+
 } // namespace
 
 int spaceMouseTests() {
@@ -2229,6 +2350,7 @@ int spaceMouseTests() {
   quickViewTests();
   windowPlacedTests();
   twoDesignTests();
+  blendedMotionTests();
   return failures;
 }
 MITCAD_UNIT_TEST(spaceMouseTests);

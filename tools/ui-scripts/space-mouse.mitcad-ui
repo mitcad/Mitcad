@@ -12,7 +12,9 @@
 # Rotation (mitcad#1910): the second button chosen to run it locks and
 # frees the rotation outside a sketch, the tab's Lock rotation following;
 # in a sketch the rotation starts locked, the button frees it for that
-# sketch, and the next sketch starts locked again. Two designs share the
+# sketch, and the next sketch starts locked again; with the tab's Lock
+# rotation in sketches off (mitcad#4963) a sketch starts free, a spin
+# turning its view at once, and the button locks it. Two designs share the
 # process's one connection, its input reaching the active one only, also
 # after the other one closes (mitcad#2297). Run by
 # ui-space-mouse-test.sh on Linux, ui-windows-space-mouse-test.ps1 in the
@@ -143,6 +145,53 @@ space-mouse 0 0 0 0 0.8 0 600
 wait-idle
 expect-no-log '^3D mouse motion: '
 expect-view-orientation ${again} unchanged
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+# Lock rotation in sketches (mitcad#4963) turned off on the 3D Mouse tab:
+# a sketch then starts with the rotation as outside it (Lock rotation is
+# off), so a spin turns its view without Lock Rotation pressed; the button
+# locks it for that sketch, the tab's Lock rotation staying off.
+command tools.preferences.navigation
+focus-dialog '^(Settings|Preferences)$'
+navigation-tab '3D Mouse'
+wait-log '^Navigation tab shown: 3D Mouse$'
+expect-widget-property navigationSpaceMouseLockRotationInSketch text 'Lock rotation in sketches'
+expect-widget-property navigationSpaceMouseLockRotationInSketch checked true
+invoke-widget navigationSpaceMouseLockRotationInSketch click
+expect-widget-property navigationSpaceMouseLockRotationInSketch checked false
+focus-widget navigationSpaceMouseLockHorizon
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Settings|Preferences)$'
+focus-main
+expect-setting view/spaceMouseLockRotationInSketch false
+wait-idle
+mark
+click-visible-face
+expect-selection 1 0
+command sketch.create
+wait-log '^Sketch started on '
+wait-idle
+capture-view-orientation freeSketch
+mark
+space-mouse 0 0 0 0 0.8 0 600
+wait-log '^3D mouse motion: [1-9][0-9]* frame\(s\), .*turned [0-9.]+ degrees, '
+expect-view-orientation ${freeSketch} changed
+expect-no-log '^3D mouse: rotation (un)?locked'
+expect-no-log '^Sketch finished'
+wait-idle
+mark
+space-mouse-button 2
+wait-log '^3D mouse: rotation locked in the sketch$'
+wait-log '^Status info: 3D mouse rotation locked$'
+expect-setting view/spaceMouseLockRotation false
+wait-idle
+capture-view-orientation lockedSketch
+mark
+space-mouse 0 0 0 0 0.8 0 600
+wait-idle
+expect-no-log '^3D mouse motion: '
+expect-view-orientation ${lockedSketch} unchanged
 mark
 command sketch.finish
 wait-log '^Sketch finished'

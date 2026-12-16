@@ -8,15 +8,21 @@
 #      45 degrees, in the plane.
 #   2. Turned, the YZ plane turned 30 degrees about Z, moved 700 and
 #      flipped: a slanted cap, its hatch in the plane too.
+# Both hatched at the section's one spacing, a 150th of the body's
+# diagonal (mitcad#5023), the same for both planes.
 # Run by tools/ui-section-caps-test.sh (Linux) and
 # tools/ui-windows-section-caps-test.ps1 (Windows).
 wait-idle 120
 
 # 1. Across: 1000 x 500 mm at x = 1300.
 wait-log '^Section caps: 1 face\(s\) at .*"origin":\[1300,0,0\].*, area 500000\.0$' 120
-wait-log '^Section caps: 1 colour\(s\) \[#[0-9a-f]{6} hatch #[0-9a-f]{6} at 45 deg, [1-9][0-9]* lines, [0-9.]+ mm off the plane\]' 60
-capture acrossLift '^Section caps: 1 colour\(s\) \[.* lines, ([0-9.]+) mm off the plane\]'
+wait-log '^Section caps: 1 colour\(s\) \[#[0-9a-f]{6} hatch #[0-9a-f]{6} at 45 deg, [1-9][0-9]* lines, [0-9.]+ mm off the plane, [0-9.]+ mm apart\]' 60
+capture acrossLift '^Section caps: 1 colour\(s\) \[.* lines, ([0-9.]+) mm off the plane, '
 expect-near ${acrossLift} 0 0 0.000001
+# The section's one hatch spacing (mitcad#5023): a 150th of the shown
+# body's diagonal, 2291.29 mm, wherever the plane lies.
+capture acrossApart '^Section caps: 1 colour\(s\) \[.* mm off the plane, ([0-9.]+) mm apart\]'
+expect-near ${acrossApart} 15.2753 0 0.001
 expect-never '^Section: F2\.b0 shown whole'
 
 # Across hidden: the caps go, and the look is logged afresh for the next.
@@ -29,9 +35,12 @@ wait-idle 60
 mark
 model-command '{"cmd":"set_analysis_visible","name":"Turned","visible":true}'
 wait-log '^Section caps: 1 face\(s\) at .*, area [0-9.]+$' 120
-wait-log '^Section caps: 1 colour\(s\) \[#[0-9a-f]{6} hatch #[0-9a-f]{6} at 45 deg, [1-9][0-9]* lines, [0-9.]+ mm off the plane\]' 60
-capture turnedLift '^Section caps: 1 colour\(s\) \[.* lines, ([0-9.]+) mm off the plane\]'
+wait-log '^Section caps: 1 colour\(s\) \[#[0-9a-f]{6} hatch #[0-9a-f]{6} at 45 deg, [1-9][0-9]* lines, [0-9.]+ mm off the plane, [0-9.]+ mm apart\]' 60
+capture turnedLift '^Section caps: 1 colour\(s\) \[.* lines, ([0-9.]+) mm off the plane, '
 expect-near ${turnedLift} 0 0 0.000001
+# The same spacing as across: the plane does not change it (mitcad#5023).
+capture turnedApart '^Section caps: 1 colour\(s\) \[.* mm off the plane, ([0-9.]+) mm apart\]'
+expect-near ${turnedApart} 15.2753 0 0.001
 expect-never '^Section: F2\.b0 shown whole'
 expect-never '^Section clip warning: '
 expect-never 'TestDriver: FAIL'

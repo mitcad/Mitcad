@@ -6,6 +6,7 @@
 #include "FaceProjection.hpp"
 #include "ViewCubeLabel.hpp"
 #include "../platform/SpaceMouseDevice.hpp"
+#include "../platform/SpaceMouseDriverReports.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -205,6 +206,11 @@ const StyleEntry kStyles[] = {
      QT_TRANSLATE_NOOP("View", "Shaded with Visible Edges Only")},
     {VisualStyle::ShadedHiddenEdges, "view.style.hidden_edges",
      QT_TRANSLATE_NOOP("View", "Shaded with Hidden Edges")},
+    // mitcad#5160 (GitHub mitcad/Mitcad#1693): drawn as Shaded, the body
+    // under the pointer see-through with its hidden edges.
+    {VisualStyle::ShadedHiddenEdgesOnHover, "view.style.hidden_edges_hover",
+     QT_TRANSLATE_NOOP("View", "Shaded with Hidden Edges on Hover"),
+     QT_TRANSLATE_NOOP("View", "Shows the bodies shaded; the body under the pointer see-through, with its hidden edges")},
     // mitcad#3256: every visible body drawn as the bodies outside the active
     // component are, without activating an empty component for it.
     {VisualStyle::Translucent, "view.style.translucent", QT_TRANSLATE_NOOP("View", "Translucent"),
@@ -703,7 +709,7 @@ ViewSettings ViewSettings::load(const QSettings& store) {
     return store.value(kGroup + QLatin1String(key), fallback).toBool();
   };
   s.style = static_cast<VisualStyle>(
-      std::clamp(number("style", int(s.style)), 0, int(VisualStyle::Translucent)));
+      std::clamp(number("style", int(s.style)), 0, int(VisualStyle::ShadedHiddenEdgesOnHover)));
   s.perspective = flag("perspective", s.perspective);
   // Perspective with Orthographic Faces (mitcad#2473): only with perspective.
   s.orthographicFaces = s.perspective && flag("orthographicFaces", s.orthographicFaces);
@@ -1181,6 +1187,9 @@ void ViewController::registerCommands() {
     QStringList keywords = {QStringLiteral("visual style"), QStringLiteral("display")};
     if (style == VisualStyle::Translucent) {
       keywords << QStringLiteral("transparent") << QStringLiteral("see-through") << QStringLiteral("ghost");
+    }
+    if (style == VisualStyle::ShadedHiddenEdgesOnHover) {
+      keywords << QStringLiteral("hover") << QStringLiteral("x-ray") << QStringLiteral("see-through");
     }
     add(entry.id, QCoreApplication::translate("View", entry.name), "visual-style",
         [this, style] { setStyle(style); }, keywords,
@@ -3244,6 +3253,29 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   } else {
     connect(dialog.get(), &QDialog::accepted, hideUsed, applyHideUsed);
   }
+  // Look at the sketch plane when a sketch opens (mitcad#5163, GitHub
+  // mitcad/Mitcad#1687), on by default: off, Create Sketch and Edit Sketch
+  // of a 2D sketch keep the view the user had (a plane seen nearly edge-on
+  // still turns). Every letter of its label is taken on this page, so it has
+  // no mnemonic (docs/ui-conventions.md, Mnemonics).
+  auto* lookAtOnOpen = new QCheckBox(tr("Look at the sketch plane when a sketch opens"));
+  lookAtOnOpen->setObjectName(QStringLiteral("lookAtSketchOnOpen"));
+  lookAtOnOpen->setChecked(sketch::lookAtOnOpen());
+  lookAtOnOpen->setToolTip(tr("Off, a new or edited sketch opens in the view you had; Look At still turns"));
+  control(sketchForm, lookAtOnOpen);
+  const auto applyLookAtOnOpen = [lookAtOnOpen] {
+    const bool on = lookAtOnOpen->isChecked();
+    if (on == sketch::lookAtOnOpen()) {
+      return;
+    }
+    sketch::saveLookAtOnOpen(on);
+    qDebug().noquote() << QStringLiteral("Preferences: look at the sketch plane when a sketch opens %1").arg(onOff(on));
+  };
+  if (window != nullptr) {
+    connect(lookAtOnOpen, &QCheckBox::toggled, host, saving(applyLookAtOnOpen));
+  } else {
+    connect(dialog.get(), &QDialog::accepted, lookAtOnOpen, applyLookAtOnOpen);
+  }
   // Apply Fit on sketch edit (mitcad#3214, GitHub mitcad/Mitcad#793), off by
   // default: Edit Sketch on an existing 2D sketch frames the view as Fit
   // does, zoomed by Fit zoom (100 %: the fit as it is), which is enabled
@@ -3929,6 +3961,9 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   // The 3D Mouse tab's driver hint (mitcad#1981): whether the vendor's
   // driver runs now.
   spaceMouseStatus().vendorDriver = spaceMouseVendorDriverRunning();
+  // Its Dominant hint (mitcad#5095): whether the driver's own Dominant
+  // could not be turned off for MitCad.
+  spaceMouseStatus().driverDominant = spaceMouseDriverDominantKept();
   // The commands a mouse gesture's direction can run (mitcad#3225): those
   // Keyboard Shortcuts lists (the ones with a context of keys), by name; a
   // name two commands share also says its contexts, as that dialog does.

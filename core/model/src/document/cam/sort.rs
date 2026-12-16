@@ -9,6 +9,7 @@
 //! move as one block. The same sort orders a pattern's operations when the
 //! pattern is ordered by tool.
 
+use crate::cam::engine::timeline::{TimelineSettings, timeline};
 use serde_json::{Value, json};
 
 use super::super::{Document, ModelError, invalid};
@@ -256,6 +257,29 @@ impl<K: Kernel> Document<K> {
                 }
             }
         }
-        self.commit_cam(cam, "Sort CAM Operations by Tool", result)
+        // The time it saves (idea A4): the program's run time before, and
+        // after as the sorted setup's timeline gives it (tool changes count
+        // 0 s until a machine gives their time; every pattern copy counted).
+        let seconds_before = run.machine.as_ref().map(|machine| {
+            timeline(
+                &program,
+                &TimelineSettings {
+                    machine: Some(&machine.machine),
+                    work_origin: st.placement,
+                },
+            )
+            .total
+        });
+        let id = st.id;
+        let mut result = self.commit_cam(cam, "Sort CAM Operations by Tool", result)?;
+        if let Some(before) = seconds_before
+            && let Ok(after) = self.cam_timeline_json(&SetupRef::Id(id), None)
+            && let Some(after) = after["total"].as_f64()
+        {
+            let round = |v: f64| (v * 1000.0).round() / 1000.0;
+            result["seconds_before"] = json!(round(before));
+            result["seconds_after"] = json!(round(after));
+        }
+        Ok(result)
     }
 }

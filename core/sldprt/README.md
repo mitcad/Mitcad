@@ -1290,6 +1290,21 @@ drawings; private, read through `MITCAD_SLDPRT_CORPUS`):
 
 The census and the study scripts are in the private notes.
 
+Where a part's import time goes is read from its trace
+(`MITCAD_IMPORT_TRACE=1`, standard error): the part's own lines (each
+stored body's build, the stored bodies built, the feature history read,
+replayed and kept or undone, the stored bodies taken in as they are, the
+report made) carry the seconds since the import's first trace line, on the
+same clock as the replay's items, definitions and region checks
+(mitcad#5048), so that one trace tells the build, the replay and the
+report apart. Without a trace, the part's report gives the same split on
+the import's clock: `step_seconds` (`stored_bodies`, `history`, `rest`),
+and the replay's `items` (each with `index`, `type`, `outcome`,
+`seconds` and `evaluated_seconds`, its definitions' part of its time).
+The ctests `sldprt.corpus.*` print it for every part of 120 s or more
+(`sldprt corpus: slow part <content id>: …`), so each bundle check names
+a slow part's slow step without a run of its own.
+
 ## Tests
 
 `core.sldprt`: both containers written and read back, a damaged record
@@ -1336,7 +1351,9 @@ fully loaded check, where the read itself runs about 2.3 times slower
 than in a lighter one (two threads on every core, a lower clock;
 mitcad#4671): 1.7 to 2.8 times the worst wall times of twelve bundle checks
 after it, 112 s, 81 s and 14.2 s (most of them 55-65 s, 51-60 s and
-4-5 s; mitcad#4693).
+4-5 s; mitcad#4693). After round 4 of mitcad#4693 the checks recorded
+processor times of 56-69 s, 52-70 s and 3.1-7.4 s on cluster nodes (up to
+88 s, 92 s and 9 s on the main host): the limits stay.
 
 The feature history (`history::tests`, `history::edges`,
 `history::mirror`): fillets and chamfers on circular edges of a shaft's

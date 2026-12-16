@@ -42,19 +42,26 @@ pub(crate) struct PositionState<S> {
 /// not listed.
 pub(crate) type PositionStates<S> = BTreeMap<u32, Result<Arc<PositionState<S>>, String>>;
 
+/// What the features of each evaluated Position read, by its id
+/// (mitcad#5094): a parameter edit whose parameters no evaluation reads,
+/// also none in a Position, keeps the results without going through the
+/// timeline (`document/history_reuse.rs`). A Position whose definition
+/// cannot be made is not listed.
+pub(crate) type PositionReads = BTreeMap<u32, Vec<super::Read>>;
+
 /// The message of a Position whose joints cannot hold at its values.
 const JOINT_FAILS: &str = "a joint cannot hold at the value the saved position gives it: capture \
                            the position again where the joints hold";
 
 /// The Positions the features before `state`'s marker use, evaluated (see
-/// the module comment). Without such features, none and no work. Stops
-/// when the monitor cancels.
+/// the module comment), with what their features read. Without such
+/// features, none and no work. Stops when the monitor cancels.
 pub(crate) fn evaluate<K: Kernel>(
     kernel: &K,
     state: &DocState,
     cache: &mut Cache<K::Shape>,
     monitor: Option<&Arc<RecomputeMonitor>>,
-) -> Result<PositionStates<K::Shape>, Cancelled> {
+) -> Result<(PositionStates<K::Shape>, PositionReads), Cancelled> {
     let total = state.marker.min(state.features.len());
     let used: BTreeSet<u32> = state.features[..total]
         .iter()
@@ -62,8 +69,9 @@ pub(crate) fn evaluate<K: Kernel>(
         .flat_map(|f| positions_used(&f.def))
         .collect();
     let mut out = PositionStates::new();
+    let mut reads = PositionReads::new();
     if used.is_empty() {
-        return Ok(out);
+        return Ok((out, reads));
     }
     // The feed of final bodies and the preview belong to the recompute
     // that asked: the Positions' evaluations neither take nor make them.
@@ -78,6 +86,15 @@ pub(crate) fn evaluate<K: Kernel>(
                 Err(problem) => Err(problem),
                 Ok(definition) => {
                     let result = recompute(kernel, &definition, cache, monitor)?;
+                    reads.insert(
+                        id,
+                        result
+                            .results
+                            .iter()
+                            .filter_map(|r| r.output.as_ref())
+                            .flat_map(|output| output.reads.iter().cloned())
+                            .collect(),
+                    );
                     checked(state, position, result)
                 }
             };
@@ -89,7 +106,7 @@ pub(crate) fn evaluate<K: Kernel>(
     cache.final_bodies = feed;
     cache.preview = preview;
     done?;
-    Ok(out)
+    Ok((out, reads))
 }
 
 /// The state of a Position's evaluation, or why it cannot be used: a joint

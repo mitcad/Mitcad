@@ -1740,7 +1740,7 @@ void ProjectsPanel::startNewDesign(const QString& root, const QString& folder, c
     // The preset first (mitcad#3547): remembered, or asked; the folder and
     // the naming that follow are as before.
     const std::optional<QString> answer =
-        m_host.chooseDesignPreset ? m_host.chooseDesignPreset() : std::optional<QString>(QStringLiteral("hybrid"));
+        m_host.chooseDesignPreset ? m_host.chooseDesignPreset(root) : std::optional<QString>(QStringLiteral("hybrid"));
     if (!answer) {
       qInfo().noquote() << QStringLiteral("Projects panel: New Design canceled at the preset");
       return;

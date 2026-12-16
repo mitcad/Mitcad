@@ -33,9 +33,9 @@ axis. Integrated over the turn and the 30 mm (Simpson's rule, converged to
 better than 0.001 mm3): 8895.8688 mm3.
 
 MITCAD_TRACE_KNURL and MITCAD_BOOLEAN_TRACE are set for the run: the
-knurl's phases (its faces built, sewn, the band closed, the ring cut, the
-join into the body) and the join's boolean are printed, so that a slow knurl
-shows where its time goes.
+knurl's phases (its surface built, the ring cut, the knurled body built,
+the band alone) and the booleans' are printed, so that a slow knurl shows
+where its time goes.
 
   python3 knurl-thread-time-test.py --cli <mitcad-cli> --work <folder>
 """
@@ -47,15 +47,12 @@ import re
 import subprocess
 import sys
 
-# The most of the thread's time the knurl may take. The ticket asked for
-# less than the thread's; that is out of reach for a band of 8318 faces
-# (docs/performance.md, "Knurls against a modelled thread"): building and
-# sewing them alone takes about twice the thread's time, and the glued join
-# of the band into the body about four times. The limit guards what the
-# knurl takes now (about 5-7 times the thread's after mitcad#4861) with
-# room for a loaded machine, and catches a cost of the size this ticket
-# removed (the face count of the expectation, 5 s, made it 12.5).
-MOST_SHARE = 10.0
+# The most of the thread's time the knurl may take: no more than the
+# thread's (mitcad#4861, mitcad#4950). The knurled body is built at once,
+# its surface without sewing and its rims shared with the shaft's end
+# faces, nothing glued or merged (docs/performance.md, "The knurled body
+# built at once").
+MOST_SHARE = 1.0
 KNURL_VOLUME = 8895.8688  # mm3, see above
 VOLUME_TOLERANCE = 0.01  # mm3
 
@@ -107,7 +104,7 @@ def run(cli, script, attempt):
             fail(f"no time for steps {missing} in the run's output:\n{done.stdout}")
         times[name] = sum(steps[i] for i in indices)
     # Each timed step, the knurl's phases and the booleans' (the ring's cut,
-    # the glued join and the join it runs), where the time went.
+    # the thread's join), where the time went.
     for name, indices in TIMED.items():
         print(f"  run {attempt}: {name} steps " + ", ".join(f"[{i}] {steps[i]:.0f} ms" for i in indices))
     for line in done.stderr.splitlines():

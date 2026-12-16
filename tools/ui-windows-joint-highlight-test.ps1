@@ -43,7 +43,7 @@ New-Item -ItemType Directory -Force $work | Out-Null
 $rect = 'r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
 
 function Run-Cli([string]$What, [string[]]$Arguments) {
-  $output = & $cli @Arguments 2>&1
+  $output = Ui-Run $cli @Arguments
   if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli ${What}: $($output -join ' / ')" }
 }
 # Script name text: the commands run by mitcad-cli and saved as <name>.mitcad.

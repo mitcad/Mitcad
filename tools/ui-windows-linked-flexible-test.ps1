@@ -27,10 +27,10 @@ $holder = Join-Path $work 'holder.mitcad'
 $holderScript = Join-Path $work 'linked-flexible-holder.json'
 $steps = Get-Content -Raw (Join-Path $PSScriptRoot 'ui-scripts/linked-flexible-holder.json')
 Set-Content -Encoding ascii $holderScript ($steps.Replace('@SOURCE@', ($source -replace '\\', '/')))
-$output = & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/linked-flexible-source.json') --save $source 2>&1
+$output = Ui-Run $Cli run (Join-Path $PSScriptRoot 'ui-scripts/linked-flexible-source.json') --save $source
 $status = $LASTEXITCODE
 if ($status -eq 0) {
-  $output = & $Cli run $holderScript --save $holder 2>&1
+  $output = Ui-Run $Cli run $holderScript --save $holder
   $status = $LASTEXITCODE
 }
 if ($status -ne 0 -or -not (Test-Path $holder)) { Ui-Fail "mitcad-cli: the designs were not made: $($output -join ' / ')" }

@@ -503,6 +503,14 @@ pub use measured_parameter::{MeasuredParameterDef, MeasuredPick, MeasuredValue};
 // (mitcad#4614).
 pub mod knurl;
 pub use knurl::{KnurlDef, KnurlForm};
+// Support Regions: areas of a body marked as support enforcers or
+// blockers for the slicer (mitcad#4406).
+pub mod support_regions;
+pub use support_regions::{SupportRegion, SupportRegionsDef};
+// Wrap Body: bodies bent round an axis parallel to a neutral face
+// (mitcad#5024).
+pub mod wrap_body;
+pub use wrap_body::WrapBodyDef;
 
 use crate::assembly::Assembly;
 use crate::datum::Datum;
@@ -762,6 +770,10 @@ feature_types! {
     MeasuredParameter(MeasuredParameterDef),
     // Knurl (mitcad#4614).
     Knurl(KnurlDef),
+    // Support Regions (mitcad#4406).
+    SupportRegions(SupportRegionsDef),
+    // Wrap Body (mitcad#5024).
+    WrapBody(WrapBodyDef),
 }
 
 /// Brings a feature definition in an earlier form up to date before it is

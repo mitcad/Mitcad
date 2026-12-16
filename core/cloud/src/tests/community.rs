@@ -344,7 +344,7 @@ fn a_fork_is_a_project_of_ones_own() {
             .is_some_and(|t| t.contains("Cleo Example"))
     );
     // Opened as a working copy: the publication's design is there.
-    let dir = scratch("community-fork").join("Planetary gears");
+    let dir = scratch("community-fork").within("Planetary gears");
     let opened = ok(
         json!({"cmd": "open", "service": fake.address, "id": project["id"],
                            "dir": dir.to_string_lossy()}),

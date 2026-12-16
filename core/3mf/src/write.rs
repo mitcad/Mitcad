@@ -3,7 +3,7 @@
 
 use std::fmt::Write as _;
 
-use mitcad_zip::{Method, Writer};
+use mitcad_zip::{Method, Writer, ZipError};
 
 use crate::{CORE_NAMESPACE, Error, MODEL_CONTENT_TYPE, MODEL_RELATIONSHIP, Model, Placement};
 
@@ -22,7 +22,13 @@ const MODEL_PART: &str = "3D/3dmodel.model";
 /// with them needs a colour of its own, its other triangles'). Every part
 /// needs a mesh with triangles and at least one placement. With
 /// [`Model::objects`] (mitcad#856) the build has an item per object, each
-/// of the placements it names.
+/// of the placements it names. The model part is compressed as it is
+/// written (mitcad#5116), so that thousands of bodies' meshes are never
+/// held in memory as text; meshes too large for it (4 GB, a zip entry
+/// without ZIP64) are refused in words, before anything is written when
+/// their counts already say so, and so is a file the memory cannot hold.
+/// A slicer's paintings of the triangles ([`crate::Mesh::triangle_paint`],
+/// mitcad#4406) are attributes of each painted `<triangle>`.
 pub fn write(model: &Model) -> Result<Vec<u8>, Error> {
     if model.parts.is_empty() {
         return Err(Error("nothing to write: no parts".to_owned()));
@@ -52,6 +58,7 @@ pub fn write(model: &Model) -> Result<Vec<u8>, Error> {
                 part.name
             )));
         }
+        check_paint(model, part)?;
     }
     for object in &model.objects {
         if object.components.is_empty() {
@@ -85,8 +92,17 @@ pub fn write(model: &Model) -> Result<Vec<u8>, Error> {
             )));
         }
     }
+    // A model part larger than a zip entry can be is refused before the
+    // meshes are written (mitcad#5116).
+    let vertices: usize = model.parts.iter().map(|p| p.mesh.vertices.len()).sum();
+    let triangles: usize = model.parts.iter().map(|p| p.mesh.triangles.len()).sum();
+    check_model_size(vertices, triangles)?;
     let mut zip = Writer::new();
-    let failed = |e: mitcad_zip::ZipError| Error(e.to_string());
+    // What a person reads when the archive's memory runs out.
+    let failed = |e: ZipError| match e {
+        ZipError::OutOfMemory(_) => out_of_memory(triangles),
+        other => Error(other.to_string()),
+    };
     zip.add(
         CONTENT_TYPES,
         content_types(&model.files).as_bytes(),
@@ -95,12 +111,94 @@ pub fn write(model: &Model) -> Result<Vec<u8>, Error> {
     .map_err(failed)?;
     zip.add(RELATIONSHIPS, relationships().as_bytes(), Method::Deflate)
         .map_err(failed)?;
-    zip.add(MODEL_PART, model_xml(model).as_bytes(), Method::Deflate)
-        .map_err(failed)?;
+    // The model part compressed as it is written (mitcad#5116): a design
+    // of thousands of bodies has gigabytes of it, which were held whole
+    // beside their compressed copy.
+    let mut entry = zip.deflate_entry(MODEL_PART).map_err(failed)?;
+    let mut written = 0u64;
+    model_xml(model, &mut |piece: &str| {
+        written += piece.len() as u64;
+        if written > MODEL_PART_LIMIT {
+            return Err(too_large(triangles));
+        }
+        entry.write(piece.as_bytes()).map_err(failed)
+    })?;
+    entry.finish().map_err(failed)?;
     for (path, data) in &model.files {
         zip.add(path, data, Method::Deflate).map_err(failed)?;
     }
     zip.finish().map_err(failed)
+}
+
+/// The most a model part may hold: a zip entry without ZIP64 (mitcad#5116).
+const MODEL_PART_LIMIT: u64 = u32::MAX as u64;
+
+/// The least a vertex's line of the model part takes,
+/// `     <vertex x="0" y="0" z="0"/>` and its line end, and a triangle's,
+/// `     <triangle v1="0" v2="1" v3="2"/>` and its line end.
+const VERTEX_LINE_FLOOR: u64 = 33;
+const TRIANGLE_LINE_FLOOR: u64 = 38;
+
+/// Refuses meshes whose model part cannot fit in [`MODEL_PART_LIMIT`]
+/// even with the shortest numbers (mitcad#5116), before anything is
+/// written; a part that turns out larger while it is written is refused
+/// then.
+pub(crate) fn check_model_size(vertices: usize, triangles: usize) -> Result<(), Error> {
+    let floor = (vertices as u64)
+        .saturating_mul(VERTEX_LINE_FLOOR)
+        .saturating_add((triangles as u64).saturating_mul(TRIANGLE_LINE_FLOOR));
+    if floor > MODEL_PART_LIMIT {
+        return Err(too_large(triangles));
+    }
+    Ok(())
+}
+
+/// The meshes are too large for one 3MF file, in words.
+fn too_large(triangles: usize) -> Error {
+    Error(format!(
+        "the meshes are too large for one 3MF file: their {} take more than the 4 GB its \
+         model can hold; choose a coarser refinement or export fewer bodies",
+        triangle_count(triangles)
+    ))
+}
+
+/// The memory ran out while the file was written, in words.
+fn out_of_memory(triangles: usize) -> Error {
+    Error(format!(
+        "there is not enough memory to write the 3MF file of {}; choose a coarser refinement \
+         or export fewer bodies",
+        triangle_count(triangles)
+    ))
+}
+
+/// A number of triangles in words: `12 triangles`, `about 3.4 million
+/// triangles`.
+fn triangle_count(triangles: usize) -> String {
+    if triangles < 1_000_000 {
+        format!("{triangles} triangles")
+    } else {
+        format!(
+            "about {:.1} million triangles",
+            triangles as f64 / 1_000_000.0
+        )
+    }
+}
+
+/// How much of the model part [`model_xml`] collects before it hands it on.
+const PIECE: usize = 1 << 20;
+
+/// Hands the model part collected in `xml` to `sink` once it holds a
+/// [`PIECE`] (or whatever it holds, when `all`).
+fn spill(
+    xml: &mut String,
+    sink: &mut dyn FnMut(&str) -> Result<(), Error>,
+    all: bool,
+) -> Result<(), Error> {
+    if xml.len() >= PIECE || (all && !xml.is_empty()) {
+        sink(xml)?;
+        xml.clear();
+    }
+    Ok(())
 }
 
 /// The content types: the relationships, the model, and a generic one for
@@ -144,12 +242,11 @@ fn relationships() -> String {
     )
 }
 
-/// The model part. Object ids: the material group 1, the parts' mesh
-/// objects from 2 in order, the build's objects last.
-fn model_xml(model: &Model) -> String {
-    let triangles: usize = model.parts.iter().map(|p| p.mesh.triangles.len()).sum();
-    let vertices: usize = model.parts.iter().map(|p| p.mesh.vertices.len()).sum();
-    let mut xml = String::with_capacity(1024 + vertices * 64 + triangles * 48);
+/// The model part, handed to `sink` piece by piece (mitcad#5116: about a
+/// [`PIECE`] each, never the whole). Object ids: the material group 1, the
+/// parts' mesh objects from 2 in order, the build's objects last.
+fn model_xml(model: &Model, sink: &mut dyn FnMut(&str) -> Result<(), Error>) -> Result<(), Error> {
+    let mut xml = String::with_capacity(PIECE + 4096);
     let mut namespaces = String::new();
     for (prefix, uri) in &model.namespaces {
         let _ = write!(namespaces, " xmlns:{}=\"{}\"", escape(prefix), escape(uri));
@@ -182,6 +279,7 @@ fn model_xml(model: &Model) -> String {
             escape(name),
             escape(value)
         );
+        spill(&mut xml, sink, false)?;
     }
     xml.push_str(" <resources>\n");
     // The colours, one base material per coloured part, then one per
@@ -222,6 +320,7 @@ fn model_xml(model: &Model) -> String {
                 escape(&part.name)
             );
             material[i] = Some(index);
+            spill(&mut xml, sink, false)?;
         }
         for [r, g, b] in &triangle_bytes {
             let _ = writeln!(
@@ -253,6 +352,7 @@ fn model_xml(model: &Model) -> String {
                     escape(name),
                     escape(value)
                 );
+                spill(&mut xml, sink, false)?;
             }
             xml.push_str("   </metadatagroup>\n");
         }
@@ -265,6 +365,7 @@ fn model_xml(model: &Model) -> String {
                 number(v[1], decimals),
                 number(v[2], decimals)
             );
+            spill(&mut xml, sink, false)?;
         }
         xml.push_str("    </vertices>\n    <triangles>\n");
         for (k, t) in part.mesh.triangles.iter().enumerate() {
@@ -277,7 +378,14 @@ fn model_xml(model: &Model) -> String {
             if let Some(Some(color)) = part.mesh.triangle_colors.get(k) {
                 let _ = write!(xml, " pid=\"1\" p1=\"{}\"", triangle_material(color));
             }
+            // A slicer's paintings of it (mitcad#4406).
+            for paint in &part.mesh.triangle_paint {
+                if let Some(value) = paint.values.get(k).filter(|v| !v.is_empty()) {
+                    let _ = write!(xml, " {}=\"{}\"", paint.attribute, escape(value));
+                }
+            }
             xml.push_str("/>\n");
+            spill(&mut xml, sink, false)?;
         }
         xml.push_str("    </triangles>\n   </mesh>\n  </object>\n");
     }
@@ -317,6 +425,7 @@ fn model_xml(model: &Model) -> String {
                 let _ = write!(xml, " transform=\"{}\"", numbers.join(" "));
             }
             xml.push_str("/>\n");
+            spill(&mut xml, sink, false)?;
         }
         xml.push_str("   </components>\n  </object>\n");
     }
@@ -329,7 +438,59 @@ fn model_xml(model: &Model) -> String {
         );
     }
     xml.push_str(" </build>\n</model>\n");
-    xml
+    spill(&mut xml, sink, true)
+}
+
+/// What is wrong with a part's paintings of its triangles (mitcad#4406):
+/// one value per triangle, each attribute once, an XML name that is not
+/// one of the triangle's own attributes, its prefix one of the model's
+/// namespaces.
+fn check_paint(model: &Model, part: &crate::Part) -> Result<(), Error> {
+    let own = ["v1", "v2", "v3", "p1", "p2", "p3", "pid"];
+    for (i, paint) in part.mesh.triangle_paint.iter().enumerate() {
+        let name = paint.attribute.as_str();
+        if paint.values.len() != part.mesh.triangles.len() {
+            return Err(Error(format!(
+                "{} has {} values of {name} for {} triangles",
+                part.name,
+                paint.values.len(),
+                part.mesh.triangles.len()
+            )));
+        }
+        if part.mesh.triangle_paint[..i]
+            .iter()
+            .any(|p| p.attribute == name)
+        {
+            return Err(Error(format!(
+                "{} paints its triangles with {name} twice",
+                part.name
+            )));
+        }
+        let (prefix, local) = match name.split_once(':') {
+            Some((prefix, local)) => (Some(prefix), local),
+            None => (None, name),
+        };
+        let word = |w: &str| {
+            w.chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+                && w.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+        };
+        if !word(local) || !prefix.is_none_or(word) || (prefix.is_none() && own.contains(&local)) {
+            return Err(Error(format!(
+                "{name} is no attribute a triangle can be painted with"
+            )));
+        }
+        if let Some(prefix) = prefix
+            && !model.namespaces.iter().any(|(p, _)| p == prefix)
+        {
+            return Err(Error(format!(
+                "{name} needs the namespace of its prefix {prefix}"
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// A colour component in [0, 1] as a byte.

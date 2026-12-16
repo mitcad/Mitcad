@@ -18,7 +18,11 @@
 
 #include <QApplication>
 #include <QDir>
+#include <QMessageBox>
+#include <QPageLayout>
 #include <QPrinter>
+#include <QPushButton>
+#include <QSizeF>
 #include <QStringList>
 #include <QTemporaryDir>
 #include <QVector>
@@ -150,7 +154,7 @@ void MainWindow::printCurrent() {
     printer.setCreator(QStringLiteral("MitCad"));
     printer.setFullPage(true);
     printer.setPageLayout(printing::sheetLayout(sheets.first().size));
-    if (!printing::askPrinter(printer, this, static_cast<int>(sheets.size()))) {
+    if (!askSheetPrinter(printer, sheets)) {
       return;
     }
     int fitted = 0;
@@ -261,6 +265,48 @@ void MainWindow::printCurrent() {
                            .arg(printed.columns)
                            .arg(printing::printerTarget(printer));
   showStatus(tr("Printed %1 on %n page(s).", nullptr, pages).arg(picture.name), NoticeLevel::Information);
+}
+
+bool MainWindow::askSheetPrinter(QPrinter& printer, const QList<printing::PrintPicture>& sheets) {
+  const int pages = static_cast<int>(sheets.size());
+  for (;;) {
+    if (!printing::askPrinter(printer, this, pages)) {
+      return false;
+    }
+    // The paper the dialog left, as printSheets will place each sheet on it.
+    const std::vector<printing::ScaledSheet> scaled = printing::scaledSheets(printer, sheets);
+    if (scaled.empty()) {
+      return true;
+    }
+    QStringList logged;
+    for (const printing::ScaledSheet& sheet : scaled) {
+      logged << QStringLiteral("page %1 at %2%").arg(sheet.page).arg(QString::number(sheet.scale * 100.0, 'f', 1));
+    }
+    const QSizeF paper = printer.pageLayout().fullRect(QPageLayout::Millimeter).size();
+    const printing::ScaledSheetsText text = printing::scaledSheetsText(scaled, pages);
+    QMessageBox box(QMessageBox::Question, tr("Print"), text.text, QMessageBox::Cancel, this);
+    const QString choose = tr("Change Paper… goes back to the print dialog to choose paper of the sheet's size, in "
+                              "either orientation. Fit to Paper prints the sheets scaled to fit.");
+    box.setInformativeText(text.details.isEmpty() ? choose
+                                                  : QStringLiteral("%1\n\n%2").arg(text.details, choose));
+    QPushButton* change = box.addButton(tr("&Change Paper…"), QMessageBox::AcceptRole);
+    QPushButton* fit = box.addButton(tr("&Fit to Paper"), QMessageBox::ActionRole);
+    box.setDefaultButton(change);
+    prepareModal(&box);
+    execDialog(&box);
+    const QString answer = box.clickedButton() == change ? QStringLiteral("change paper")
+                           : box.clickedButton() == fit  ? QStringLiteral("fit to paper")
+                                                         : QStringLiteral("cancelled");
+    qInfo().noquote() << QStringLiteral("Print would scale sheets on %1 x %2 mm paper: %3; %4")
+                             .arg(millimetres(paper.width()), millimetres(paper.height()),
+                                  logged.join(QStringLiteral(", ")), answer);
+    if (box.clickedButton() == fit) {
+      return true;
+    }
+    if (box.clickedButton() != change) {
+      return false;
+    }
+  }
 }
 
 } // namespace mitcad

@@ -226,16 +226,38 @@ void testPreviewClips() {
     // where the placement puts the caps.
     const gp_Ax3 axes(gp_Pnt(10.0, 0.0, 0.0), gp_Dir(1.0, 0.0, 0.0));
     const std::shared_ptr<const mitcad::SectionCaps> caps =
-        mitcad::sectionCapsOf(placed.shape->occt(), previewed->occt(), placement, axes);
+        mitcad::sectionCapsOf(placed.shape->occt(), previewed->occt(), placement, axes, 0.5);
     CHECK(caps && !caps->faces.empty() && about(caps->area, 225.0));
     CHECK(caps && !caps->hatch.IsNull() && !caps->mirroredHatch.IsNull());
     if (caps && !caps->hatch.IsNull() && !caps->mirroredHatch.IsNull()) {
       CHECK(mitcad::sectionHatchPlaneDistance(caps->hatch, axes) < 1e-6);
       CHECK(mitcad::sectionHatchPlaneDistance(caps->mirroredHatch, axes) < 1e-6);
     }
+    // At the section's one spacing (mitcad#5023), kept with the caps; hatched
+    // again at another, the same faces and area with wider lines.
+    const auto lines = [](const TopoDS_Shape& hatch) {
+      int count = 0;
+      for (TopExp_Explorer edges(hatch, TopAbs_EDGE); edges.More(); edges.Next()) {
+        ++count;
+      }
+      return count;
+    };
+    if (caps) {
+      CHECK(caps->spacing == 0.5);
+      const std::shared_ptr<const mitcad::SectionCaps> wider = mitcad::rehatchedCaps(*caps, axes, 2.0);
+      CHECK(wider && wider->spacing == 2.0 && wider->faces.size() == caps->faces.size() &&
+            wider->area == caps->area && !wider->hatch.IsNull() && !wider->mirroredHatch.IsNull());
+      if (wider) {
+        CHECK(lines(wider->hatch) > 0 && lines(wider->hatch) < lines(caps->hatch));
+        CHECK(lines(wider->mirroredHatch) > 0 && lines(wider->mirroredHatch) < lines(caps->mirroredHatch));
+        CHECK(mitcad::sectionHatchPlaneDistance(wider->hatch, axes) < 1e-6);
+      }
+      CHECK(mitcad::sameHatchSpacing(0.5, 0.5 + 1e-12) && !mitcad::sameHatchSpacing(0.5, 0.51));
+    }
     // Not cut at that plane: no caps.
-    const std::shared_ptr<const mitcad::SectionCaps> none = mitcad::sectionCapsOf(
-        placed.shape->occt(), previewed->occt(), placement, gp_Ax3(gp_Pnt(2.0, 0.0, 0.0), gp_Dir(1.0, 0.0, 0.0)));
+    const std::shared_ptr<const mitcad::SectionCaps> none =
+        mitcad::sectionCapsOf(placed.shape->occt(), previewed->occt(), placement,
+                              gp_Ax3(gp_Pnt(2.0, 0.0, 0.0), gp_Dir(1.0, 0.0, 0.0)), 0.5);
     CHECK(none && none->faces.empty() && none->area == 0.0 && none->hatch.IsNull());
   }
 
@@ -373,6 +395,33 @@ void testSectionCopies() {
   }
 }
 
+// The section's one hatch spacing (mitcad#5023, SectionHatchBoxes): a
+// 150th of the diagonal of the shown bodies' box, each whole at its
+// placement: a 10 mm and a 200 mm block give the 200 mm block's, the same
+// for both; the small one placed 300 mm along X widens it; a body's box is
+// measured once (meshing it since changes nothing); null shapes and no
+// bodies are none.
+void testHatchSpacing() {
+  mitcad::SectionHatchBoxes boxes;
+  const ShapePtr smallBlock =
+      std::make_shared<mitcad::geometry::Shape>(BRepPrimAPI_MakeBox(10.0, 10.0, 10.0).Shape());
+  const ShapePtr largeBlock =
+      std::make_shared<mitcad::geometry::Shape>(BRepPrimAPI_MakeBox(200.0, 200.0, 200.0).Shape());
+  const TopLoc_Location here;
+  const double together = boxes.spacing({{smallBlock, here}, {largeBlock, here}});
+  CHECK(std::abs(together - 200.0 * std::sqrt(3.0) / 150.0) < 1e-3);
+  CHECK(std::abs(boxes.spacing({{largeBlock, here}}) - together) < 1e-12);
+  CHECK(boxes.spacing({{largeBlock, here}, {nullptr, here}, {smallBlock, here}}) == together);
+  gp_Trsf along;
+  along.SetTranslation(gp_Vec(300.0, 0.0, 0.0));
+  const double apart = boxes.spacing({{smallBlock, TopLoc_Location(along)}, {largeBlock, here}});
+  CHECK(std::abs(apart - std::sqrt(310.0 * 310.0 + 2.0 * 200.0 * 200.0) / 150.0) < 1e-3);
+  BRepMesh_IncrementalMesh(largeBlock->occt(), 5.0);
+  CHECK(boxes.spacing({{smallBlock, here}, {largeBlock, here}}) == together);
+  CHECK(boxes.spacing({}) == 0.0);
+  CHECK(boxes.spacing({{nullptr, here}}) == 0.0);
+}
+
 } // namespace
 
 MITCAD_BUNDLED_TEST_ARGS(section_preview) {
@@ -381,6 +430,7 @@ MITCAD_BUNDLED_TEST_ARGS(section_preview) {
   testPreviewClips();
   testMeshedForView();
   testSectionCopies();
+  testHatchSpacing();
   if (failures > 0) {
     std::fprintf(stderr, "%d check(s) failed\n", failures);
     return 1;

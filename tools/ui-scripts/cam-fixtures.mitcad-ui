@@ -1,0 +1,130 @@
+# SPDX-License-Identifier: MIT
+# A setup's fixtures (FX2, docs/cam.md "Fixtures"), the input script of
+# tools/ui-cam-fixtures-test.sh, on tools/ui-scripts/cam-fixtures.json (a
+# block between two jaws, the back one standing over its top):
+#
+#   1. New Setup on the block with the two jaws picked as Fixtures; the
+#      setup opened again keeps them;
+#   2. a facing over the block: Generate says the cutter runs into the
+#      back jaw;
+#   3. Simulate draws the jaws and marks the crash on the timeline; gone
+#      when it closes;
+#   4. the back jaw taken out of the fixtures: the toolpath stays up to
+#      date, and Simulate is clean;
+#   5. the front jaw saved as a fixture of the library (a bad name told,
+#      nothing written), then inserted for the setup from the Libraries
+#      window: a component of its own among the setup's fixtures, one undo
+#      step.
+wait-idle
+command view.fit
+wait-idle
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. The setup.
+mark
+command make.cam_setup
+wait-log '^CAM setup panel: machine mill$'
+wait-idle
+click-pick 'body F1[.]b0/ at '
+wait-log '^New Setup Bodies: 1 body \[body F1[.]b0\]$' 20
+button '.*' select_fixtures
+wait-idle
+click-pick 'body F2[.]b0/ at '
+wait-log '^New Setup Fixtures: 1 body \[body F2[.]b0\]$' 20
+click-pick 'body F3[.]b0/ at '
+wait-log '^New Setup Fixtures: 2 bodies \[body F2[.]b0; body F3[.]b0\]$' 20
+screenshot ${MITCAD_TEST_WORK}/fixtures-panel.png
+type-in '^Panel New Setup input top at ' '1 mm'
+key Return
+wait-log '^CAM setup added: Setup 1$'
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1 at '
+wait-log '^Editing CAM setup Setup 1 with New Setup'
+wait-idle
+wait-log '^New Setup Fixtures: 2 bodies \[body F2[.]b0; body F3[.]b0\]$'
+key Escape
+wait-log '^Command New Setup cancelled'
+
+# 2. The crash told by Generate.
+mark
+command make.cam_facing
+wait-log '^CAM operation panel facing: setup Setup 1, tool 1$'
+key Return
+wait-log '^CAM operation added: Facing 1 to Setup 1$'
+# Finish computes it (idea C3).
+wait-log '^CAM states: Setup 1: Facing 1 up_to_date$' 30
+mark
+command make.cam_generate
+wait-log '^CAM finding Setup 1: Facing 1: the cutter runs into the fixture Body3[.]$' 30
+wait-log '^Status .*: A safety check found a problem[.] Facing 1: the cutter runs into the fixture Body3[.]'
+
+# 3. Simulate: the jaws drawn, the crash among the problems.
+mark
+command make.cam_simulate
+wait-log '^CAM fixtures: Body2, Body3; 24 triangles$' 30
+wait-log '^CAM fixtures overlay: drawn$'
+wait-log '^CAM problem: fixture at move [0-9]+ .*: Facing 1: the cutter runs into the fixture Body3[.]$'
+wait-idle
+focus-widget camPlayerSlider
+key PageDown
+wait-idle
+wheel 50 50 -3
+wait-idle
+screenshot ${MITCAD_TEST_WORK}/fixtures-player.png
+key Escape
+wait-log '^CAM simulate closed$'
+wait-log '^CAM fixtures overlay: none$'
+
+# 4. Only the front jaw: nothing to generate again, nothing in the way.
+mark
+model-command '{"cmd":"cam_setup_edit","setup":1,"changes":{"fixtures":["F2.b0"]}}'
+wait-idle
+expect-no-log 'Facing 1 out_of_date'
+mark
+command make.cam_simulate
+wait-log '^CAM fixtures: Body2; 12 triangles$' 30
+wait-log '^CAM problems: 0$'
+focus-widget camPlayerSlider
+key Escape
+wait-log '^CAM simulate closed$'
+
+# 5. The fixture library.
+mark
+context-menu-logged '^Browser Root/Bodies/Body2 at ' 'Save as Fixture…'
+focus-dialog '^Save as Fixture$'
+key ctrl+a
+type 'Front jaw'
+key Return
+wait-log '^CAM fixture saved: Front jaw, 1 bodies, .*/cam/fixtures/Front jaw[.]mitcad$'
+mark
+context-menu-logged '^Browser Root/CAM/Setup 1 at ' 'Insert Fixture…'
+focus-dialog '^Libraries$'
+wait-log '^CAM libraries fixtures: 1$'
+wait-log '^CAM libraries opened on fixtures$'
+focus-widget camFixtureList
+key Down
+wait-log '^CAM libraries fixture shown: Front jaw, 1 bodies$'
+screenshot-dialog ${MITCAD_TEST_WORK}/fixtures-library.png
+button '.*' camInsertFixture
+wait-log '^CAM fixture inserted: Front jaw as Front jaw, setup 1$'
+wait-idle
+mark
+command make.cam_simulate
+wait-log '^CAM fixtures: Body2, Front jaw:1; 24 triangles$' 30
+wait-log '^CAM problems: 0$'
+screenshot ${MITCAD_TEST_WORK}/fixtures-inserted.png
+focus-widget camPlayerSlider
+key Escape
+wait-log '^CAM simulate closed$'
+mark
+command edit.undo
+wait-idle
+command make.cam_simulate
+wait-log '^CAM fixtures: Body2; 12 triangles$' 30
+focus-widget camPlayerSlider
+key Escape
+wait-log '^CAM simulate closed$'
+expect-never 'TestDriver: FAIL|no fixtures:|CAM setup refused'

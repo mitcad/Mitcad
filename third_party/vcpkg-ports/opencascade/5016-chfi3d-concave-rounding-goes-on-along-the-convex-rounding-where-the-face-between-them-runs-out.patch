@@ -1,0 +1,331 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a concave and a convex rounding of one fillet along a face that
+narrows until their contacts on it meet, far before the face's edge that
+joins their ends, are reported as overlapping, so that the convex one is
+built first and the concave one on its result; and the convex one alone,
+whose contact reaches the concave edge beyond the face before its end,
+is cut by the face beyond with the right part of that face's edge kept
+(mitcad#5016, after port patch 1780).
+
+A gusset stands on a floor against a wall; its side between the wall and
+its chamfered long edge narrows from 5.35 mm at the floor to 0.49 mm at
+its top. One rounding of radius 1 takes the wall's foot up the side
+(concave) and the chamfer's edge with the side (convex). Their contacts on
+the side cross 9.7 mm below the side's top edge, which joins the two
+chains' top vertices. The file's body: the concave rounding touches the
+wall and the side up to the crossing, then the wall and the convex
+rounding up to the top; the convex rounding runs to the top, cut by the
+wall where its contact passes the wall's edge (the side ends in a point
+at the crossing). OCCT's fillet failed ("intersect each other",
+Failure_Intersecting), and the convex chain alone gave a body that was not
+closed.
+
+- convexConcaveCrossBeforeLinkedEnds (port patch 1780): besides a
+  crossing within the larger radius of the joining edge E, a crossing
+  farther from E is taken where E is shorter than the two radii together
+  and the crossing lies on the SurfData of both stripes' ends that E
+  joins and is the only crossing of their contacts on F there
+  (crossingsInside): past it the contacts stay crossed up to their ends at
+  E's vertices, F narrowing under both blends all the way to E, narrower
+  there than the two balls. (Without the length of E, OCCT's blend cases
+  simple F1, H3 and N4, single crossings far from a long joining edge,
+  were taken too, and failed.) Only where the concave radius is not the
+  larger (mitcad#5125): where it is, the smaller convex ball rides on the
+  concave blend from E to the crossing instead, the concave rounding
+  first (RideOnBlendPart, port patch 1721; a step whose top falls towards
+  E, its foot rounded with 1 and its top's edge with 0.5, the falling step
+  of geometry/tests/test_fillet_tangent_ride.cpp, which failed as
+  overlapping with the first version of this patch). Both stripes
+  fail as overlapping (Failure_Overlap); MitCad's fillet builds the convex
+  one first and the concave one on its result (concave_after_convex in
+  geometry/src/dressup.cpp), whose ball rolls on from the side onto the
+  convex rounding's blend where the side runs out.
+- PerformIntersectionAtEnd, a vertex of three edges whose stripe's
+  contact on F2 left F2 across an edge away from the vertex (findonf2):
+  the end is cut by the faces along F2's boundary from the vertex to that
+  edge (here the top and the wall). An edge between two of those faces
+  with one end on F1 only and the other on F2 only (the top's edge with
+  the wall: one end on the chamfer, one on the side) was taken by its
+  first vertex, so that its part towards the chamfer could go and the
+  part under the blend stay: the top's and the wall's wires were not
+  closed. Its end the walk round the vertex along F2 reached it at
+  (Vedge) is the corner's, as where faces between were passed (port
+  patch 0290). (The same with F1's contact, findonf1: mitcad#5058,
+  below.)
+
+- (mitcad#5058) The gusset mirrored (its side facing -y): the convex
+  rounding's spine runs from the gusset's top down, the side its first
+  face. SplitKPart gave the analytic piece the spine parameters of side
+  onS (1) alone: the side's contact, which leaves the side across the
+  wall's edge before the top, so the piece started there and the stretch
+  up to the top was left to a walk, which failed where the side is
+  narrower than the contact strip ("the contact line folds"); the pair was
+  not reported as overlapping either (the convex stripe failed first). At
+  an end the spine runs on past (intf, intl), where side onS's contact left
+  its face across an edge that does not hold the end's vertex, into a face
+  that does not reach it, the first (last) piece now starts (ends) where
+  the other contact does, as it did with the sides the other way round.
+  PerformIntersectionAtEnd's choice of the edge's end by the walk round
+  the vertex (above, findonf2) is made in the same way where F1's contact
+  left F1 (findonf1).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 5016.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index 92bb1afa..e648063c 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -1254,6 +1254,33 @@ static bool convexConcaveCrossBeforeEnd(const occ::handle<ChFiDS_Stripe>& A,
+   return false;
+ }
+ 
++// The number of crossings of contacts aCA and aCB inside both, not where one
++// ends (none where they run along each other; mitcad#5016).
++static int crossingsInside(const Geom2dInt_GInter&    anInter,
++                           const Geom2dAdaptor_Curve& aCA,
++                           const Geom2dAdaptor_Curve& aCB)
++{
++  if (anInter.NbSegments() > 0)
++  {
++    return 0;
++  }
++  const double aTolA = 1.e-6 * (aCA.LastParameter() - aCA.FirstParameter());
++  const double aTolB = 1.e-6 * (aCB.LastParameter() - aCB.FirstParameter());
++  int          aNb   = 0;
++  for (int ip = 1; ip <= anInter.NbPoints(); ip++)
++  {
++    const IntRes2d_IntersectionPoint& aP    = anInter.Point(ip);
++    const IntRes2d_TypeTrans          aType = aP.TransitionOfFirst().TransitionType();
++    if ((aType == IntRes2d_In || aType == IntRes2d_Out) && aP.ParamOnFirst() > aCA.FirstParameter() + aTolA
++        && aP.ParamOnFirst() < aCA.LastParameter() - aTolA && aP.ParamOnSecond() > aCB.FirstParameter() + aTolB
++        && aP.ParamOnSecond() < aCB.LastParameter() - aTolB)
++    {
++      aNb++;
++    }
++  }
++  return aNb;
++}
++
+ // Whether open stripes A and B, one rounding a convex edge and the other a
+ // concave one on a face F of both their edges, end at the two vertices of
+ // one sharp edge E of F that neither rounds, each the only stripe ending at
+@@ -1269,6 +1296,13 @@ static bool convexConcaveCrossBeforeEnd(const occ::handle<ChFiDS_Stripe>& A,
+ // crossing lies within the larger radius of E: the two balls reach each
+ // other between the crossing and E. OneStripeAt tells whether a vertex is
+ // the end of one stripe only.
++// (mitcad#5016) Or farther from E, where E is shorter than the two radii
++// together and the crossing is the only one of the contacts of the end
++// SurfData of the two ends E joins (crossingsInside): past it the contacts
++// stay crossed up to their ends at E's vertices, F narrowing under both
++// blends all the way to E, narrower there than the two balls (a gusset's
++// side between a wall's foot rounding and the rounding of the gusset's
++// chamfer, narrowing slowly up to the gusset's top).
+ template <typename OneStripeAt>
+ static bool convexConcaveCrossBeforeLinkedEnds(const occ::handle<ChFiDS_Stripe>& A,
+                                                const occ::handle<ChFiDS_Stripe>& B,
+@@ -1309,6 +1343,9 @@ static bool convexConcaveCrossBeforeLinkedEnds(const occ::handle<ChFiDS_Stripe>&
+   // of B's, neither spine holding it, each end the only stripe's there, and
+   // those edges.
+   NCollection_List<TopoDS_Shape> aFaces, aLinks;
++  // (mitcad#5016: and for each, the SurfData of A and of B at the joined
++  // ends.)
++  NCollection_List<int> aEndsA, aEndsB;
+   for (const TopoDS_Vertex& VA : {SA->FirstVertex(), SA->LastVertex()})
+   {
+     if (!VEMap.Contains(VA) || !oneStripeAt(VA))
+@@ -1346,6 +1383,21 @@ static bool convexConcaveCrossBeforeLinkedEnds(const occ::handle<ChFiDS_Stripe>&
+         {
+           aFaces.Append(F);
+           aLinks.Append(E);
++          // (Only where E is shorter than the two radii together: F narrows
++          // to E, narrower there than the two balls; none matches else. And
++          // only where the concave radius is not the larger (mitcad#5125):
++          // a smaller convex ball rides on the larger concave blend from E
++          // to the crossing instead, the concave rounding first
++          // (RideOnBlendPart, port patch 1721: a step whose top falls
++          // towards E, its foot rounded with 1 and its top's edge with
++          // 0.5).)
++          const double aConcaveR = aTypeA == ChFiDS_Concave ? aFsA->Radius() : aFsB->Radius();
++          const double aConvexR  = aTypeA == ChFiDS_Concave ? aFsB->Radius() : aFsA->Radius();
++          const bool   aNarrow =
++            BRep_Tool::Pnt(V1).Distance(BRep_Tool::Pnt(V2)) < aFsA->Radius() + aFsB->Radius()
++            && aConcaveR <= aConvexR + Precision::Confusion();
++          aEndsA.Append(!aNarrow ? -1 : VA.IsSame(SA->FirstVertex()) ? 1 : A->SetOfSurfData()->Length());
++          aEndsB.Append(!aNarrow ? -1 : VO.IsSame(SB->FirstVertex()) ? 1 : B->SetOfSurfData()->Length());
+         }
+       }
+     }
+@@ -1370,15 +1422,20 @@ static bool convexConcaveCrossBeforeLinkedEnds(const occ::handle<ChFiDS_Stripe>&
+             continue;
+           }
+           const TopoDS_Shape& F = DStr.Shape(a->Index(ka));
+-          // (The joining edges on F.)
++          // (The joining edges on F; and whether a and b are the SurfData
++          // at the ends such an edge joins.)
+           NCollection_List<TopoDS_Shape> aLinksOnF;
++          bool                           aAtJoinedEnds = false;
+           {
+             NCollection_List<TopoDS_Shape>::Iterator itL(aLinks);
+-            for (NCollection_List<TopoDS_Shape>::Iterator itF(aFaces); itF.More(); itF.Next(), itL.Next())
++            NCollection_List<int>::Iterator          itEA(aEndsA), itEB(aEndsB);
++            for (NCollection_List<TopoDS_Shape>::Iterator itF(aFaces); itF.More();
++                 itF.Next(), itL.Next(), itEA.Next(), itEB.Next())
+             {
+               if (itF.Value().IsSame(F))
+               {
+                 aLinksOnF.Append(itL.Value());
++                aAtJoinedEnds = aAtJoinedEnds || (itEA.Value() == ia && itEB.Value() == ib);
+               }
+             }
+           }
+@@ -1435,6 +1492,17 @@ static bool convexConcaveCrossBeforeLinkedEnds(const occ::handle<ChFiDS_Stripe>&
+               {
+                 return true;
+               }
++              if (aAtJoinedEnds && crossingsInside(anInter, aCA, aCB) == 1)
++              {
++                if (std::getenv("MITCAD_TRACE_FILLET_WALK") != nullptr)
++                {
++                  std::fprintf(stderr,
++                               "fillet overlap: a convex and a concave contact cross once at (%.6f %.6f %.6f), "
++                               "%.6f from the short edge joining their ends: one after the other\n",
++                               PA.X(), PA.Y(), PA.Z(), aFromE);
++                }
++                return true;
++              }
+             }
+           }
+         }
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index b1ada629..6715f5de 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -18696,6 +18696,37 @@ void ChFi3d_Builder::PerformIntersectionAtEnd(const int Index)
+         {
+           ori = V1.IsSame(Vedge[nb]) ? TopAbs_FORWARD : TopAbs_REVERSED;
+         }
++        // (mitcad#5016) The same where one end lies on F1 only and the other
++        // on F2 only, F2's contact having left F2 across an edge away from
++        // the vertex (the face between a convex rounding and a wall
++        // narrowing under the blend before the end, the blend cut by the
++        // wall): the walk round the vertex along F2 reached the edge at its
++        // end on F2, which lies under the blend; its end on F1 stays.
++        else if (!hasFacesBetween && findonf2 && !findonf1 && !Vedge[nb].IsNull()
++                 && (V1.IsSame(Vedge[nb]) || V2.IsSame(Vedge[nb])) && containV(F2, Vedge[nb])
++                 && !containV(F1, Vedge[nb]))
++        {
++          const TopoDS_Vertex& aVo = V1.IsSame(Vedge[nb]) ? V2 : V1;
++          if (containV(F1, aVo) && !containV(F2, aVo))
++          {
++            ori = V1.IsSame(Vedge[nb]) ? TopAbs_FORWARD : TopAbs_REVERSED;
++          }
++        }
++        // (mitcad#5058) The same with the sides the other way round: F1's
++        // contact left F1 across an edge away from the vertex (the gusset
++        // mirrored, its side the blend's first face), the walk along F1 from
++        // that edge to the vertex reached the edge at its end on F1, under
++        // the blend; its end on F2 stays.
++        else if (!hasFacesBetween && findonf1 && !findonf2 && !Vedge[nb].IsNull()
++                 && (V1.IsSame(Vedge[nb]) || V2.IsSame(Vedge[nb])) && containV(F1, Vedge[nb])
++                 && !containV(F2, Vedge[nb]))
++        {
++          const TopoDS_Vertex& aVo = V1.IsSame(Vedge[nb]) ? V2 : V1;
++          if (containV(F2, aVo) && !containV(F1, aVo))
++          {
++            ori = V1.IsSame(Vedge[nb]) ? TopAbs_FORWARD : TopAbs_REVERSED;
++          }
++        }
+       }
+       else
+       {
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx
+index f6beea5c..75a99abf 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx
+@@ -65,6 +65,7 @@
+ #include <NCollection_Array1.hxx>
+ #include <NCollection_Sequence.hxx>
+ #include <TopExp.hxx>
++#include <TopExp_Explorer.hxx>
+ #include <TopoDS.hxx>
+ #include <TopoDS_Edge.hxx>
+ #include <TopoDS_Face.hxx>
+@@ -2758,6 +2759,73 @@ bool ChFi3d_Builder::SplitKPart(const occ::handle<ChFiDS_SurfData>&
+     {
+       lsp = ResetProl(DStr, CD7, Spine, Iedge, false);
+     }
++    // (mitcad#5058) The first piece at a spine's start the blend runs on
++    // past (intf), and the last piece at its end (intl), reach along the
++    // spine as far as either contact does where the contact of side onS
++    // left its face before the end, across an edge away from the end's
++    // vertex into a face that does not reach that vertex (a face narrowing
++    // under the blend, the blend cut there by the face beyond), and the
++    // other contact runs on further: the piece starts (ends) with the other
++    // contact, as it does with the sides the other way round. (Taken by onS
++    // alone, the stretch up to the end was left to a walk, which failed: a
++    // gusset's chamfer rounded over its narrowing side, mirrored, the side
++    // its first face.) Not where the sides were chosen for an end OnSame.
++    const auto leftBeforeEnd = [&](const bool isFirst) {
++      const ChFiDS_CommonPoint& CPon = CD7->Vertex(isFirst, onS);
++      const TopoDS_Face&        Fon  = onS == 1 ? F1 : F2;
++      const TopoDS_Vertex&      Vend = isFirst ? bout1 : bout2;
++      if (!CPon.IsOnArc() || CPon.IsVertex() || Vend.IsNull() || !myEFMap.Contains(CPon.Arc())
++          || !myVFMap.Contains(Vend))
++      {
++        return false;
++      }
++      for (TopExp_Explorer exV(CPon.Arc(), TopAbs_VERTEX); exV.More(); exV.Next())
++      {
++        if (exV.Current().IsSame(Vend))
++        {
++          return false;
++        }
++      }
++      bool aBeyond = false;
++      for (NCollection_List<TopoDS_Shape>::Iterator It(myEFMap(CPon.Arc())); It.More(); It.Next())
++      {
++        if (It.Value().IsSame(Fon))
++        {
++          continue;
++        }
++        aBeyond = true;
++        for (NCollection_List<TopoDS_Shape>::Iterator itV(myVFMap(Vend)); itV.More(); itV.Next())
++        {
++          if (itV.Value().IsSame(It.Value()))
++          {
++            return false;
++          }
++        }
++      }
++      return aBeyond;
++    };
++    if (!Spine->IsPeriodic() && cntlFiOnS == 0)
++    {
++      const ChFiDS_FaceInterference& aFIo = CD7->Interference(3 - onS);
++      if (intf && i == 1 && pokdeb && aFIo.LineIndex() != 0 && leftBeforeEnd(true))
++      {
++        bool         aPok = false;
++        const double aW   = ParamOnSpine(DStr, aFIo.FirstParameter(), CD7, Spine, Iedge, intf, intl, tolesp, aPok);
++        if (aPok && aW < fsp)
++        {
++          fsp = aW;
++        }
++      }
++      if (intl && i == SetData.Length() && pokfin && aFIo.LineIndex() != 0 && leftBeforeEnd(false))
++      {
++        bool         aPok = false;
++        const double aW   = ParamOnSpine(DStr, aFIo.LastParameter(), CD7, Spine, Iedge, intf, intl, tolesp, aPok);
++        if (aPok && aW > lsp)
++        {
++          lsp = aW;
++        }
++      }
++    }
+     // (A piece reaching once round a closed spine from before the start of
+     // its first edge has its ends at the same point of the spine.)
+     const bool aReversed = lsp < fsp || (lsp < fsp + tolesp && ltg - ftg > tolesp);

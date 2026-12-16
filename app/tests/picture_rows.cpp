@@ -4,6 +4,9 @@
 // a sketch changes a few rows of the view-sized picture at each move; the
 // layer converts and uploads only those, and the whole picture where most
 // of it changed (a camera move) or where there is nothing to compare with.
+// The rows go into the picture the view reads only where it can take them
+// (writeRows, mitcad#4675: a conversion that could not allocate its image
+// was copied from as if it had rows).
 #include "UnitTests.hpp"
 #include <cstddef>
 #include <cstdio>
@@ -159,6 +162,92 @@ void canvasesKeepThePaintBefore() {
   CHECK(shown.top == 0 && shown.bottom == 300);
 }
 
+// The picture the view draws, as ViewPaintLayer keeps it: `painted`
+// converted to straight `format`, not shared.
+QImage pictureOf(const QImage& painted, QImage::Format format) { return painted.convertToFormat(format); }
+
+bool samePixels(const QImage& a, const QImage& b) {
+  if (a.size() != b.size() || a.format() != b.format()) {
+    return false;
+  }
+  for (int y = 0; y < a.height(); ++y) {
+    if (std::memcmp(a.constScanLine(y), b.constScanLine(y), static_cast<std::size_t>(a.width()) * 4) != 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
+void rowsWrittenIntoThePicture() {
+  // mitcad#4675: Sketch Dimension's preview follows the pointer after an
+  // undo; each paint's changed rows are converted and written into the
+  // picture the view reads, in place. The result is the whole new paint
+  // converted, in BGRA (ARGB32) and in RGBA, in the same memory.
+  for (const QImage::Format format : {QImage::Format_ARGB32, QImage::Format_RGBA8888}) {
+    QImage before = canvas();
+    rubberBand(before, QPointF(50.0, 100.0), QPointF(200.0, 100.0));
+    QImage now = canvas();
+    rubberBand(now, QPointF(50.0, 100.0), QPointF(210.0, 104.0));
+    QImage picture = pictureOf(before, format);
+    const uchar* wrapped = picture.constBits();
+    const mitcad::PictureRows rows = mitcad::changedRows(now, before);
+    CHECK(!rows.empty());
+    CHECK(mitcad::writeRows(now, rows, format, picture, wrapped));
+    CHECK(picture.constBits() == wrapped);
+    CHECK(samePixels(picture, now.convertToFormat(format)));
+  }
+}
+
+void rowsRefusedWhereThePictureCannotTakeThem() {
+  QImage before = canvas();
+  rubberBand(before, QPointF(50.0, 100.0), QPointF(200.0, 100.0));
+  QImage now = canvas();
+  rubberBand(now, QPointF(50.0, 100.0), QPointF(210.0, 104.0));
+  const mitcad::PictureRows rows = mitcad::changedRows(now, before);
+  const QImage::Format format = QImage::Format_ARGB32;
+  QImage picture = pictureOf(before, format);
+  const QImage original = picture.copy();
+  const uchar* wrapped = picture.constBits();
+  // Each refusal leaves the picture as it was, in the same memory: the
+  // layer then sends the whole picture.
+  const auto untouched = [&] { return picture.constBits() == wrapped && samePixels(picture, original); };
+  // A canvas that could not be allocated (a null image) or of another
+  // size or format.
+  CHECK(!mitcad::writeRows(QImage(), rows, format, picture, wrapped));
+  CHECK(!mitcad::writeRows(canvas(400, 200), mitcad::PictureRows{0, 10}, format, picture, wrapped));
+  CHECK(!mitcad::writeRows(now.convertToFormat(QImage::Format_ARGB32), rows, format, picture, wrapped));
+  CHECK(untouched());
+  // A picture of another format than asked for, or none.
+  CHECK(!mitcad::writeRows(now, rows, QImage::Format_RGBA8888, picture, wrapped));
+  QImage none;
+  CHECK(!mitcad::writeRows(now, rows, format, none, nullptr));
+  CHECK(none.isNull());
+  // No rows, or rows outside the picture.
+  CHECK(!mitcad::writeRows(now, mitcad::PictureRows{}, format, picture, wrapped));
+  CHECK(!mitcad::writeRows(now, mitcad::PictureRows{-1, 10}, format, picture, wrapped));
+  CHECK(!mitcad::writeRows(now, mitcad::PictureRows{290, 301}, format, picture, wrapped));
+  CHECK(untouched());
+  // Memory the view does not read: writing would put the rows where the
+  // view's texture never looks.
+  QImage elsewhere = pictureOf(before, format);
+  CHECK(!mitcad::writeRows(now, rows, format, picture, elsewhere.constBits()));
+  CHECK(!mitcad::writeRows(now, rows, format, picture, nullptr));
+  CHECK(untouched());
+  // Pixels shared with another image: writing would copy them first, and
+  // the view would go on reading the old ones (then freed with the other
+  // image). Neither image changes.
+  {
+    const QImage holder = picture;
+    CHECK(!mitcad::writeRows(now, rows, format, picture, wrapped));
+    CHECK(holder.constBits() == wrapped);
+  }
+  CHECK(untouched());
+  // Taken again once nothing else holds them.
+  CHECK(mitcad::writeRows(now, rows, format, picture, wrapped));
+  CHECK(picture.constBits() == wrapped);
+  CHECK(samePixels(picture, now.convertToFormat(format)));
+}
+
 } // namespace
 
 int pictureRowsTests() {
@@ -167,6 +256,8 @@ int pictureRowsTests() {
   wholePictureWhenMostChanged();
   rowsWaitingTogether();
   canvasesKeepThePaintBefore();
+  rowsWrittenIntoThePicture();
+  rowsRefusedWhereThePictureCannotTakeThem();
   return failures;
 }
 MITCAD_UNIT_TEST(pictureRowsTests);

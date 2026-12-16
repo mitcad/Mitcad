@@ -11,6 +11,7 @@
 #include <QSet>
 #include <QStringList>
 
+#include "../framework/LengthUnits.hpp"
 #include "../framework/Numbers.hpp"
 
 namespace mitcad::drawings {
@@ -1758,7 +1759,7 @@ QString optionValue(const DrawingToolDef& tool, const QHash<QString, QString>& o
   return QString();
 }
 
-QList<QPair<QString, QString>> scaleChoices(bool fit) {
+QList<QPair<QString, QString>> scaleChoices(bool fit, bool imperial) {
   QList<QPair<QString, QString>> out;
   if (fit) {
     out.append({QStringLiteral("fit"), Text::tr("Fit the Sheet")});
@@ -1768,10 +1769,133 @@ QList<QPair<QString, QString>> scaleChoices(bool fit) {
   for (const char* scale : {"10:1", "5:1", "2:1", "1:1", "1:2", "1:5", "1:10", "1:20", "1:50", "1:100"}) {
     out.append({QString::fromLatin1(scale), QString::fromLatin1(scale)});
   }
+  // On an inch or foot sheet the architectural scales after them
+  // (mitcad#5022).
+  if (imperial) {
+    out.append(architecturalScaleChoices());
+  }
   return out;
 }
 
+QList<int> fractionPrecisions() { return {2, 4, 8, 16, 32, 64}; }
+
+QList<QPair<QString, QString>> fractionPrecisionChoices() {
+  QList<QPair<QString, QString>> out;
+  for (const int precision : fractionPrecisions()) {
+    out.append({QString::number(precision), QStringLiteral("1/%1").arg(precision)});
+  }
+  return out;
+}
+
+QList<QPair<QString, QString>> lengthDisplayChoices() {
+  return {{QStringLiteral("decimal"), Text::tr("Decimals")},
+          {QStringLiteral("fractional_inches"), Text::tr("Fractional Inches")},
+          {QStringLiteral("feet_inches"), Text::tr("Feet and Fractional Inches")}};
+}
+
+QList<QPair<QString, QString>> dimensionDisplayChoices(bool drawings) {
+  QList<QPair<QString, QString>> out;
+  if (drawings) {
+    out.append({QString(), Text::tr("Drawing's")});
+  }
+  for (const auto& choice : lengthDisplayChoices()) {
+    if (drawings || choice.first != QStringLiteral("decimal")) {
+      out.append(choice);
+    }
+  }
+  for (const char* unit : {"mm", "cm", "m", "in", "ft"}) {
+    out.append({QString::fromLatin1(unit), QString::fromLatin1(unit)});
+  }
+  return out;
+}
+
+QList<QPair<QString, QString>> architecturalScaleChoices() {
+  QList<QPair<QString, QString>> out;
+  for (const char* paper : {"3", "1 1/2", "1", "3/4", "1/2", "3/8", "1/4", "3/16", "1/8", "3/32", "1/16"}) {
+    const QString inches = QString::fromLatin1(paper) + QLatin1Char('"');
+    out.append({inches + QStringLiteral(" = 1'-0\""), inches + QStringLiteral(" = 1'")});
+  }
+  return out;
+}
+
+namespace {
+
+// A positive number typed as a whole number, a decimal (point or comma), a
+// fraction or a mixed number ("1 1/2", "1-1/2").
+std::optional<double> mixedNumber(const QString& text) {
+  const QString trimmed = text.trimmed();
+  const qsizetype slash = trimmed.indexOf(QLatin1Char('/'));
+  if (slash < 0) {
+    return parsePlainNumber(trimmed);
+  }
+  const std::optional<double> denominator = parsePlainNumber(trimmed.mid(slash + 1));
+  const QString left = trimmed.left(slash).trimmed();
+  const qsizetype split = std::max(left.lastIndexOf(QLatin1Char(' ')), left.lastIndexOf(QLatin1Char('-')));
+  double whole = 0.0;
+  if (split >= 0) {
+    const std::optional<double> wholePart = parsePlainNumber(left.left(split));
+    if (!wholePart) {
+      return std::nullopt;
+    }
+    whole = *wholePart;
+  }
+  const std::optional<double> numerator = parsePlainNumber(left.mid(split + 1));
+  if (!denominator || !numerator || !(*denominator > 0.0) || whole < 0.0 || *numerator < 0.0) {
+    return std::nullopt;
+  }
+  return whole + *numerator / *denominator;
+}
+
+} // namespace
+
+std::optional<double> architecturalScale(const QString& text, QString* normalized) {
+  const qsizetype equals = text.indexOf(QLatin1Char('='));
+  if (equals < 0) {
+    return std::nullopt;
+  }
+  QString paper = text.left(equals).trimmed();
+  QString model = text.mid(equals + 1).trimmed();
+  if (!paper.endsWith(QLatin1Char('"'))) {
+    return std::nullopt;
+  }
+  paper.chop(1);
+  // An inch mark of nothing after the feet: 1'-0", 1' 0", 1'0".
+  for (const QString& nothing : {QStringLiteral("-0\""), QStringLiteral(" 0\""), QStringLiteral("0\"")}) {
+    if (model.endsWith(nothing) && model.left(model.size() - nothing.size()).trimmed().endsWith(QLatin1Char('\''))) {
+      model = model.left(model.size() - nothing.size()).trimmed();
+      break;
+    }
+  }
+  if (!model.endsWith(QLatin1Char('\''))) {
+    return std::nullopt;
+  }
+  model.chop(1);
+  const std::optional<double> inches = mixedNumber(paper);
+  const std::optional<double> feet = parsePlainNumber(model.trimmed());
+  if (!inches || !feet || !std::isfinite(*inches) || !std::isfinite(*feet) || !(*inches > 0.0) || !(*feet > 0.0)) {
+    return std::nullopt;
+  }
+  const double scale = *inches / (12.0 * *feet);
+  if (!std::isfinite(scale) || !(scale > 0.0)) {
+    return std::nullopt;
+  }
+  if (normalized != nullptr) {
+    // As the model writes it: the inches in lowest terms where they are a
+    // whole count of 1/64 inch (the model's parse_architectural_scale).
+    const double steps = *inches * kInchFractions;
+    const QString inchText = std::abs(steps - std::round(steps)) < 1e-9
+                                 ? fractionalLengthText(*inches * 25.4, LengthDisplay::FractionalInches)
+                                 : QString::number(*inches, 'g', 7) + QLatin1Char('"');
+    *normalized = inchText + QStringLiteral(" = ") + QString::number(*feet, 'g', 7) + QStringLiteral("'-0\"");
+  }
+  return scale;
+}
+
 std::optional<double> scaleRatio(const QString& text, QString* normalized) {
+  // An architectural scale as its ratio (mitcad#5022).
+  if (!text.contains(QLatin1Char(':')) && text.contains(QLatin1Char('='))) {
+    return architecturalScale(text, normalized);
+  }
   const QStringList sides = text.split(QLatin1Char(':'));
   if (sides.size() != 2) {
     return std::nullopt;
@@ -1901,6 +2025,32 @@ QJsonObject annotationEdit(const QString& drawing, int annotation, const QString
     const QString replace = value.trimmed();
     command.insert(QStringLiteral("format"),
                    QJsonObject{{field, replace.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(replace)}});
+  } else if (field == QStringLiteral("length_display") || field == QStringLiteral("alternate_units")) {
+    // A length's own Length Display and its alternate units (mitcad#5022);
+    // empty: the drawing's, none.
+    const QString choice = value.trimmed();
+    const auto offered = dimensionDisplayChoices(field == QStringLiteral("length_display"));
+    const bool known = std::any_of(offered.cbegin(), offered.cend(),
+                                   [&choice](const QPair<QString, QString>& c) { return c.first == choice; });
+    if (!choice.isEmpty() && !known) {
+      return {};
+    }
+    command.insert(QStringLiteral("format"),
+                   QJsonObject{{field, choice.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(choice)}});
+  } else if (field == QStringLiteral("fraction_precision")) {
+    // A length's own Fraction Precision (mitcad#5022); empty: the
+    // drawing's.
+    const QString text = value.trimmed();
+    if (text.isEmpty()) {
+      command.insert(QStringLiteral("format"), QJsonObject{{field, QJsonValue(QJsonValue::Null)}});
+      return command;
+    }
+    bool number = false;
+    const int precision = text.toInt(&number);
+    if (!number || !fractionPrecisions().contains(precision)) {
+      return {};
+    }
+    command.insert(QStringLiteral("format"), QJsonObject{{field, precision}});
   } else if (field == QStringLiteral("letter")) {
     const QString letter = value.trimmed().toUpper();
     if (letter.isEmpty()) {
@@ -2213,6 +2363,31 @@ QJsonObject drawingDefaultsEdit(const QString& drawing, const QString& field, co
     command.insert(field, text);
     return command;
   }
+  // Length Display (mitcad#5022): the lengths on its inch and foot sheets
+  // as decimals, fractional inches or feet and fractional inches.
+  if (field == QStringLiteral("length_display")) {
+    if (text != QStringLiteral("decimal") && text != QStringLiteral("fractional_inches") &&
+        text != QStringLiteral("feet_inches")) {
+      return {};
+    }
+    command.insert(field, text);
+    return command;
+  }
+  // Fraction Precision (mitcad#5022): 2 to 64 (1/2 to 1/64 inch); empty
+  // for 64.
+  if (field == QStringLiteral("fraction_precision")) {
+    if (text.isEmpty()) {
+      command.insert(field, QJsonValue(QJsonValue::Null));
+      return command;
+    }
+    bool number = false;
+    const int precision = text.toInt(&number);
+    if (!number || !fractionPrecisions().contains(precision)) {
+      return {};
+    }
+    command.insert(field, precision);
+    return command;
+  }
   // Line Widths (mitcad#4683): ISO 128, ASME Y14.2 or the drawing's own.
   if (field == QStringLiteral("line_widths")) {
     if (text != QStringLiteral("iso_128") && text != QStringLiteral("asme_y14_2") && text != QStringLiteral("custom")) {
@@ -2342,6 +2517,35 @@ std::optional<LineAngleSnap> snapLineAngle(const QPointF& from, const QPointF& t
   // 0 to 315, no -0 along the x axis.
   out.angle = std::fmod(snapped + 360.0, 360.0) + 0.0;
   return out;
+}
+
+std::optional<LineAngleSnap> snapLineAngleAlong(const QPointF& from, const QPointF& to, std::optional<double> along,
+                                                double within) {
+  std::optional<LineAngleSnap> best = snapLineAngle(from, to, within);
+  const double dx = to.x() - from.x();
+  const double dy = to.y() - from.y();
+  const double length = std::hypot(dx, dy);
+  if (!along || !std::isfinite(*along) || !(length > 1e-9)) {
+    return best;
+  }
+  constexpr double kDegrees = 57.29577951308232; // 180 / pi
+  const double angle = std::atan2(dy, dx) * kDegrees;
+  const auto off = [angle](double toward) { return std::abs(std::remainder(angle - toward, 360.0)); };
+  double nearest = best ? off(best->angle) : within + 1.0;
+  // The edge's direction both ways and square to it both ways.
+  for (int k = 0; k < 4; ++k) {
+    const double toward = *along + 90.0 * k;
+    const double by = off(toward);
+    if (by <= within && by < nearest) {
+      nearest = by;
+      const double radians = toward / kDegrees;
+      LineAngleSnap out;
+      out.to = QPointF(from.x() + length * std::cos(radians), from.y() + length * std::sin(radians));
+      out.angle = std::fmod(std::fmod(toward, 360.0) + 360.0, 360.0) + 0.0;
+      best = out;
+    }
+  }
+  return best;
 }
 
 namespace {

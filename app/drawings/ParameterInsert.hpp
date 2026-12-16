@@ -8,7 +8,8 @@
 // with Insert Parameter…, which lists the design's parameters (the user
 // parameters first) with their values; the one chosen goes in at the
 // cursor as {param:Name} (ParameterReferences.hpp). A field that refers to
-// a parameter the design lacks says so under it.
+// a parameter the design lacks says so under it. Insert Property… beside
+// it puts in a property's name in braces ({Mass}, mitcad#4505 and #5049).
 //
 // Logs, for the UI tests: "Insert Parameter menu: <field>" when the menu
 // opens, "Insert Parameter dialog opened: <n> parameters", "Insert
@@ -48,6 +49,12 @@ using PropertyList = std::function<QList<PropertyEntry>()>;
 // template's own properties (`own`).
 QList<PropertyEntry> titleBlockPropertyEntries(const QStringList& own);
 
+// The names a drawing's Text and Note offer under Insert Property…
+// (mitcad#5049): the component's values worked out (Mass, Volume, Area,
+// …) and its Part number and Description, each with what it shows; the
+// model fills them in from what the text is about.
+QList<PropertyEntry> notePropertyEntries();
+
 // The Insert Parameter dialog: the parameters (a filter over their names),
 // the one chosen; none when cancelled or when there are none.
 std::optional<QString> askParameter(QWidget* parent, const QJsonArray& parameters);
@@ -58,11 +65,12 @@ std::optional<QString> askProperty(QWidget* parent, const QList<PropertyEntry>& 
 
 // Gives the field's context menu Insert Parameter…; `inserted` (when set)
 // runs after a reference went in. With `properties` (Edit Title Block's
-// field Text, mitcad#4505) the menu also has Insert Property…, which puts
-// the name chosen in at the cursor in braces ({material}).
+// field Text, mitcad#4505; the Text and Note tools' Text and the Note
+// dialog, mitcad#5049) the menu also has Insert Property…, which puts the
+// name chosen in at the cursor in braces ({material}, {Mass}).
 void addInsertParameter(QLineEdit* edit, ParameterList parameters, std::function<void()> inserted = {},
                         PropertyList properties = {});
-void addInsertParameter(QPlainTextEdit* edit, ParameterList parameters);
+void addInsertParameter(QPlainTextEdit* edit, ParameterList parameters, PropertyList properties = {});
 
 // The warning under a field whose text refers to parameters the design
 // lacks (`missing`); empty when it lacks none.

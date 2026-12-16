@@ -36,6 +36,9 @@ void registerCreateCommands(CommandRegistry& registry, const CommandContext& con
   // the curve tools' Intersection Curve (mitcad#1405), Helix Curve
   // (mitcad#1777) and Isoparametric Curve (mitcad#2522),
   registry.add(intersectionCurveCommand(context));
+  // Projected Curve (mitcad#4962): an intersection_curve of sketch curves
+  // and faces, edited in its own panel (editsMade).
+  registry.add(projectedCurveCommand(context));
   registry.add(helixCurveCommand(context));
   registry.add(isoparametricCurveCommand(context));
   // the Pattern submenu and Mirror, Envelope (mitcad#1276); the Machine
@@ -77,6 +80,9 @@ void registerCreateCommands(CommandRegistry& registry, const CommandContext& con
   // Curve Through Points (mitcad#4130): its place is the layout's (the
   // Curves submenu, after Composite Curve).
   registry.add(curveThroughPointsCommand(context));
+  // Support Regions (mitcad#4406): its place is the layout's (3D Print's
+  // Prepare group, after Print Regions).
+  registry.add(supportRegionsCommand(context));
 }
 
 } // namespace mitcad

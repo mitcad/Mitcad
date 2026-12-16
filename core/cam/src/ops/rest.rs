@@ -661,6 +661,7 @@ mod tests {
                 spindle: SpindleDirection::Cw,
                 coolant: Coolant::Off,
                 toolpath: (*toolpath).clone(),
+                notes: String::new(),
             });
         }
         let block = HeightMap::flat(Grid::covering([-5.0, -5.0], [45.0, 35.0], 0.25), -10.0, 0.0);

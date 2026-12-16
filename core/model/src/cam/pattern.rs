@@ -111,6 +111,42 @@ pub struct CamPattern {
 }
 
 impl CamSetup {
+    /// A copy of the setup whose patterns cut only the copies `numbers`
+    /// (idea B3, a post of some copies): every other copy skipped, as
+    /// Skipped Copies counts them. Refused without a pattern, with no
+    /// number, or with one no pattern has.
+    pub fn with_only_copies(&self, numbers: &[u32]) -> Result<CamSetup, String> {
+        if numbers.is_empty() {
+            return Err("Name the copies to post (1 is the operations as they are).".to_owned());
+        }
+        let mut setup = self.clone();
+        let mut most = 0;
+        let mut any = false;
+        for pattern in setup.patterns.iter_mut().filter(|p| !p.suppressed) {
+            any = true;
+            let total = match &pattern.kind {
+                CamPatternKind::Linear { count, .. } => *count,
+                CamPatternKind::Grid { count, count2, .. } => count * count2,
+            };
+            most = most.max(total);
+            for n in 1..=total {
+                if !numbers.contains(&n) && !pattern.skipped.contains(&n) {
+                    pattern.skipped.push(n);
+                }
+            }
+            pattern.skipped.sort_unstable();
+        }
+        if !any {
+            return Err("The setup has no toolpath pattern: post it whole.".to_owned());
+        }
+        if let Some(n) = numbers.iter().find(|n| **n == 0 || **n > most) {
+            return Err(format!(
+                "There is no copy {n}: the pattern has {most} copies."
+            ));
+        }
+        Ok(setup)
+    }
+
     /// The pattern an operation is in, by index.
     pub fn pattern_of(&self, operation: u32) -> Option<usize> {
         self.patterns

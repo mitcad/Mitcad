@@ -336,7 +336,11 @@ Whenever a test ends, and every 0.5 s:
    and `host` where: a test that goes past its booking, and what ran on a
    host at once, read from the table alone. The UI entries' bookings are
    their p90s from `--record-ui`'s runs (`queue::ui_cores`), their CPU
-   time in `ui-runs.tsv`.
+   time in `ui-runs.tsv`. While a long entry runs on a host, and for a
+   long entry itself, the gate and the tests at once count the host's
+   whole cores instead of its threads (mitcad#4906, `schedule::whole_cores`,
+   [Cluster nodes](#cluster-nodes)), so the long entry keeps a core of its
+   own.
 3. **Longest first:** each test's rank is its predicted wall time plus the
    longest chain of tests waiting for it (DEPENDS, fixtures).
    **The first claim on memory** (mitcad#2177, `schedule::claimant`): of
@@ -926,7 +930,45 @@ switch, off by default:
   the threads as before), read at a run's start and by the service with
   the node list. The run's first line names each node's capacity
   (`20 threads, 11.5 at full speed: 6 performance cores (12 threads), 8
-  efficiency cores`) and the service's state file its `cores`.
+  efficiency cores`) and the service's state file its `cores`. Through
+  the queue ([below](#one-queue-for-the-cluster)) the booking of a
+  check's queued entries is the service's, not the check's runner's: they
+  are booked by the processor only once the queue's program is a runner
+  with this rule (`--queue-install`). A check whose runner has it while
+  the queue's program does not says so under its placement line (other
+  placement rules than this runner's), and its tests stay booked by the
+  nodes' threads (mitcad#5045: bundle checks ran a runner with this rule
+  while the queue still ran an older one). Each test's booking is
+  `results.tsv`'s `predicted_cores`, beside its `cpu_s / wall_s`.
+- **A long entry keeps a core of its own** (mitcad#4906,
+  `schedule::whole_cores`). While a long entry (predicted 240 s or more,
+  `schedule::long_entry`) runs on a host, and for a long entry itself, the
+  host's CPU gate counts its whole cores, one thread on each core, instead
+  of what it runs with every thread busy: on a node its capacity without
+  the cores' further threads (`Reading::full_cores`,
+  `processor::Processor::whole_cores`: 16 for 16 equal cores with two
+  threads each, 6 + 8 × 0.5 = 10 for the nodes of 6 performance cores
+  with two threads and 8 efficiency cores), on the machine of the run its
+  cores (`processor::whole_cores_here`, from its own `/sys`, where read
+  with as many threads as the run counts). The busy threads, the running
+  tests' predicted cores and the tests at once (at most the whole cores,
+  rounded) are counted against that, so the busy threads stay within the
+  cores and the system's scheduler gives every thread a core of its own.
+  Counted by its capacity (20, 0.9 of it: 18 busy threads on 16 cores),
+  a full node ran some cores with two tests, and a one-thread test whose
+  core's other thread was busy did less work per CPU second: the long
+  fillet tests took up to twice their CPU time (`fillet_web_pocket_cusps`
+  105 to 124 s alone, 209 to 284 s on full nodes; `fillet_pocket_rims`
+  262 s at a load of 0.75 and 345 s at 0.92), and as the long entries
+  start first and run beside the most other tests, they lost the most.
+  Beside a long entry such a node now takes 13 one-core tests (14 busy
+  threads), not 17; a long entry waits for a node with room on its cores
+  (a node is held for it as before), and with no long entry on it a node
+  fills up to its capacity as before. A host whose processor is not known,
+  or whose cores have one thread each, is unchanged. Through the queue
+  this holds once the queue's program has the rule (`--queue-install`);
+  the machine of the runs' whole cores come with each client's rules
+  (`full_cores`, 0 from an older client: its cores).
 - **Which node.** The nodes are asked in the order of their room
   (`cluster::room`: the share left of the scarcer of their memory budget
   and their processors; of equal rooms the one with fewer tests running,
@@ -991,6 +1033,24 @@ switch, off by default:
   1307 s while the check's own tests filled this machine (498 s on a node
   in the next check) and ended the run 11 minutes after the rest. When no node will take it (no node, none whose memory ever
   holds it, an idle one that refuses it) it starts here as before.
+  **From 75 s on, not only long entries** (mitcad#4906,
+  `cluster::NODE_WALL`, `cluster::node_wall`): every entry predicted at
+  75 s or more that is not a UI entry waits for a node in the same way;
+  only the long entries go ahead of the rest and have a node held for them
+  (below), so a shorter one waits until a node admits it in the usual
+  order. Since their predictions come from calm runs (mitcad#4946), the
+  long fillet and flex tests are predicted at 87 to 200 s, below the long
+  entries' 240 s, and started here whenever no node took them at that
+  moment. This machine also compiles the next bundle and the agents'
+  builds (a load average near 100 on its 32 threads), so both threads of
+  its cores are busy: `geometry.fillet_web_pocket_cusps` took 209 to 211 s
+  of CPU here against 123 to 141 s on the nodes, `geometry.flex_route`
+  305 s against 183 to 196 s, and the 60 to 240 s tests that started here
+  took 1.2 to 1.4 times their CPU time on the nodes (bundle-dev-963 to
+  -966), while no long entry ran here. 75 s is above the guess of a test
+  with no history (`--default-wall`, 60 s), so such tests still start here
+  while the nodes are full. UI entries keep 240 s: their rooms are learnt
+  mostly here and each host has its own cap of them.
 - **A node held for a long entry** (mitcad#4038, `cluster::drain_for`).
   Every long entry (predicted 240 s or more, `schedule::long_entry`; a
   rerun keeps its own rule) goes to a node that admits it before anything
@@ -1127,7 +1187,15 @@ performance and efficiency cores filled up to what it runs at full speed
 and a test of 1.4 cores kept off it beside 10.5 busy threads (mitcad#4938;
 `processor.rs`: the processor read from a node's `/sys` and the shares'
 file), two two-core tests on such a node with 6 one-core tests or 10
-tenth-of-a-core tests beside them, not 14 or 18 (mitcad#4946), the node
+tenth-of-a-core tests beside them, not 14 or 18 (mitcad#4946), a node of
+16 cores with two threads each taking 13 one-core tests beside a long
+entry and 17 beside a shorter one, and a long entry kept off such a node
+beside 15 busy threads where a one-core test still starts, an entry of
+140 s kept off the machine of the run while a busy node will take it,
+with no node held for it (mitcad#4906;
+`schedule.rs`: the same on the machine of the run, the tests at once
+beside a long entry its whole cores; `processor.rs`: the whole cores of a
+processor), the node
 with the
 most room in its scarcer resource first, UI entries spread evenly, the
 tests only this machine can run first here, reruns alone on idle nodes
@@ -1495,15 +1563,16 @@ tests of one check never filled the nodes the other left idle. The queue
 - **Its program and its rules (mitcad#4054).** The service decides where
   and when every entry of a queued check starts, by the rules built into
   its own program (`queue.rs`, `schedule.rs`, `cluster.rs`,
-  `concurrency.rs`), whatever runner the check uses. bundle-dev-695 and
+  `concurrency.rs` and, since mitcad#4938, `processor.rs`), whatever
+  runner the check uses. bundle-dev-695 and
   -696 ran the runner of mitcad#4038 through a service copied on 1.12.2026,
   before every queue change since (mitcad#2965, mitcad#2984, the compile
   scopes' reservation, mitcad#3963, mitcad#4038): their long entries still
   started three minutes after the compile gate, when the priority lane had
   drained, and nothing told so. Now:
   - Every answer names the service's build of the placement rules
-    (`rules_id`: the first 12 hex digits of the SHA-256 of those four
-    sources) and its program. A run whose queue has other rules than its
+    (`rules_id`: the first 12 hex digits of the SHA-256 of those
+    sources, `queue::RULE_SOURCES`) and its program. A run whose queue has other rules than its
     own says so in its head and its report, below its placement line
     (`Placement: the cluster's test queue decides by other placement rules
     (rules …, or a build from before mitcad#4054, which names none) than
@@ -1848,13 +1917,54 @@ leaves no folder) and with two fake nodes in `tests/runs/cluster_nodes.rs`
 (after a run, neither the nodes' temporary folder nor this machine's
 holds anything, though a test left a folder in its own).
 
+## ctest's own files
+
+ctest writes `Testing/Temporary` in its binary folder on every run:
+`LastTest.log`, `CTestCheckpoint.txt` (appended to, then removed) and
+`CTestCostData.txt` (written as `.tmp`, then renamed over the old one). With
+one ctest per test, every test replaced those files in the build tree, which
+the nodes reach over NFS: each replaced file was a new inode with a new open
+state at the server, and a CLOSE that failed (tens of thousands a day on a
+node) left that state behind while the node kept its lease. On 15.12.2026
+the server held about 168 000 such states for the nine nodes, which pinned
+the file system's metadata in memory and stalled the nodes' file access
+(mitcad#5011).
+
+- **A test folder per test.** Where a test has a temporary folder of its
+  own (on a node always, on this machine on Linux; [above](#temporary-folders)),
+  its ctest gets a test folder of its own in it, `.ctest`, and runs with
+  `--test-dir` pointing there (`ctest::own_test_dir`). The folder holds
+  only a `CTestTestfile.cmake` with `subdirs(<build tree>)`, so ctest reads
+  the build tree's tests from there (each test's working folder, number
+  and properties are the build tree's), the build tree's
+  `DartConfiguration.tcl` with its `BuildDirectory:` line pointing to the
+  folder (ctest would otherwise take the build tree as its binary folder
+  again; the default `TimeOut:` stays), and a `CTestCustom.cmake` that
+  includes the build tree's where it has one. ctest's `Testing/` is made
+  there, on the node's local disk, and goes with the test's temporary
+  folder.
+- **Nothing reads those files.** The runner takes each test's result from
+  its own log and its timing from its profiles; a ctest of one test has no
+  use for cost data or a checkpoint. The runner's listing of the tests
+  (`--show-only`, once a run) still writes `Testing/Temporary/LastTest.log`
+  in the build tree. A test folder that cannot be made on a node ends the
+  test as the node's error (it runs again elsewhere); on this machine the
+  test then runs with the build tree as before.
+
+Tested in `ctest.rs` (the folder's files, the arguments, other commands
+left alone), in `remote.rs` (a node's ctest is given the folder, which goes
+with the test's temporary folder) and with the fake nodes of `tests/runs/cluster_nodes.rs` (after
+a run, on the nodes and here, the build tree holds no cost data or
+checkpoint).
+
 ## Known limits
 
-- Each test is its own ctest process; parallel ctests of one build tree
-  share its `Testing/Temporary` files (`LastTest.log`,
-  `CTestCostData.txt`). The results come from each ctest's own output, but
-  a platform that refuses the concurrent writes would show it as
-  environment failures in the first runs.
+- Each test is its own ctest process; where a test has no temporary folder
+  of its own (Windows, macOS) parallel ctests of one build tree share its
+  `Testing/Temporary` files (`LastTest.log`, `CTestCostData.txt`). The
+  results come from each ctest's own output, but a platform that refuses
+  the concurrent writes would show it as environment failures in the first
+  runs.
 - Linux: the peak is the largest working set sampled every 0.1 s, so a
   spike shorter than that is seen only through the largest process's
   `ru_maxrss`; the last 0.1 s before the scope goes is not sampled.

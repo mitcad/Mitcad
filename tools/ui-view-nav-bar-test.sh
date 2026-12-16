@@ -17,6 +17,7 @@
 #      Layout Grid likewise.
 #   3. Visual Style: the bar's drop-down lists the styles, Wireframe chosen
 #      there is the View menu's style; Translucent (mitcad#3256) likewise;
+#      Shaded with Hidden Edges on Hover (mitcad#5160) likewise;
 #      Wireframe with Visible Edges Only
 #      (mitcad#2155) likewise, and still the style after a restart; the View
 #      menu's Shaded with Visible Edges Only is the bar's check again.
@@ -112,7 +113,7 @@ round() {
   echo "--- Visual Style"
   ui_mark
   ui_step "Visual Style (bar)"             ui_click_logged "Navigation bar Visual Style"
-  ui_expect_new "Context menu: Shaded | Shaded with Visible Edges Only | Shaded with Hidden Edges | Translucent | Wireframe | Wireframe with Hidden Edges | Wireframe with Visible Edges Only" \
+  ui_expect_new "Context menu: Shaded | Shaded with Visible Edges Only | Shaded with Hidden Edges | Shaded with Hidden Edges on Hover | Translucent | Wireframe | Wireframe with Hidden Edges | Wireframe with Visible Edges Only" \
     "$layout: the bar's drop-down lists the styles"
   ui_step "Wireframe (drop-down)"          ui_menu_choose "Wireframe"
   ui_expect_new "Visual style Wireframe" "$layout: Wireframe from the bar"
@@ -124,6 +125,14 @@ round() {
   ui_step "Translucent (drop-down)"        ui_menu_choose "Translucent"
   ui_expect_new "Visual style Translucent" "$layout: Translucent from the bar"
   states on on "Translucent" "$layout: the View menu's style is Translucent"
+  # Shaded with Hidden Edges on Hover (mitcad#5160), after Shaded with
+  # Hidden Edges.
+  ui_mark
+  ui_step "Visual Style (bar)"             ui_click_logged "Navigation bar Visual Style"
+  ui_expect_new "Context menu: Shaded | " "$layout: the bar's drop-down for Shaded with Hidden Edges on Hover"
+  ui_step "Hidden Edges on Hover (drop-down)" ui_menu_choose "Shaded with Hidden Edges on Hover"
+  ui_expect_new "Visual style Shaded with Hidden Edges on Hover" "$layout: Shaded with Hidden Edges on Hover from the bar"
+  states on on "Shaded with Hidden Edges on Hover" "$layout: the View menu's style is Shaded with Hidden Edges on Hover"
   # The sixth style (mitcad#2155), last in the list, kept after a restart.
   ui_mark
   ui_step "Visual Style (bar)"             ui_click_logged "Navigation bar Visual Style"

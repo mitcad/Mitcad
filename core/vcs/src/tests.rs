@@ -65,6 +65,11 @@ mod conversation_3289;
 mod part_numbers_3538;
 // Releases of designs (mitcad#3548).
 mod releases_3548;
+// A project's design policy and its own presets (mitcad#4973).
+mod design_policy_4973;
+// A part cut to length whose design has no length option offers its
+// length all the same (mitcad#4462).
+mod cut_length_4462;
 
 /// A fresh folder in the temporary directory, removed afterwards.
 struct Scratch(PathBuf);

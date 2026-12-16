@@ -37,7 +37,9 @@ fn mini_mill() -> Machine {
         zones: vec![],
         tool_changer: ToolChanger::Controller,
         park: Some([-200.0, 0.0, 0.0]),
+        table: None,
         lathe: None,
+        tool_change_z: None,
     }
 }
 
@@ -84,6 +86,7 @@ fn bracket() -> Program {
             ],
             ..Toolpath::default()
         },
+        notes: String::new(),
     });
     p.operations.push(ProgramOp {
         copy: None,
@@ -110,6 +113,7 @@ fn bracket() -> Program {
             ],
             ..Toolpath::default()
         },
+        notes: String::new(),
     });
     p
 }
@@ -154,6 +158,7 @@ fn holes() -> Program {
             feed: 200.0,
             plunge_feed: 150.0,
         },
+        order: Default::default(),
     };
     let mut p = Program::new("Holes", 15.0);
     p.operations.push(ProgramOp {
@@ -164,6 +169,7 @@ fn holes() -> Program {
         spindle: SpindleDirection::Cw,
         coolant: Coolant::Flood,
         toolpath: crate::ops::drill(&op, &drill_tool()).unwrap(),
+        notes: String::new(),
     });
     p.operations.push(ProgramOp {
         copy: None,
@@ -187,6 +193,7 @@ fn holes() -> Program {
             ],
             ..Toolpath::default()
         },
+        notes: String::new(),
     });
     p
 }

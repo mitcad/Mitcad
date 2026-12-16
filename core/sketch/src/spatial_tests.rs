@@ -535,7 +535,12 @@ fn a_point_lies_on_a_face_through_its_surface() {
         point: p,
         source: SpatialSource::Origin,
     };
-    assert!(wrong.check_definition().unwrap_err().contains("is a point"));
+    assert!(
+        wrong
+            .check_definition()
+            .unwrap_err()
+            .contains("is not a face")
+    );
 }
 
 /// A drag pulls a free point to its target and a constrained one as far

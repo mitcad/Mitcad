@@ -4,12 +4,16 @@
 // (mitcad#70, parallel_runs.hpp). The FreeCAD corpus run
 // (tools/cli/fcstd-corpus.cmake) runs its files with it.
 //
-//   mitcad_run_parallel [--jobs N] [--memory SIZE] [--file-timeout S] <list>
+//   mitcad_run_parallel [--jobs N] [--memory SIZE] [--file-timeout S] [--deadline S] <list>
 //
 // Each line of the list is a command: a label, the program and its
 // arguments, separated by tabs. A command that does not exit with 0 adds
 // "FAILED <label>: ..." after its output. Exits with 0 when every command
-// did, else 1.
+// did, else 1. With --deadline S (seconds from the start; mitcad#5073)
+// the commands still running at S are ended and those not started are not
+// started, each reported with a FAILED line that says so: a caller under a
+// time limit of its own (the f3d.corpus_designs parts under their ctest
+// TIMEOUT) still names every command.
 //
 //   mitcad_run_parallel --self-test     the ctest core.parallel_runs: runs
 //                                       itself as children that print,
@@ -19,6 +23,7 @@
 #include <chrono>
 #include <cmath>
 #include <csignal>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -328,6 +333,26 @@ int self_test(const std::string& self) {
     CHECK(!outcomes[3].failure.empty() || outcomes[3].exit_code != 0);
     CHECK(mitcad::runs::split_totals(outcomes[4].output, text, totals) && totals["n"] == 1.0);
   }
+
+  // The run's deadline (mitcad#5073): the child still running is ended,
+  // the one not started is not started, and both are reported with why.
+  settings.jobs = 1;
+  settings.timeout = 0.0;
+  settings.memory = 0;
+  settings.deadline = 1.0;
+  commands = {{self, "--test-child", "sleep", "30"}, {self, "--test-child", "print", "2"}};
+  outcomes.clear();
+  const auto deadline_start = std::chrono::steady_clock::now();
+  mitcad::runs::run_all(commands, settings,
+                        [&](std::size_t, const mitcad::runs::Outcome& outcome) { outcomes.push_back(outcome); });
+  const double deadline_seconds =
+      std::chrono::duration<double>(std::chrono::steady_clock::now() - deadline_start).count();
+  CHECK(mitcad::test_time::within(deadline_seconds, 20.0, "the runs up to the deadline"));
+  CHECK(outcomes.size() == 2);
+  if (outcomes.size() == 2) {
+    CHECK(contains(outcomes[0].failure, "was ended at the run's deadline"));
+    CHECK(contains(outcomes[1].failure, "was not started"));
+  }
   if (failures == 0) {
     std::printf("mitcad_run_parallel: all checks passed\n");
   }
@@ -350,8 +375,23 @@ int main(int argc, char** argv) {
     std::string memory;
     std::string timeout;
     mitcad::runs::take_options(args, jobs, memory, timeout);
+    // --deadline S (mitcad#5073): this program's own, not the corpus tests'.
+    double deadline = 0.0;
+    for (std::size_t i = 0; i + 1 < args.size(); ++i) {
+      if (args[i] == "--deadline") {
+        char* end = nullptr;
+        deadline = std::strtod(args[i + 1].c_str(), &end);
+        if (end == args[i + 1].c_str() || *end != '\0' || !(deadline >= 0.0)) {
+          std::fprintf(stderr, "mitcad_run_parallel: invalid --deadline: %s\n", args[i + 1].c_str());
+          return 2;
+        }
+        args.erase(args.begin() + static_cast<std::ptrdiff_t>(i), args.begin() + static_cast<std::ptrdiff_t>(i) + 2);
+        break;
+      }
+    }
     if (args.size() != 1) {
-      std::fprintf(stderr, "usage: mitcad_run_parallel [--jobs N] [--memory SIZE] [--file-timeout S] <list>\n");
+      std::fprintf(stderr,
+                   "usage: mitcad_run_parallel [--jobs N] [--memory SIZE] [--file-timeout S] [--deadline S] <list>\n");
       return 2;
     }
     std::ifstream list(args[0]);
@@ -383,7 +423,9 @@ int main(int argc, char** argv) {
       commands.emplace_back(fields.begin() + 1, fields.end());
     }
     int failed = 0;
-    mitcad::runs::run_all(commands, mitcad::runs::settings(jobs, memory, timeout),
+    mitcad::runs::Settings settings = mitcad::runs::settings(jobs, memory, timeout);
+    settings.deadline = deadline;
+    mitcad::runs::run_all(commands, settings,
                           [&](std::size_t i, const mitcad::runs::Outcome& outcome) {
                             std::fputs(outcome.output.c_str(), stdout);
                             if (!outcome.failure.empty() || outcome.exit_code != 0) {

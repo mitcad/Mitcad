@@ -183,3 +183,6 @@ mod no_state_left_4919_tests;
 // A stored state with a face narrower than the geometric tolerance: taken
 // out before the next item runs on it, and its note says so (mitcad#4822).
 mod sliver_faces_4822_tests;
+// A tapped hole's widening below the measures' noise relative to a large
+// body still brings the minor diameter first (mitcad#4898).
+mod tapped_hole_widened_large_body_4898_tests;

@@ -37,7 +37,8 @@ use crate::cam::engine::stock::compare::{self, Comparison, PartDistance};
 use crate::cam::engine::stock::{self as sim, HeightMap, MAX_NODES, RapidCut, finest_step};
 use crate::cam::engine::turning::{self as turn, playback::TurnPlayback, stock::TurnStock};
 use crate::cam::engine::{
-    Collision, CollisionOptions, Obstacle, PartKind, SpindleModel, check_collisions_per_operation,
+    Collision, CollisionOptions, Obstacle, ObstacleKind, PartKind, SpindleModel,
+    check_collisions_per_operation,
 };
 use crate::cam::outline::WorkFrame;
 use crate::cam::simulate::{
@@ -296,9 +297,74 @@ fn computed_ids(operations: impl Iterator<Item = (u32, bool)>) -> Vec<u32> {
     operations.filter(|(_, ok)| *ok).map(|(id, _)| id).collect()
 }
 
+/// How close a tool's shank may come to the stock as cut (mm, idea HA1):
+/// none, a touch only. The shank is drawn as wide as the cutter, so every
+/// cut near the flutes' full length would come "within" any clearance
+/// (2026-12-14: 0.5 mm held 32 more of the 289 test designs, all Adaptive
+/// benches); the user decides.
+pub const SHANK_CLEARANCE: f64 = 0.0;
+/// How close its holder (or the spindle nose) may come (mm, idea HA1).
+pub const HOLDER_CLEARANCE: f64 = 1.0;
+
 impl<K: Kernel> Document<K> {
     /// The `cam_playback` query (the module's documentation).
     pub fn cam_playback_json(&self, query: &PlaybackQuery) -> Result<Value, ModelError> {
+        self.with_playback_session(query, |session| {
+            let moves = session.playing.moves();
+            let at = query.at.unwrap_or(PlaybackAt {
+                done: moves,
+                fraction: 0.0,
+            });
+            let continued = query.session == Some(session.id) && session.playing.shown();
+            let mut answer = if continued {
+                json!({"session": session.id, "full": false})
+            } else {
+                let mut answer = session.header.clone();
+                answer["session"] = json!(session.id);
+                answer["full"] = json!(true);
+                answer
+            };
+            let tip = session.playing.answer(at, continued, &mut answer);
+            if let Playing::Mill {
+                shown: Some(stock),
+                compared,
+                ..
+            } = &mut session.playing
+            {
+                match &query.compare {
+                    Some(asked) => answer["compare"] = compared.answer(asked, stock, continued),
+                    None => compared.forget_sent(),
+                }
+            }
+            answer["at"] =
+                json!({"done": at.done.min(moves), "fraction": at.fraction.clamp(0.0, 1.0)});
+            answer["tip"] = json!(tip);
+            answer
+        })
+    }
+
+    /// The problems the playback of `query` finds (simulation S5), as
+    /// `cam_playback` gives them, without the stock: for the post gate,
+    /// from the session Simulate keeps when it asks the same.
+    pub(super) fn cam_playback_problems(
+        &self,
+        query: &PlaybackQuery,
+    ) -> Result<Vec<Value>, ModelError> {
+        self.with_playback_session(query, |session| {
+            session.header["problems"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+        })
+    }
+
+    /// `f` on the model's playback session for `query`: the one it keeps,
+    /// or a new one when that is for something else.
+    fn with_playback_session<R>(
+        &self,
+        query: &PlaybackQuery,
+        f: impl FnOnce(&mut Session) -> R,
+    ) -> Result<R, ModelError> {
         let index = self.cam_setup_index(&query.setup)?;
         let setup = &self.state.cam.setups[index];
         let lathe = self.cam_on_lathe(setup);
@@ -346,35 +412,7 @@ impl<K: Kernel> Document<K> {
             });
         }
         let session = slot.as_mut().expect("a session was just made");
-        let moves = session.playing.moves();
-        let at = query.at.unwrap_or(PlaybackAt {
-            done: moves,
-            fraction: 0.0,
-        });
-        let continued = query.session == Some(session.id) && session.playing.shown();
-        let mut answer = if continued {
-            json!({"session": session.id, "full": false})
-        } else {
-            let mut answer = session.header.clone();
-            answer["session"] = json!(session.id);
-            answer["full"] = json!(true);
-            answer
-        };
-        let tip = session.playing.answer(at, continued, &mut answer);
-        if let Playing::Mill {
-            shown: Some(stock),
-            compared,
-            ..
-        } = &mut session.playing
-        {
-            match &query.compare {
-                Some(asked) => answer["compare"] = compared.answer(asked, stock, continued),
-                None => compared.forget_sent(),
-            }
-        }
-        answer["at"] = json!({"done": at.done.min(moves), "fraction": at.fraction.clamp(0.0, 1.0)});
-        answer["tip"] = json!(tip);
-        Ok(answer)
+        Ok(f(session))
     }
 
     /// A new session: the setup's program cut to its end with keyframes.
@@ -517,6 +555,12 @@ impl<K: Kernel> Document<K> {
             &program,
             before.as_ref().map(|(earlier, _)| earlier),
         )?;
+        // The whole tool against the setup's fixtures (FX2).
+        let mut collisions = collisions;
+        collisions.extend(
+            self.cam_fixture_hits(setup, run.machine, sf, &program)
+                .map_err(invalid)?,
+        );
         // Each operation run on its own from the uncut stock (LK0).
         let alone = self
             .cam_rapid_cuts_alone(setup, sf, &program)
@@ -640,26 +684,7 @@ impl<K: Kernel> Document<K> {
         let Some(machine) = machine else {
             return Ok(Vec::new());
         };
-        let nose = &machine.machine.spindle;
-        let models: Vec<SpindleModel> = program
-            .operations
-            .iter()
-            .map(|op| {
-                machine
-                    .tools
-                    .tools
-                    .iter()
-                    .find(|t| t.number == op.tool.number)
-                    .and_then(|t| self.cam_holder_model(t))
-                    .unwrap_or_else(|| {
-                        if nose.nose_diameter > 0.0 && nose.nose_length > 0.0 {
-                            SpindleModel::from_nose(nose)
-                        } else {
-                            SpindleModel::default()
-                        }
-                    })
-            })
-            .collect();
+        let models = self.cam_spindle_models(machine, program);
         let finest = earlier.map_or(finest_step(program), |e| {
             finest_step(e).min(finest_step(program))
         });
@@ -679,18 +704,58 @@ impl<K: Kernel> Document<K> {
                 start.top(),
             ],
         });
-        let report = check_collisions_per_operation(
-            program,
-            &models,
-            &[stock],
-            &CollisionOptions::default(),
-            Some(start),
-        );
+        // The shank and the holder must stay a little clear of the stock,
+        // not just not touch it (idea HA1, the user's numbers).
+        let options = CollisionOptions {
+            shank_clearance: SHANK_CLEARANCE,
+            holder_clearance: HOLDER_CLEARANCE,
+            ..CollisionOptions::default()
+        };
+        let report =
+            check_collisions_per_operation(program, &models, &[stock], &options, Some(start));
         Ok(report
             .collisions
             .into_iter()
             .filter(|c| c.part != PartKind::Cutter && c.change.is_none())
             .collect())
+    }
+
+    /// Each operation's holder (the user's own or the holder library's),
+    /// else the machine's spindle nose, as the spindle models of the
+    /// collision checks.
+    pub(super) fn cam_spindle_models(
+        &self,
+        machine: &crate::cam::CamMachine,
+        program: &crate::cam::engine::Program,
+    ) -> Vec<SpindleModel> {
+        program
+            .operations
+            .iter()
+            .map(|op| self.cam_spindle_model(machine, op.tool.number))
+            .collect()
+    }
+
+    /// The spindle model of the tool `number` of the machine: its holder,
+    /// else the machine's spindle nose, else none.
+    pub(super) fn cam_spindle_model(
+        &self,
+        machine: &crate::cam::CamMachine,
+        number: u32,
+    ) -> SpindleModel {
+        let nose = &machine.machine.spindle;
+        machine
+            .tools
+            .tools
+            .iter()
+            .find(|t| t.number == number)
+            .and_then(|t| self.cam_holder_model(t))
+            .unwrap_or_else(|| {
+                if nose.nose_diameter > 0.0 && nose.nose_length > 0.0 {
+                    SpindleModel::from_nose(nose)
+                } else {
+                    SpindleModel::default()
+                }
+            })
     }
 
     /// A milling tool's holder as the spindle model of the collision
@@ -841,7 +906,7 @@ const GOUGE_GAP: usize = 10;
 /// operation's first), the shank, holder or spindle running into the
 /// stock as cut (S5-2), a rapid that cuts the uncut stock when its
 /// operation runs on its own (LK0). Each: `kind` (rapid, gouge, spindle,
-/// feed, travel, zone, holder, alone), `message` in words, `operation` (id), `move` (in its
+/// feed, travel, zone, holder, fixture (FX2), alone), `message` in words, `operation` (id), `move` (in its
 /// operation), `index` and `last` (the program's moves it spans), `at`
 /// (work coordinates, when known) and `depth` (mm, rapids and gouges).
 fn problems_json(
@@ -985,7 +1050,11 @@ fn problems_json(
         };
         add(
             3,
-            "holder",
+            if c.obstacle == ObstacleKind::Fixture {
+                "fixture"
+            } else {
+                "holder"
+            },
             c.message.clone(),
             c.operation,
             c.move_index,

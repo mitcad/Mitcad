@@ -49,7 +49,7 @@ Set-Content -Encoding ascii $modelJson @'
     "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}}
 ]
 '@
-$output = & $Cli run $modelJson --save $design 2>&1
+$output = Ui-Run $Cli run $modelJson --save $design
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: $($output -join ' / ')" }
 
 # --- The bridge: JSON-RPC lines on the CLI's stdin and stdout (as

@@ -1,0 +1,22 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Retain the roots when a tangent scan cannot be indexed without overflow.
+
+Test: see the 4932 section in ../docs/opencascade-patch-tests.md.
+
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntStart/IntStart_SearchOnBoundaries.gxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntStart/IntStart_SearchOnBoundaries.gxx
+@@ -757,7 +757,11 @@
+               parap1 = (std::abs(parap1) < 1.e9) ? parap1 : ((parap1 >= 0.) ? 1.e9 : -1.e9);
+               para   = (std::abs(para) < 1.e9) ? para : ((para >= 0.) ? 1.e9 : -1.e9);
+ 
+-              int aNbNodes = RealToInt(std::ceil((parap1 - para) / aTol));
++              const double aNodeCount = std::ceil((parap1 - para) / aTol);
++              // Keep both roots when the tangent scan cannot be indexed without overflow.
++              if (!std::isfinite(aNodeCount) || aNodeCount > IntegerLast() - 2)
++                continue;
++              const int aNbNodes = RealToInt(aNodeCount);
+ 
+               double aVal    = RealLast();
+               double aValMax = 0.;

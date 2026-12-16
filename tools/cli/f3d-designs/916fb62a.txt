@@ -9,13 +9,29 @@
 # and read); the sketches, extrusions, modelled thread, fillets and
 # chamfer after it are drawn on them. The thread (#5) has its faces
 # sized to its diameter by a tube (its inputs inferred).
-# Final bodies against the stored ones (the checks of 15.12.2026,
-# mitcad#4936): the file's 31 and 59 faces, the mount within 0.00001 mm;
-# the derived body is the file's own, measured by its points (it had no
-# deviation, and the row's surface deviation failed for it). The
-# extrusion #4 still leaves a cylinder in two pieces up to the rounding
-# #6, which makes the file's faces of them (the merge leaves the two
-# closed bands of one cylinder apart; mitcad#4831).
+# Final bodies against the stored ones (mitcad#4794, mitcad#4941, the
+# checks of 15.12.2026, mitcad#4936): the face counts are the file's (59
+# and 31) in every check since bundle-dev-908. The 231 faces of 14.12.2026
+# ("#7 in about 200 pieces") no longer occur. The derived body is the
+# file's own, measured by its points (it had no deviation, and the row's
+# surface deviation failed for it). The extrusion #4 still leaves a
+# cylinder in two pieces up to the rounding #6, which makes the file's
+# faces of them (the merge leaves the two closed bands of one cylinder
+# apart; mitcad#4831). The rounding #7 (1 mm along the whole outline of
+# the mount's end face) is taken by its faces: its tori and cylinders lie
+# on the file's within 0.01 mm, the bodies before it are the file's, and
+# only its four corner faces differ. Where its outline runs over the
+# 0.5 mm roundings of #6, no 1 mm rolling-ball surface exists (the
+# rounding's radius exceeds the convex face's). There the kernel's rounding
+# makes B-spline faces of 1.87 mm2 and the file faces of 1.43 mm2,
+# 0.063 mm and 0.067 mm apart (mitcad#4991). No later item touches them;
+# their 0.067 mm is the row's deviation. The final comparison measured the
+# mount body one way only (579 of the replay's points, none of the file's)
+# and read it within 0.00001 mm, missing them: its time ran out. Both
+# sides are now measured in turns, every face first (mitcad#4992), so the
+# corner faces are measured, and a body still cut short before every face
+# fails the row as measured in part.
+surface deviation: 0.07
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10
 inferred: #5
 reference folder: yes

@@ -51,6 +51,7 @@ fn cube(name: &str) -> mitcad_3mf::Part {
             vertices,
             triangles,
             triangle_colors: Vec::new(),
+            triangle_paint: Vec::new(),
         },
         placements: vec![mitcad_3mf::Placement::IDENTITY],
         metadata: Vec::new(),

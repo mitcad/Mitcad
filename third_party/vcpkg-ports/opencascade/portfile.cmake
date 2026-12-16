@@ -557,6 +557,20 @@ vcpkg_from_github(
         4260-brepoffset-thick-solid-by-arcs-of-a-notched-surface-of-extrusion.patch
         4863-chfi3d-three-roundings-crossing-in-the-piece-before-the-end-piece.patch
         4931-chfi3d-rounding-rolls-on-past-a-narrow-step-at-its-end.patch
+        5029-chfi3d-chain-ending-in-an-arc-tighter-than-the-ball-runs-on-straight-through-it.patch
+        4923-chfi3d-chamfer-join-guide-dense-along-a-whole-piece.patch
+        5016-chfi3d-concave-rounding-goes-on-along-the-convex-rounding-where-the-face-between-them-runs-out.patch
+        4980-brepoffset-arc-join-tubes-of-a-tangent-chain-cut-by-the-faces-at-its-ends.patch
+        5109-chfi3d-rounding-whose-contact-runs-along-its-face-s-own-edge.patch
+        4995-chfi3d-rounding-whose-contact-line-folds-at-a-tight-bend-of-a-closed-chain-trimmed-at-the-fold.patch
+        5052-shapeupgrade-unifysamedomain-group-given-up-keeps-its-edge-curves.patch
+        5092-shapeupgrade-unifysamedomain-side-faces-meeting-at-a-seam-vertex.patch
+        4864-chfi3d-onsame-end-cut-where-its-contact-ends-past-the-prolonged-edge.patch
+        5081-chfi3d-overflow-start-where-the-ball-rides-on-the-far-edge-at-the-ledges-length.patch
+        4421-chfi3d-rounding-rolled-on-a-rim-over-a-strip-ending-in-points.patch
+        4993-chfi3d-onsame-crossing-with-a-prolonged-edge-stored-trimmed.patch
+        4932-intstart-keep-roots-when-tangent-scan-overflows.patch
+        4933-macos-scope-floating-point-contraction.patch
 )
 
 # The compiler cache (docs/development.md, "The compiler cache of the vcpkg
@@ -594,6 +608,11 @@ if(VCPKG_TARGET_IS_LINUX)
     # MitCad (mitcad#2881): each library calls its own copies of the
     # functions it defines (../README.md).
     string(APPEND VCPKG_LINKER_FLAGS " -Wl,-Bsymbolic-functions")
+endif()
+# Keep the separate arithmetic needed by the arm64 macOS geometry regressions
+# in the relevant toolkits and spline evaluators.
+if(VCPKG_TARGET_IS_OSX AND VCPKG_TARGET_ARCHITECTURE STREQUAL "arm64")
+    list(APPEND MITCAD_OPTIONS -DMITCAD_OCCT_MACOS_TARGETED_FP=ON)
 endif()
 
 # We turn off BUILD_MODULE_Draw as it requires TCL 8.6 and TK 8.6 specifically which conflicts with vcpkg only having TCL 9.0 

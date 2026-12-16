@@ -138,7 +138,8 @@ pub fn configure(
     values: &[(String, PartValue)],
     pinned: &BTreeSet<String>,
 ) -> Result<ConfiguredSource, String> {
-    let design = source.design.state()?;
+    // A part cut to length with its length an option (mitcad#4462).
+    let design = source.state()?;
     configure_state(&design, &source.label(), config, values, pinned)
 }
 
@@ -521,6 +522,123 @@ pub fn configure_json(
     }
     Ok(answer)
 }
+
+/// The length of a component cut to length as its library's manifest
+/// declares it (`build.length`, mitcad#1950; `docs/libraries.md`): the
+/// design's parameter that sets it (`parameter`, `L` when left out) and its
+/// shortest and longest (`min`, `max`: expressions such as `20 mm`; None
+/// when not given).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CutLength {
+    pub parameter: String,
+    pub min: Option<String>,
+    pub max: Option<String>,
+}
+
+impl CutLength {
+    /// The length a manifest's `build` block declares; None for a
+    /// component that is not cut to length.
+    pub fn of(build: Option<&Value>) -> Option<Self> {
+        let length = build?.get("length")?.as_object()?;
+        if length.is_empty() {
+            return None;
+        }
+        let parameter = length
+            .get("parameter")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .unwrap_or("L")
+            .to_owned();
+        // A bare number is in millimetres, as BUILD reads it.
+        let limit = |key: &str| match length.get(key)? {
+            Value::String(text) if !text.trim().is_empty() => Some(text.trim().to_owned()),
+            Value::Number(number) => number
+                .as_f64()
+                .map(|mm| format!("{} mm", crate::build::round(mm))),
+            _ => None,
+        };
+        Some(Self {
+            parameter,
+            min: limit("min"),
+            max: limit("max"),
+        })
+    }
+
+    /// Makes the length an option of `table` when the table has none for
+    /// it (mitcad#4462): a library version written before every part cut
+    /// to length had its length as an option (the parts library before
+    /// 2.12.0) offers it all the same, as the versions after it do. An
+    /// open table (or none) takes it as one more option, a closed table of
+    /// sizes as an open option beside its rows (mitcad#1950). A table
+    /// whose rows or other parameters set the length already chooses it by
+    /// its rows and is left as it is. Returns whether it was added.
+    pub fn add_option(&self, table: &mut crate::Configurations) -> bool {
+        let name = &self.parameter;
+        if table.options.contains(name)
+            || table.parameters.contains(name)
+            || table.rows.iter().any(|row| row.values.contains_key(name))
+        {
+            return false;
+        }
+        table.options.push(name.clone());
+        if table.closed {
+            table.open.push(name.clone());
+        }
+        true
+    }
+}
+
+/// A library design with the length option of a component cut to length
+/// (mitcad#4462): None when `build` declares no length, its parameter is
+/// not a user length parameter of the design, or the design's table offers
+/// the length already ([`CutLength::add_option`]); else the design with the
+/// length an option and, when the parameter has no limits of its own, the
+/// manifest's shortest and longest as its limits (as the library's
+/// generator writes them, `docs/libraries.md`, "The length as an option"),
+/// unless the design's own length is outside them. What Insert from
+/// Library, Derived Component and the parts list read of a library
+/// source's options goes through this (`LibrarySourceDef::state`, the
+/// library commands `library_show` and `library_configure`).
+pub fn with_cut_length_option(design: &DocState, build: Option<&Value>) -> Option<DocState> {
+    let length = CutLength::of(build)?;
+    let id = design.parameters.find(&length.parameter)?;
+    let param = design.parameters.get(id)?;
+    let unit = param.unit();
+    if unit.is_text()
+        || unit.dims() != Unit::MM.dims()
+        || param.kind() != crate::expr::ParamKind::User
+    {
+        return None;
+    }
+    let mut state = design.clone();
+    if !length.add_option(&mut state.configurations) {
+        return None;
+    }
+    let own = param.limits();
+    if own.min.is_none() && own.max.is_none() && (length.min.is_some() || length.max.is_some()) {
+        let before = design.parameters.value(id);
+        let mut limited = state.parameters.clone();
+        let limits = crate::expr::ParamLimits {
+            min: length.min.clone(),
+            max: length.max.clone(),
+            ..own.clone()
+        };
+        // Limits that would move the design's own length are not the
+        // design's: it keeps its length and the option has none.
+        if limited.set_limits(id, limits).is_ok()
+            && let (Some(before), Some(after)) = (before, limited.value(id))
+            && (before - after).abs() <= 1e-9
+        {
+            state.parameters = limited;
+        }
+    }
+    Some(state)
+}
+
+#[cfg(test)]
+#[path = "part_options_cut_length_tests.rs"]
+mod cut_length_tests;
 
 /// A value for the parameter `name` of a design as a command gives it: a
 /// number (millimetres or radians), a text option's text, or a constant

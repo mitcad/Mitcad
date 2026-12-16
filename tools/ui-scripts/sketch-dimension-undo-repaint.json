@@ -1,0 +1,5 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/sketch-dimension-undo-repaint.mitcad-ui (mitcad#4675): an empty Sketch1 on XY, as a new design's first sketch."},
+  {"cmd": "sketch.create"}
+]

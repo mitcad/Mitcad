@@ -66,6 +66,7 @@ search: type the start of a command's name and press Enter.
   - [Helix](#helix)
   - [Sweep](#sweep)
   - [Intersection Curve](#intersection-curve)
+  - [Projected Curve](#projected-curve)
   - [Helix Curve](#helix-curve)
   - [3D Equation Curve](#3d-equation-curve)
   - [Isoparametric Curve](#isoparametric-curve)
@@ -92,6 +93,7 @@ search: type the start of a command's name and press Enter.
   - [Router Edge](#router-edge)
   - [Shell](#shell)
   - [Knurl](#knurl)
+  - [Wrap Body](#wrap-body)
   - [Kerf Cuts](#kerf-cuts)
   - [Dogbone](#dogbone)
   - [Fill Cavity](#fill-cavity)
@@ -178,6 +180,7 @@ search: type the start of a command's name and press Enter.
   - [Connect](#connect)
   - [Modify](#modify)
   - [Output](#output)
+  - [Purchased items](#purchased-items)
   - [Timber](#timber)
   - [Timber frames](#timber-frames)
 - [More features](#more-features)
@@ -704,7 +707,12 @@ selection, the view and the undo history as they were, and the status
 line says "The graphics driver restarted; MitCad redrew its window." The
 log has a `Graphics reset detected: …; view rebuilt` line. If the view
 gets no working graphics within a few seconds, MitCad says so: save your
-work and restart MitCad. The Render device setting
+work and restart MitCad. Closing a design's tab draws the other open
+designs' 3D views again; should the closed design's view have left one of
+them unable to draw, MitCad rebuilds that view the same way and the
+status line says "Closing another design left this 3D view unable to
+draw; MitCad drew it again." The log's `3D view N: first frame after 3D
+view M let go of its OpenGL context` line says what the view found. The Render device setting
 ([Render device](#render-device)) chooses the device of the rendered
 view and Render Image only; the 3D view and the window always draw with
 the graphics card.
@@ -913,7 +921,14 @@ This procedure makes a body from a sketch and gives it a fillet.
    of a fillet or the face of a chamfer, the drag arrow of each set
    stands on the set's edge nearest where you clicked, so you can drag
    it right away. Opened from the timeline, the arrow stands on the
-   set's first edge.
+   set's first edge. To open the sketch of the feature instead, hold
+   Shift and double-click the face or the body: the sketch opens in
+   sketch mode. When the feature uses more than one sketch (the profile
+   and the path of a sweep), a menu shows their names, and you choose
+   one. When it uses none (a fillet or a chamfer), nothing opens. The
+   right-click menu of such a face or body also has **Edit Sketch**,
+   next to **Edit** of the feature, with a submenu of names for more than
+   one sketch.
 
 You can also open a `.f3d` or `.f3z` design with **File › Open** (or
 Import). Refer to [.f3d import](#f3d-import) for the import, its
@@ -1532,7 +1547,8 @@ panels. The Render workspace's own docks (its list, its settings and the
 Shots bar) show only while that workspace is open, and only then are
 they in the panels' menu. To hide a dock, click the × on its title row (it shows while the
 pointer is over the row), or right-click a dock's title row and clear the
-dock's name in the menu. To show it again, choose it in the View menu's
+dock's name in the menu. A right-click on an empty part of the toolbar
+panel opens the tabs' menu with the same panels after it. To show it again, choose it in the View menu's
 Panels submenu: View › Panels › Browser, Timeline, Projects, Command or
 Chat (Comments… is there too). When you start a command with a panel
 (Extrude, for example) while the Command panel is hidden, it shows again
@@ -1875,7 +1891,12 @@ start on the orientation cube, with a key held, or while a sketch tool
 uses the left button.
 
 **Two-finger scroll** in the table is two fingers slid on a trackpad
-(the scroll a mouse wheel does on a mouse); it is no mouse gesture. The
+(the scroll a mouse wheel does on a mouse); it is no mouse gesture. In
+the Trackpad schemes, **Move without a click** and a **Custom** table,
+each Two-finger scroll row does what the table says, with or without
+keys; on Windows this needs a precision touchpad, which MitCad tells from
+a mouse wheel. A mouse wheel zooms in every scheme, also on a computer
+with both. The
 short names in **Mouse mapping** and **Start from** (SW, I, F, FC, BL,
 CA) are the named presets above: each entry says how it pans, orbits and
 zooms, and its tooltip tells the rest.
@@ -1957,6 +1978,30 @@ application move the cursor (Wayland), or puts it back (some virtual
 machines, remote desktops and pen tablets, and some Wayland desktops
 running the app through XWayland), the orbit stops at the edge; on the
 edge between two screens it goes on onto the next screen.
+
+A drag on the orientation cube hides the pointer while you turn the
+view, as if you turned the cube in your hand, and when you let go the
+pointer is back on the cube where you pressed: a small turn one way and
+back leaves it on the cube, not at the other edge of the screen. Where
+the system does not let the application move the pointer (Wayland), or
+puts it back, the pointer stays visible and the orbit stops at the edge.
+Other orbits keep the pointer visible.
+
+To roll the view with the mouse, turn on **Roll near the edge**, beside
+**Orbit center** on the Navigation page's Mouse and Trackpad tab (off by
+default). An orbit drag you start near the edge of the 3D view then
+rolls the view about its center, the way the pointer goes round it:
+start near the right edge and move down, and the view turns clockwise.
+"Near the edge" is a band one fifth of the view's shorter side wide
+along each edge; an orbit started inside it turns the view as before.
+This works with every mouse mapping's orbit (the orbit button, F4 + left
+drag, an orbit with keys and no button) and keeps the zoom and the
+target. Where you started decides it for the whole drag, also when the
+cursor continues from the other edge of the screen. With **Constrained
+orbit (Z stays up)** on, the setting does nothing: the orbit keeps Z
+upright everywhere. A trackpad's two-finger orbit and a drag of the
+orientation cube never roll; a two-finger rotation and the cube's curved
+arrows still do.
 
 **Orbit center** on the Navigation page of Tools › Preferences
 (MitCad › Settings… on macOS) sets what an orbit turns about:
@@ -2391,8 +2436,15 @@ Timeline, Command (Docked), Chat and Comments…. A snapshot of the view and
 a turntable ([Turntable animation](#turntable-animation)) are types of
 File › Export….
 The display styles are Shaded, Shaded with Visible Edges Only, Shaded
-with Hidden Edges, Translucent, Wireframe, Wireframe with Hidden Edges and
-Wireframe with Visible Edges Only. **Translucent** draws every visible
+with Hidden Edges, Shaded with Hidden Edges on Hover, Translucent,
+Wireframe, Wireframe with Hidden Edges and Wireframe with Visible Edges
+Only. **Shaded with Hidden Edges on Hover** draws the bodies as Shaded,
+and the body under the pointer see-through in the hover color with all
+its edges, also those behind its faces, until the pointer leaves it or
+the view (to a panel or the Browser, where a body row's hover shows its
+own body); the face or edge under the pointer is picked as in the other
+styles.
+**Translucent** draws every visible
 body faint in its own color, as the bodies outside the active component
 are drawn, so that you see how the bodies fit together and what lies
 inside them, for example alongside Interference Analysis. It only changes
@@ -2625,7 +2677,7 @@ the mouse's **Constrained orbit (Z stays up)** does not change it.
 
 In sketch mode the 3D mouse only pans and zooms, in the direction of its
 Navigation mode, until you free its rotation with **Lock Rotation**
-(below). The first button fits everything and the second button goes to
+(below), unless **Lock rotation in sketches** is off. The first button fits everything and the second button goes to
 the home view.
 
 While a drawing is open, the 3D mouse pans and zooms the drawing's sheet
@@ -2648,10 +2700,15 @@ new parts of the sheet into sight, draws it again at once.
 Give it a button of the device on the 3D Mouse tab (or find it with the
 command search); the status bar says whether the rotation is now locked
 or unlocked. Outside a sketch it turns **Lock rotation** on the tab on
-or off. In a sketch the rotation is always locked at first, so that the
-sketch stays seen straight on; Lock Rotation frees it for that sketch,
-and you can orbit around it while you keep editing. The next sketch
-starts locked again. On Windows and macOS, a SpaceMouse Pro,
+or off. In a sketch the rotation is locked at first, so that the sketch
+stays seen straight on; Lock Rotation frees it for that sketch, and you
+can orbit around it while you keep editing. The next sketch starts
+locked again. To keep sketches free, turn off **Lock rotation in
+sketches** on the 3D Mouse tab: a sketch then starts with the rotation as
+outside a sketch (free unless **Lock rotation** is on), so that you can
+orbit to project a point or line from another plane without pressing
+anything, and Lock Rotation locks it for that sketch. A 3D sketch always
+follows **Lock rotation**. On Windows and macOS, a SpaceMouse Pro,
 SpaceMouse Pro Wireless or SpaceMouse Enterprise gets its own rotation
 lock key (on the Enterprise, **Rotation Toggle**) set to Lock Rotation
 when it is first connected; for other devices, and on Linux, choose the
@@ -2698,7 +2755,9 @@ settings:
 - For each axis, **On** lets the axis move the view, and **Reverse**
   turns its direction around from what the Navigation mode does.
 - **Lock rotation** and **Lock translation** stop all turning or all
-  panning and zooming. **Dominant axis only** uses only the axis that
+  panning and zooming. **Lock rotation in sketches** (on by default)
+  starts each 2D sketch with the rotation locked; off, a sketch starts as
+  **Lock rotation** says. **Dominant axis only** uses only the axis that
   you push the most, and keeps using it until you let go of the 3D
   mouse, so that a 3D mouse that reports part of a push on other axes
   does not switch between axes during one motion; to move along another
@@ -2713,6 +2772,13 @@ settings:
   If your 3D mouse still moves the view along other axes, raise the
   share, or turn on **Dominant axis only**. **Off** uses every axis as
   the device reports it.
+- With **Dominant axis only** off and **Ignore weaker axes** at **Off**,
+  tilting, spinning and rolling the cap together turns the view by all
+  of them at once, and a push with a turn pans and turns together. The
+  3DxWare driver has a Dominant setting of its own that sends only the
+  axis moved most; MitCad turns it off for itself when it connects
+  through the driver. If the driver does not allow that, the tab says
+  so: turn off **Dominant** in the driver's settings for MitCad.
 - The button table sets the command of each button: Fit, Home, a
   standard view, Look At, Orthographic, Perspective or Lock Rotation, or
   None. It lists buttons 1 and 2, every button that has a command or that
@@ -2994,7 +3060,7 @@ their context menu does:
 | Move/Copy | Starts Move/Copy with the components |
 | Material | Opens the Material menu for the bodies of the components. With several components, a pick asks first, once for all of them, as one component's Material menu does: when their bodies are made of different materials or a material binding drives one, the question lists the bodies it changes (**Assign to All**, **Choose Bodies…** or **Cancel**), and when a body has an appearance set by hand, whether to replace it. Under the Assembly policy, a linked component's material is set in its linked design: the menu says so, and a pick gives only the other components' bodies |
 | Ground | Grounds the components. When all of them are grounded, the button is **Unground** and frees them. One step of Undo |
-| Selectable | Checked while the view can pick all of them. Click it to turn it off for all of them, so that the view passes them by, and again to turn it back on |
+| Selectable | Checked while the view can pick everything in all of them, also the bodies, sketches and components inside them. Click it to turn it off for all of them, so that the view passes them by, and again to turn it back on: that makes everything inside them selectable again |
 
 A selection that mixes components with faces, bodies or other items
 shows neither row. The Make tabs have no Component row.
@@ -3041,6 +3107,15 @@ button, and OK keeps it. Typing a value keeps the precision you enter.
 A preview that fails shows in red, and OK does not accept it. Enter is
 OK, and Esc is Cancel. While you edit a feature, the timeline rolls
 back to before the feature.
+
+**Help in the panel.** Rest the pointer on a row's label or field to see
+what it takes, for example Router Edge's **Radius**: the radius of the
+profile's round. The **Help** button (the question mark at the right end
+of the panel's title row) opens this guide in your web browser at the
+command's section, for example [Router Edge](#router-edge); its tooltip
+says which section it opens. For a command without a section of its own,
+it opens the guide's start. The panel stays open, so you can read and go
+on.
 
 **Hide the preview while you pick.** Hold Ctrl (Cmd on macOS) alone to
 hide a feature's preview, for example an Extrude's new bodies or a
@@ -3261,7 +3336,28 @@ or no command has a three-key sequence that starts with G, R, then G, R
 runs at once. Every other key and sequence runs at once when you
 complete it, as before. Keys you have started are given up
 when you leave the sketch, open or close a command's panel, click into a
-text field, or go to another window or design. A single key that starts
+text field, or go to another window or design.
+
+**Shortcuts with a non-Latin keyboard layout.** Shortcuts are stored and
+shown with the keys of the English layout (G, R, Ctrl+Z). With a layout
+whose letters are not Latin, such as Russian, Ukrainian, Greek or Hebrew,
+a key that types such a letter works as the English key at the same
+place on the keyboard: the key printed G starts G, R and G, R, R in a
+sketch, waits after G, R as described above, and the key printed L
+starts Line. A command's own keys work the same way (F over the view
+flips a connector), and a disabled key's message names the English key.
+A key works by its place only when no shortcut has the letter it types.
+Text and value fields, renames and the formula editor still type the
+letters of your layout. Latin layouts (English, French AZERTY, German
+QWERTZ, Dvorak and others) keep matching shortcuts by the letter a key
+types, as before: on AZERTY the key that types A is A. If a key of your
+layout does not work at its place, start MitCad with the environment
+variable `MITCAD_LOG_KEYS=1` and press that key: the log (**Help › Open
+Log Folder**) then has a line
+`Key of another script: …` with the codes your system gives the key and
+the English key MitCad took it for; include that line in your report.
+
+A single key that starts
 a longer sequence (E and E, X, or E, X, C) and the same keys twice still
 clash, as do keys that start with a reserved key. The keys that cannot be changed are listed
 in gray and marked (reserved): Ctrl+F under Search Timeline, and Enter
@@ -3375,7 +3471,9 @@ buttons you pinned in it go first, the last one first, so that pinning a
 command never hides its group's own buttons. A folded pinned command is
 still in the group's menu.
 
-**Tabs and the toolbar's buttons.** Right-click a tab, or click the **+**
+**Tabs and the toolbar's buttons.** Right-click a tab, or an empty part of
+the toolbar panel (the free room in the row of tabs, or around and between
+the groups), or click the **+**
 after the last tab: the menu lists Solid, Surface, Sheet Parts, Assembly, Build,
 Make and Manage with ticks. Clear a tick to hide a tab you do not use (a
 user who never makes surfaces hides Surface), and tick it again to bring
@@ -4147,10 +4245,12 @@ choose what to select without going back to Solid.
 - **Curves:** the curves that go with surfaces: Curve on Face,
   Isoparametric Curve; Blend Curve (a bridge between the ends of curves or
   edges), Intersection Curve (a curve from two sketches at an angle, where
-  surfaces or bodies meet, or a plane's section); Offset Curve. Buttons:
+  surfaces or bodies meet, or a plane's section), Projected Curve (a
+  sketch's curves projected onto faces); Offset Curve. Buttons:
   Curve on Face, Blend Curve, Intersection Curve and Offset Curve.
-  Isoparametric Curve, Blend Curve and Intersection Curve are the same
-  commands as in the Solid tab's Create › Curves menu, which keeps them.
+  Isoparametric Curve, Blend Curve, Intersection Curve and Projected Curve
+  are the same commands as in the Solid tab's Create › Curves menu, which
+  keeps them.
   See [Curve on Face](#curve-on-face) and [Offset Curve](#offset-curve).
 
 **Sheet Parts** ([Sheet metal](#sheet-metal), [Sheet parts by material
@@ -4640,9 +4740,10 @@ file, and every program starts with the same notice as comments.
    Choose the **Work Offset** (G54 to G59), the **Safe Height**, the
    **Machine**, the **Controller** (the machine's by default) and the
    **Program Units** (millimeters or inches). A new setup starts with
-   the design's length unit: Inches in a design in inches or feet,
-   Millimeters otherwise; you can change it for each setup, and the
-   setup keeps your choice. For a mill, turn on
+   the units of the last setup; when that setup has none chosen (or there
+   is no setup yet), with the design's length unit: Inches in a design in
+   inches or feet, Millimeters otherwise. You can change it for each
+   setup, and the setup keeps your choice. For a mill, turn on
    **Set the Work Zero's Machine Position** to enter **Machine X**,
    **Machine Y** and **Machine Z**. To clear the machine position, use the
    setup's **Edit** action in the Browser and turn the option off.
@@ -5541,6 +5642,16 @@ and Wrap Onto](#emboss-and-wrap-onto)). For an Extrude with **Operation:
 Cut** in an assembly, refer to [Cutting across
 components](#cutting-across-components).
 
+**Edges of a body as the profile.** Profiles also take edges of one body,
+without a sketch: for example the top circle of a countersink. Edges that
+close in one plane make a solid of the area they bound (a closed loop
+inside another is a hole in it). Revolve takes such edges in the same
+way. Edges that do not close, or that do not lie in one plane, make a
+surface only: use **Surface Extrude** or **Surface Revolve**. For edges
+that do not lie in one plane, pick in **Along** of Surface Extrude a
+straight edge, an axis or a plane that sets the direction. The edges are
+found again when the body changes.
+
 **Extent, Direction and Start as icon buttons.** These three rows of the
 Extrude panel are rows of small icon buttons instead of drop-down lists.
 The pressed button is the option that is used. Hold the pointer over a
@@ -5788,7 +5899,13 @@ where its walls meet, and the rest of the profile goes on to the end.
 A short edge that the walls beside it squeeze out on the way up (an arc
 between two circles that cut into the profile) ends where it vanishes,
 and so does the material between a hole and the outline where their
-walls meet; the preview of such a taper takes seconds.
+walls meet (a ring's thin side ends there, and its thicker side goes
+on); the preview of such a taper takes seconds. So does a neck between
+two arcs that a narrowing taper closes, and a slot or a hole that a
+widening taper closes. So do the sharp tips of notches: a notch's tip
+moves into the material faster than its walls as a narrowing taper
+leans them, and the profile parts in two where it reaches the tip of a
+notch across from it or the wall it points at.
 A circle, a convex polygon, or a profile of lines and arcs that bulges
 outward everywhere and lies inside each of its arcs' whole circles (a
 circle cut off by a line, a lens of two arcs) that a narrowing taper
@@ -6356,7 +6473,9 @@ surfaces that they make meet.
   the curve is where the faces or bodies meet, as they are. For example,
   a helical surface and a cylinder about the same axis meet in a helix on
   the cylinder. Select sketch curves for both inputs, or faces and bodies
-  for both.
+  for both. Sketch curves in one input and faces or bodies in the other
+  make a projected curve, which [Projected Curve](#projected-curve) makes
+  with more choices.
 - One input can instead be an origin plane or a construction plane, by
   itself. The curve is then where the plane cuts the faces or bodies of
   the other input: a section curve of its own in the model, which follows
@@ -6371,9 +6490,39 @@ surfaces that they make meet.
   computation that finishing the sketch starts, the sketch stays open
   and the panel does not open.
 
+### Projected Curve
+
+**Projected Curve** (Create › Curves, after Intersection Curve; also in
+the Surface tab's Curves group) puts a sketch's curves onto faces as a 3D
+curve: where the curves fall on the faces when they are moved along a
+direction, as a shadow falls.
+
+- *Curves*: curves of one sketch or 3D sketch. With *Chain Selection* on,
+  the curves joined to the selected ones come too.
+- *Faces*: the faces or bodies to project onto. Select faces in the view,
+  or bodies in the Browser.
+- *Direction*: by default the sketch's normal. Select an axis, a straight
+  edge, a sketch line, or a plane or planar face (its normal) to project
+  along that instead. A direction in the sketch's own plane is refused.
+- *Both Sides*: off, the curves move only along the direction (*Flip*
+  turns it the other way); on, they move both ways.
+- The result must be one curve. Where the direction meets the faces
+  twice (both sides of a cylinder, for example), the curves fall in
+  separate pieces and the panel says so: project one way only, or select
+  only the faces that the curve must lie on. If the curves miss the
+  faces, the panel says that too.
+- The curve is a path, as Intersection Curve's is: Sweep, Pipe, Loft,
+  Pattern on Path, construction along a path, and Project and Intersect
+  in a later sketch take it. It follows the sketch, the faces and the
+  direction, and it shows in the Browser's Construction folder.
+- Its default name is ProjectedCurve1, ProjectedCurve2, and so on.
+  Double-click it in the timeline to edit it with the same panel.
+- It is not the sketch's **Project**, which takes geometry into a
+  sketch's plane; Projected Curve makes a curve in space, on the faces.
+
 ### Helix Curve
 
-**Helix Curve** (Create, after Intersection Curve) makes a helical 3D
+**Helix Curve** (Create, after Projected Curve) makes a helical 3D
 curve about an axis. Use it as the path of a Sweep or a Pipe, for
 example for a thread or a spring on a shaft.
 
@@ -8127,6 +8276,21 @@ is no longer in the design, or a face is not at right angles to the
 direction, the pattern fails and its message says which object it is.
 Pattern on Path keeps Spacing and Extent.
 
+**Compute Option Optimized** (Rectangular Pattern, Circular Pattern and
+Pattern on Path of Features) leaves out a copy that does not fit. MitCad
+copies each separate part of a cut or a boss on its own: an extrusion of
+two slots is two parts. A copy of a part does not fit when it would leave
+a face that the original part does not leave. For example, the original
+slot goes through a 3 mm plate and leaves no floor, but its copy reaches
+over the edge of a wall below the plate: there it would leave a floor on
+top of the wall. MitCad leaves that copy out and keeps the copy of the
+other slot at the same place. A copy also does not fit when it meets
+other faces of the body than the original part does. For example, the
+original slot meets only the top and bottom of the plate, but its copy
+runs over the edge of the plate and also meets its side. A copy that only
+overlaps another copy still fits. If no copy of a feature fits, the pattern leaves the body as
+it is. With Identical and Adjust, every copy is made.
+
 Circular Pattern has Symmetric. With Symmetric, the total angle is
 centered on the original. A full turn does not change. When you edit a
 pattern, its panel shows the options that the pattern has, also for an
@@ -8239,14 +8403,21 @@ feature to change the sources, the targets or the anchor.
 **Mirror** of Components places one more occurrence of each selected
 component at the mirror image of its place. The copy is the same
 component, so it cannot be a true mirror image of an asymmetric
-component: MitCad turns it so that it stands where the mirror image
-stands and is the exact mirror image when the component is symmetric
-about one of its own origin planes, the one most nearly at right angles
-to the mirror plane. A component that is not symmetric about that plane
-comes out turned, not mirrored (a left-hand bracket stays a left-hand
-bracket). For a true mirror image of such a component, make a new
-component that mirrors its Bodies. The mirror plane can be a plane of
-another component, as for the patterns.
+component: MitCad turns it about a plane through the center of the
+component's contents (the bounding box of its bodies and of the bodies
+of the components in it), the one of its own planes most nearly at right
+angles to the mirror plane. The copy then fills the same box as the
+mirror image, also when the contents lie away from the component's
+origin, and it is the exact mirror image when the component is
+symmetric about that plane. A component that is not symmetric about
+that plane comes out turned, not mirrored (a left-hand bracket stays a
+left-hand bracket). For a true mirror image of such a component, make a
+new component that mirrors its Bodies. When the contents of the
+component change, the copy follows. The mirror plane can be a plane of
+another component, as for the patterns. A Mirror of Components in a
+design that you saved with an earlier version of MitCad keeps its copy
+where it was, turned about the component's origin, until you edit the
+mirror.
 
 **Mirror** of Features has the Compute Option of the patterns. With
 **Adjust** (the default), MitCad builds an extrusion again on the other
@@ -9135,6 +9306,10 @@ edge of a board, or a groove anywhere on a face.
      the side below each edge, as with a hand-held router.
    - **A Path**: select lines and arcs of a sketch drawn on the face (or
      on a plane parallel to it). The middle of the bit follows them.
+
+   Until you have selected them, the panel says in gray what to select
+   next ("Select edges of the face."); that is not an error. Edges of
+   another body than the face's are refused with a message in red.
 3. Choose the **Profile** of the bit and type its sizes:
    - **Roundover**, **Cove**, **Ogee** and **Bead** by their **Radius**
      (a bead also has a **Quirk**, the small step beside the round). An
@@ -9486,6 +9661,46 @@ refused with a message saying so. Edit the knurl from its timeline cell.
 The knurl is built at once on each face, not as a pattern of separate
 groove cuts, so even a crossed knurl of a thousand diamonds builds in one
 step.
+
+### Wrap Body
+
+**Wrap Body** (Solid › Modify, after Scale) bends finished bodies round
+an axis, as a flat tile is bent to fit round a ring. Any body can be
+bent: one built from lofts, mirrors and combines as well as a plain
+plate. It is not sheet metal: the body need not have one thickness.
+
+- *Bodies*: the solids and surface bodies to bend.
+- *Neutral Face*: a planar face or a plane. Its lengths stay as they
+  are: a face 20 mm wide on it is still 20 mm wide, measured round the
+  bend. Material on the far side of it from the axis stretches, material
+  between it and the axis is squeezed.
+- *Axis*: a construction axis, a straight edge, a sketch line or the
+  axis of a round face, parallel to the neutral face and off it. Its
+  distance from the neutral face is the radius the neutral face bends
+  to. A point of the body that lies across the axis by a distance s
+  (measured in the neutral face from the line under the axis) ends up
+  turned by s / R about the axis.
+- *Flip*: bend the other way, round the axis mirrored in the neutral
+  face.
+
+As soon as the preview shows, the panel says through what angle the
+bodies wrap and how many copies close a full turn. When that is not a
+whole number, it says at what distance from the neutral face to put the
+axis so that the nearest whole number of copies does. To build a ring
+from one tile, wrap it, then use **Circular Pattern** about the same
+axis with that many copies over 360°: the copies meet at their ends.
+
+A body that would reach the axis, a body wider than one full turn round
+it and an axis that is not parallel to the neutral face, or lies on it,
+are refused with a message saying which input to change.
+
+Faces parallel to the neutral face become exact cylinders about the
+axis, faces across the axis stay planes, and edges along the axis stay
+straight. Other faces become smooth B-spline surfaces, within 0.00001 mm
+or a millionth of the body's size, whichever is larger. The bent faces
+keep their names, so later features (a Fillet, a Circular Pattern) still
+find them when the design is recomputed. Edit the wrap from its timeline
+cell.
 
 ### Kerf Cuts
 
@@ -10144,7 +10359,31 @@ with that item as Selection 1. The history keeps the count and the
 Total length (*3 edges of Body1*, *Total length 120 mm*). For a whole
 closed outline you need no Ctrl: one click on a planar face gives its
 *Total boundary length*, and one click on a sketch curve of a closed
-profile gives the loop's *Total length*.
+profile gives the loop's *Total length*. Ctrl + click adds to Selection 1
+only while *Selection 2* is empty; once Selection 2 holds a pick, Ctrl +
+click chains measurements instead (below).
+
+**Chaining measurements.** With *Selection 1* and *Selection 2* picked,
+hold Ctrl (Cmd on macOS) and click the next item: what was Selection 2
+becomes Selection 1, and the item you clicked becomes Selection 2, so the
+new measurement runs from your last pick to the new one (its Δx, Δy and
+Δz too). Each Ctrl + click goes one step further along, for example from
+hole to hole, and each measurement gets its own row in the History. The
+same works for *Body 1* and *Body 2* with *Bodies*, for the sketch
+curves and points with *Sketch Curves and Points*, and for *Point 1* and
+*Point 2* with *Points on Faces*. A click without Ctrl replaces Selection
+2 as before (with Points on Faces, the click after a pair still starts a
+new pair).
+
+**Starting over.** Click on empty space in the view (a click, not a drag,
+without Ctrl or Shift) to clear every pick of the Selection Filter:
+*Selection 1* takes the next click, and the panel shows no result until
+you pick again. The History keeps the measurement you cleared; click its
+row to show it again. The **x** beside each selection still clears just
+that one, and a drag from empty space is no click: it does what it did
+before (a window selection, or the view's navigation). Measure
+opened over another command does the same, and Close brings that command
+back.
 
 When every pick is in one sketch, *Coordinates* under the picks offers
 *Design* (the default) or *Sketch*. With *Sketch*, positions, directions
@@ -10476,8 +10715,10 @@ The caps of the root component are orange. The lines are a darker shade
 of the color of the cap. From one component to the next, the lines
 alternate between 45 degrees and 135 degrees. The lines stay in every
 visual style. They also stay when MitCad draws the bodies in Component
-Colors, by appearance or rendered. Small caps get fewer lines, closer
-together. MitCad does not fill large caps with lines.
+Colors, by appearance or rendered. The lines are the same distance apart
+on every cap of the section, on a small component and on a large one.
+This distance follows the size of all the bodies you show (about a 150th
+of their diagonal), so it does not change when you move the plane.
 
 MitCad cuts the bodies for Section Analysis in the background. While you
 drag the Distance arrow or the Angle ring, or type a new value, the view
@@ -11444,6 +11685,16 @@ a key or a move of the 3D mouse during the glide ends it at once at the
 sketch's view, and
 then works there. With the setting off the view jumps to the sketch's
 view. Finishing or canceling the sketch puts back the view you had.
+
+To keep other parts of the design in view while you draw, turn off
+**Look at the sketch plane when a sketch opens** on the Sketch page of
+**Tools › Preferences** (on by default). A 2D sketch you create or edit
+then opens in the view you had, without turning or moving it; the
+sketch tools still draw on the sketch's plane, seen at an angle, and
+finishing or canceling the sketch leaves the view as it was when the
+sketch opened. When you see the plane almost edge-on (within 10°), the
+view still turns to it so that you can draw on it. The sketch palette's
+**Look At** turns to the plane whenever you want it.
 
 While you edit a sketch, the view hides the squares of the origin planes
 **XY**, **XZ** and **YZ** and of your construction planes, also the plane
@@ -15455,10 +15706,19 @@ follow when you move or change an original, or a plane, edge or axis
 that the pattern uses. A mirrored arc runs the other way round, and the
 points that the originals share are shared in each copy too. Delete an
 original and its copies go with it; delete a copy and the others stay.
+The pattern does not make a deleted copy again, also when you edit it.
 The pattern's distances and angles are parameters of the sketch, which
 other values can use by name. A curve of the same 3D sketch cannot be
 the plane, direction or axis: MitCad says so. Ellipses and elliptical
 arcs are not copied.
+
+To change a mirror or pattern, right-click one of its copies or
+originals and choose **Edit Pattern**. The panel opens with the
+pattern's plane, directions or axes, quantities, spacings and angles.
+The copies follow your changes in the view. **OK** keeps them as one
+undo step, and **Cancel** leaves the pattern as it was. **Reorient
+Design** turns a 3D sketch with the design, and its patterns' copies stay
+with their originals.
 
 **Finish Sketch** ends the edit and leaves the view as you had it in the
 3D sketch, also for a sketch that was a 2D sketch when you opened it. A
@@ -15615,6 +15875,14 @@ Browser and press the Right Arrow key or the plus key (+) to open it, and
 the Left Arrow key or the minus key (-) to fold it; the plus and minus
 keys of the number pad do the same. While you rename a row, + and - are
 only characters of the name. A row without rows under it has no arrow.
+
+**Finding a sketch.** Move the pointer over a sketch's row and the view
+draws that sketch's curves and points in the hover color, seen through
+the bodies, also when the sketch's light bulb is off. Sweep the pointer
+down the Sketches folder to find a sketch without clicking each row. A
+sketch inside an occurrence is drawn where that occurrence is; a sketch
+that failed or is rolled back is not drawn. Nothing is selected or shown
+for good: the drawing goes when the pointer leaves the row.
 
 **Body icons.** The icon of a body's row shows what the body is made of:
 a cube for a solid, a single curved sheet for a surface body (faces
@@ -15836,7 +16104,15 @@ around the parts that you work on: the view picks nothing that the
 component holds in that place, also its components, and a click goes
 through it to what lies behind it. Another place of the same component
 stays selectable. A body or component inside it stays out of picking
-until you turn the outer component's **Selectable** on again. The 3D
+until you turn the outer component's **Selectable** on again. The
+component's **Selectable** is checked only while the view picks
+everything in it: when you turn off a body, a sketch or a component
+inside it, the component's row shows the crossed pointer too (tooltip
+**Something in it is not selectable in the view**, also while the row is
+collapsed) and its **Selectable** is unchecked. Turning it on makes
+everything in it selectable again, also what you turned off inside it,
+in one Undo step; turning it off leaves what you set inside it as it is.
+Other places of the same component keep their own settings. The 3D
 view's context menu has **Selectable** as well, after **Transparent**,
 for the selected bodies and components: after you select an unselectable
 body or component in the Browser, it turns it on again there too.
@@ -16202,6 +16478,24 @@ does what the eye of its row does. **Hide** and **Show** in the context
 menu of a Browser row do the same for all the rows that are selected
 with it. Give the command another key in Tools › Keyboard Shortcuts.
 V works outside sketches; in a sketch, Shift+V is Horizontal/Vertical.
+
+**Swipe over the eyes.** To hide or show several rows at once, press the
+eye of the first row, keep the mouse button down and move the pointer up
+or down over the other rows' eyes. The first row changes as a click
+changes it, and every row the pointer passes takes the same state: if
+the first row goes from shown to hidden, every row you pass is hidden;
+rows that are already so stay as they are. Moving back over a row keeps
+it as it is. This works for every row with an eye: bodies, components,
+sketches, construction geometry, folders, joints, annotations, CAM rows
+and selection sets, across folders and levels. The view shows each change
+as you pass the row. When you reach the top or the bottom edge of the
+Browser, the rows scroll. Release the button to finish: one Undo step
+takes the whole swipe back. Press **Esc** before you release to put
+every row back as it was. A swipe selects nothing. Rows dimmed by
+Isolate, rows hidden because a component above them is hidden, and rows
+that follow a **Show When** condition are left as they are; the status
+bar says so. While a command's panel is open, the eyes show the change
+as you pass them and the light bulbs change when you release the button.
 
 **Isolate and Unisolate with a key.** **Isolate** and **Unisolate**
 are also commands of their own, in the command search and in Tools ›
@@ -18064,7 +18358,7 @@ features follow.
   not follow parameters: pick its bodies. A name that no appearance or
   material has gives the body a warning (in its tooltip in the
   browser), and the body then has its default look. While a body follows
-  a parameter, its **Appearance…** or **Material** in the context menu
+  a parameter, its **Appearance** or **Material** in the context menu
   is marked *fx*. An expression of another form, such as `if(Length > 1
   m; 'paint_red'; 'paint_white')`, is written in Edit Parameters'
   Formula Editor and stays as it is until the tool sets a table.
@@ -18639,8 +18933,8 @@ is the tool's; the **Appearances**
 window that Edit Appearances opens manages the library and assigns
 nothing.
 
-**Appearance** (also **Appearance…** in the context menu of a body or a
-face) opens a panel: click the picker button, whose swatch and name show
+**Appearance** (also **Appearance › More…** in the context menu of a
+body or a face) opens a panel: click the picker button, whose swatch and name show
 the appearance chosen, and choose in the picker that opens: type part of
 a name in its search, then click an appearance or press Enter. It lists
 **Default** (no appearance of its own: its material's), then under
@@ -18661,11 +18955,25 @@ the bodies in these colors rather than in a default of their own. Faces
 keep their own color in STEP, IGES and 3MF exports: a 3MF file gives
 the color to the face's triangles, so a slicer that reads the colors of
 triangles shows lettering in gold on a white body as the view does. With
-several bodies selected in the Browser (Ctrl+click), **Appearance…** of
+several bodies selected in the Browser (Ctrl+click), **Appearance** of
 one of them is for all of them; on a body that is not selected, it is
 for that body only. **fx** beside the picker button makes the appearance
 follow a parameter ([Values that follow
 parameters](#values-that-follow-parameters)).
+
+**Appearance** in the context menu of a body or a face (in the Browser or
+in the view) gives an appearance without the panel, in one click. The
+submenu lists the appearances the design uses, each with its swatch, and
+checks the one the bodies or faces show (only when they all show the
+same one); below a line come the last five appearances you gave, which
+the design does not use yet; below another line the library by class,
+each a submenu: **Metal**, **General Plastic**, **FDM Plastic**,
+**Resin**, **Wood**, **Other**, as the picker heads them. Pick one, for
+example **Appearance › Metal › Brass - Polished**: the selected bodies get
+it, and a selected face gets it as its own (its body keeps its
+appearance), all in one Undo step. **More…** opens the Appearance tool
+with them picked. While one of them follows a parameter, **Appearance**
+is marked *fx*.
 
 With an appearance whose texture runs along the wood grain (the woods,
 plywoods and panels of the library) and Bodies picked, the panel shows
@@ -18964,8 +19272,12 @@ view) picks its material without a window. The submenu lists the
 materials of the design, each with its color, and checks the one the
 body is made of; below a line come the materials of your libraries (and
 the built-in ones) that you assigned last, up to eight, which the design
-does not have yet. Pick one: the body gets it, with its appearance, in
-one Undo step. A material from a library is copied into the design as it
+does not have yet; below another line MitCad's own library by group
+(**Metals**, **General Plastics**, **FDM Plastics**, **Resins**,
+**Wood**, **Other**), each a submenu of the materials the design does
+not have, so that you can pick a first material without opening the
+Material tool, for example **Material › Metals › Brass**. Pick one: the
+body gets it, with its appearance, in one Undo step. A material from a library is copied into the design as it
 is assigned. With several bodies selected (in the Browser with
 Ctrl+click, or in the view) the pick is for all of them, and the check
 mark shows only when they are all made of the same material. If you set
@@ -20379,6 +20691,23 @@ that occurrence moves later, the move follows it. The Point of Point to
 Position and the Axis of Rotate work the same way. Insert Component
 inserts another design, linked or as a copy.
 
+**Several designs at once.** In a project, Insert Component opens
+**Insert from a Project**, which lists the designs of your projects.
+The list shows at once the projects that MitCad read earlier in the
+session, and MitCad reads them again in the background. To insert more
+than one design, Ctrl+click or Shift+click more designs, then click
+**Insert**. A double-click inserts only that design. MitCad asks
+**Linked** or **Copy** once for all the designs. When some of them are
+in other projects, it asks once whether to copy those into the project
+and link them, or to insert them as copies. A design with configuration
+rows still asks for its row. **Choose parts…** is only offered when you
+insert one design. If one of the designs is the open design or links
+it, MitCad skips it and the message band says why; the others go in.
+The first design goes to the origin of the active component, and each
+of the others goes beside the one before it. One progress window shows
+the whole insert, and **Cancel** stops the designs not inserted yet. The
+whole insert is one undo step, for example "Insert 3 components".
+
 A design that keeps all its work in one component, as a new design does
 in Component1, comes in as that component: one component named after the
 design, with Component1's bodies, features and the components inside it,
@@ -21269,6 +21598,40 @@ construction geometry when only the placements in this assembly need
 it. Construction geometry made on a skeleton's planes can be frozen in
 place too, when the skeleton should no longer move it.
 
+**Presets of your own.** Design Policy… can keep any set of the
+settings as a preset of your own. Set the settings, click **Save as
+Preset…** and give it a name. Choose it later from **Own preset** in
+Design Policy…, as Default design preset in Preferences › General, and
+in New Design's question. **Rename…** and **Delete** change your own
+presets; the three built-in presets cannot be renamed or deleted. A
+deleted preset changes no design: designs and components keep their
+settings. Preferences › Export Settings and Import Settings carry your
+presets to another computer.
+
+**A project's design policy.** Project Settings › Design policy sets one
+policy for the designs of a project. Everyone who works on the project
+gets it, and each change is saved as a version.
+
+- **Default preset** is the preset that New Design and Quick New start
+  the project's designs with. **None** leaves the choice to each person.
+- Without **Enforce**, the default preset is only a template: New Design
+  asks with the project's preset selected, and the design's policy can
+  be changed later.
+- With **Enforce**, the Root of each design keeps to the **Allowed
+  presets**. The default preset is always allowed. A Root can be
+  stricter than its preset, but a change that allows more is refused,
+  with the reason. The components inside a design keep policies of their
+  own. With one allowed preset, New Design asks nothing; with several, it
+  offers only those.
+- Designs that do not match an enforced policy stay as they are.
+  Project Settings lists them. Open each one and choose an allowed preset
+  for its Root in Design Policy…. Until then, only changes toward the
+  policy are accepted in it.
+
+A project that uses a preset of your own keeps that preset's settings
+under its name, so everyone gets the same policy without having the
+preset.
+
 ### Moving features and bodies
 
 **Modeled bodies in the root.** A design often starts with sketches
@@ -21720,6 +22083,19 @@ through its limits. Without limits, a turn goes once round, a slide
 and zoom the view while it plays. Esc, Play again or a change of an
 input stops it. The panel then shows its preview again. Animate changes
 nothing in the joint or the constraint.
+
+**Limits in the preview.** In the Joint, As-Built Joint and Constraint
+Set panels, the preview shows the moving component at the limit you are
+editing. Click in a motion's **Minimum**, **Maximum** or **Rest Value**,
+then type a value or step it with the arrows or the wheel. The component
+moves to that value as you change it. When the field loses the keyboard,
+the component goes back to where the panel holds it: its rest value, the
+position it keeps, or where it starts. This is only a preview. OK keeps
+the limits and the rest value, but does not move the joint to the limit
+you edited. A value the joint cannot have moves nothing; the panel says what is
+wrong. A minimum greater than the maximum is such a value, and so is a
+rest value outside the limits. When Play is running and you click in
+one of these fields, Play stops.
 
 **What a joint connects.** Select a joint: its row in a Joints folder,
 or its cell in the timeline. The view then highlights what its two sides
@@ -22276,6 +22652,15 @@ The study's panel has:
   first, so the key goes to the step that the panel shows. The panel
   says how many keys the motion has now, or why the key could not be
   added. Selecting a row selects its joint motion for Add Key.
+- The Joint box (Alt+J), which chooses the joint motion that Add Key
+  keys. It lists the joints of the design. For each flexible occurrence
+  it also lists the joints that move inside it, such as
+  `Rod stroke tz in Cylinder:1`. Such a key moves the joint in that
+  occurrence only, as Drive Joint does in a flexible occurrence. Its row
+  names the occurrence (`Rod stroke in Cylinder:1`), and Remove Key
+  removes its key only. This is how you key the joints of an inserted
+  design, which is read only: make its occurrence Flexible, then key its
+  joints in it. Their limits hold during playback.
 - Remove Key
 - Play and Pause
 - Loop
@@ -23715,6 +24100,10 @@ bodies, and purchased items keep their own rows. A component with a part
 number of its own (its **Part number** property) is one part too, whatever
 its number of bodies: a bearing of nine bodies from Component from Web is one
 row, not nine. Remove the part number to list its bodies apart.
+Things you buy but do not model, such as grease, paint or hydraulic fluid,
+are **purchased items**: **Add Purchased Item…** below the list adds one,
+and they are listed after the components
+([Purchased items](#purchased-items)).
 
 Switch on **Group identical parts** to combine separate components and bodies
 with equal volume, local-frame bounding-box dimensions and face count, and the
@@ -23859,6 +24248,47 @@ step ([Cut sheets](#cut-sheets)).
 lays it out: the same rows on each page and the same column widths, on any
 printer. The system's print dialog chooses the printer, the paper
 and the copies.
+
+### Purchased items
+
+Some things a design needs cannot be modeled: grease, paint, hydraulic
+fluid, a tube of glue, cable ties. A **purchased item** is a row of the
+Bill of Materials for such a thing, with a designation, a quantity, a
+supplier and a part number, and no geometry.
+
+**Add Purchased Item…** adds one. Find it with Command Search (type
+*purchased*, *grease* or *paint*), or use the button below the Bill of
+Materials, the menu of a row of that list, or the menu of the Browser's
+**Purchased Items** folder. The dialog has:
+
+- **Designation**: what the row names. A mass or a volume goes here too,
+  such as *Grease EP2, 400 g cartridge*: the quantity is always a count.
+- **Quantity**: how many, a number without a unit, or an expression of the
+  design's parameters (`Cells * 4`, `if(Magnets; 8; 0)`). A quantity of 0
+  leaves the row out of the list.
+- **Length** (optional): the length each piece is cut to, for a pin or a
+  rod; the row then reads *Hinge pin, 98 mm*.
+- **Supplier**, **Part Number** and **Product Page** (a web page, opened
+  from the Bill of Materials).
+
+**Add** adds the item as one step of Undo. When the design cannot take it,
+for example a quantity with a unit or a designation it has already, the
+dialog says why and stays open.
+
+The items are listed after the components in the **Bill of Materials**
+window (as *Purchased* in BOM Structure), in a drawing's Bill of Materials
+table, and in Copy as CSV, Save as Text… and Save as PDF…. In the window you
+can type a new designation, quantity, supplier or part number into an
+item's cell; the row's menu has **Edit Purchased Item…** and **Remove
+Purchased Item**. The items a component brings from the design it was
+inserted from are shown too, but are changed in that design: their cells
+cannot be typed in, and their tooltip says where they come from.
+
+The Browser lists the design's items in its **Purchased Items** folder, the
+last row under the design, apart from the modeled parts and in a dimmer
+text color, each with its quantity when it is more than 1. Double-click an
+item to edit it, or select it and press Delete to remove it. The folder is
+not there while the design has no purchased items.
 
 ### Timber
 
@@ -25564,6 +25994,20 @@ same panel opens. Scripts, `mitcad-cli run` and MCP make it too
 linked design by its envelope, use **Show as Envelope…** in the browser
 ([Components](#components)).
 
+Set **Shape** to **Box** for a block around the source instead of a
+skin, for example the stock of a mold insert. The box is the smallest
+one that holds the bodies, touching their outermost points, with its
+faces square to the component's axes. To turn it, pick a plane, a flat
+face or a coordinate system in **Orientation**: the box is then square
+to that plane and its axes. **Offset** makes the box larger on every
+side (a negative offset makes it smaller); turn on **Offset per Side**
+to give each of the six sides its own offset, along the box's own axes.
+**Round To** rounds each size of the box up to a multiple of it, for
+example 10 mm, growing it equally on both sides; 0 mm leaves the sizes
+as they are. The box's sizes are shown in the feature's information,
+and the box follows the bodies when they change. Scripts make it with
+`"shape": "box"` ([Box shape](../core/model-api/src/commands.md#envelope-the-box-shape-mitcad5019)).
+
 If you copy a component that has an Envelope of an occurrence in it, the
 copy's Envelope wraps the copy's occurrence. If you move an occurrence to
 another component (Move to…), an Envelope of it follows. MitCad does not
@@ -25716,12 +26160,15 @@ and click OK.
 - **Analytic** works only with a mesh of one profile extruded straight,
   such as a plate, a bracket, a bar or a profile with holes. It changes
   the mesh body itself into a solid with flat and round faces: a hole or
-  a rod with 12 or more corners on one circle becomes one round face.
+  a rod with 12 or more corners on one circle becomes one round face, and
+  so does a rounded corner of the outline or the round end of a slot
+  (three or more facets in a row on one circle). A rounded rectangle
+  becomes 4 flat and 4 round side faces.
   - The **Tolerance** (0.000001 to 1 mm) is the largest distance that
-    the new faces can lie from the triangles. A hole or a rod becomes
-    round when each of its facets lies within the tolerance of the
-    circle; otherwise it stays flat facets. Straight runs of corners
-    become one flat face.
+    the new faces can lie from the triangles. A hole, a rod or a rounded
+    corner becomes round when each of its facets lies within the
+    tolerance of the circle; otherwise it stays flat facets. Straight runs
+    of corners become one flat face.
   - The mesh must be closed, every triangle must face out, and it can
     have at most 50 000 triangles. MitCad refuses a mesh that is not one
     profile extruded straight (a tapered, twisted or stepped body, a
@@ -26136,6 +26583,15 @@ made with an earlier version gets this plane when it is opened. If you
 put the sketch on another plane yourself, the flange warns that the
 sketch no longer lies on its wall; the wall still follows the sketch's
 outline. **Remove Profile** makes the wall a rectangle again.
+
+**Tabs through slots.** Walls of one sheet may not pass through each
+other, so a flange is refused where its wall runs into another wall, even
+when a later cut would open a slot there. For a tab that goes through a
+slot, make the slot first: cut it in the other wall before the flange, or,
+when the slot is in the new flange's own wall, draw it as a hole in the
+flange's profile (**Edit Profile**). The tab then passes through the slot
+and the flat pattern shows both. A flange that is refused for passing
+through another feature's wall names that wall in its message.
 
 A flange can go on **several edges** at once. Select more edges in the
 **Edge** row: edges whose ends meet, at a corner of a face or across the
@@ -28918,6 +29374,41 @@ Then switch on **Custom compartments**.
 **Holes**: **None** gives open sockets 5 mm high; magnets or screws add a
 floor under the sockets with the holes in each cell's corners.
 
+#### Pneumatic cylinders
+
+MitCad has configurable designs of the standard pneumatic cylinders,
+published as a library in the Community library of MitCad Cloud (refer
+to [Community library](#community-library)), in the groups **Pneumatics ›
+Cylinders** and **Pneumatics › Cylinder mountings**. They are not in
+MitCad's component library. The designs are:
+
+- **ISO 15552 Cylinder**: bores 32 to 125 mm
+- **ISO 6432 Cylinder**: round, bores 8 to 25 mm, with the nose nut and the
+  rear clevis eye
+- **ISO 21287 Compact Cylinder**: bores 20 to 100 mm
+- For the ISO 15552 cylinder: **Foot Mounting**, **Flange Mounting** (front
+  or rear), **Rear Clevis**, **Rod Clevis** and **Rod Eye**, sized by the
+  cylinder's bore
+
+Each cylinder has the options **Bore** and **Stroke** (any length). Its
+interface dimensions are the standard's; the rest is a simplified shape.
+The bill of materials names it by its options, for example `ISO 15552
+cylinder 32x100`.
+
+**The rod moves.** A cylinder's rod is a part of its own on a slider,
+from 0 (retracted) to the stroke. An inserted cylinder starts
+**Flexible**: drive the slider **Rod stroke** with **Drive Joint**, drag
+the rod or animate it; the rod stops at 0 and at the stroke. A new
+**Stroke** in **Edit Options** moves the limit.
+
+**Mounting.** A cylinder's **Mount Frames** are **front** and **rear**
+(on the covers' faces; the ISO 6432 cylinder has **front** and the rear
+clevis' **clevis**) and **rod**, on the rod end. Place a cylinder on a
+face with **Place Component** by its **front** or **rear** frame. Join a
+mounting's **cylinder** frame to a cover's frame, and a rod clevis's or
+rod eye's **rod** frame to the cylinder's **rod** frame with **Joint**:
+the clevis then moves with the rod.
+
 ### Component picker
 
 The component picker shows the components of a library as a grid of pictures
@@ -31696,6 +32187,42 @@ its triangles, an OBJ export writes each color as a material of its own
 their colors), and STEP writes the faces' colors. Each split piece is a
 body of its own, written as an object of its own.
 
+#### Support Regions: support enforcers and blockers
+
+**Support Regions** (3D Print › Prepare, after Print Regions) marks areas
+of a solid or a mesh body where the slicer must add supports (an
+**enforcer**: a pillar under a long overhang, a brace on the side that
+faces down while the part prints upright) or must add none (a
+**blocker**). The body itself does not change.
+
+- **Mark As**: **Enforcer** or **Blocker**.
+- **Faces**: whole faces to mark. To mark only part of a face, split it
+  first with **Split Face** (a circle sketched on it splits a round area
+  off), then pick that area.
+- **Profiles**: sketch profiles projected onto the body along the
+  sketch's normal. A profile marks the surface its sketch plane sees
+  through it: a circle sketched on the downward face of a part, or on a
+  plane below it, marks the area of that face under the circle and
+  nothing behind it. With faces picked as well, the profiles mark only
+  those faces.
+- **Body**: the body the profiles mark, when no face is picked.
+
+While the panel is open the view outlines the areas that will be marked;
+later, select the feature on the timeline to see them again. The marks
+follow the design: a face keeps its mark when the design changes, and a
+profile's marks move when you change its sketch. Make one Support Regions
+feature for the enforcers and another for the blockers; a later one wins
+where they overlap.
+
+The marks go to the slicer in the 3MF that **Send to Slicer** writes
+(**Format** 3MF) for Bambu Studio, OrcaSlicer, QIDI Studio or PrusaSlicer:
+each marked triangle carries the slicer's own support painting, so the
+slicer opens the file with the enforcers and blockers painted, as if you
+had painted them there. Turn on supports in the slicer's settings (or in
+the design's print settings) for enforcers to have an effect. A 3MF
+written for no slicer, one for UltiMaker Cura, STL and OBJ do not carry
+them.
+
 ### USDZ for AR and 3D viewers
 
 File › Export with the type *USDZ for AR and 3D viewers* writes a
@@ -32484,7 +33011,14 @@ such as *an occurrence is gone (49 times)*:
   border and changes nothing. Drawings write a scale as 1:X or X:1
   (ISO 5455), so after Enter the field shows 2:3 as 1:1.5, and so does
   a detail's label. The tools' *Scale* option takes a typed ratio the
-  same way.
+  same way. On a sheet whose Units are inches or feet the list also
+  offers the architectural scales after the ratios, `3" = 1'` down to
+  `1/16" = 1'`, and you can type one of your own as inches to feet:
+  `5/8" = 1'`, `1 1/2" = 1'-0"` or `1" = 10'` (fractions, mixed numbers
+  and decimals for the inches). The view is drawn at that ratio
+  (`3/4" = 1'` is 1:16, `5/8" = 1'` is 1:19.2) and keeps the notation:
+  the field, a detail's label and the title block's SCALE write
+  `5/8" = 1'-0"`, not 1:19.2. Choosing a ratio again writes the ratio.
 - Every view but a detail: its **Rotation** in degrees,
   counter-clockwise. The view turns on the sheet about the middle of its
   box. The views made from it turn with it, and so do its dimensions,
@@ -32820,6 +33354,24 @@ text, a datum's letter, a frame's tolerance or a finish's requirement,
 its **Text Height**, a line's or an arc's pen, and *Delete*. Delete
 deletes it too.
 
+**A dimension's own units.** A length's panel (linear, radius,
+diameter, ordinate) also has **Length Display**: *Drawing's* (the
+default: the drawing's Length Display on an inch or foot sheet,
+decimals elsewhere), *Decimals* (of the sheet's unit), *Fractional
+Inches*, *Feet and Fractional Inches*, or one of mm, cm, m, in and ft
+for decimals in that unit. A dimension set to mm on a fractional inch
+sheet writes `12` while the others stay fractional. **Fraction
+Precision**, shown while the dimension writes a fraction, rounds its
+fractions to 1/2 to 1/64 inch (*Drawing's* by default). **Display
+alternate units** writes the length a second time after its own, in the
+unit or fractional display chosen under **Alternate Units** (shown while
+the box is on; in on a metric sheet and mm on an inch or foot sheet at
+first): `12 mm / .47 in` (the alternate value with up to
+two decimals; under ASME an inch value drops its leading zero) or
+`12 mm / 1/2"` at 1/2 precision. Both values then name their unit. A
+value replaced by your own text (*Replace Value*) and a thread's
+designation have no alternate value.
+
 **Dimension text on several lines.** A dimension's *Text Before*, *Text
 After* and *Replace Value* are boxes of a few lines: press **Enter** to
 start a line, and leave the box (**Tab**) to apply it. A line break at
@@ -32933,6 +33485,19 @@ with it, and print and export as shown:
   same on every computer. The 3D view's dimensions and measurements, the
   Parameters table and number input do not change: you can still type a
   comma or a point anywhere.
+- **Length Display**: how lengths read on the drawing's sheets whose
+  Units are inches or feet: **Decimals** (the default, and what drawings
+  made before keep), **Fractional Inches** (`122 1/2"`) or **Feet and
+  Fractional Inches** (`10' 2 1/2"`). Dimension values (linear, radius,
+  diameter, ordinate and arc length), hole callouts, Limits sizes and
+  the lengths in hole tables follow, on the sheet, in print and in the
+  PDF, SVG, DXF and DWG files. A sheet in millimeters, centimeters or
+  meters stays decimal. Tolerance deviations stay decimals of the sheet's
+  unit (`1 5/8" ±0.005`), and angles stay in degrees.
+- **Fraction Precision**: the smallest fraction those lengths are rounded
+  to, **1/2** to **1/64** inch (1/64 unless you choose another, as the
+  design's own display). At 1/16 a 1.6 in length reads `1 5/8"`, at 1/2
+  `1 1/2"`.
 - **Grid** and **Snap to Grid**: the grid's step (5 mm unless you choose
   another; shown in the Paper Units, the steps keep their sizes) and
   whether what you place or drag on the sheet snaps to it. Pick 1, 2, 5 or
@@ -33508,6 +34073,19 @@ company's block with its logo:
    Clear **Frame** or **Title block** to leave the sheet's border or its
    title block (with its revision table) out; the block keeps its
    layout, so checking the box again brings it back as it was.
+   **Revision table** adds a table of the drawing's revisions above the
+   title block, also to a template that had none, such as one brought in
+   with Import Template…; clear it to remove the table. While it is on,
+   the box beside it, **Revision Rows**, sets how many of the latest
+   revisions it shows (1 to 50), and **Columns…** sets your company's
+   headings and widths: a heading and a width for the revision's letter,
+   its description, its date and who made it (REV 12 mm, DESCRIPTION,
+   DATE 24 mm and BY 28 mm at first). The description's width **Rest**
+   fills what the other columns leave of the title block's width; give
+   it a width and the table is as wide as its columns, its right edge on
+   the title block's. A heading too long for its column is written
+   smaller. A table that does not fit in the frame above the title block
+   is refused, and the editor stays open with the reason.
    **Properties**: **Add Property** adds a property of the template's
    own (see above); type its name and its default beside it, **Remove**
    removes it. Renaming one renames it in the fields' texts too.
@@ -33539,6 +34117,9 @@ of its cell: a text in brackets such as `<Title>`, `[Part Number]` or
 MitCad does not know (`<Checked By>`) shows the component's property of
 that name, and a label such as SCALE alone in its cell shows the scale
 under it. Other texts, such as your company's name, stay as written.
+The revision table keeps its rows and, when lines divide its header
+into four columns (REV, DESCRIPTION, then the date and who made it), its
+own headings and column widths; MitCad then draws the revisions in it.
 Before it saves the template, the dialog lists what it does not keep:
 arcs and circles of the block, images such as a logo, notes and zone
 marks outside the block. Give the template a name and a library and
@@ -33553,7 +34134,11 @@ first, and never replaces it.
 (A, B, … in turn), a description, the date (today's when left empty)
 and who made it. The revision table is drawn above the title block once
 the drawing has a revision, the latest on top, and the title block
-shows the latest letter. The sheet's panel lists the revisions: a click
+shows the latest letter. On a sheet whose template draws no revision
+table (the simple title block, or a template without one) the revision
+is added all the same, and the status bar says so: check **Revision
+table** in Edit Title Block to draw it, then Save as Template… to keep
+the table in your template. The sheet's panel lists the revisions: a click
 on one edits or deletes it.
 
 **Parameters in texts.** A Text, a Note and a title block field can show
@@ -33572,6 +34157,27 @@ follow. Each drawing shows the parameters its own texts name. A template
 saved with Save as Template… keeps the references; in a design that has
 no such parameter the sheet shows the reference as written, and the
 editor says under the text which parameter is missing.
+
+**Properties in texts.** A Text and a Note can also show a component's
+properties, as a title block field does: `Mass: {Mass}` shows the mass,
+and `{Volume}`, `{Area}`, `{Thickness}`, `{Part number}` or a property
+of your own (`{Customer}`, `{Identity/Customer}`) work the same. On an
+assembly, `{Mass}`, `{Volume}` and `{Area}` are the totals with the
+components below it, the same values with the same unit and decimals as
+a title block field `{Mass}` shows. Which component they belong to:
+
+- a Text or a Note on the sheet: the drawing's component, the whole
+  design for a drawing of the design, as the title block;
+- a Text in a view and a Note attached to a view: what the view shows.
+  A view of one occurrence shows that component's values; a view of the
+  whole design the design's.
+
+**Insert Property…** in the same menu as Insert Parameter… lists the
+values worked out and puts the one you pick in at the cursor in braces;
+any other property you can type by hand. The values follow the design
+whenever the sheet is drawn, exported or printed. A name that names
+nothing, or a value there is none of (a mass while a body has no
+material), stays as written on the sheet, as `{Customer}`.
 
 #### Cut sheets
 
@@ -33764,9 +34370,16 @@ File › Print… (Ctrl+P) prints what is open:
 
 - **A drawing** (in its workspace): each sheet on a page of its own size,
   at the sheet's scale, with what its PDF shows. The print dialog's page
-  range chooses sheets. Choose a paper of the sheet's size: a printer
-  with other paper gets each sheet fitted to its paper. Printing to a PDF
-  file gives each page its sheet's size.
+  range chooses sheets. Choose a paper of the sheet's size: a sheet keeps
+  its scale on paper of its size in either orientation (a landscape sheet
+  on the same paper in portrait prints turned a quarter, as a landscape
+  page does) and on a larger paper (centered). When the paper chosen is
+  smaller than a sheet, a question shows the scale each such sheet would
+  print at (*Page 2 at 77% of its size*) before anything is printed:
+  **Change Paper…** (the default) opens the print dialog again, **Fit to
+  Paper** prints those sheets scaled down to fit, and **Cancel** prints
+  nothing. A printer prints every page on the paper of its first page;
+  printing to a PDF file gives each page its sheet's size.
 - **A cut sheet**: the components at 1:1, tiled over pages, or fitted to
   one page, in the **Print Cut Sheet** panel, as a sketch is printed
   ([Printing a template at 1:1](#printing-a-template-at-11)).
@@ -33800,7 +34413,9 @@ design, so the same set prints again later.
    back.
 
 Every sheet of each checked drawing is printed, each on a page of its
-own size, as File › Print… prints a drawing. The linked designs are read
+own size, as File › Print… prints a drawing; when the paper chosen is
+smaller than some of the pages, the same question lists those pages with
+the scale each would print at. The linked designs are read
 from their files as they are saved now, so a change you saved to a
 source drawing is in the next print. Printing changes no design.
 
@@ -34145,7 +34760,7 @@ guide that explains its settings.
 | **Textures** | The *Local Folders* of the texture sources. *Allow texture sources on the internet* | [Textures](#textures) |
 | **AI Assistants** | Connect AI Assistant…, and the folders that an AI assistant connected through MCP can save to and open from | [mcp.md](mcp.md) |
 | **Fonts** | The folders of font files that the font chooser of Edit Text lists | [Text, fonts and QR codes](#text-fonts-and-qr-codes) |
-| **Sketch** | **Scale the sketch to its first dimension**: on or off. **Click adds to the selection in sketches**: on or off (off by default). **Keep the selection after a constraint**: on or off (on by default; the same setting as the Sketch Palette's *Keep selection*; see [Constraints](#constraints)). **Esc leaves an unchanged sketch**: on or off (off by default; see Finish Sketch in [Shortcuts](#shortcuts)). **Show profiles when a sketch opens**: on or off (on by default; see [Sketch mode](#sketch-mode)). **Profile fill** and **Opacity**: the color (the usual light blue until you choose one) and the opacity, 0 to 60 % (40 % by default; 0 % shows the outlines only), that every sketch's regions are shaded with, the sketch you edit and the finished sketches shown in the design; *Show profiles* turns the shading of the sketch you edit on or off (see [Sketch mode](#sketch-mode)). **Project the face's edges into a sketch on a face**: on or off (on by default; see [Sketch mode](#sketch-mode)). **Hide planes while sketching**: on or off (on by default; on, a 2D sketch hides the origin planes and construction planes while you edit it, and its axes and points stay; see [Sketch mode](#sketch-mode)). **Hide a sketch when a feature uses it**: None, All features (the default) or Non-construction features (None: a sketch stays shown when a feature such as Extrude starts to use it, until you hide it with its eye; Non-construction features: it stays shown while only construction features such as Helix Curve or Plane Along Path use it; see [Browser](#browser)). **Apply Fit on sketch edit**: on or off (off by default; on, Edit Sketch frames the sketch as Fit does; see [Sketch mode](#sketch-mode)). **Fit zoom**: 25 to 400 % (100 % by default: the Fit view; enabled while Apply Fit on sketch edit is on). **Circle and arc dimensions**: Auto (the default: a diameter for a circle, a radius for an arc), Radius or Diameter (see [Dimensions](#dimensions)). **Pause alignment hints with**: *Alt or Shift* (the default), *Alt*, or *Shift*: the key that pauses Line extensions and Point alignment while a drawing tool runs; with one key chosen, the other key's Pointer move gestures move the view while a 2D sketch tool runs (see [Snaps and auto constraints](#snaps-and-auto-constraints)). **Custom style for fully constrained curves**: on or off (off by default: the automatic look). **Constrained curve color** and **Constrained line width** (Thin, Normal or Thick; Normal and a green by default): the look of fully constrained curves while the custom style is on, kept while it is off (see [Sketch mode](#sketch-mode)). **Construction curve color**: the color of free construction curves (the orange by default; see [Sketch mode](#sketch-mode)). **Projected line width**: Thin (the default, as wide as the other curves), Normal or Thick: how wide projected curves are drawn (see [Sketch mode](#sketch-mode)). **Fade bodies**: 10 to 95 % (90 % by default): how see-through Fade Bodies of a sketch's context menu makes the bodies ([Sketch mode](#sketch-mode)). **Show viewport size**: on or off (off by default; on, the 2D sketch editor shows the width and height the view spans; see [Sketch mode](#sketch-mode)). **Trim trailing zeros from sketch lengths**, **Sketch angle decimal places** (0 to 12, 4 by default) and **Trim trailing zeros from sketch angles**: what new designs start with (off, 4, off by default; see [Sketch decimals for new designs](#sketch-decimals-for-new-designs)). **Show sketch points**: on or off (off by default; on, every sketch draws its end, center and sketch points, the edited one, the finished ones shown and 3D sketches, and the Sketch Palette's *Show points* starts checked; see [Sketch mode](#sketch-mode)). **Show center points**: on or off (on by default; off, while *Show points* is off a circle's, arc's or ellipse's center point is not drawn either, and you can still point at it, snap to it, drag it and select it; see [Sketch mode](#sketch-mode)). **Show Autoselect after sketching**: on or off (on by default; off, the selection card leaves out Autoselect's groups of a finished sketch's areas; see [Selection](#selection)). **Add constraints while drawing**: on or off (on by default; off, the drawing tools' snaps and inferences place points without adding constraints, and a snap to the origin gives a free point; see [Snaps and auto constraints](#snaps-and-auto-constraints)) | [Dimensions](#dimensions), [Selection in sketch mode](#selection-in-sketch-mode) |
+| **Sketch** | **Scale the sketch to its first dimension**: on or off. **Click adds to the selection in sketches**: on or off (off by default). **Keep the selection after a constraint**: on or off (on by default; the same setting as the Sketch Palette's *Keep selection*; see [Constraints](#constraints)). **Esc leaves an unchanged sketch**: on or off (off by default; see Finish Sketch in [Shortcuts](#shortcuts)). **Show profiles when a sketch opens**: on or off (on by default; see [Sketch mode](#sketch-mode)). **Profile fill** and **Opacity**: the color (the usual light blue until you choose one) and the opacity, 0 to 60 % (40 % by default; 0 % shows the outlines only), that every sketch's regions are shaded with, the sketch you edit and the finished sketches shown in the design; *Show profiles* turns the shading of the sketch you edit on or off (see [Sketch mode](#sketch-mode)). **Project the face's edges into a sketch on a face**: on or off (on by default; see [Sketch mode](#sketch-mode)). **Hide planes while sketching**: on or off (on by default; on, a 2D sketch hides the origin planes and construction planes while you edit it, and its axes and points stay; see [Sketch mode](#sketch-mode)). **Hide a sketch when a feature uses it**: None, All features (the default) or Non-construction features (None: a sketch stays shown when a feature such as Extrude starts to use it, until you hide it with its eye; Non-construction features: it stays shown while only construction features such as Helix Curve or Plane Along Path use it; see [Browser](#browser)). **Look at the sketch plane when a sketch opens**: on or off (on by default; off, a 2D sketch you create or edit opens in the view you had, unless its plane is seen almost edge-on; see [Sketch mode](#sketch-mode)). **Apply Fit on sketch edit**: on or off (off by default; on, Edit Sketch frames the sketch as Fit does; see [Sketch mode](#sketch-mode)). **Fit zoom**: 25 to 400 % (100 % by default: the Fit view; enabled while Apply Fit on sketch edit is on). **Circle and arc dimensions**: Auto (the default: a diameter for a circle, a radius for an arc), Radius or Diameter (see [Dimensions](#dimensions)). **Pause alignment hints with**: *Alt or Shift* (the default), *Alt*, or *Shift*: the key that pauses Line extensions and Point alignment while a drawing tool runs; with one key chosen, the other key's Pointer move gestures move the view while a 2D sketch tool runs (see [Snaps and auto constraints](#snaps-and-auto-constraints)). **Custom style for fully constrained curves**: on or off (off by default: the automatic look). **Constrained curve color** and **Constrained line width** (Thin, Normal or Thick; Normal and a green by default): the look of fully constrained curves while the custom style is on, kept while it is off (see [Sketch mode](#sketch-mode)). **Construction curve color**: the color of free construction curves (the orange by default; see [Sketch mode](#sketch-mode)). **Projected line width**: Thin (the default, as wide as the other curves), Normal or Thick: how wide projected curves are drawn (see [Sketch mode](#sketch-mode)). **Fade bodies**: 10 to 95 % (90 % by default): how see-through Fade Bodies of a sketch's context menu makes the bodies ([Sketch mode](#sketch-mode)). **Show viewport size**: on or off (off by default; on, the 2D sketch editor shows the width and height the view spans; see [Sketch mode](#sketch-mode)). **Trim trailing zeros from sketch lengths**, **Sketch angle decimal places** (0 to 12, 4 by default) and **Trim trailing zeros from sketch angles**: what new designs start with (off, 4, off by default; see [Sketch decimals for new designs](#sketch-decimals-for-new-designs)). **Show sketch points**: on or off (off by default; on, every sketch draws its end, center and sketch points, the edited one, the finished ones shown and 3D sketches, and the Sketch Palette's *Show points* starts checked; see [Sketch mode](#sketch-mode)). **Show center points**: on or off (on by default; off, while *Show points* is off a circle's, arc's or ellipse's center point is not drawn either, and you can still point at it, snap to it, drag it and select it; see [Sketch mode](#sketch-mode)). **Show Autoselect after sketching**: on or off (on by default; off, the selection card leaves out Autoselect's groups of a finished sketch's areas; see [Selection](#selection)). **Add constraints while drawing**: on or off (on by default; off, the drawing tools' snaps and inferences place points without adding constraints, and a snap to the origin gives a free point; see [Snaps and auto constraints](#snaps-and-auto-constraints)) | [Dimensions](#dimensions), [Selection in sketch mode](#selection-in-sketch-mode) |
 | **Assembly** | **When the picks are in another component than the active one**: Ask (the default), Use the component that holds both, or Keep the active component. **Component activation action**: None (the default), Collapse previous, collapse target, Collapse previous, expand target, Collapse target, or Expand target (see [Browser](#browser)). **Start Edit in Place from a linked component's row**: on or off (off by default; on, a linked component's Browser row has an Edit in Place button, and a double-click on the row in an Assembly design starts Edit in Place; see [Components and assemblies](#components-and-assemblies)) | [Joints and constraints](#joints-and-constraints), [Browser](#browser) |
 
 **Taking your settings to another computer.** **Export Settings…**, beside
@@ -34368,7 +34983,10 @@ The Cache page of Tools › Preferences sets:
 - The folder, with Open Folder
 - **Clear**
 - "In memory, at most": the memory that computed results can take. By
-  default, it is a quarter of the machine's memory.
+  default, it is a quarter of the machine's memory. While you edit a
+  sketch, the results of the features after it stay in memory, also
+  beyond this limit. When you leave a sketch without changing it, with
+  Finish Sketch or Cancel Sketch, no feature is computed again.
 
 **Help › Diagnostics** shows what the disk cache and the memory cache
 hold. The Cache page also opens it. It shows:
@@ -34583,6 +35201,16 @@ You do not leave MitCad. The report has:
     `mitcad-report/imported/` folder. Without the design, **Send**
     copies it into a folder of `reports` and opens it in your file
     manager. The report's text never names it.
+
+The design and the imported file are checked against the limit of where
+the report goes. To MitCad Cloud that is the limit MitCad Cloud gives for
+a report (200 MiB, about 210 MB, unless it says otherwise), so a design
+or file larger than 25 MB goes with the report. Without an account,
+MitCad Cloud can only be asked once Send has registered this computer:
+the preview checks against that 200 MiB, and Send against the limit
+MitCad Cloud then gives. For the issue form it is the 25 MB an
+issue takes: the preview then says to e-mail a larger file to the test
+file address and write its name in the issue.
 
 A strip above the buttons says where the report goes. While MitCad Cloud
 is off, it goes to the public issue list in your browser. The strip also
@@ -34822,8 +35450,9 @@ preview says so. A private report is invisible to everyone else, even
 its title.
 
 **Send** uploads the report and its files, with progress. A broken
-connection continues where it stopped. A report takes up to 200 MB of
-files, which do not count in your storage. When it is sent, a message
+connection continues where it stopped. A report's files, which do not
+count in your storage, take up to 200 MiB (about 210 MB) unless MitCad
+Cloud says otherwise. When it is sent, a message
 names the report's issue, with **Open Report** for its page (**Open in
 MitCad Cloud**, signed in, when you sent it without an account). A crash or
 an internal error of a known kind joins the issue of that error, and the

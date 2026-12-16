@@ -13,6 +13,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -922,11 +923,18 @@ bool touches(const Shape& a, const Shape& b) {
 // points that lie on faces in the other shape's box (each is classified
 // against that shape, which on a large body is the costly part).
 constexpr int kOverlapGrid = 5;
-constexpr int kOverlapPoints = 256;
+constexpr std::size_t kOverlapPoints = 256;
 
 // Points inside the other shape that overlaps measures (two distances to
 // a shape's faces each) before it gives up on one direction.
 constexpr int kOverlapProbes = 8;
+
+// The most workers that classify overlaps' points side by side, each with
+// a classifier of its own (mitcad#5043), and how many points each takes of
+// a chunk: points classified past the last probe cost time and change
+// nothing.
+constexpr int kOverlapWorkers = 8;
+constexpr std::size_t kOverlapChunk = 4;
 
 // The volume of a ball of radius 1 (4 pi / 3).
 constexpr double kBallVolume = 4.18879020478639098462;
@@ -1027,61 +1035,137 @@ bool narrowed_to(const TopoDS_Face& face, const Bnd_Box& box, double& u1, double
 // it, is a change all the same: target_changed).
 bool common_ball(const TopoDS_Shape& from, Inside& from_inside, const TopoDS_Shape& into,
                  const Bnd_Box& into_box, Inside& into_inside, double least) {
-  int tried = 0;
-  int probes = 0;
-  std::optional<TopoDS_Compound> from_faces;
-  std::optional<TopoDS_Compound> into_faces;
-  for (TopExp_Explorer it(from, TopAbs_FACE); it.More() && tried < kOverlapPoints && probes < kOverlapProbes;
-       it.Next()) {
-    const TopoDS_Face face = TopoDS::Face(it.Current());
-    Bnd_Box face_box;
-    BRepBndLib::Add(face, face_box, false);
-    if (face_box.IsOut(into_box)) {
-      continue;
-    }
-    double u1 = 0.0, u2 = 0.0, v1 = 0.0, v2 = 0.0;
-    BRepTools::UVBounds(face, u1, u2, v1, v2);
-    if (!narrowed_to(face, into_box, u1, u2, v1, v2)) {
-      continue;
-    }
-    BRepGProp_Face normals(face);
-    for (int i = 0; i < kOverlapGrid && tried < kOverlapPoints && probes < kOverlapProbes; ++i) {
-      for (int j = 0; j < kOverlapGrid && tried < kOverlapPoints && probes < kOverlapProbes; ++j) {
-        const double u = u1 + (u2 - u1) * (i + 0.5) / kOverlapGrid;
-        const double v = v1 + (v2 - v1) * (j + 0.5) / kOverlapGrid;
-        gp_Pnt point;
-        gp_Vec outward;
-        normals.Normal(u, v, point, outward);
-        if (into_box.IsOut(point)) {
-          continue;
-        }
-        const BRepClass_FaceClassifier on_face(face, gp_Pnt2d(u, v), Precision::PConfusion());
-        if (on_face.State() != TopAbs_IN) {
-          continue;
-        }
-        ++tried;
-        const double length = outward.Magnitude();
-        if (length <= 1.0e-12 || into_inside.state(point) != TopAbs_IN) {
-          continue; // (a pole of the face has no normal)
-        }
-        ++probes;
-        if (!into_faces) {
-          into_faces = faces_of(into);
-        }
-        const double half = 0.5 * distance_to(point, *into_faces);
-        const gp_Pnt centre = point.Translated(outward * (-half / length));
-        if (half <= 0.0 || from_inside.state(centre) != TopAbs_IN) {
-          continue;
-        }
-        if (!from_faces) {
-          from_faces = faces_of(from);
-        }
-        const double radius = std::min(half, distance_to(centre, *from_faces));
-        if (kBallVolume * radius * radius * radius > least) {
-          return true;
+  // The points tried, in order: on the grids of the faces of `from`, in the
+  // box of `into`, inside the face's boundary; at most kOverlapPoints.
+  struct Tried {
+    gp_Pnt point;
+    gp_Vec outward;
+  };
+  std::vector<Tried> points;
+  // An error in finding them is thrown where the points taken one after
+  // another would have come to it.
+  std::exception_ptr unfound;
+  try {
+    for (TopExp_Explorer it(from, TopAbs_FACE); it.More() && points.size() < kOverlapPoints; it.Next()) {
+      const TopoDS_Face face = TopoDS::Face(it.Current());
+      Bnd_Box face_box;
+      BRepBndLib::Add(face, face_box, false);
+      if (face_box.IsOut(into_box)) {
+        continue;
+      }
+      double u1 = 0.0, u2 = 0.0, v1 = 0.0, v2 = 0.0;
+      BRepTools::UVBounds(face, u1, u2, v1, v2);
+      if (!narrowed_to(face, into_box, u1, u2, v1, v2)) {
+        continue;
+      }
+      BRepGProp_Face normals(face);
+      for (int i = 0; i < kOverlapGrid && points.size() < kOverlapPoints; ++i) {
+        for (int j = 0; j < kOverlapGrid && points.size() < kOverlapPoints; ++j) {
+          const double u = u1 + (u2 - u1) * (i + 0.5) / kOverlapGrid;
+          const double v = v1 + (v2 - v1) * (j + 0.5) / kOverlapGrid;
+          gp_Pnt point;
+          gp_Vec outward;
+          normals.Normal(u, v, point, outward);
+          if (into_box.IsOut(point)) {
+            continue;
+          }
+          const BRepClass_FaceClassifier on_face(face, gp_Pnt2d(u, v), Precision::PConfusion());
+          if (on_face.State() != TopAbs_IN) {
+            continue;
+          }
+          points.push_back({point, outward});
         }
       }
     }
+  } catch (const Cancelled&) {
+    throw;
+  } catch (...) {
+    unfound = std::current_exception();
+  }
+  // Where each point lies in `into`, worked out side by side a chunk of
+  // points at a time (mitcad#5043: the overlap check of a pattern's three
+  // copies, an emboss with its rounding, on a vase whose faces are a
+  // revolved spline, its offset and a rounding, took about 40 seconds at
+  // each glued join, about three quarters of a script round trip's time), each
+  // worker with a classifier of its own (the first with `into_inside`) and
+  // the caller's contact distance, and read in the points' order: the
+  // probes, the result and an error where classifying a point failed are
+  // those of the points taken one after another. A pole of a face has no
+  // normal: its point is not classified.
+  const std::size_t count = points.size();
+  const std::size_t workers = std::min(
+      count, static_cast<std::size_t>(std::clamp(static_cast<int>(std::thread::hardware_concurrency()), 1,
+                                                 kOverlapWorkers)));
+  std::vector<TopAbs_State> states(count, TopAbs_UNKNOWN);
+  std::vector<std::exception_ptr> errors(count);
+  std::vector<std::unique_ptr<Inside>> own(workers);
+  const auto classify = [&](Inside& inside, std::size_t k) {
+    if (points[k].outward.Magnitude() <= 1.0e-12) {
+      return;
+    }
+    try {
+      states[k] = inside.state(points[k].point);
+    } catch (...) {
+      errors[k] = std::current_exception();
+    }
+  };
+  std::size_t classified = 0;
+  int probes = 0;
+  std::optional<TopoDS_Compound> from_faces;
+  std::optional<TopoDS_Compound> into_faces;
+  for (std::size_t k = 0; k < count && probes < kOverlapProbes; ++k) {
+    if (k == classified) {
+      if (workers < 2) {
+        classify(into_inside, k);
+        classified = k + 1;
+      } else {
+        const std::size_t first = classified;
+        const std::size_t last = std::min(count, first + workers * kOverlapChunk);
+        // (The contact distance the classifiers take is this thread's.)
+        const double contact = t_contact;
+        detail::parallel_jobs(workers, [&](std::size_t w) {
+          const ContactScope scope(contact);
+          if (w > 0 && !own[w]) {
+            own[w] = std::make_unique<Inside>(into);
+          }
+          Inside& inside = w == 0 ? into_inside : *own[w];
+          for (std::size_t q = first + w; q < last; q += workers) {
+            classify(inside, q);
+          }
+        });
+        classified = last;
+      }
+    }
+    const Tried& tried = points[k];
+    const double length = tried.outward.Magnitude();
+    if (length <= 1.0e-12) {
+      continue; // (a pole of the face has no normal)
+    }
+    if (errors[k]) {
+      std::rethrow_exception(errors[k]);
+    }
+    if (states[k] != TopAbs_IN) {
+      continue;
+    }
+    ++probes;
+    if (!into_faces) {
+      into_faces = faces_of(into);
+    }
+    const double half = 0.5 * distance_to(tried.point, *into_faces);
+    const gp_Pnt centre = tried.point.Translated(tried.outward * (-half / length));
+    if (half <= 0.0 || from_inside.state(centre) != TopAbs_IN) {
+      continue;
+    }
+    if (!from_faces) {
+      from_faces = faces_of(from);
+    }
+    const double radius = std::min(half, distance_to(centre, *from_faces));
+    if (kBallVolume * radius * radius * radius > least) {
+      return true;
+    }
+  }
+  if (unfound && probes < kOverlapProbes) {
+    std::rethrow_exception(unfound);
   }
   return false;
 }
@@ -1987,7 +2071,9 @@ detail::FaceNamer run_operation(BooleanOp op, const std::vector<std::pair<const 
     // The merge can break a result the operation made valid (a join of a
     // corpus design: its merged faces made a shell that cannot be
     // oriented); then the result keeps the faces as the operation left
-    // them.
+    // them. (The trace says so: mitcad#5052's test of the reported design
+    // wants no such remake, the merge's joins kept.)
+    trace.note("the merge broke the result: made again without the merge");
     return run_operation(op, targets, tool, tool_tag, false, seen, reduce, split, fuzzy, lost, unused,
                          seams_moved, glue);
   }

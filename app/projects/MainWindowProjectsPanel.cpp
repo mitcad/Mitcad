@@ -49,6 +49,7 @@
 #include "../files/LiveController.hpp"
 #include "../files/LockController.hpp"
 #include "../files/NewDesignPreset.hpp"
+#include "../files/OwnDesignPresets.hpp"
 #include "../files/ProjectIndicator.hpp"
 #include "../files/ProjectSettings.hpp"
 #include "../files/Projects.hpp"
@@ -163,7 +164,9 @@ void MainWindow::createProjectsPanel() {
   host.viewTakesDesign = [this](const QPoint& global) { return viewTakesProjectDesign(global); };
   host.designDroppedOnView = [this](const QString& path, const QPoint& global) { dropProjectDesign(path, global); };
   // The panel's New Design asks the preset as Quick New does (mitcad#3547).
-  host.chooseDesignPreset = [this] { return newDesignPresetChoice(false); };
+  // In the project it is made in, whose design policy comes first
+  // (mitcad#4973).
+  host.chooseDesignPreset = [this](const QString& root) { return newDesignPresetChoice(false, root); };
   m_projectsPanel = new ProjectsPanel(std::move(host));
   ProjectsPanel* panel = m_projectsPanel;
   // Queued: the panel's menus, editors and drags end before a dialog shows.
@@ -550,7 +553,29 @@ QString MainWindow::projectsPanelFolder() const {
 // ---------------------------------------------------------------------------
 // New Design
 
-std::optional<QString> MainWindow::newDesignPresetChoice(bool always) {
+std::optional<QString> MainWindow::newDesignPresetChoice(bool always, const QString& root) {
+  // The project's design policy first (mitcad#4973): it decides before the
+  // user's own default preset, which is not used in the project.
+  const QString project = !root.isEmpty() ? root : m_project.hasHistory() ? m_project.root : QString();
+  const ProjectDesignPolicy policy = projectDesignPolicyAt(project);
+  if (policy.present) {
+    QString chosen;
+    const std::optional<NewDesignPresetOffer> offer = projectPresetOffer(policy, &chosen);
+    if (!offer) {
+      qInfo().noquote() << QStringLiteral("New Design preset: %1 (the project's design policy)").arg(chosen);
+      return chosen;
+    }
+    qInfo().noquote() << QStringLiteral("New Design preset question of the project's design policy: %1; default %2")
+                             .arg(offer->presets.join(QStringLiteral(", ")), offer->defaultPreset);
+    const std::optional<NewDesignPresetAnswer> answer = askNewDesignPreset(this, *offer);
+    if (!answer) {
+      qInfo().noquote() << QStringLiteral("New Design preset: canceled");
+      return std::nullopt;
+    }
+    qInfo().noquote() << QStringLiteral("New Design preset: %1 (asked, the project's design policy)")
+                             .arg(answer->preset);
+    return answer->preset;
+  }
   if (!always) {
     if (const std::optional<QString> remembered = rememberedDesignPreset()) {
       qInfo().noquote() << QStringLiteral("New Design preset: %1 (remembered)").arg(*remembered);
@@ -1229,7 +1254,10 @@ void MainWindow::panelProjectSettings(const QString& root) {
     }
   };
   host.status = [this, root] { return m_projectsPanel != nullptr ? m_projectsPanel->stateText(root) : QString(); };
-  host.settingsChanged = [this](const QJsonObject&) { refreshProjectsPanel(); };
+  host.settingsChanged = [this, root](const QJsonObject&) {
+    refreshProjectsPanel();
+    followProjectPolicy(root); // the design policy (mitcad#4973)
+  };
   host.testBroker = [this](QWidget* parent, const QString& broker, const QString& prefix) {
     m_live->testBroker(parent, broker, prefix);
   };

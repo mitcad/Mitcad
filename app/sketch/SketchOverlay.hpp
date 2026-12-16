@@ -31,6 +31,7 @@
 #include <QWidget> // what the files that include this one draw on and over
 
 #include "../framework/LengthUnits.hpp"
+#include "DimensionHaloCurves.hpp"
 #include "PointMarkers.hpp"
 #include "SketchLengthText.hpp"
 #include "SketchModel.hpp"
@@ -195,6 +196,29 @@ public:
   // before any `paintDimension`, so that a halo never cuts another
   // dimension's line.
   static void paintDimensionHalo(QPainter& painter, const DimensionShape& shape, const QColor& halo);
+  // A dimension's halo to paint, at its opacity (dimmed behind a body,
+  // mitcad#1762).
+  struct HaloItem {
+    const DimensionShape* shape = nullptr;
+    double opacity = 1.0;
+  };
+  // Where the halos of `halos` reach (view pixels).
+  static QRectF dimensionHalosBounds(const std::vector<HaloItem>& halos);
+  // The curves of `model` as the view draws them (mitcad#4948): their
+  // paths through `projection` and their widths (Projected line width for a
+  // projected curve, mitcad#4536; the custom width of fully constrained
+  // curves where that style is on, mitcad#3201; else the plain width), of
+  // those that come near `area` (view pixels). Not a line standing for a
+  // sketch axis, which the overlay draws itself.
+  static std::vector<CurveStroke> curveStrokes(const SketchModel& model, const Projection& projection,
+                                               const OcctViewer& viewer, const QRectF& area);
+  // The halos of `halos` as paintDimensionHalo paints them, each one that
+  // reaches a curve of `curves` kept off the curves' strokes
+  // (mitcad#4948, DimensionHaloCurves.hpp), so that a sketch curve stays
+  // visible in its own colour under a dimension's line; `view` is the
+  // view's rectangle (view pixels). Returns how many reached a curve.
+  static int paintDimensionHalos(QPainter& painter, const std::vector<HaloItem>& halos, const QColor& halo,
+                                 const std::vector<CurveStroke>& curves, const QRectF& view);
   // `color`: the value's text; `lines`: the dimension and extension lines
   // and arrows, light on a dark background.
   static void paintDimension(QPainter& painter, const DimensionShape& shape, const QRectF& textRect,
@@ -386,6 +410,9 @@ private:
   void paintGlyph(QPainter& painter, const Glyph& glyph, bool selected, bool hovered,
                   bool conflicted = false) const;
   void paintPreview(QPainter& painter, const ToolPreview& preview) const;
+  // A tool preview's dimension's halo, kept off the curves of `model` (the
+  // preview's sketch; mitcad#4948).
+  void paintPreviewHalo(QPainter& painter, const DimensionShape& shape, const SketchModel& model) const;
   void paintSnap(QPainter& painter) const;
   // A running tool's badges beside the view's arrow when Sketch precision
   // cross is off (mitcad#4442, framework/Cursors.hpp paintPointerBadges).
@@ -461,6 +488,12 @@ private:
   // logDimensionHalos with the dimensions the paint laid out (`count`), not
   // laid out once more for the line (mitcad#2997).
   void logDimensionHaloCount(std::size_t count);
+  // Logs "Sketch dimension halos off curves: <clipped> of <count>,
+  // projected curves <w> px" when it changes, for the UI tests
+  // (mitcad#4948): of the halos the paint drew, how many reached a sketch
+  // curve and were kept off it, and the projected curves' width (logical
+  // pixels) the curves were kept clear at.
+  void logDimensionHalosOffCurves(std::size_t count, int clipped);
   // The hover's reveal (mitcad#3205, SketchController::revealedEntity):
   // whether a symbol or dimension belongs to the curve or point the
   // pointer rests on, and whether it is drawn and picked (its kind shown,
@@ -509,6 +542,8 @@ private:
   QString m_loggedThrough;
   // The last "Sketch dimension halos:" line logged (for UI tests).
   QString m_loggedDimensionHalos;
+  // The last "Sketch dimension halos off curves:" line logged (mitcad#4948).
+  QString m_loggedHalosOffCurves;
   // The last "Sketch dimensions on its face:" line logged (mitcad#1853).
   QString m_loggedDimensionsOnFace;
   // The last "Sketch inactive drawn:" line logged (mitcad#721).

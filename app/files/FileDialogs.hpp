@@ -211,10 +211,20 @@ struct InsertLinkChoice {
 // linked whole is decided already (Copy into the Project and Link,
 // `askOutsideLink`), so the same dialog asks only the row, its chooser
 // enabled; the answer is Whole with that row. Needs `rows`.
+// `rowOfCopy` (with `rowOnly`): the design linked is the copy in the
+// project (as above); false (Insert Component of several designs,
+// mitcad#5090): a design of the project, linked as it is.
 std::optional<InsertLinkChoice> askLinked(QWidget* parent, const QString& file,
                                           const QStringList& rows = QStringList(),
                                           const QString& defaultRow = QString(), bool presets = false,
-                                          bool rowOnly = false);
+                                          bool rowOnly = false, bool rowOfCopy = true);
+
+// Insert Component of several designs at once (mitcad#5090): linked, so
+// that they follow their files, or copies, asked once for all of them (the
+// designs whole: Choose parts… is offered for one design only); true
+// linked, none when cancelled. The same dialog as askLinked's
+// (`insertLinkDialog`), Enter takes Linked.
+std::optional<bool> askLinkedSeveral(QWidget* parent, const QStringList& files);
 
 // Choose Parts… and Choose Linked Parts… (mitcad#2130): the occurrences of
 // a design and the bodies of its root, as the `link_parts` query answers
@@ -267,6 +277,10 @@ std::optional<LinkPartsChoice> chooseLinkParts(QWidget* parent, const QString& t
 // design is in a project (else the rule is its folder).
 enum class OutsideLinkChoice { CopyIntoProject, CopyIntoProjectChooseParts, Copy, CopyChooseParts };
 std::optional<OutsideLinkChoice> askOutsideLink(QWidget* parent, const QString& file, bool inProject);
+// The same once for several designs outside the project (Insert Component
+// of several designs, mitcad#5090): each copied into the project and linked
+// (CopyIntoProject), or inserted as a copy (Copy), the designs whole.
+std::optional<OutsideLinkChoice> askOutsideLinks(QWidget* parent, const QStringList& files, bool inProject);
 
 // Import or Open of a STEP file with an assembly (mitcad#1274): its parts
 // as components with an occurrence per instance ("components", the

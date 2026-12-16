@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: MIT
+# A command panel's Help button (mitcad#4943, GitHub mitcad/Mitcad#1648) on
+# the demo block (--demo):
+#   1. Router Edge's panel: the Help button is in its title row, its
+#      tooltip names the section it opens; a click opens the User Guide at
+#      Router Edge's section (the address logged with its anchor
+#      #router-edge; MITCAD_TEST_LOG_URLS=1 logs it, no browser opens). The
+#      panel stays open; Escape cancels it.
+#   2. Box's panel: the guide has no Box section of its own
+#      (app/commands/GuideSections.cpp), so Help opens the guide's start,
+#      the address without an anchor.
+# Run Docked and Floating by tools/ui-panel-help-test.sh (Linux),
+# tools/ui-windows-panel-help-test.ps1 (Windows) and
+# tools/ui-macos-panel-help-test.sh (macOS).
+expect-ever 'View area' 30
+wait-idle
+
+# 1. Router Edge: the guide at its section.
+mark
+command solid.router_edge
+wait-log '^Command Router Edge started'
+wait-log '^Panel Router Edge help at '
+expect-widget-property commandHeader_help toolTip 'Opens the User Guide at Router Edge in the web browser'
+mark
+click-logged '^Panel Router Edge help at '
+wait-log '^Panel Router Edge help opened: https://github\.com/mitcad/Mitcad/blob/(main|v[0-9]+\.[0-9]+\.[0-9]+)/docs/user-guide\.md#router-edge$'
+wait-log 'Open URL \(test, not opened\): https://github\.com/mitcad/Mitcad/blob/(main|v[0-9]+\.[0-9]+\.[0-9]+)/docs/user-guide\.md#router-edge$'
+expect-no-log '^Command Router Edge cancelled'
+mark
+key Escape
+wait-log '^Command Router Edge cancelled'
+wait-idle
+
+# 2. Box: no section of its own, the guide's start.
+mark
+command solid.box
+wait-log '^Command Box started'
+wait-log '^Panel Box help at '
+expect-widget-property commandHeader_help toolTip 'Opens the User Guide in the web browser'
+mark
+click-logged '^Panel Box help at '
+wait-log '^Panel Box help opened: https://github\.com/mitcad/Mitcad/blob/(main|v[0-9]+\.[0-9]+\.[0-9]+)/docs/user-guide\.md$'
+wait-log 'Open URL \(test, not opened\): https://github\.com/mitcad/Mitcad/blob/(main|v[0-9]+\.[0-9]+\.[0-9]+)/docs/user-guide\.md$'
+mark
+key Escape
+wait-log '^Command Box cancelled'

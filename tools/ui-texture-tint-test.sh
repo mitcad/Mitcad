@@ -225,7 +225,7 @@ ui_focus_main
 echo "--- The copy on the right box"
 ui_mark
 ui_step "right-click Body2"             ui_click_logged "Browser Root/Bodies/Body2" 3
-ui_step "choose Appearance..."          ui_menu_choose "Appearance..."
+ui_step "Appearance > More..."          ui_menu_choose "Appearance" "More..."
 ui_expect_new "Appearance tool for F2.b0" "the Appearance tool for the right box"
 ui_step "the picker: the copy"          ui_picker_choose "Panel Appearance input value" "Appearance picker" "Wood - Cherry Copy"
 ui_mark

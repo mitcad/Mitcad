@@ -11,8 +11,17 @@
 # to the file's own selection, which comes within 5.3e-10. Every item
 # parametric and read.
 # Final body against the stored one (mitcad#4794, the checks of
-# 14.12.2026): 148 faces against 147, the rounding #31's torus with a
-# spline piece beside it (mitcad#4834); the volumes agree within 4e-7.
+# 14.12.2026): 148 faces against 147, the rounding #31's torus (306.30
+# mm²) with a spline piece of 8.18 mm² beside it where the file has one
+# torus of 314.48 (mitcad#4834); the volumes agree within 4e-7. The walked
+# faces' conversion printed nothing for that piece, after mitcad#4834 too:
+# it runs only where the fillet is built through the kernel's dressup, not
+# where an inner fillet builds it (the edge split at a corner, chains
+# ended, ...), and it left a face it could not fit without a word; both
+# changed in mitcad#4927. The straight roundings #36 between two arcs' sides
+# (13 faces after the pattern #37) are splines where the file has
+# cylinders of 9.15 mm²; they are cylinders along the arcs' axes now
+# (cylinder_along, mitcad#4927), the face count the same.
 face difference: 1
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#31,#32,#33,#34,#35,#36,#37,#38
 volume tolerance: 1e-4

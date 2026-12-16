@@ -37,6 +37,7 @@ fn program(ops: Vec<(&str, Tool, Toolpath)>) -> Program {
             spindle: SpindleDirection::Cw,
             coolant: Coolant::Off,
             toolpath,
+            notes: String::new(),
         });
     }
     p
@@ -473,6 +474,8 @@ fn a_fully_faced_stock_leaves_nothing() {
         cutting: cutting(),
         direction: Direction::Climb,
         adaptive: None,
+        along_y: false,
+        one_way: false,
     };
     let path = ops::face(&op, &tool).unwrap();
     let p = program(vec![("Facing 1", tool, path)]);
@@ -533,6 +536,64 @@ fn a_cut_into_the_part_is_a_gouge() {
         for b in &left.thickest[k + 1..] {
             assert!((a.at[0] - b.at[0]).hypot(a.at[1] - b.at[1]) >= 6.0);
         }
+    }
+}
+
+#[test]
+fn a_tool_along_a_wall_on_the_stocks_edge_is_no_gouge() {
+    // A part as wide as its stock (no side margin): an outside contour with
+    // the tool touching its walls cuts nothing of it; 1 mm closer (more than
+    // a node's step) it does.
+    let tool = Tool::flat_end_mill(1, 6.0);
+    let around = |off: f64| {
+        let r = 3.0 - off;
+        program(vec![(
+            "Contour",
+            tool.clone(),
+            Toolpath {
+                dwells: Vec::new(),
+                moves: vec![
+                    rapid(-r, 0.0, 5.0),
+                    line(-r, 0.0, -5.5),
+                    line(-r, 30.0 + r, -5.5),
+                    line(40.0 + r, 30.0 + r, -5.5),
+                    line(40.0 + r, -r, -5.5),
+                    line(-r, -r, -5.5),
+                    line(-r, 0.0, -5.5),
+                    rapid(-r, 0.0, 15.0),
+                ],
+                cycles: vec![],
+            },
+        )])
+    };
+    for step in [0.05, 0.75] {
+        let p = around(0.0);
+        let mut start = stock([0.0, 0.0, -11.0], [40.0, 30.0, 0.0], &p);
+        start = HeightMap::flat(
+            Grid::covering([0.0, 0.0], [40.0, 30.0], step),
+            start.bottom,
+            0.0,
+        );
+        let part = HeightMap::top_of_mesh(
+            start.grid,
+            start.bottom,
+            &box_mesh([0.0, 0.0, -11.0], [40.0, 30.0, -1.0]),
+        );
+        let sim = simulate(&p, start.clone(), None, |_, _| {});
+        let left = remaining(&sim.stock, &part, 0.01, 6.0);
+        assert!(left.gouges.is_empty(), "step {step}: {left:?}");
+        let check = crate::stock::gouge_heights(&part);
+        assert!(
+            sim.stock
+                .z
+                .iter()
+                .zip(&check)
+                .all(|(z, low)| *z >= low - 0.01),
+            "step {step}"
+        );
+        let closer = simulate(&around(1.0), start, None, |_, _| {});
+        let left = remaining(&closer.stock, &part, 0.01, 6.0);
+        assert!((left.gouge - 4.5).abs() < 1e-9, "step {step}: {left:?}");
     }
 }
 

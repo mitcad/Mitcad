@@ -34,14 +34,17 @@ wait-log '^Title block tool: field'
 drawing-sheet-click 240 15
 drawing-sheet-click 290 20
 wait-log '^Title block field added: '
-wait-log '^Drawing panel titleBlockFieldLabel at '
+# The field's rows lie at or below the panel's part in sight (on the
+# Windows VM's 1024 x 768 screen Text is out of sight, and no click place
+# of it is logged): Label and Text take the keyboard by their names.
+wait-log '^Drawing panel titleBlockFieldLabel (at |out of sight)'
 wait-idle
-click-logged '^Drawing panel titleBlockFieldLabel at '
+focus-widget titleBlockFieldLabel
 key Ctrl+a
 type EDITED
 key Return
 wait-idle
-click-logged '^Drawing panel titleBlockFieldText at '
+focus-widget titleBlockFieldText
 key Ctrl+a
 type yes
 key Return

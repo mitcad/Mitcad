@@ -180,6 +180,7 @@ fn the_stock_simulation_cuts_the_sloped_chamfer_and_nothing_beside_it() {
         coolant: Coolant::Off,
         toolpath: p,
         copy: None,
+        notes: String::new(),
     });
     let mut start = HeightMap::of_box(
         &Bounds {

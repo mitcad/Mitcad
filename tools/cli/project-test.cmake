@@ -46,8 +46,29 @@ if(NOT out MATCHES "\\(version 3,")
   message(FATAL_ERROR "convert --format v3 did not write version 3: ${out}")
 endif()
 file(READ "${v3}" text)
-if(NOT text MATCHES "\"sha256\": \"[0-9a-f]+\"" OR text MATCHES "\"data\":")
-  message(FATAL_ERROR "the version 3 file does not refer to its B-rep data:\n${text}")
+# Every B-rep object refers to the store (sha256) and has no inline data.
+# Only the "brep" objects count: other inline data stays in the file, such
+# as the design preview's PNG that the command line tool's saves draw
+# (mitcad#5009), which made a check of the whole text fail (mitcad#5087).
+string(REGEX MATCHALL "\"brep\": {[^}]*}" breps "${text}")
+list(LENGTH breps brep_count)
+if(brep_count EQUAL 0)
+  message(FATAL_ERROR "the version 3 file has no B-rep data:\n${text}")
+endif()
+foreach(brep IN LISTS breps)
+  if(NOT brep MATCHES "\"sha256\": \"[0-9a-f]+\"" OR brep MATCHES "\"data\":")
+    message(FATAL_ERROR "the version 3 file does not refer to its B-rep data:\n${brep}")
+  endif()
+endforeach()
+# The single file's preview stays in the version 3 file, inline, for file
+# managers' thumbnailers.
+file(READ "${SOURCE}" source_text)
+string(JSON source_preview ERROR_VARIABLE no_source_preview GET "${source_text}" preview data)
+if(NOT no_source_preview)
+  string(JSON v3_preview ERROR_VARIABLE no_v3_preview GET "${text}" preview data)
+  if(no_v3_preview OR NOT v3_preview STREQUAL source_preview)
+    message(FATAL_ERROR "the version 3 file does not keep the single file's preview")
+  endif()
 endif()
 brep_files(stored)
 if(stored EQUAL 0)
@@ -71,7 +92,6 @@ endif()
 
 # Back to one file (v2), outside the project: the same file.
 cli(ok convert "${v3}" "${WORK}/single.mitcad" --format v2)
-file(READ "${SOURCE}" source_text)
 file(READ "${WORK}/single.mitcad" back_text)
 if(NOT back_text STREQUAL source_text)
   message(FATAL_ERROR "v2 -> v3 -> v2 changed the file")

@@ -11,6 +11,19 @@
 #      closes it, the model unchanged.
 #   4. A double-click on the Flex item still opens its own edit session;
 #      Esc cancels it.
+# Shift+double-click opens the sketch of the feature that made a face or a
+# body (mitcad#5089, app/COMMANDS.md "Shift+double-click in the view opens
+# the sketch"); Sweep1 (F7, F7.b0) uses Sketch2 (F5, its path) and Sketch3
+# (F6, its profile).
+#   5. Shift+double-click on the box's top face opens Sketch1 in sketch
+#      mode, not Extrude's edit.
+#   6. Shift+double-click on the fillet's face opens nothing (Fillet uses no
+#      sketch): the two clicks select as two Shift+clicks do, the selected
+#      face taken away and back.
+#   7. Shift+double-click on the sweep: a menu of its two sketches' names;
+#      Sketch3 chosen opens it.
+#   8. The context menu offers Edit Sketch beside Edit Extrude1 on the top
+#      face, and on the sweep a submenu Edit Sketch with both names.
 # Run by tools/ui-double-click-edit-test.sh (Linux) and
 # tools/ui-windows-double-click-edit-test.ps1 (Windows).
 expect-ever 'View area'
@@ -70,4 +83,77 @@ key Escape
 wait-log '^Command Flex cancelled$'
 wait-idle
 expect-undo-depth ${start} 0
+
+# 5. Shift+double-click on the top face: Sketch1 in sketch mode.
+sleep 800
+idle-pick-places
+mark
+dblclick-pick 'face F2[.]b0/F2:end' shift
+wait-log '^Shift[+]double-click on an item of F2 opens sketch F1$'
+wait-log '^Editing sketch F1 [(]Sketch1[)]'
+wait-idle
+expect-no-log '^Editing F2 with |^Double-click on an item of '
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 6. Shift+double-click on the fillet's face: nothing opens; the face,
+# selected by a click first, is taken away by the first Shift+click and
+# added again by the second.
+sleep 800
+idle-pick-places
+mark
+click-pick 'face F2[.]b0/F3:'
+wait-log '^Selected: '
+wait-idle
+expect-selection 1 0
+sleep 800
+mark
+dblclick-pick 'face F2[.]b0/F3:' shift
+wait-log '^Shift[+]double-click on an item of F3: no sketch to open$'
+wait-idle
+sleep 800
+expect-selection 1 0
+expect-no-log '^Editing |^Command .* started|^Double-click on an item of '
+
+# 7. Shift+double-click on the sweep: its two sketches by name; Sketch3
+# chosen opens it.
+sleep 800
+idle-pick-places
+mark
+dblclick-pick 'face F7[.]b0/F7:' shift
+wait-log '^Shift[+]double-click on an item of F7 offers sketches F5 [(]Sketch2[)] [|] F6 [(]Sketch3[)]$'
+popup 'Sketch3'
+wait-log '^Shift[+]double-click on an item of F7 opens sketch F6$'
+wait-log '^Editing sketch F6 [(]Sketch3[)]'
+wait-idle
+expect-no-log '^Editing F7 with '
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 8. The context menu: Edit Sketch beside Edit Extrude1 on the top face,
+# and a submenu Edit Sketch of both names on the sweep.
+sleep 800
+idle-pick-places
+mark
+click-pick 'face F2[.]b0/F2:end' right
+wait-log '^Context menu: .*Edit Extrude1 [|] Edit Sketch( [|]|$)' 10
+popup 'Edit Sketch'
+wait-log '^Editing sketch F1 [(]Sketch1[)]'
+wait-idle
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+sleep 800
+idle-pick-places
+mark
+click-pick 'face F7[.]b0/F7:' right
+wait-log '^Context menu Edit Sketch: Sketch2 [|] Sketch3$' 10
+popup 'Edit Sketch/Sketch2'
+wait-log '^Editing sketch F5 [(]Sketch2[)]'
+wait-idle
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
 expect-never 'OCCT view event failed|Recompute failed'

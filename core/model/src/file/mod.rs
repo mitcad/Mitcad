@@ -494,8 +494,13 @@
 //! design (see `mitcad_model_base::design_preview`). Kept beside the
 //! definition like the statistics, and changed with them: a save that
 //! changes nothing else keeps the preview the file has
-//! ([`Document::save_file_previewed`]); other saves (autosave, the command
-//! line tool) write the one the design was read with. A preview that
+//! ([`Document::save_file_previewed`]); autosave and other plain saves
+//! write the one the design was read with. The command line tool's saves
+//! (mitcad#5009, [`Document::save_file_drawing_preview`], `drawn_preview.rs`)
+//! keep a preview the design has and draw one where it has none: the bodies
+//! it shows from the isometric view, by the model's software renderer, 256
+//! x 192 pixels; a design with no body to draw is saved without one, with a
+//! warning. A preview that
 //! cannot be read is left out with a warning. Builds before it treat the
 //! field as unknown.
 //!
@@ -567,6 +572,10 @@ pub mod part_numbering;
 // Sketch splines saved in a form the geometry kernel cannot build, made in
 // the form it builds when the design loads (mitcad#4817).
 mod kernel_splines;
+// The preview a program without a 3D view draws when it saves a design
+// that has none (mitcad#5009, the command line tool's saves).
+mod drawn_preview;
+pub use self::drawn_preview::PreviewedSave;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
@@ -1229,7 +1238,7 @@ impl<K: Kernel> Document<K> {
             fields: loaded.unknown_fields,
             unreadable_cam: loaded.unreadable_cam,
         };
-        let document = Document::from_state(kernel, loaded.state)
+        let mut document = Document::from_state(kernel, loaded.state)
             .with_warnings(loaded.warnings)
             .with_statistics(KeptStatistics::read(loaded.statistics, new))
             .with_design_preview(loaded.preview)
@@ -1238,6 +1247,8 @@ impl<K: Kernel> Document<K> {
         if let Some(directory) = absolute.parent() {
             document.set_source_directory(directory);
         }
+        // The design policy of the project the file is in (mitcad#4973).
+        document.set_project_policy(crate::project_policy::of_file(&absolute));
         Ok(document)
     }
 
@@ -1873,6 +1884,17 @@ pub fn empty_design_from_preset(
     preset: crate::policy::DesignPreset,
 ) -> String {
     v2::save(&DocState::new_design_from_preset(length, preset))
+}
+
+/// The file of an empty design that starts with a built-in preset or an
+/// own preset's settings (mitcad#4973), with `display` as its sketch
+/// display when given: the projects' `new_design`.
+pub fn empty_design_for(
+    length: crate::expr::LengthUnit,
+    start: crate::project_policy::StartPreset,
+    display: Option<&crate::document::SketchDisplay>,
+) -> String {
+    v2::save(&DocState::new_design_for(length, start, display))
 }
 
 /// The preset a design file's design is ([`crate::policy::DesignPreset::of_layout`],

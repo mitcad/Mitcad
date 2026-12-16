@@ -41,6 +41,7 @@ inline const char* const kModelMessagePluralTemplates[] = {
     QT_TRANSLATE_N_NOOP("ModelMessage", "Found %n regions of the mesh; planes: %1, cylinders: %2, free-form: %3"),
     QT_TRANSLATE_N_NOOP("ModelMessage", "Intersected %n meshes: a closed mesh enclosing %1 mm³ (triangles: %2)"),
     QT_TRANSLATE_N_NOOP("ModelMessage", "Joined %n meshes: a closed mesh enclosing %1 mm³ (triangles: %2)"),
+    QT_TRANSLATE_N_NOOP("ModelMessage", "Marked %n regions of the body for the slicer's supports"),
     QT_TRANSLATE_N_NOOP("ModelMessage", "Merged %n meshes into one body (triangles: %1)"),
     QT_TRANSLATE_N_NOOP("ModelMessage", "Offset by %1 mm turns %n triangles over where the mesh curves tighter than that; a smaller distance works"),
     QT_TRANSLATE_N_NOOP("ModelMessage", "Redundant: %n constraints follow from the others"),

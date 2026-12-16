@@ -1,0 +1,378 @@
+# SPDX-License-Identifier: MIT
+# Mirror, Rectangular Pattern and Circular Pattern in a 3D sketch and Edit
+# Pattern on one of them (mitcad#5038, the panels of mitcad#4707;
+# app/COMMANDS.md "Mirror and patterns in a 3D sketch" and "Edit Pattern in
+# a 3D sketch"), on sketch3d-patterns.json: Plane1 (F1) square to X through
+# x = -5; Axis1 (F2) along X; Axis2 (F3) along Y; Axis3 (F4) along Z
+# through (100, 40), all four drawn 10 mm across so that the fit frames the
+# sketch; 3DSketch1 (F5) with the point p1 at (0, 60, 16), the line c4, the
+# arc c8 and the spline c13 at heights from 0 to 32 (10 points, 3 curves).
+# The objects (c4, c8, c13 and p1) are selected in the view first;
+# each command starts from the SKETCH tab's Create menu, Patterns:
+#   1. Mirror: the preview mirrors across the sketch's YZ plane, then
+#      across Plane1 picked in the view (p1's copy at x = -10); Esc leaves
+#      the sketch as it was; again with OK the copies stay, and one undo
+#      takes them all away.
+#   2. Circular Pattern about Axis3 picked in the view, Quantity 3: the
+#      preview, Esc, OK, one undo.
+#   3. Rectangular Pattern along Axis1 and Axis2 picked in the view, 2 x 2,
+#      50 and 40 mm apart: the preview, Esc, OK (p1's copies at x = 50 and
+#      y = 100).
+#   4. Edit Pattern from the context menu of p1's first copy: the panel
+#      shows the stored quantities and directions; Quantity 3 previews five
+#      copies; Esc leaves two by two; again with OK it is 3 x 2, one undo
+#      step back to 2 x 2, and one more takes the pattern away.
+# Run by tools/ui-sketch3d-patterns-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+
+mark
+dblclick-logged '^Timeline 3DSketch1 at '
+wait-log '^Editing 3D sketch F5 [(]3DSketch1[)]'
+wait-log '^3D sketch entity F5/c13 at '
+wait-idle
+command view.fit
+wait-idle
+expect-ever '^3D sketch F5 [(]3DSketch1[)]: 10 points, 3 curves, '
+expect-ever '^Datum F1 at '
+expect-ever '^Datum F2 at '
+expect-ever '^Datum F3 at '
+expect-ever '^Datum F4 at '
+
+# 1. Mirror, first canceled.
+mark
+click-logged '^3D sketch entity F5/c4 at '
+wait-log '(\[|; )sketch curve c4 of F5(\]|;)'
+click-logged '^3D sketch entity F5/c8 at ' ctrl
+wait-log '(\[|; )sketch curve c8 of F5(\]|;)'
+click-logged '^3D sketch entity F5/c13 at ' ctrl
+wait-log '(\[|; )sketch curve c13 of F5(\]|;)'
+click-logged '^3D sketch entity F5/p1 at ' ctrl
+wait-log '(\[|; )sketch point p1 of F5(\]|;)'
+wait-idle
+mark
+click-logged '^Ribbon SKETCH/CREATE at '
+popup 'Patterns/Mirror'
+wait-log '^Command Mirror started'
+wait-log '^Mirror Objects: '
+wait-log '^Preview Mirror in a 3D sketch made: p[0-9]+'
+wait-idle
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns.0.plane.frame' '^x$'
+mark
+click-logged '^Panel Mirror input plane at '
+wait-idle
+click-logged '^Datum F1 at '
+wait-log '^Mirror Mirror Plane: 1 '
+wait-log '^Preview Mirror in a 3D sketch made: p[0-9]+'
+wait-idle
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns.0.plane.reference' '^F1$'
+capture-model-text M1 '{"query": "sketch3d", "uid": "F5"}' 'patterns.0.copies.0.entities.p1'
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'points.id=${M1}.at.0' '^-(10|9[.]9{6})'
+screenshot '${MITCAD_TEST_WORK}/sketch3d-patterns-mirror.png'
+mark
+key Escape
+wait-log '^Command Mirror cancelled'
+wait-idle
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns' '^null$'
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'points.9.id' '^p12$'
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'points.10' '^null$'
+
+# Mirror again, kept with OK as one undo step.
+mark
+click-logged '^3D sketch entity F5/c4 at '
+wait-log '(\[|; )sketch curve c4 of F5(\]|;)'
+click-logged '^3D sketch entity F5/c8 at ' ctrl
+wait-log '(\[|; )sketch curve c8 of F5(\]|;)'
+click-logged '^3D sketch entity F5/c13 at ' ctrl
+wait-log '(\[|; )sketch curve c13 of F5(\]|;)'
+click-logged '^3D sketch entity F5/p1 at ' ctrl
+wait-log '(\[|; )sketch point p1 of F5(\]|;)'
+wait-idle
+mark
+click-logged '^Ribbon SKETCH/CREATE at '
+popup 'Patterns/Mirror'
+wait-log '^Command Mirror started'
+wait-log '^Preview Mirror in a 3D sketch made: p[0-9]+'
+wait-idle
+mark
+click-logged '^Panel Mirror input plane at '
+wait-idle
+click-logged '^Datum F1 at '
+wait-log '^Mirror Mirror Plane: 1 '
+wait-log '^Preview Mirror in a 3D sketch made: p[0-9]+'
+wait-idle
+mark
+button '^OK$'
+wait-log '^Mirrored 4 object[(]s[)] of the 3D sketch$'
+wait-idle
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns.0.type' '^mirror$'
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns.0.plane.reference' '^F1$'
+capture-model-text M1 '{"query": "sketch3d", "uid": "F5"}' 'patterns.0.copies.0.entities.p1'
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'points.id=${M1}.at.0' '^-(10|9[.]9{6})'
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'points.id=${M1}.at.2' '^(16|15[.]9{6})'
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'points.19.id' '^p'
+mark
+command edit.undo
+wait-log 'Undo: Mirror in 3DSketch1'
+wait-idle
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns' '^null$'
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'points.10' '^null$'
+
+# 2. Circular Pattern about Axis3, first canceled.
+mark
+click-logged '^3D sketch entity F5/c4 at '
+wait-log '(\[|; )sketch curve c4 of F5(\]|;)'
+click-logged '^3D sketch entity F5/c8 at ' ctrl
+wait-log '(\[|; )sketch curve c8 of F5(\]|;)'
+click-logged '^3D sketch entity F5/c13 at ' ctrl
+wait-log '(\[|; )sketch curve c13 of F5(\]|;)'
+click-logged '^3D sketch entity F5/p1 at ' ctrl
+wait-log '(\[|; )sketch point p1 of F5(\]|;)'
+wait-idle
+mark
+click-logged '^Ribbon SKETCH/CREATE at '
+popup 'Patterns/Circular Pattern'
+wait-log '^Command Circular Pattern started'
+wait-log '^Preview Circular Pattern in a 3D sketch made: p[0-9]+'
+wait-idle
+mark
+click-logged '^Panel Circular Pattern input axis at '
+wait-idle
+click-logged '^Datum F4 at '
+wait-log '^Circular Pattern Axis: 1 '
+wait-idle
+mark
+type-in '^Panel Circular Pattern input quantity at ' '3'
+wait-log '^Preview Circular Pattern in a 3D sketch made: p[0-9]+'
+wait-idle
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns.0.axes.0.axis.reference' '^F4$'
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns.0.axes.0.count' '^3$'
+mark
+key Escape
+wait-log '^Command Circular Pattern cancelled'
+wait-idle
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns' '^null$'
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'points.10' '^null$'
+
+# Circular Pattern again, kept with OK: p1's copy turned a third of a turn
+# about Axis3 at its height; one undo step.
+mark
+click-logged '^3D sketch entity F5/c4 at '
+wait-log '(\[|; )sketch curve c4 of F5(\]|;)'
+click-logged '^3D sketch entity F5/c8 at ' ctrl
+wait-log '(\[|; )sketch curve c8 of F5(\]|;)'
+click-logged '^3D sketch entity F5/c13 at ' ctrl
+wait-log '(\[|; )sketch curve c13 of F5(\]|;)'
+click-logged '^3D sketch entity F5/p1 at ' ctrl
+wait-log '(\[|; )sketch point p1 of F5(\]|;)'
+wait-idle
+mark
+click-logged '^Ribbon SKETCH/CREATE at '
+popup 'Patterns/Circular Pattern'
+wait-log '^Command Circular Pattern started'
+wait-log '^Preview Circular Pattern in a 3D sketch made: p[0-9]+'
+wait-idle
+mark
+click-logged '^Panel Circular Pattern input axis at '
+wait-idle
+click-logged '^Datum F4 at '
+wait-log '^Circular Pattern Axis: 1 '
+wait-idle
+mark
+type-in '^Panel Circular Pattern input quantity at ' '3'
+wait-log '^Preview Circular Pattern in a 3D sketch made: p[0-9]+'
+wait-idle
+mark
+button '^OK$'
+wait-log '^Circular pattern of 4 object[(]s[)] of the 3D sketch, 3 in all$'
+wait-idle
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns.0.type' '^circular$'
+capture-model-text C1 '{"query": "sketch3d", "uid": "F5"}' 'patterns.0.copies.0.entities.p1'
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'points.id=${C1}.at.0' '^(132[.]679|167[.]320)'
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'points.id=${C1}.at.2' '^(16|15[.]9{6})'
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'points.29.id' '^p'
+mark
+command edit.undo
+wait-log 'Undo: Circular Pattern in 3DSketch1'
+wait-idle
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns' '^null$'
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'points.10' '^null$'
+
+# 3. Rectangular Pattern along Axis1 and Axis2, first canceled.
+mark
+click-logged '^3D sketch entity F5/c4 at '
+wait-log '(\[|; )sketch curve c4 of F5(\]|;)'
+click-logged '^3D sketch entity F5/c8 at ' ctrl
+wait-log '(\[|; )sketch curve c8 of F5(\]|;)'
+click-logged '^3D sketch entity F5/c13 at ' ctrl
+wait-log '(\[|; )sketch curve c13 of F5(\]|;)'
+click-logged '^3D sketch entity F5/p1 at ' ctrl
+wait-log '(\[|; )sketch point p1 of F5(\]|;)'
+wait-idle
+mark
+click-logged '^Ribbon SKETCH/CREATE at '
+popup 'Patterns/Rectangular Pattern'
+wait-log '^Command Rectangular Pattern started'
+wait-log '^Preview Rectangular Pattern in a 3D sketch made: p[0-9]+'
+wait-idle
+mark
+click-logged '^Panel Rectangular Pattern input direction1 at '
+wait-idle
+click-logged '^Datum F2 at '
+wait-log '^Rectangular Pattern Direction 1: 1 '
+wait-idle
+mark
+type-in '^Panel Rectangular Pattern input quantity1 at ' '2'
+wait-idle
+type-in '^Panel Rectangular Pattern input distance1 at ' '50'
+wait-idle
+type-in '^Panel Rectangular Pattern input quantity2 at ' '2'
+wait-idle
+mark
+click-logged '^Panel Rectangular Pattern input direction2 at '
+wait-idle
+click-logged '^Datum F3 at '
+wait-log '^Rectangular Pattern Direction 2: 1 '
+wait-idle
+mark
+type-in '^Panel Rectangular Pattern input distance2 at ' '40'
+wait-log '^Preview Rectangular Pattern in a 3D sketch made: p[0-9]+'
+wait-idle
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns.0.directions.0.along.reference' '^F2$'
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns.0.directions.1.along.reference' '^F3$'
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns.0.copies.2.index' '^\[1,1,0\]$'
+mark
+key Escape
+wait-log '^Command Rectangular Pattern cancelled'
+wait-idle
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns' '^null$'
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'points.10' '^null$'
+
+# Rectangular Pattern again, kept with OK.
+mark
+click-logged '^3D sketch entity F5/c4 at '
+wait-log '(\[|; )sketch curve c4 of F5(\]|;)'
+click-logged '^3D sketch entity F5/c8 at ' ctrl
+wait-log '(\[|; )sketch curve c8 of F5(\]|;)'
+click-logged '^3D sketch entity F5/c13 at ' ctrl
+wait-log '(\[|; )sketch curve c13 of F5(\]|;)'
+click-logged '^3D sketch entity F5/p1 at ' ctrl
+wait-log '(\[|; )sketch point p1 of F5(\]|;)'
+wait-idle
+mark
+click-logged '^Ribbon SKETCH/CREATE at '
+popup 'Patterns/Rectangular Pattern'
+wait-log '^Command Rectangular Pattern started'
+wait-log '^Preview Rectangular Pattern in a 3D sketch made: p[0-9]+'
+wait-idle
+mark
+click-logged '^Panel Rectangular Pattern input direction1 at '
+wait-idle
+click-logged '^Datum F2 at '
+wait-log '^Rectangular Pattern Direction 1: 1 '
+wait-idle
+mark
+type-in '^Panel Rectangular Pattern input quantity1 at ' '2'
+wait-idle
+type-in '^Panel Rectangular Pattern input distance1 at ' '50'
+wait-idle
+type-in '^Panel Rectangular Pattern input quantity2 at ' '2'
+wait-idle
+mark
+click-logged '^Panel Rectangular Pattern input direction2 at '
+wait-idle
+click-logged '^Datum F3 at '
+wait-log '^Rectangular Pattern Direction 2: 1 '
+wait-idle
+mark
+type-in '^Panel Rectangular Pattern input distance2 at ' '40'
+wait-log '^Preview Rectangular Pattern in a 3D sketch made: p[0-9]+'
+wait-idle
+mark
+button '^OK$'
+wait-log '^Rectangular pattern of 4 object[(]s[)] of the 3D sketch, 4 in all$'
+wait-idle
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns.0.type' '^rectangular$'
+capture-model-text R1 '{"query": "sketch3d", "uid": "F5"}' 'patterns.0.copies.0.entities.p1'
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'points.id=${R1}.at.0' '^(50|49[.]9{6})'
+capture-model-text R3 '{"query": "sketch3d", "uid": "F5"}' 'patterns.0.copies.2.entities.p1'
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'points.id=${R3}.at.1' '^(100|99[.]9{6})'
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'points.39.id' '^p'
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'points.40' '^null$'
+
+# 4. Edit Pattern from a copy's context menu: the stored inputs, a preview
+# of 3 x 2, Esc.
+capture-model-text PT '{"query": "sketch3d", "uid": "F5"}' 'patterns.0.copies.0.entities.p1'
+expect-ever '^3D sketch entity F5/${PT} at '
+mark
+click-logged '^3D sketch entity F5/${PT} at '
+wait-log '(\[|; )sketch point ${PT} of F5(\]|;)'
+wait-idle
+mark
+click-logged '^3D sketch entity F5/${PT} at ' right
+wait-log '^Context menu: .*Edit Pattern'
+popup 'Edit Pattern'
+wait-log '^Command Edit Pattern started'
+wait-idle
+expect-input-text quantity1 '^2$'
+expect-input-text quantity2 '^2$'
+expect-input-text distance1 '^50'
+expect-input-text distance2 '^40'
+expect-log '^Edit Pattern Pattern: 1 sketch point'
+mark
+type-in '^Panel Edit Pattern input quantity1 at ' '3'
+wait-log '^Preview Edit Pattern in a 3D sketch made: p[0-9]+'
+wait-idle
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns.0.directions.0.count' '^3$'
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns.0.directions.0.along.reference' '^F2$'
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns.0.directions.1.along.reference' '^F3$'
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns.0.copies.4.index' '^\[2,1,0\]$'
+mark
+key Escape
+wait-log '^Command Edit Pattern cancelled'
+wait-idle
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns.0.directions.0.count' '^2$'
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns.0.copies.3' '^null$'
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'points.40' '^null$'
+
+# Edit Pattern again, kept with OK: 3 x 2, one undo step back to 2 x 2.
+mark
+click-logged '^3D sketch entity F5/${PT} at '
+wait-log '(\[|; )sketch point ${PT} of F5(\]|;)'
+wait-idle
+mark
+click-logged '^3D sketch entity F5/${PT} at ' right
+wait-log '^Context menu: .*Edit Pattern'
+popup 'Edit Pattern'
+wait-log '^Command Edit Pattern started'
+wait-idle
+mark
+type-in '^Panel Edit Pattern input quantity1 at ' '3'
+wait-log '^Preview Edit Pattern in a 3D sketch made: p[0-9]+'
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited 3D sketch pattern k[0-9]+$'
+wait-idle
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns.0.directions.0.count' '^3$'
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns.0.copies.4.index' '^\[2,1,0\]$'
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'points.59.id' '^p'
+mark
+command edit.undo
+wait-log 'Undo: Edit Pattern in 3DSketch1'
+wait-idle
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns.0.directions.0.count' '^2$'
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'points.40' '^null$'
+mark
+command edit.undo
+wait-log 'Undo: Rectangular Pattern in 3DSketch1'
+wait-idle
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns' '^null$'
+expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'points.10' '^null$'
+screenshot '${MITCAD_TEST_WORK}/sketch3d-patterns.png'
+
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

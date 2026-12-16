@@ -30,7 +30,7 @@ $work = Join-Path $script:UiOut 'files'
 Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $work | Out-Null
 $design = Join-Path $work 'cam.mitcad'
-$output = & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/edit-in-place-part.json') --save $design 2>&1
+$output = Ui-Run $Cli run (Join-Path $PSScriptRoot 'ui-scripts/edit-in-place-part.json') --save $design
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: the design was not made: $($output -join ' / ')" }
 # A CAM section this MitCad cannot read (two setups with one id) and a
 # field a newer MitCad wrote, as tools/ui-scripts/unreadable-cam-file.py

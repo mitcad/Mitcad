@@ -19,7 +19,9 @@ CommandDef fillCavityCommand(const CommandContext& context) {
                   QStringLiteral("close"), QStringLiteral("plug")};
   def.featureType = QStringLiteral("fill_cavity");
   def.inputs = {
-      selectionInput(QStringLiteral("body"), QObject::tr("Body"), SelectKind::Body, 1, 1).withoutMeshes(),
+      selectionInput(QStringLiteral("body"), QObject::tr("Body"), SelectKind::Body, 1, 1)
+          .withTooltip(QObject::tr("The body whose pocket or slit is filled, in the view or the browser"))
+          .withoutMeshes(),
       selectionInput(QStringLiteral("cap"), QObject::tr("Cap"), kPlaneKinds, 1, 1)
           .withTooltip(QObject::tr("The plane the cavity is filled up to: a plane or a planar face"))
           .withAccepts(isPlanar),

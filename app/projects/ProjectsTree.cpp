@@ -6,6 +6,7 @@
 
 #include <QDateTime>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
@@ -18,6 +19,7 @@
 #include "../files/CloudAddress.hpp"
 #include "../files/Projects.hpp"
 #include "../framework/Json.hpp"
+#include "ProjectsReadCache.hpp"
 #include "mitcad_bridge/lib.h"
 
 namespace mitcad {
@@ -100,10 +102,19 @@ QJsonObject readOne(const QString& root, bool known, const QByteArray& treeJson)
     entry.insert(QStringLiteral("missing"), true);
     return entry;
   }
+  // How long its parts took (mitcad#5090, `read_ms`): the core's
+  // project_tree (its folders, designs and their versions) and the designs'
+  // presets read from their files.
+  QElapsedTimer clock;
+  clock.start();
   try {
     // A project of this thread's own.
     const rust::Box<Project> project = open_project(rustStr(root.toUtf8()));
-    entry.insert(QStringLiteral("tree"), withPresets(root, parseObject(project->command(rustStr(treeJson)))));
+    const QJsonObject tree = parseObject(project->command(rustStr(treeJson)));
+    const qint64 treeMs = clock.restart();
+    entry.insert(QStringLiteral("tree"), withPresets(root, tree));
+    entry.insert(QStringLiteral("read_ms"),
+                 QJsonObject{{QStringLiteral("tree"), treeMs}, {QStringLiteral("presets"), clock.elapsed()}});
   } catch (const std::exception& e) {
     // No versions (inside another repository, or an older project), or no
     // project any more: what the folder is.
@@ -281,7 +292,10 @@ QJsonObject readProjects(const QStringList& known, const QString& projectsFolder
       projects.append(readOne(root, false, treeJson));
     }
   }
-  return {{QStringLiteral("projects"), projects}};
+  const QJsonObject answer{{QStringLiteral("projects"), projects}};
+  // For the project picker's next opening (mitcad#5090).
+  rememberProjectsRead(answer);
+  return answer;
 }
 
 QVector<ProjectRow> projectRows(const QJsonObject& answer) {

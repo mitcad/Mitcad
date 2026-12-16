@@ -645,6 +645,9 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("cam_my_post_from_library", FileIo),
     ("cam_my_post_to_library", FileIo),
     ("cam_holder_save", FileIo),
+    // The user's fixture library (FX2): design files of its folder.
+    ("cam_fixture_save", FileIo),
+    ("cam_fixture_insert", FileIo),
     // Trace Image: an image reference traced into a sketch's curves
     // (mitcad#2674).
     ("trace_image_reference", Model),
@@ -658,6 +661,7 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     // Standard tool libraries and tool cribs, by their folders' files; the
     // design's tools updated from their cribs.
     ("cam_tool_library_put", FileIo),
+    ("cam_cutting_data_put", FileIo),
     ("cam_tool_library_delete", FileIo),
     ("cam_tool_library_tool_put", FileIo),
     ("cam_tool_library_tool_delete", FileIo),
@@ -814,6 +818,9 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("sketch3d.rectangular_pattern", Model),
     ("sketch3d.circular_pattern", Model),
     ("sketch3d.edit_pattern", Model),
+    // A project's design policy, given by the application from the
+    // project's settings (mitcad#4973): an external client cannot set it.
+    ("set_project_policy", Internal),
 ];
 
 /// Every query (its `query`) with its class. A `cache` query with `disk`
@@ -1068,6 +1075,8 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("cam_machines", Model),
     ("cam_dialects", Model),
     ("cam_library", FileIo),
+    ("cam_fixture_library", FileIo),
+    ("cam_table_from_file", FileIo),
     // The stock simulation (mitcad#1013, phase 3).
     ("cam_simulate", Model),
     // The design at values of a parameter, tried on a copy (mitcad#1730).
@@ -1145,6 +1154,8 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("cam_holder_from_body", Model),
     // Simulate's tool bodies (S4a): outlines, nothing computed.
     ("cam_tool_bodies", Model),
+    ("cam_table", Model),
+    ("cam_fixtures", Model),
     // Minimum Radius (mitcad#2518).
     ("min_radius_analysis", Model),
     // Construction sets (mitcad#2514).
@@ -1178,6 +1189,7 @@ const QUERIES: &[(&str, ApiClass)] = &[
     // The work a CAM setup would have with the setup panel's fields
     // (mitcad#2762).
     ("cam_setup_work", Model),
+    ("cam_height_of", Model),
     // A CAM operation's Auto Bottom before it is kept (mitcad#2792).
     ("cam_auto_bottom", Model),
     // A linked circuit board's options (mitcad#2648).
@@ -1198,11 +1210,14 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("cam_tools_read", FileIo),
     ("cam_tool_uses", Model),
     ("cam_tool_libraries", FileIo),
+    ("cam_cutting_data", FileIo),
     ("cam_crib_changes", FileIo),
     ("cam_crib_groups", FileIo),
     ("cam_design_tool_changes", FileIo),
     ("cam_cutting_calculate", Model),
     ("cam_timeline", Model),
+    ("cam_setup_sheet", Model),
+    ("cam_hole_plan", Model),
     ("cam_playback", Model),
     ("cam_tools_place", Model),
     ("cam_tools_export", Model),
@@ -1289,6 +1304,8 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("thread_library_import", FileIo),
     // A shaft mounted into a hole: its preview (mitcad#4605).
     ("build_mount_shaft_preview", Model),
+    // A project's design policy in an open design (mitcad#4973).
+    ("project_policy", Model),
 ];
 
 fn class_in(table: &[(&str, ApiClass)], name: &str) -> Option<ApiClass> {

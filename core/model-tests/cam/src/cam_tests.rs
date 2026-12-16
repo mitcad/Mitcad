@@ -35,8 +35,12 @@ mod tool_library_2839_tests;
 mod standard_tool_library_tests;
 // Open outlines cut beside the line, away from the part or on its side,
 // with their tangential extension.
+#[path = "heights_from_model_tests.rs"]
+mod heights_from_model_tests;
 #[path = "open_contour_tests.rs"]
 mod open_contour_tests;
+#[path = "work_zero_box_points_tests.rs"]
+mod work_zero_box_points_tests;
 // H2a drilling cycles.
 #[path = "drill_cycle_h2a_tests.rs"]
 mod drill_cycle_h2a_tests;
@@ -689,7 +693,7 @@ fn the_cam_section_is_saved_and_read_back() {
 
     // Fields a newer MitCad adds inside the section are ignored.
     let mut newer = file.clone();
-    newer["cam"]["setups"][0]["fixtures"] = json!([{"name": "vise"}]);
+    newer["cam"]["setups"][0]["clamping_plan"] = json!([{"name": "vise"}]);
     newer["cam"]["setups"][0]["operations"][1]["engagement"] = json!(0.3);
     newer["cam"]["machines"][0]["probe"] = json!({"kind": "touch"});
     let read = Document::from_json(&newer.to_string(), MockKernel::default()).unwrap();
@@ -1851,4 +1855,133 @@ fn generate_computes_only_the_operations_that_changed() {
         posted
     );
     assert_eq!(computed() - at, 0, "undo brings back what was kept");
+}
+
+#[test]
+fn generate_of_one_operation_computes_it_and_the_earlier_ones_only() {
+    // Idea C3: Generate on an operation (its panel's Generate, its row).
+    use mitcad_model::cam::operations_computed_on_this_thread as computed;
+    let mut doc = machined();
+    let ids: Vec<Value> = query(&doc, json!({"query": "cam_setups"}))["setups"][0]["operations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| o["id"].clone())
+        .collect();
+    let before = computed();
+    let result = command(
+        &mut doc,
+        json!({"cmd": "cam_generate", "setup": 1, "operations": [ids[1]]}),
+    );
+    // The first two (the second may follow the first), not the last two.
+    assert_eq!(computed() - before, 2, "{result}");
+    assert_eq!(
+        states(&doc),
+        ["up_to_date", "up_to_date", "not_generated", "not_generated"]
+    );
+    assert_eq!(
+        result["setups"][0]["checks_partial"],
+        json!(true),
+        "{result}"
+    );
+    // The last one next: the earlier ones are kept, only it computes.
+    let at = computed();
+    command(
+        &mut doc,
+        json!({"cmd": "cam_generate", "setup": 1, "operations": [ids[3]]}),
+    );
+    assert_eq!(computed() - at, 2, "the third and the fourth");
+    assert!(states(&doc).iter().all(|s| s == "up_to_date"));
+    // Without the setup: the one the operation is in.
+    let alone = command(
+        &mut doc,
+        json!({"cmd": "cam_generate", "operations": [ids[0]]}),
+    );
+    assert_eq!(alone["setups"][0]["id"], json!(1), "{alone}");
+    // A whole Generate has no partial checks.
+    let whole = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+    assert!(
+        whole["setups"][0].get("checks_partial").is_none(),
+        "{whole}"
+    );
+    // Refused in words.
+    for (asked, words) in [
+        (
+            json!({"cmd": "cam_generate", "operations": [999]}),
+            "There is no operation 999.",
+        ),
+        (
+            json!({"cmd": "cam_generate", "setup": 1, "operations": []}),
+            "Name the operations",
+        ),
+        (
+            json!({"cmd": "cam_generate", "setup": 1, "operations": [999]}),
+            "has no operation 999",
+        ),
+    ] {
+        let r = refused(&mut doc, asked);
+        assert!(r.contains(words), "{words}: {r}");
+    }
+}
+
+#[test]
+fn generate_in_background_is_kept_and_leaves_the_toolpath_up_to_date() {
+    // Idea C3: the box is the user's choice only, never the toolpath's.
+    let mut doc = machined();
+    command(&mut doc, json!({"cmd": "cam_generate"}));
+    let id =
+        query(&doc, json!({"query": "cam_setups"}))["setups"][0]["operations"][0]["id"].clone();
+    command(
+        &mut doc,
+        json!({"cmd": "cam_operation_edit", "operation": id, "changes": {"background": true}}),
+    );
+    assert!(states(&doc).iter().all(|s| s == "up_to_date"));
+    let op = &query(&doc, json!({"query": "cam_setups"}))["setups"][0]["operations"][0];
+    assert_eq!(op["background"], json!(true), "{op}");
+    // Null: the kind's default again, left out of the file.
+    command(
+        &mut doc,
+        json!({"cmd": "cam_operation_edit", "operation": id, "changes": {"background": null}}),
+    );
+    let op = &query(&doc, json!({"query": "cam_setups"}))["setups"][0]["operations"][0];
+    assert!(op.get("background").is_none(), "{op}");
+    assert!(!doc.to_json().contains("\"background\""));
+}
+
+#[test]
+fn facing_rows_and_one_way_change_the_program_only_when_chosen() {
+    // Idea I2. The block is wider in X than deep in Y: the long side is X.
+    let mut doc = machined();
+    let post = |doc: &Document<MockKernel>| {
+        query(doc, json!({"query": "cam_post", "setup": 1}))["text"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let facing = query(&doc, json!({"query": "cam_setups"}))["setups"][0]["operations"][0].clone();
+    assert_eq!(
+        facing["kind"],
+        json!({"type": "facing"}),
+        "no new keys by default"
+    );
+    let id = facing["id"].clone();
+    let before = post(&doc);
+    let edit = |doc: &mut Document<MockKernel>, kind: Value| {
+        command(
+            doc,
+            json!({"cmd": "cam_operation_edit", "operation": id, "changes": {"kind": kind}}),
+        );
+    };
+    edit(&mut doc, json!({"type": "facing", "rows": "long_side"}));
+    assert_eq!(post(&doc), before, "the long side here is X: as before");
+    edit(&mut doc, json!({"type": "facing", "rows": "along_y"}));
+    assert_ne!(post(&doc), before);
+    edit(&mut doc, json!({"type": "facing", "one_way": true}));
+    let one_way = post(&doc);
+    assert_ne!(one_way, before);
+    let kind =
+        query(&doc, json!({"query": "cam_setups"}))["setups"][0]["operations"][0]["kind"].clone();
+    assert_eq!(kind, json!({"type": "facing", "one_way": true}));
+    edit(&mut doc, json!({"type": "facing"}));
+    assert_eq!(post(&doc), before);
 }

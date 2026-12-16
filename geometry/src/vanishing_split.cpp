@@ -295,10 +295,13 @@ TopoDS_Vertex vertex_on(const TopoDS_Edge& edge, const TopoDS_Face& fa, const To
 }
 
 // Whether the split body is valid where it changed (the input's faces it
-// keeps as they were checked); else the checker's words in `fault`.
-bool valid_where_split(const Shape& input, const TopoDS_Shape& split, std::string& fault) {
+// keeps as they were are passed by); else the checker's words in `fault`.
+// `curves_before` holds the input's faces with their edges' curves on them
+// before the split: a face whose curves it wrote anew in place is checked
+// as a changed one (FaceCurves, mitcad#5052).
+bool valid_where_split(const FaceCurves& curves_before, const TopoDS_Shape& split, std::string& fault) {
   ShapeMap kept;
-  TopExp::MapShapes(input.occt(), TopAbs_FACE, kept);
+  curves_before.add_kept(kept);
   try {
     require_valid_where_changed(split, kept, "the split");
     return true;
@@ -317,6 +320,7 @@ bool valid_where_split(const Shape& input, const TopoDS_Shape& split, std::strin
 // valid (why in `fault`).
 std::optional<SplitShape> split_by_pieces(const Shape& input, const std::map<int, std::vector<double>>& at,
                                           const Ancestors& edge_faces, std::string& fault) {
+  const FaceCurves curves_before(input.occt());
   BRep_Builder builder;
   const occ::handle<BRepTools_ReShape> reshape = new BRepTools_ReShape();
   SplitShape out;
@@ -366,7 +370,7 @@ std::optional<SplitShape> split_by_pieces(const Shape& input, const std::map<int
     fault = "the edges' replacement gives no shape";
     return std::nullopt;
   }
-  if (!valid_where_split(input, out.shape, fault)) {
+  if (!valid_where_split(curves_before, out.shape, fault)) {
     return std::nullopt;
   }
   for (int f = 0; f < input.face_count(); ++f) {
@@ -381,6 +385,7 @@ std::optional<SplitShape> split_by_pieces(const Shape& input, const std::map<int
 // result is not valid (why in `fault`).
 std::optional<SplitShape> split_by_kernel(const Shape& input, const std::map<int, std::vector<double>>& at,
                                           const Ancestors& edge_faces, std::string& fault) {
+  const FaceCurves curves_before(input.occt());
   NCollection_List<TopoDS_Shape> arguments;
   arguments.Append(input.occt());
   NCollection_List<TopoDS_Shape> tools;
@@ -432,7 +437,7 @@ std::optional<SplitShape> split_by_kernel(const Shape& input, const std::map<int
       out.piece_of[pieces[i].second.TShape().get()] = {e, static_cast<int>(i)};
     }
   }
-  if (!valid_where_split(input, out.shape, fault)) {
+  if (!valid_where_split(curves_before, out.shape, fault)) {
     return std::nullopt;
   }
   for (int f = 0; f < input.face_count(); ++f) {

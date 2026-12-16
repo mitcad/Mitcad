@@ -22,7 +22,7 @@ Ui-Init $App $Out $QtBin @{}
 $work = Join-Path $script:UiOut 'files'
 New-Item -ItemType Directory -Force $work | Out-Null
 $design = Join-Path $work 'bolts.mitcad'
-$output = & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/isolated-occurrence-sketch.json') --save $design 2>&1
+$output = Ui-Run $Cli run (Join-Path $PSScriptRoot 'ui-scripts/isolated-occurrence-sketch.json') --save $design
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: the design was not made: $($output -join ' / ')" }
 # The script opens the saved design again by this path (forward slashes).
 $env:MITCAD_TEST_WORK = $work -replace '\\', '/'

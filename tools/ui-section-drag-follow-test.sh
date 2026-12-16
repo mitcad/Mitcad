@@ -28,7 +28,8 @@
 #     rounds is shown after it.
 #   - The handoff when the handle is let go (mitcad#4530): no frame of a
 #     plane the drag had passed is drawn after the drag ended (its round
-#     gives way to the plane dragged to, or its result is not drawn), and
+#     gives way to the plane dragged to, or its result is not drawn, also
+#     when it lands before the panel's answer for that plane, mitcad#5028), and
 #     no frame of a section round makes the view mesh a face itself on the
 #     UI thread ("0 faces meshed on the UI thread").
 #   - Many bodies (48 blocks in 6 columns along X and 8 rows along Y, cut

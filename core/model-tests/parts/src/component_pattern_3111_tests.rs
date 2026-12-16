@@ -3,7 +3,10 @@
 //! fastener sets that follow a pattern of holes (mitcad#3111): the copies
 //! are occurrences of the same component, placed by the command's
 //! directions, axis, path or plane (also picked on other occurrences) or at
-//! the instances of the pattern they follow, and keep their identities.
+//! the instances of the pattern they follow, and keep their identities. A
+//! mirrored copy is turned about the plane through the centre of its
+//! contents and fills the box its mirror image fills (mitcad#5135); a
+//! mirror saved before keeps its copy until it is edited.
 
 use mitcad_model::features::SketchPlane;
 use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
@@ -421,18 +424,21 @@ fn mirror_of_a_component_places_a_rigid_mirrored_occurrence() {
     assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
     let found = placed(&doc, part);
     assert_eq!(found.len(), 2);
-    // The mirror image of its place, the component turned half a turn
-    // about Z (reflected in its own XZ plane, the one at right angles to
-    // the mirror plane), not mirrored.
+    // Where the mirror image stands, the component turned half a turn
+    // about Z (reflected in its own plane parallel to XZ through the
+    // middle of its box, y = 5, the one at right angles to the mirror
+    // plane, mitcad#5135), not mirrored: its box (x 20..30) fills
+    // x -30..-20, y 0..10, its origin at (-20, 10, 0).
     let copy = found
         .iter()
-        .find(|t| near(t.translation, [-20.0, 0.0, 0.0]))
+        .find(|t| near(t.translation, [-20.0, 10.0, 0.0]))
         .unwrap_or_else(|| panic!("{found:?}"));
     let expected = [[-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]];
     for (row, wanted) in copy.linear.iter().zip(&expected) {
         assert!(near(*row, *wanted), "{copy:?}");
     }
-    // A plane picked on another occurrence: a wall's YZ plane at x = 100.
+    // A plane picked on another occurrence: a wall's YZ plane at x = 100
+    // (the box fills x 170..180).
     let (_, wall, _) = make_part(&mut doc, "Wall", Transform::translation([100.0, 0.0, 0.0]));
     doc.edit_feature(
         uid,
@@ -445,7 +451,7 @@ fn mirror_of_a_component_places_a_rigid_mirrored_occurrence() {
     assert!(
         placed(&doc, part)
             .iter()
-            .any(|t| near(t.translation, [180.0, 0.0, 0.0])),
+            .any(|t| near(t.translation, [180.0, 10.0, 0.0])),
         "{:?}",
         places(&doc, part)
     );
@@ -648,4 +654,304 @@ fn patterns_of_components_refuse_what_only_bodies_and_features_take() {
         .unwrap_err()
         .to_string();
     assert!(error.contains("patterns of components"), "{error}");
+}
+
+// Mirror of Components about the centre of the contents (mitcad#5135).
+
+/// A box from `min` to `max` in a component's coordinates.
+type Bounds = ([f64; 3], [f64; 3]);
+
+/// `local` placed by `t`: the box around its placed corners.
+fn placed_box(t: &Transform, local: Bounds) -> Bounds {
+    let mut min = [f64::INFINITY; 3];
+    let mut max = [f64::NEG_INFINITY; 3];
+    for i in 0..8 {
+        let corner: [f64; 3] = std::array::from_fn(|k| {
+            if i & (1 << k) == 0 {
+                local.0[k]
+            } else {
+                local.1[k]
+            }
+        });
+        let p = t.apply_point(corner);
+        for k in 0..3 {
+            min[k] = min[k].min(p[k]);
+            max[k] = max[k].max(p[k]);
+        }
+    }
+    (min, max)
+}
+
+fn assert_box(found: Bounds, wanted: Bounds, what: &str) {
+    assert!(
+        near(found.0, wanted.0) && near(found.1, wanted.1),
+        "{what}: {found:?} != {wanted:?}"
+    );
+}
+
+/// A component placed at `at` in the active component, with a box of
+/// `size` from `corner` (on its XY plane, z from 0) for each of `boxes`:
+/// its occurrence and the boxes' features. The component active before
+/// is active again.
+fn part_with_boxes(
+    doc: &mut Document<MockKernel>,
+    name: &str,
+    at: Transform,
+    boxes: &[([f64; 2], [f64; 3])],
+) -> (ComponentUid, OccurrenceUid, Vec<FeatureUid>) {
+    let parent = doc.active_component();
+    let (component, occurrence) = doc.create_component(Some(name), at, true).unwrap();
+    let features = boxes
+        .iter()
+        .map(|(corner, size)| add(doc, box_at(*corner, *size)))
+        .collect();
+    doc.activate_component(parent).unwrap();
+    (component, occurrence, features)
+}
+
+/// The transform of the instance of `body` the occurrence path ending in
+/// `occurrence` shows; with `other`, of the instance of `body` whose path
+/// ends elsewhere (the mirror's copy).
+fn instance_of(
+    doc: &Document<MockKernel>,
+    body: BodyUid,
+    occurrence: OccurrenceUid,
+    other: bool,
+) -> Transform {
+    let found: Vec<Transform> = doc
+        .instances()
+        .into_iter()
+        .filter(|i| i.body == body && (i.path.last() == Some(&occurrence)) != other)
+        .map(|i| i.transform)
+        .collect();
+    assert_eq!(found.len(), 1, "{body} at {occurrence} (other: {other})");
+    found[0]
+}
+
+fn mirror_of(source: OccurrenceUid, plane: &str, extra: Value) -> Value {
+    let mut value = json!({"type":"mirror",
+        "objects":{"type":"components","occurrences":[source.to_string()]},
+        "plane":plane});
+    for (key, field) in extra.as_object().unwrap() {
+        value[key] = field.clone();
+    }
+    value
+}
+
+/// The box a body of the reported design's kind fills: 5 x 5 x 5 at x
+/// 10..15, y 14..19 of its component, well off its origin.
+const OFF: ([f64; 2], [f64; 3]) = ([10.0, 14.0], [5.0, 5.0, 5.0]);
+const OFF_BOX: Bounds = ([10.0, 14.0, 0.0], [15.0, 19.0, 5.0]);
+
+#[test]
+fn mirror_of_a_component_off_its_origin_fills_the_mirror_images_box() {
+    // As reported: a component at the parent's origin whose contents lie
+    // at x 10..15, y 14..19, mirrored in YZ, comes out at x -15..-10, the
+    // same y and z (not at y -19..-14, as when it was turned about its
+    // origin plane); in XY and XZ likewise, and turned or moved sources
+    // too.
+    let quarter = Transform::translation([30.0, -5.0, 2.0]).after(&turn(FRAC_PI_2));
+    for (at, plane, normal) in [
+        (Transform::IDENTITY, "yz", [1.0, 0.0, 0.0]),
+        (Transform::IDENTITY, "xy", [0.0, 0.0, 1.0]),
+        (Transform::IDENTITY, "xz", [0.0, 1.0, 0.0]),
+        (quarter, "yz", [1.0, 0.0, 0.0]),
+        (quarter, "xz", [0.0, 1.0, 0.0]),
+    ] {
+        let mut doc = Document::new(MockKernel::default());
+        let (_, source, features) = part_with_boxes(&mut doc, "Part", at, &[OFF]);
+        let uid = add(&mut doc, mirror_of(source, plane, json!({})));
+        assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok), "{plane}");
+        let body = BodyUid::new(features[0], 0);
+        let original = placed_box(&instance_of(&doc, body, source, false), OFF_BOX);
+        let image = placed_box(&Transform::mirror([0.0; 3], normal).unwrap(), original);
+        let copy = instance_of(&doc, body, source, true);
+        assert!(copy.is_rigid(), "{plane}: {copy:?}");
+        assert_box(placed_box(&copy, OFF_BOX), image, plane);
+    }
+    // The reported case in numbers.
+    let mut doc = Document::new(MockKernel::default());
+    let (_, source, features) = part_with_boxes(&mut doc, "Part", Transform::IDENTITY, &[OFF]);
+    add(&mut doc, mirror_of(source, "yz", json!({})));
+    let copy = instance_of(&doc, BodyUid::new(features[0], 0), source, true);
+    assert_box(
+        placed_box(&copy, OFF_BOX),
+        ([-15.0, 14.0, 0.0], [-10.0, 19.0, 5.0]),
+        "reported",
+    );
+    // A plane of another component: a wall's YZ plane at x = 100.
+    let (_, wall, _) = part_with_boxes(
+        &mut doc,
+        "Wall",
+        Transform::translation([100.0, 0.0, 0.0]),
+        &[([0.0, 0.0], [1.0, 1.0, 1.0])],
+    );
+    let (_, source, features) = part_with_boxes(
+        &mut doc,
+        "Other",
+        Transform::translation([0.0, 30.0, 0.0]),
+        &[OFF],
+    );
+    let uid = add(
+        &mut doc,
+        mirror_of(source, "yz", json!({"plane_occurrence": wall.to_string()})),
+    );
+    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
+    let copy = instance_of(&doc, BodyUid::new(features[0], 0), source, true);
+    assert_box(
+        placed_box(&copy, OFF_BOX),
+        ([185.0, 44.0, 0.0], [190.0, 49.0, 5.0]),
+        "a wall's plane",
+    );
+}
+
+#[test]
+fn a_component_symmetric_about_its_middle_is_its_exact_mirror_image() {
+    // Two boxes side by side along X (not symmetric about any plane
+    // across X), both at y 14..19: symmetric about y = 16.5 through the
+    // middle of the contents, not about the component's XZ plane. Mirrored
+    // in YZ each box lands on its own mirror image.
+    let mut doc = Document::new(MockKernel::default());
+    let boxes = [
+        ([10.0, 14.0], [2.0, 5.0, 5.0]),
+        ([13.0, 14.0], [7.0, 5.0, 3.0]),
+    ];
+    let (_, source, features) = part_with_boxes(
+        &mut doc,
+        "Part",
+        Transform::translation([0.0, 0.0, 4.0]),
+        &boxes,
+    );
+    let uid = add(&mut doc, mirror_of(source, "yz", json!({})));
+    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
+    let mirror = Transform::mirror([0.0; 3], [1.0, 0.0, 0.0]).unwrap();
+    for (feature, (corner, size)) in features.iter().zip(&boxes) {
+        let local: Bounds = (
+            [corner[0], corner[1], 0.0],
+            [corner[0] + size[0], corner[1] + size[1], size[2]],
+        );
+        let body = BodyUid::new(*feature, 0);
+        let original = placed_box(&instance_of(&doc, body, source, false), local);
+        let copy = instance_of(&doc, body, source, true);
+        assert_box(
+            placed_box(&copy, local),
+            placed_box(&mirror, original),
+            &format!("{feature}"),
+        );
+    }
+}
+
+#[test]
+fn a_mirrored_copy_follows_its_contents_and_an_assemblys_occurrences() {
+    let mut doc = Document::new(MockKernel::default());
+    let (part, source, features) = part_with_boxes(&mut doc, "Part", Transform::IDENTITY, &[OFF]);
+    let uid = add(&mut doc, mirror_of(source, "yz", json!({})));
+    let body = BodyUid::new(features[0], 0);
+    // The box moved to y 24..29 in its component: the copy follows, as the
+    // mirror image would.
+    doc.activate_component(part).unwrap();
+    doc.edit_feature(features[0], &def(box_at([10.0, 24.0], [5.0, 5.0, 5.0])))
+        .unwrap();
+    doc.activate_component(ComponentUid::ROOT).unwrap();
+    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
+    let moved: Bounds = ([10.0, 24.0, 0.0], [15.0, 29.0, 5.0]);
+    assert_box(
+        placed_box(&instance_of(&doc, body, source, true), moved),
+        ([-15.0, 24.0, 0.0], [-10.0, 29.0, 5.0]),
+        "followed",
+    );
+    // An assembly with no bodies of its own: the middle of its
+    // occurrences' bodies.
+    let (assembly, holder) = doc
+        .create_component(Some("Assembly"), Transform::IDENTITY, true)
+        .unwrap();
+    let (_, inner, features) = part_with_boxes(
+        &mut doc,
+        "Inner",
+        Transform::translation([0.0, 10.0, 0.0]),
+        &[OFF],
+    );
+    doc.activate_component(ComponentUid::ROOT).unwrap();
+    let uid = add(&mut doc, mirror_of(holder, "yz", json!({})));
+    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
+    let found: Vec<Transform> = doc
+        .instances()
+        .into_iter()
+        .filter(|i| i.body == BodyUid::new(features[0], 0) && i.path.first() != Some(&holder))
+        .map(|i| i.transform)
+        .collect();
+    assert_eq!(found.len(), 1, "{assembly}'s copy of {inner}");
+    assert_box(
+        placed_box(&found[0], OFF_BOX),
+        ([-15.0, 24.0, 0.0], [-10.0, 29.0, 5.0]),
+        "an assembly",
+    );
+}
+
+#[test]
+fn a_mirror_of_components_saved_before_keeps_its_copy_until_edited() {
+    let mut doc = Document::new(MockKernel::default());
+    let (_, source, features) = part_with_boxes(&mut doc, "Part", Transform::IDENTITY, &[OFF]);
+    let definition = mirror_of(source, "yz", json!({}));
+    let uid = add(&mut doc, definition.clone());
+    let body = BodyUid::new(features[0], 0);
+    let now = ([-15.0, 14.0, 0.0], [-10.0, 19.0, 5.0]);
+    let before = ([-15.0, -19.0, 0.0], [-10.0, -14.0, 5.0]);
+    // Saved with the rule; written as a design of an earlier version
+    // without it.
+    let mut saved: Value = serde_json::from_str(&doc.to_json()).unwrap();
+    let mirror = saved["features"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|f| f["type"] == "mirror")
+        .unwrap();
+    assert_eq!(mirror["about_centre"], json!(true), "{mirror}");
+    mirror.as_object_mut().unwrap().remove("about_centre");
+    let mut opened = Document::from_json(&saved.to_string(), MockKernel::default()).unwrap();
+    opened.recompute();
+    // As it was: turned about the component's origin plane.
+    assert_box(
+        placed_box(&instance_of(&opened, body, source, true), OFF_BOX),
+        before,
+        "opened",
+    );
+    // Edited (the same definition): the rule now.
+    opened.edit_feature(uid, &def(definition)).unwrap();
+    assert_eq!(opened.status(uid), Some(&FeatureStatus::Ok));
+    assert_box(
+        placed_box(&instance_of(&opened, body, source, true), OFF_BOX),
+        now,
+        "edited",
+    );
+    // An explicit `false` keeps turning about the origin plane.
+    opened
+        .edit_feature(
+            uid,
+            &def(mirror_of(source, "yz", json!({"about_centre": false}))),
+        )
+        .unwrap();
+    assert_box(
+        placed_box(&instance_of(&opened, body, source, true), OFF_BOX),
+        before,
+        "false",
+    );
+    // A mirror of bodies keeps no flag.
+    let mut doc = Document::new(MockKernel::default());
+    let (part, _, features) = part_with_boxes(&mut doc, "Part", Transform::IDENTITY, &[OFF]);
+    doc.activate_component(part).unwrap();
+    let bodies = add(
+        &mut doc,
+        json!({"type":"mirror",
+               "objects":{"type":"bodies","bodies":[BodyUid::new(features[0], 0).to_string()]},
+               "plane":"yz"}),
+    );
+    let saved: Value = serde_json::from_str(&doc.to_json()).unwrap();
+    let mirror = saved["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["uid"] == json!(bodies.to_string()))
+        .unwrap();
+    assert!(mirror.get("about_centre").is_none(), "{mirror}");
 }

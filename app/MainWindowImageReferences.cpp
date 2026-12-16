@@ -375,9 +375,9 @@ CommandDef MainWindow::imageReferenceCommand() {
   // An edit logs "Editing image reference Image1 with Image Reference".
   def.editedKind = QStringLiteral("image reference");
   def.inputs = {
-      textInput(QStringLiteral("file"), tr("Image")).withVisible([](const CommandState& state) {
-        return !editing(state);
-      }),
+      textInput(QStringLiteral("file"), tr("Image"))
+          .withTooltip(tr("The image file to place; Choose Image… picks one"))
+          .withVisible([](const CommandState& state) { return !editing(state); }),
       noteInput(
           QStringLiteral("choose"),
           [](const CommandState&) { return InputNote{QString(), {tr("Choose Image…")}, {}}; },
@@ -404,18 +404,22 @@ CommandDef MainWindow::imageReferenceCommand() {
       // follow the pick); X and Y then move it on the plane.
       selectionInput(QStringLiteral("plane"), tr("Plane"), kPlaneKinds, 0, 1)
           .withAccepts(isPlanar)
+          .withTooltip(tr("The plane or planar face the image lies on, centered on it at first"))
           .withOnChange(centreOnPlane),
       // Handles in the view (mitcad#1747): arrows along the plane's x and y
       // at the image's centre, a ring round the image, the four corners.
       valueInput(QStringLiteral("x"), tr("X"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withTooltip(tr("Where the image's center is along the plane's x axis"))
           .withManipulator([](const CommandState& state, const CommandContext& context) {
             return centreArrow(state, context, true);
           }),
       valueInput(QStringLiteral("y"), tr("Y"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withTooltip(tr("Where the image's center is along the plane's y axis"))
           .withManipulator([](const CommandState& state, const CommandContext& context) {
             return centreArrow(state, context, false);
           }),
       valueInput(QStringLiteral("angle"), tr("Angle"), ValueKind::Angle, QStringLiteral("0 deg"))
+          .withTooltip(tr("Turns the image about its center, counter-clockwise seen from the plane's normal"))
           .withManipulator([](const CommandState& state, const CommandContext& context) -> std::optional<Manipulator> {
             const std::optional<ImagePlaced> placed = imagePlaced(state, context);
             if (!placed) {
@@ -489,7 +493,8 @@ CommandDef MainWindow::imageReferenceCommand() {
             state.setText(QStringLiteral("y"), lengthText(y, context));
             state.setValue(QStringLiteral("y"), y);
           }),
-      valueInput(QStringLiteral("opacity"), tr("Opacity %"), ValueKind::Unitless, QStringLiteral("50")),
+      valueInput(QStringLiteral("opacity"), tr("Opacity %"), ValueKind::Unitless, QStringLiteral("50"))
+          .withTooltip(tr("How solid the image is drawn; 0: invisible, 100: fully opaque")),
       checkInput(QStringLiteral("through"), tr("Through Bodies"))
           .withTooltip(tr("Draw the image over the bodies instead of hidden behind them")),
   };

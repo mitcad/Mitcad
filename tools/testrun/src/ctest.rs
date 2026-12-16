@@ -3,6 +3,10 @@
 //! (`ctest --show-only=json-v1`), the command line that runs one test,
 //! and the result line ctest prints for it.
 
+use std::fs;
+use std::io;
+use std::path::{Component, Path, PathBuf};
+
 use serde_json::Value;
 
 /// One test of the build tree, with the properties the scheduler needs.
@@ -252,6 +256,149 @@ pub fn run_args(build: &str, config: Option<&str>, name: &str) -> Vec<String> {
         args.push(config.to_owned());
     }
     args
+}
+
+/// The folder of a test's own temporary folder that ctest takes as its
+/// test folder (`own_test_dir`, mitcad#5011).
+pub const OWN_TEST_DIR: &str = ".ctest";
+
+/// The ctest configuration files of a build tree (ctest reads the first
+/// that is there); their `BuildDirectory:` line sets ctest's binary folder,
+/// where it writes `Testing/`, over the test folder it was given.
+const CONFIGURATIONS: [&str; 2] = ["CTestConfiguration.ini", "DartConfiguration.tcl"];
+
+/// A build tree's custom ctest settings (ctest reads the first that is
+/// there, from its binary folder).
+const CUSTOMS: [&str; 2] = ["CTestCustom.cmake", "CTestCustom.ctest"];
+
+/// Whether `program` is a ctest (`ctest`, `ctest.exe`, a path to one).
+pub fn is_ctest(program: &str) -> bool {
+    Path::new(program)
+        .file_stem()
+        .is_some_and(|stem| stem.eq_ignore_ascii_case("ctest"))
+}
+
+/// One ctest run of a test with its `Testing/` folder outside the shared
+/// build tree (mitcad#5011, README.md "ctest's own files").
+///
+/// ctest writes `Testing/Temporary` in its binary folder on every run:
+/// `LastTest.log`, `CTestCheckpoint.txt` (appended, then removed) and
+/// `CTestCostData.txt` (written as `.tmp` and renamed over the old one).
+/// With one ctest per test, every test replaced those files in the build
+/// tree; on the nodes the build tree is on NFS, each replaced file a new
+/// inode with a new open state at the server, and a CLOSE that failed left
+/// that state behind for good (about 168 000 held states on 15.12.2026).
+///
+/// When `program` is a ctest and `args` name `--test-dir BUILD` (relative
+/// to `cwd`), this makes `dir/.ctest` (`dir`: the test's own temporary
+/// folder, on the node's local disk) a test folder that holds only:
+/// - `CTestTestfile.cmake`: `subdirs(BUILD)`, so ctest reads the build
+///   tree's tests from there: each test's folder (its working folder) and
+///   order are those of the build tree;
+/// - the build tree's `DartConfiguration.tcl` (or `CTestConfiguration.ini`)
+///   with its `BuildDirectory:` pointing here, as ctest would otherwise
+///   take the build tree as its binary folder again; its other lines (the
+///   default `TimeOut:` of tests without a TIMEOUT) as they are;
+/// - a `CTestCustom.cmake` that includes the build tree's, if it has one.
+///
+/// It answers the arguments with `--test-dir` pointing there (None for
+/// other commands); ctest's `Testing/` is then made there and goes with the
+/// test's temporary folder. Nothing reads those files: the runner takes
+/// each test's result from its own log and its own profiles, and a run of
+/// one test needs no cost data or checkpoint.
+pub fn own_test_dir(
+    program: &str,
+    args: &[String],
+    cwd: &Path,
+    dir: &Path,
+) -> io::Result<Option<Vec<String>>> {
+    if !is_ctest(program) {
+        return Ok(None);
+    }
+    let Some(at) = args.iter().position(|a| a == "--test-dir") else {
+        return Ok(None);
+    };
+    let Some(given) = args.get(at + 1) else {
+        return Ok(None);
+    };
+    let build = lexical(&cwd.join(given));
+    let here = dir.join(OWN_TEST_DIR);
+    fs::create_dir_all(&here)?;
+    let here_text = here.to_string_lossy().into_owned();
+    fs::write(
+        here.join("CTestTestfile.cmake"),
+        format!(
+            "# The build tree's tests, read from there (mitcad-testrun, mitcad#5011).\nsubdirs({})\n",
+            bracket(&build.to_string_lossy())
+        ),
+    )?;
+    for name in CONFIGURATIONS {
+        match fs::read_to_string(build.join(name)) {
+            Ok(text) => {
+                fs::write(here.join(name), configuration_here(&text, &here_text))?;
+                break;
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+    }
+    if let Some(custom) = CUSTOMS
+        .iter()
+        .map(|name| build.join(name))
+        .find(|path| path.is_file())
+    {
+        fs::write(
+            here.join(CUSTOMS[0]),
+            format!("include({})\n", bracket(&custom.to_string_lossy())),
+        )?;
+    }
+    let mut changed = args.to_vec();
+    changed[at + 1] = here_text;
+    Ok(Some(changed))
+}
+
+/// A ctest configuration file's text with its `BuildDirectory:` line
+/// naming `here`; every other line as it was.
+pub fn configuration_here(text: &str, here: &str) -> String {
+    let mut out = String::with_capacity(text.len() + here.len());
+    for line in text.lines() {
+        if line.trim_start().starts_with("BuildDirectory:") {
+            out.push_str("BuildDirectory: ");
+            out.push_str(here);
+        } else {
+            out.push_str(line);
+        }
+        out.push('\n');
+    }
+    out
+}
+
+/// `text` as a CMake bracket argument (`[=[…]=]`, with as many `=` as it
+/// takes that the text does not hold the closing bracket).
+pub fn bracket(text: &str) -> String {
+    let mut equals = String::from("=");
+    while text.contains(&format!("]{equals}]")) {
+        equals.push('=');
+    }
+    format!("[{equals}[{text}]{equals}]")
+}
+
+/// A path without its `.` parts and with each `..` taking the part before
+/// it, as ctest's own test folder is.
+fn lexical(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !out.pop() {
+                    out.push(part);
+                }
+            }
+            other => out.push(other),
+        }
+    }
+    out
 }
 
 /// The result ctest printed for a test.
@@ -570,6 +717,122 @@ mod tests {
         assert!(!args.contains(&"--output-on-failure".to_owned()));
         let configured = run_args("b", Some("Debug"), "t");
         assert_eq!(configured[configured.len() - 2..], ["-C", "Debug"]);
+    }
+
+    /// mitcad#5011: a test's ctest run gets a test folder of its own in the
+    /// test's temporary folder, which reads the build tree's tests, so that
+    /// ctest's `Testing/Temporary` files are written there and not in the
+    /// build tree on the shared file system. (Unix: the paths are compared
+    /// as text with `/`.)
+    #[cfg(unix)]
+    #[test]
+    fn a_tests_ctest_run_writes_its_files_in_its_own_folder() {
+        let root = std::env::temp_dir().join(format!(
+            "mitcad-testrun-own-test-dir-{}",
+            std::process::id()
+        ));
+        let work = root.join("work");
+        let build = work.join("build/dev");
+        let scratch = root.join("scratch");
+        fs::create_dir_all(&build).unwrap();
+        fs::create_dir_all(&scratch).unwrap();
+        let build_text = build.to_string_lossy().into_owned();
+        fs::write(
+            build.join("DartConfiguration.tcl"),
+            format!(
+                "# Configuration\nSourceDirectory: /src\nBuildDirectory: {build_text}\n\nTimeOut: 1500\n"
+            ),
+        )
+        .unwrap();
+        fs::write(build.join("CTestCustom.cmake"), "set(X 1)\n").unwrap();
+
+        let args = run_args("./build/dev", Some("Debug"), "x.y");
+        let changed = own_test_dir("/usr/bin/ctest", &args, &work, &scratch)
+            .unwrap()
+            .expect("a ctest run of a test folder");
+        let here = scratch.join(OWN_TEST_DIR);
+        let here_text = here.to_string_lossy().into_owned();
+        // Only the test folder changes.
+        assert_eq!(changed[0], "--test-dir");
+        assert_eq!(changed[1], here_text);
+        assert_eq!(changed[2..], args[2..]);
+        // The build tree's tests, from there.
+        let testfile = fs::read_to_string(here.join("CTestTestfile.cmake")).unwrap();
+        assert!(
+            testfile.contains(&format!("subdirs([=[{build_text}]=])")),
+            "{testfile}"
+        );
+        // The configuration names this folder as ctest's binary folder and
+        // keeps the rest (the default time limit).
+        let configuration = fs::read_to_string(here.join("DartConfiguration.tcl")).unwrap();
+        assert_eq!(
+            configuration,
+            format!(
+                "# Configuration\nSourceDirectory: /src\nBuildDirectory: {here_text}\n\nTimeOut: 1500\n"
+            )
+        );
+        let custom = fs::read_to_string(here.join("CTestCustom.cmake")).unwrap();
+        assert_eq!(
+            custom,
+            format!("include([=[{build_text}/CTestCustom.cmake]=])\n")
+        );
+        // The build tree is left as it was.
+        assert!(!build.join("Testing").exists());
+        assert_eq!(
+            fs::read_to_string(build.join("DartConfiguration.tcl"))
+                .unwrap()
+                .lines()
+                .nth(2),
+            Some(format!("BuildDirectory: {build_text}").as_str())
+        );
+
+        // A build tree without configuration files: the test file only.
+        let bare = work.join("bare");
+        fs::create_dir_all(&bare).unwrap();
+        let other = root.join("other");
+        fs::create_dir_all(&other).unwrap();
+        let changed = own_test_dir("ctest", &run_args("bare", None, "t"), &work, &other)
+            .unwrap()
+            .unwrap();
+        assert_eq!(changed[1], other.join(OWN_TEST_DIR).to_string_lossy());
+        let mut made: Vec<String> = fs::read_dir(other.join(OWN_TEST_DIR))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        made.sort();
+        assert_eq!(made, ["CTestTestfile.cmake"]);
+
+        // Other commands are left alone.
+        assert_eq!(
+            own_test_dir("sh", &args, &work, &scratch).unwrap(),
+            None,
+            "not a ctest"
+        );
+        let listing = ["--show-only".to_owned()];
+        assert_eq!(
+            own_test_dir("ctest", &listing, &work, &scratch).unwrap(),
+            None
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn ctest_files_are_written_for_cmake() {
+        assert!(is_ctest("ctest"));
+        assert!(is_ctest("/opt/cmake/bin/ctest"));
+        assert!(is_ctest("C:/cmake/bin/ctest.exe"));
+        assert!(!is_ctest("mitcad-testrun"));
+        assert!(!is_ctest("sh"));
+        assert_eq!(bracket("/a/b"), "[=[/a/b]=]");
+        assert_eq!(bracket("/a]=]b"), "[==[/a]=]b]==]");
+        assert_eq!(
+            configuration_here("A: 1\n  BuildDirectory: /old\nB: 2", "/new"),
+            "A: 1\nBuildDirectory: /new\nB: 2\n"
+        );
+        assert_eq!(
+            lexical(Path::new("/w/./build/../build/dev")),
+            PathBuf::from("/w/build/dev")
+        );
     }
 
     #[test]

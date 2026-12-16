@@ -38,6 +38,9 @@ namespace mitcad {
 //   another window, a dialog or a popup is not the window's: nothing is
 //   said.
 // - A held key (auto-repeat) says nothing again.
+// - A key of a non-Latin layout (mitcad#5001) that is no disabled key's
+//   counts as the Latin key at its place (KeyPosition.hpp), as in
+//   ShortcutSequenceWait: the notice names the Latin key.
 class DisabledShortcutNotice : public QObject {
 public:
   struct Hooks {
@@ -71,8 +74,11 @@ protected:
 
 private:
   bool pressed(QWidget* widget, QKeyEvent* key);
-  // The keys `keys` typed: told, waiting for more, or neither.
-  bool typed(const QList<QKeyCombination>& keys);
+  // The keys `keys` typed: told, waiting for more, or neither. `placed`:
+  // the Latin key at the last key's place when it is a key of a non-Latin
+  // layout (KeyPosition.hpp), tried when the keys as typed are no disabled
+  // key's (empty: none).
+  bool typed(QList<QKeyCombination> keys, QKeyCombination placed);
 
   Hooks m_hooks;
   QList<QKeyCombination> m_keys;

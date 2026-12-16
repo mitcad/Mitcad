@@ -70,6 +70,12 @@ pub mod ffi {
         rms: f64,
         at: [f64; 3],
         samples: usize,
+        /// The points sampled; `samples` of them measured (mitcad#4992).
+        points: usize,
+        /// Every face with a point had one measured.
+        every_face: bool,
+        /// How long the points took, s.
+        seconds: f64,
     }
 
     /// An edge's middle (T1d): half its length along it, with the unit
@@ -106,6 +112,8 @@ pub mod ffi {
         a_to_b: AnalysisDeviation,
         b_to_a: AnalysisDeviation,
         max_deviation: f64,
+        /// Every point of both sides measured (mitcad#4992).
+        complete: bool,
         bounds_difference: f64,
     }
 
@@ -330,6 +338,9 @@ fn deviation(d: &ffi::AnalysisDeviation) -> Deviation {
         rms: d.rms,
         at: d.at,
         samples: d.samples,
+        points: d.points,
+        every_face: d.every_face,
+        seconds: d.seconds,
     }
 }
 
@@ -345,6 +356,7 @@ pub fn comparison(c: ffi::AnalysisComparison) -> Comparison {
         b_minus_a: differences.then_some(c.b_minus_a),
         relative_difference: differences.then_some(c.relative_difference),
         max_deviation: c.max_deviation,
+        complete: c.complete,
         bounds_difference: c.bounds_difference,
     }
 }

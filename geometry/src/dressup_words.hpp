@@ -16,4 +16,11 @@ namespace mitcad::geometry::detail {
 // meeting in a sharp corner (mitcad#3385, mitcad#3776) stands as it is.
 std::string worded_failure(const std::string& kernel, const std::string& where);
 
+// How many whole chamfers the errors of chamfers on this thread have built
+// so far with another corner type, to say in their words which corner type
+// builds it (mitcad#1238): only where a bevel of the chamfer met a vertex
+// its corner type shapes and the error's words are read (mitcad#4875).
+// For tests and traces.
+int corner_type_tries();
+
 } // namespace mitcad::geometry::detail

@@ -99,6 +99,7 @@ fn op(tool: u32, d: f64, moves: Vec<Move>) -> ProgramOp {
             moves,
             ..Default::default()
         },
+        notes: String::new(),
     }
 }
 

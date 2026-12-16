@@ -61,10 +61,12 @@ fn a_block_between_two_operations_is_written_in_a_known_state() {
             "G64 P0.01",
             "G54",
             "(Drill)",
-            // No Z move between the modes and the offset (G43).
+            // No Z move in the work offset between the modes and the
+            // offset (G43): up in machine coordinates, where no offset
+            // counts, then across first after the change.
+            "G53 G0 Z0",
             "T2 M6",
             "G43 H2",
-            "G0 Z15",
             "S10000 M3",
             "M8",
             "G0 X5 Y5",
@@ -89,12 +91,21 @@ fn a_block_after_the_last_operation_comes_before_the_end() {
     let end = tail.iter().position(|l| *l == "(MANUAL CODE END)").unwrap();
     assert_eq!(&tail[tail.len() - 2..], ["M2", "%"]);
     assert!(end < tail.len() - 2);
-    // No G0 Z after the block, which may have changed the length offset:
-    // the tip could go down by the tool's length.
+    // No G0 Z of the work offset after the block, which may have changed
+    // the length offset (the tip could go down by the tool's length): up in
+    // machine coordinates, where no offset counts.
     let after: Vec<&str> = tail[end + 1..].to_vec();
     assert_eq!(
         after,
-        ["G17 G90 G94 G40 G80", "G21", "G64 P0.01", "G54", "M2", "%"]
+        [
+            "G17 G90 G94 G40 G80",
+            "G21",
+            "G64 P0.01",
+            "G54",
+            "G53 G0 Z0",
+            "M2",
+            "%"
+        ]
     );
 }
 

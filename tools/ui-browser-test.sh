@@ -27,9 +27,18 @@
 #     with Move/Copy: OK keeps it there, Cancel takes it back), Paste
 #     New (a new component), Ground, Delete, New Component, Create Sketch on
 #     an origin plane, Look At; the document's units.
+#   - The eye swipe (mitcad#5167, GitHub mitcad/Mitcad#1700), on four pins
+#     in the root's Bodies folder and a placed component: a press on pin 1's
+#     eye dragged to pin 4's hides the four, one press logged, the selection
+#     unchanged, one undo step (Hide Bodies); rows of mixed states all end
+#     hidden; Esc during a swipe (up) takes every row back; rows dimmed by
+#     Isolate and rows hidden with the component above them are left as
+#     they are.
 #   - A long list (mitcad#318): a pick in the view scrolls the tree to its
 #     row out of sight; Ctrl+click on a row below, the first selected row
-#     scrolled away, keeps the scroll position and both rows selected.
+#     scrolled away, keeps the scroll position and both rows selected. An
+#     eye swipe held below the rows scrolls them and hides the rows coming
+#     under the pointer, one undo step (mitcad#5167).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-browser-test.sh [screenshot.png]
@@ -387,6 +396,149 @@ ui_expect_new "Browser Root/Design Settings/Units: in at" "the row shows it"
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 
 
+echo "--- Eye swipe (mitcad#5167, GitHub mitcad/Mitcad#1700)"
+ui_stop_app
+# Four pins in the root's Bodies folder, as the report has them: Sketch1
+# (F1), Extrude1..Extrude4 (F2..F5) as Body1 pin 1..Body1 pin 4 (F2.b0 ..
+# F5.b0); Extrude5 (F6) 4 down as a new component, Component1:1 (O1, F6.b0)
+# 40 mm along X.
+{
+  echo '['
+  echo '  {"cmd": "sketch.create"},'
+  echo '  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 30, "height": 20},'
+  for i in 1 2 3 4; do
+    echo '  {"cmd": "add_feature", "def": {"type": "extrude",'
+    echo '    "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],'
+    echo "    \"extent\": {\"type\": \"distance\", \"distance\": $((i * 5))}, \"operation\": \"new_body\"}},"
+  done
+  echo '  {"cmd": "add_feature", "def": {"type": "extrude",'
+  echo '    "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],'
+  echo '    "extent": {"type": "distance", "distance": -4}, "operation": "new_component"}},'
+  echo '  {"cmd": "set_occurrence_transform", "occurrence": "Component1:1", "transform": {"translation": [40, 0, 0]}},'
+  for i in 1 2 3; do
+    echo "  {\"cmd\": \"rename_body\", \"uid\": \"F$((i + 1)).b0\", \"name\": \"Body1 pin $i\"},"
+  done
+  echo '  {"cmd": "rename_body", "uid": "F5.b0", "name": "Body1 pin 4"}'
+  echo ']'
+} > "$WORK/pins.json"
+"$CLI" run "$WORK/pins.json" --save "$WORK/pins.mitcad" > "$WORK/cli-pins.log" 2>&1 ||
+  { cat "$WORK/cli-pins.log"; ui_fail "mitcad-cli (pins)"; }
+ui_start_app --open "$WORK/pins.mitcad"
+ui_step "fit (F6)"                       ui_key F6
+PINS="Bodies shown: F2.b0, F3.b0, F4.b0, F5.b0, F6.b0 in O1"
+ui_expect_log "$PINS" "the four pins and the component's body shown"
+ui_expect_log "Browser eye Root/Bodies/Body1 pin 4 at" "the pins' eyes are in sight"
+# swipe_eyes from to: a press on the eye of the row `from`, moved over the
+# rows to the eye of `to` (up or down), let go there.
+swipe_eyes() { ui_drag_logged "Browser eye $1" "Browser eye $2"; }
+# expect_line "line" description: that whole line logged since the mark
+# (ui_expect_new finds a part of a line: "Bodies shown: F3.b0" would be
+# found in a longer list).
+expect_line() {
+  local _
+  for _ in $(seq 1 50); do
+    grep -qxF -- "$1" < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && { echo "ok   $2"; return; }
+    sleep 0.2
+  done
+  ui_fail "$2: '$1' not logged since the mark"
+}
+P="Root/Bodies/Body1 pin"
+
+# The report's case: a press on pin 1's eye dragged to pin 4's hides the
+# four, one undo step; nothing is selected.
+ui_mark
+ui_step "select the component's row"     ui_click_logged "Browser Root/Component1:1"
+ui_expect_new "Browser selected: Root/Component1:1" "the component's row selected"
+selected_before=$(grep "^Browser selected: " "$UI_LOG" | tail -1)
+ui_mark
+ui_step "swipe pin 1's eye to pin 4's"   swipe_eyes "$P 1" "$P 4"
+ui_expect_new "Eye swipe $P 1: hidden 3 (Body1 pin 2, Body1 pin 3, Body1 pin 4)" "one swipe hid the four pins"
+ui_expect_new "Bodies shown: F6.b0 in O1" "only the component's body is shown"
+clicks=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -c "^Eye click .* (press)$")
+[ "$clicks" = 1 ] || ui_fail "the swipe was logged as $clicks eye clicks"
+selected_after=$(grep "^Browser selected: " "$UI_LOG" | tail -1)
+[ "$selected_after" = "$selected_before" ] || ui_fail "the swipe changed the selection: '$selected_after'"
+echo "ok   one eye press, the selection unchanged ($selected_after)"
+ui_mark
+ui_step "undo (Ctrl+Z)"                  ui_key ctrl+z
+ui_expect_new "Undo: Hide Bodies" "the swipe is one undo step"
+ui_expect_new "$PINS" "the four pins shown again"
+
+# Mixed states: pin 3 hidden first; the swipe hides the others, pin 3 is
+# already as the first row's new state.
+ui_mark
+ui_step "hide pin 3"                     ui_click_logged "Browser eye $P 3"
+ui_expect_new "Visibility $P 3: hidden" "pin 3 hidden"
+ui_mark
+ui_step "swipe pin 1's eye to pin 4's"   swipe_eyes "$P 1" "$P 4"
+ui_expect_new "Eye swipe row $P 3: already so" "pin 3 left hidden"
+ui_expect_new "Eye swipe $P 1: hidden 2 (Body1 pin 2, Body1 pin 4)" "the rows of mixed states all end hidden"
+ui_expect_new "Bodies shown: F6.b0 in O1" "every pin hidden"
+ui_mark
+ui_step "undo (Ctrl+Z)"                  ui_key ctrl+z
+ui_expect_new "Undo: Hide Bodies" "the swipe's one step"
+ui_expect_new "Bodies shown: F2.b0, F3.b0, F5.b0, F6.b0 in O1" "pin 3 still hidden by its own click"
+ui_mark
+ui_step "undo (Ctrl+Z)"                  ui_key ctrl+z
+ui_expect_new "Undo: Hide Body1 pin 3" "pin 3's own click"
+ui_expect_new "$PINS" "every pin shown"
+
+# Esc during a swipe (up from pin 4 to pin 1): every row as before it.
+read -r fx fy <<< "$(ui_logged_at "Browser eye $P 4")"
+read -r tx ty <<< "$(ui_logged_at "Browser eye $P 1")"
+ui_mark
+ui_apart "$fx" "$fy"
+xdotool mousemove "$fx" "$fy" mousedown 1
+for i in 1 2 3 4 5 6 7 8; do
+  xdotool mousemove $((fx + (tx - fx) * i / 8)) $((fy + (ty - fy) * i / 8))
+  sleep 0.08
+done
+ui_expect_new "Eye swipe row $P 1: hidden" "the swipe up reached pin 1"
+ui_expect_new "Bodies shown: F6.b0 in O1" "the view shows the pins hidden while the button is down"
+ui_step "Esc, the button still down"     ui_key Escape
+ui_expect_new "Eye swipe $P 4: taken back 4" "Esc took the swipe back"
+xdotool mouseup 1
+ui_expect_new "$PINS" "every pin shown again"
+ui_sync
+tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "^Eye swipe $P 4: hidden" && ui_fail "the cancelled swipe still ended"
+echo "ok   the release after Esc changes nothing"
+
+# Rows dimmed by Isolate are left as they are.
+ui_mark
+ui_step "right-click pin 2's row"        ui_click_logged "Browser $P 2" 3
+ui_step "choose Isolate"                 ui_menu_choose "Isolate"
+expect_line "Bodies shown: F3.b0" "pin 2 isolated"
+ui_mark
+ui_step "swipe pin 2's eye to pin 4's"   swipe_eyes "$P 2" "$P 4"
+ui_expect_new "Eye swipe $P 2: hidden 0; left 2 (Body1 pin 3, Body1 pin 4)" "the rows dimmed by Isolate left"
+ui_expect_new "Bodies shown: none" "pin 2 hidden by its press"
+ui_mark
+ui_step "undo (Ctrl+Z)"                  ui_key ctrl+z
+ui_expect_new "Undo: Hide Body1 pin 2" "the first row's own step, named as its click's"
+expect_line "Bodies shown: F3.b0" "pin 2 shown again, still isolated"
+ui_mark
+ui_step "right-click pin 2's row"        ui_click_logged "Browser $P 2" 3
+ui_step "choose Unisolate"               ui_menu_choose "Unisolate"
+ui_expect_new "$PINS" "all shown again"
+
+# Rows hidden with an occurrence above them are left as they are.
+ui_mark
+ui_step "hide Component1:1"              ui_click_logged "Browser eye Root/Component1:1"
+expect_line "Bodies shown: F2.b0, F3.b0, F4.b0, F5.b0" "the component hidden"
+ui_mark
+ui_step "swipe pin 4's eye to the component's Bodies" swipe_eyes "$P 4" "Root/Component1:1/Bodies"
+ui_expect_new "Eye swipe row Root/Component1:1/Bodies: left (hidden above)" "its Bodies folder left"
+ui_expect_new "Eye swipe $P 4: hidden " "the swipe ended"
+line=$(grep "^Eye swipe $P 4: hidden " "$UI_LOG" | tail -1)
+[[ $line == *"; left "* && $line == *"Bodies"* ]] || ui_fail "the swipe did not leave the hidden component's rows: $line"
+echo "ok   $line"
+expect_line "Bodies shown: F2.b0, F3.b0, F4.b0" "pin 4 hidden"
+ui_mark
+ui_step "undo (Ctrl+Z)"                  ui_key ctrl+z
+expect_line "Bodies shown: F2.b0, F3.b0, F4.b0, F5.b0" "one undo step takes the swipe back"
+grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
+
+
 echo "--- Ctrl+click in a long list keeps the scroll position (mitcad#318)"
 ui_stop_app
 # Body1..Body60 (F2..F61, all from Sketch1's rectangle) and Plane1 (F62)
@@ -463,6 +615,44 @@ after=$(browser_scroll)
 tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "Browser scrolled to" && ui_fail "the tree scrolled to a row"
 ui_place_valid "Browser Root/Bodies/Body60" || ui_fail "Body60's row left the sight"
 echo "ok   the scroll position stays at $after"
+
+echo "--- An eye swipe at the rows' bottom edge scrolls them (mitcad#5167)"
+# The rows at their top, so that Body1's eye is clear of the top edge.
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  [ "$(browser_scroll)" = 0 ] && break
+  ui_browser_wheel up
+  ui_sync
+done
+[ "$(browser_scroll)" = 0 ] || ui_fail "the rows do not scroll back to the top"
+read -r ex ey <<< "$(ui_logged_at "Browser eye Root/Bodies/Body1")"
+read -r _ screen_height <<< "$(xdotool getdisplaygeometry)"
+ui_mark
+ui_apart "$ex" "$ey"
+xdotool mousemove "$ex" "$ey" mousedown 1
+for i in 1 2 3; do
+  xdotool mousemove "$ex" $((ey + i * 8))
+  sleep 0.08
+done
+# Held below the rows: they scroll a few steps, then the button goes up.
+xdotool mousemove "$ex" $((screen_height - 2))
+scrolled=0
+for _ in $(seq 1 50); do
+  ui_sync
+  scrolled=$(browser_scroll)
+  [ "${scrolled:-0}" -gt 3 ] && break
+  sleep 0.1
+done
+xdotool mouseup 1
+[ "${scrolled:-0}" -gt 3 ] || ui_fail "the rows did not scroll under the swipe ($scrolled)"
+ui_expect_new "Eye swipe Root/Bodies/Body1: hidden " "the swipe ended"
+line=$(grep "^Eye swipe Root/Bodies/Body1: hidden " "$UI_LOG" | tail -1)
+count=$(sed -n 's/^Eye swipe Root\/Bodies\/Body1: hidden \([0-9]*\).*/\1/p' <<< "$line")
+[ "${count:-0}" -ge 5 ] || ui_fail "the swipe hid too few rows: $line"
+echo "ok   the rows scrolled to $scrolled and the swipe hid $count rows after Body1"
+ui_mark
+ui_step "undo (Ctrl+Z)"                  ui_key ctrl+z
+ui_expect_new "Undo: Hide " "the scrolled swipe is one undo step"
+ui_expect_new "Bodies shown: F2.b0, F3.b0, F4.b0, F5.b0, F6.b0, F7.b0" "the bodies it hid shown again"
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 
 ui_finish "UI browser test"

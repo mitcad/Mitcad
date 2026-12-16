@@ -101,6 +101,9 @@ struct SpaceMouseSettings {
   std::array<bool, 6> axisOn{{true, true, true, true, true, true}};
   std::array<bool, 6> reversed{{false, false, false, false, false, false}};
   bool lockRotation = false;
+  // A 2D sketch starts with the rotation locked, whatever Lock rotation
+  // says (mitcad#1910); off, it starts as Lock rotation says (mitcad#4963).
+  bool lockRotationInSketch = true;
   bool lockTranslation = false;
   // Only the axis deflected most moves the view, held until the cap comes
   // to rest (SpaceMouseDominantAxis, mitcad#1720).
@@ -196,6 +199,8 @@ inline void loadSpaceMouseSettings(const QSettings& store, SpaceMouseSettings& s
       store.value(prefix + QStringLiteral("LockHorizon"), store.value(QStringLiteral("view/constrainedOrbit"), false))
           .toBool();
   settings.lockRotation = store.value(prefix + QStringLiteral("LockRotation"), false).toBool();
+  // Settings without the key keep the lock in sketches (mitcad#4963).
+  settings.lockRotationInSketch = store.value(prefix + QStringLiteral("LockRotationInSketch"), true).toBool();
   settings.lockTranslation = store.value(prefix + QStringLiteral("LockTranslation"), false).toBool();
   settings.dominantAxis = store.value(prefix + QStringLiteral("DominantAxis"), false).toBool();
   const int crossTalk = store.value(prefix + QStringLiteral("CrossTalk"), settings.crossTalk).toInt(&ok);
@@ -263,6 +268,7 @@ inline void saveSpaceMouseSettings(QSettings& store, const SpaceMouseSettings& s
   store.setValue(prefix + QStringLiteral("OrbitCenter"), QLatin1String(spaceMouseOrbitCenterId(settings.orbitCenter)));
   store.setValue(prefix + QStringLiteral("LockHorizon"), settings.lockHorizon);
   store.setValue(prefix + QStringLiteral("LockRotation"), settings.lockRotation);
+  store.setValue(prefix + QStringLiteral("LockRotationInSketch"), settings.lockRotationInSketch);
   store.setValue(prefix + QStringLiteral("LockTranslation"), settings.lockTranslation);
   store.setValue(prefix + QStringLiteral("DominantAxis"), settings.dominantAxis);
   store.setValue(prefix + QStringLiteral("CrossTalk"), sanitizeSpaceMouseCrossTalk(settings.crossTalk));
@@ -282,12 +288,18 @@ inline void saveSpaceMouseSettings(QSettings& store, const SpaceMouseSettings& s
 // to lock and free the 3D mouse's rotation.
 inline QString spaceMouseLockRotationCommand() { return QStringLiteral("view.space_mouse_lock_rotation"); }
 
-// Whether the 3D mouse's rotation is locked (mitcad#1910): in a flat view
-// (a sketch) until Lock Rotation frees it for that sketch
-// (`freedInSketch`), whatever the settings say; elsewhere as the
-// settings' Lock rotation says.
-inline bool spaceMouseRotationLocked(const SpaceMouseSettings& settings, bool flat, bool freedInSketch) {
-  return flat ? !freedInSketch : settings.lockRotation;
+// Whether the 3D mouse's rotation is locked (mitcad#1910): outside a flat
+// view (a 2D sketch) as the settings' Lock rotation says. A flat view
+// starts locked while the settings' Lock rotation in sketches is on
+// (the default), whatever Lock rotation says, and as Lock rotation says
+// while it is off (mitcad#4963); Lock Rotation toggled in that sketch
+// (`toggledInSketch`) turns the start state around for that sketch.
+inline bool spaceMouseRotationLocked(const SpaceMouseSettings& settings, bool flat, bool toggledInSketch) {
+  if (!flat) {
+    return settings.lockRotation;
+  }
+  const bool startsLocked = settings.lockRotationInSketch || settings.lockRotation;
+  return startsLocked != toggledInSketch;
 }
 
 // A device's HID vendor and product ids from its name as a backend gives
@@ -918,6 +930,10 @@ struct SpaceMouseStatus {
   QString text;
   int buttonsSeen = 0;
   bool vendorDriver = false;
+  // Whether the vendor's driver may still send only the axis moved most
+  // (mitcad#5095): its own Dominant could not be turned off for MitCad
+  // (set as Preferences opens). The tab then says to turn it off there.
+  bool driverDominant = false;
   // The connected device's name as the backend gives it (empty: none),
   // for its keys' names (spaceMouseKeyName), and the buttons it pressed
   // so far (bit 0 the first), whose rows Preferences shows (mitcad#2678).

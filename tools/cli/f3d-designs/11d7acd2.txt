@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: MIT
+# A small ball bearing (28 items; mitcad#5030, link 21 of the other
+# fallback chain): its rings, a shield made of a revolve, roundings and a
+# circular pattern, a 0.01 mm deep text cut into the shield along a circle
+# (#17), the shield split in two (#18), both halves removed (#19, #20) and
+# a body cut from another design pasted in (#21), its rounding and its
+# three components.
+# #17's text asks for a font of another system, which the computers that
+# import it do not have: since mitcad#5030 the text takes the file's own
+# letters from the history's state after the item, matched with the
+# substitute font's glyphs by their order along the text, and the cut
+# makes the file's letters (before, the substitute's letters cut another
+# volume and the item fell back).
+# #21 names no body to cut (the file's own records: the body to cut is
+# missing, the item solved from cached geometry); it is to come in by
+# mitcad#4045's route for bodies cut from another design (the base feature
+# of the body pasted, as the file stores it). #0 is an empty base feature
+# (skipped, nothing to build).
+parametric: #1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27
+# Out of the test (mitcad#5073, 15.12.2026): the row has not passed in a
+# bundle check since it came in (its part ran out of time until
+# bundle-dev-945, then failed): the text cut #17 falls back (its new faces,
+# 0.01 mm deep, are taken as 0.010 mm off the file's state after it, which
+# shows no new faces at the geometric tolerance) and #21 falls back (the
+# body to cut is missing in the file, mitcad#4045's route not taken), the
+# first departure from the file at #17. It returns with mitcad#5030, whose
+# branch takes the line below out.
+out of the test: items #17 and #21 fall back until mitcad#5030

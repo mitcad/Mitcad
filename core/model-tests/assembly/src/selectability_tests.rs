@@ -4,7 +4,9 @@
 //! body nor a sketch) leaves everything it places out of the view's picks,
 //! the occurrences inside it too, in that occurrence alone; one undo step,
 //! kept in the design file; an entry inside it cannot bring a nested part
-//! back while the occurrence is out. The sketch tools' body geometry
+//! back while the occurrence is out; turned selectable again, it clears
+//! every entry inside it in the same undo step (mitcad#5140). The sketch
+//! tools' body geometry
 //! (`plane_geometry`) shows which placements are left out.
 
 use std::collections::BTreeSet;
@@ -173,29 +175,111 @@ fn an_occurrence_leaves_its_contents_out_and_its_sibling_in() {
     );
     assert_eq!(seen(&doc, &sketch), in_other);
 
-    // Inner out inside Outer:1, Outer:1 selectable again: Outer:1's own
-    // body is seen again, its Inner still out; Outer:2 as it was.
+    // Outer:1 selectable again with nothing inside it out: its own entry
+    // goes, every placement is seen again.
+    command(
+        &mut doc,
+        json!({"cmd": "set_selectable", "occurrence": "O1", "selectable": true}),
+    );
+    assert_eq!(document(&doc)["undo"], json!("Make Outer:1 Selectable"));
+    assert!(unselectable(&doc).is_empty());
+    assert_eq!(seen(&doc, &sketch), all);
+
+    // Entries inside Outer:1 (mitcad#5140): its body, Inner:1 in it and
+    // Inner's sketch there; and Outer:2's body, which is not inside it.
+    // Outer:1's sketch tools see neither its body nor Inner's.
+    let inner_entries = [
+        json!({"body": "F2.b0", "occurrence": "O1"}),
+        json!({"occurrence": "O1/O2"}),
+        json!({"sketch": "F3", "occurrence": "O1/O2"}),
+    ];
+    let other_entry = json!({"body": "F2.b0", "occurrence": other});
+    for entry in inner_entries.iter().chain([&other_entry]) {
+        let mut set = entry.clone();
+        set["cmd"] = json!("set_selectable");
+        set["selectable"] = json!(false);
+        command(&mut doc, set);
+    }
+    let mut before: Vec<Value> = inner_entries.to_vec();
+    before.push(other_entry.clone());
+    assert_eq!(unselectable(&doc), entries(&before));
+    let in_other_but_its_body: BTreeSet<(String, String)> =
+        [pair("F4.b0", &format!("{other}/O2"))].into();
+    assert_eq!(seen(&doc, &sketch), in_other_but_its_body);
+
+    // Outer:1 off adds its own entry alone and leaves those inside it.
+    command(
+        &mut doc,
+        json!({"cmd": "set_selectable", "occurrence": "O1", "selectable": false}),
+    );
+    let mut with_own = before.clone();
+    with_own.push(json!({"occurrence": "O1"}));
+    assert_eq!(unselectable(&doc), entries(&with_own));
+
+    // Outer:1 on again: its own entry and every one inside it go in one
+    // undo step; the view picks all it places; Outer:2's entry stays.
+    let depth = document(&doc)["undo_depth"].as_u64().unwrap();
+    command(
+        &mut doc,
+        json!({"cmd": "set_selectable", "occurrence": "O1", "selectable": true}),
+    );
+    assert_eq!(document(&doc)["undo"], json!("Make Outer:1 Selectable"));
+    assert_eq!(document(&doc)["undo_depth"].as_u64().unwrap(), depth + 1);
+    assert_eq!(
+        unselectable(&doc),
+        entries(std::slice::from_ref(&other_entry))
+    );
+    let mut expected = in_first.clone();
+    expected.extend(in_other_but_its_body.iter().cloned());
+    assert_eq!(seen(&doc, &sketch), expected);
+    // Again: nothing inside it is out, no undo step.
+    command(
+        &mut doc,
+        json!({"cmd": "set_selectable", "occurrence": "O1", "selectable": true}),
+    );
+    assert_eq!(document(&doc)["undo_depth"].as_u64().unwrap(), depth + 1);
+
+    // One undo brings every earlier entry back, Outer:1's own too.
+    doc.undo();
+    assert_eq!(unselectable(&doc), entries(&with_own));
+    assert_eq!(seen(&doc, &sketch), in_other_but_its_body);
+    doc.redo();
+    assert_eq!(
+        unselectable(&doc),
+        entries(std::slice::from_ref(&other_entry))
+    );
+
+    // Outer:1's body and Inner:1 in it out, then Inner:1 on: only the
+    // entries inside Inner:1 go, Outer:1's body stays out.
+    command(
+        &mut doc,
+        json!({"cmd": "set_selectable", "body": "F2.b0", "occurrence": "O1",
+               "selectable": false}),
+    );
     command(
         &mut doc,
         json!({"cmd": "set_selectable", "occurrence": "O1/O2", "selectable": false}),
     );
     command(
         &mut doc,
-        json!({"cmd": "set_selectable", "occurrence": "O1", "selectable": true}),
-    );
-    assert_eq!(document(&doc)["undo"], json!("Make Outer:1 Selectable"));
-    let mut expected = in_other.clone();
-    expected.insert(pair("F2.b0", "O1"));
-    assert_eq!(seen(&doc, &sketch), expected);
-
-    // Undo puts Outer:1 out again.
-    doc.undo();
-    assert_eq!(seen(&doc, &sketch), in_other);
-    doc.redo();
-    command(
-        &mut doc,
         json!({"cmd": "set_selectable", "occurrence": "O1/O2", "selectable": true}),
     );
+    assert_eq!(document(&doc)["undo"], json!("Make Inner:1 Selectable"));
+    assert_eq!(
+        unselectable(&doc),
+        entries(&[
+            json!({"body": "F2.b0", "occurrence": "O1"}),
+            other_entry.clone()
+        ])
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "set_selectable", "occurrence": "O1", "selectable": true}),
+    );
+    let mut off = other_entry;
+    off["cmd"] = json!("set_selectable");
+    off["selectable"] = json!(true);
+    command(&mut doc, off);
     assert_eq!(seen(&doc, &sketch), all);
     assert!(unselectable(&doc).is_empty());
 }

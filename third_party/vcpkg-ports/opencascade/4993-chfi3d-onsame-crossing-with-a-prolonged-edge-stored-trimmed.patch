@@ -1,0 +1,64 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: an OnSame end's crossing with the prolonged edge is sought on the
+edge's basis curves where they are stored trimmed (mitcad#4993, after
+patch 0910).
+
+The case: a thread's chamfer cone rounded with 0.5 round its five edges
+with the thread, the rounding ending where its contact on the cone runs
+into the thread's root cylinder (an OnSame end, the root the face at the
+end). The root's edge with the cone is a circle stored as a trimmed curve
+of the edge's range (Geom_TrimmedCurve, 0 to 1.225), and the opposite
+contact crosses it 1.09 rad past the edge's end, on its prolongation.
+IntersUpdateOnSame (patch 0910) takes the contact's crossing with the
+prolonged edge itself, the edge's curve unbounded, but the projection on
+the trimmed curve found no point past its end: the corner kept the
+contact curve's point 3.4e-6 off the circle, and the cap from it, leaving
+the edge tangentially, crossed the circle 0.045 mm from the corner
+(BRepCheck: the root's wire self-intersecting).
+
+- IntersUpdateOnSame: the prolonged edge's 3d curve and its curve on the
+  face at the end, where stored as trimmed curves, are taken as their
+  basis curves (the same parameters) for that projection and the update
+  on the edge. The corner then lies on the circle and ChFi3d_CapFromPoint
+  moves the cap's end onto it (4.5e-5).
+
+Upstream: new.
+
+The patch's test and its proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4993.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index ff6dfb46..221cc6b3 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -541,12 +541,24 @@ static bool IntersUpdateOnSame(occ::handle<GeomAdaptor_Surface>& HGs,
+     // its point there lies off the edge on that surface, and the cap from
+     // it, leaving the edge tangentially, crosses the edge on the face
+     // (ChFi3d_CapFromPoint). (The edge's curve unbounded: the contact may
+-    // cross it on its prolongation.)
++    // cross it on its prolongation. A curve stored as a trimmed curve of
++    // the edge's range, a circle among them, is taken as its basis curve,
++    // which has the same parameters: trimmed, it has no point past the
++    // edge's end, and a contact crossing the edge there kept its point
++    // off the edge, mitcad#4993.)
+     if (!Eprol.IsNull() && !BRep_Tool::Degenerated(Eprol))
+     {
+-      double                        ef = 0., el = 0.;
+-      const occ::handle<Geom_Curve> c3dprol = BRep_Tool::Curve(Eprol, ef, el);
+-      occ::handle<Geom2d_Curve>     gpc     = BRep_Tool::CurveOnSurface(Eprol, Fprol, ef, el);
++      double                    ef = 0., el = 0.;
++      occ::handle<Geom_Curve>   c3dprol = BRep_Tool::Curve(Eprol, ef, el);
++      occ::handle<Geom2d_Curve> gpc     = BRep_Tool::CurveOnSurface(Eprol, Fprol, ef, el);
++      while (occ::handle<Geom_TrimmedCurve> aTr = occ::down_cast<Geom_TrimmedCurve>(c3dprol))
++      {
++        c3dprol = aTr->BasisCurve();
++      }
++      while (occ::handle<Geom2d_TrimmedCurve> aTr = occ::down_cast<Geom2d_TrimmedCurve>(gpc))
++      {
++        gpc = aTr->BasisCurve();
++      }
+       if (!c3dprol.IsNull() && !gpc.IsNull())
+       {
+         GeomAPI_ProjectPointOnCurve aProj(CPop.Point(), c3dprol);

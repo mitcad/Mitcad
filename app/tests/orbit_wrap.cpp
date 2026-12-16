@@ -2,7 +2,9 @@
 // An orbit past the edge of the screen (view/OrbitWrap.hpp, GitHub
 // mitcad/Mitcad#139): where the cursor jumps to, on screens with any origin,
 // and that the positions the view gets run on without a step across a jump,
-// with moves queued before the jump, when the system refuses to move the
+// with moves queued before the jump, also a later-stamped one while the
+// cursor is on the far side (Windows; mitcad#4234, GitHub
+// mitcad/Mitcad#1434), when the system refuses to move the
 // cursor, when it reports the jump but puts the cursor back (GitHub
 // mitcad/Mitcad#546), also after a move at the target, on two screens side
 // by side and at another screen's scale (mitcad#2188), and with the move the
@@ -136,6 +138,33 @@ void positionTests() {
   CHECK(!wrap.takeUndone());
 }
 
+// A drag of moves at `global` positions in a widget 100,50 from the screen's
+// origin, each 8 ms after the last, with the largest step of the position
+// the view gets between two moves since `measure`.
+struct Drag {
+  OrbitWrap wrap;
+  QPointF widgetAt{100, 50};
+  quint64 clock = 9000;
+  QPointF last;
+  bool started = false;
+  double largest = 0;
+
+  QPointF move(const QPointF& global) { return move(global - widgetAt, global); }
+  // A move whose widget position is not the global one moved (another
+  // screen's scale and origin).
+  QPointF move(const QPointF& widget, const QPointF& global) {
+    clock += 8;
+    const QPointF at = wrap.position(widget, global, clock);
+    if (started) {
+      largest = std::max(largest, step(at, last));
+    }
+    started = true;
+    last = at;
+    return at;
+  }
+  void measure() { largest = 0; }
+};
+
 void queuedTests() {
   // Moves on their way when the cursor jumped arrive with the old position,
   // stamped up to the move that jumped: they count, without the jump, and
@@ -185,15 +214,115 @@ void queuedTests() {
   CHECK(wrap.canJump());
   CHECK(largest <= OrbitWrap::kMargin);
 
-  // The timestamp alone decides (mitcad#2205): a move stamped after the
-  // jump that still comes from the old edge is the cursor put back, also
-  // one stamped a millisecond later, close to the move that jumped.
+  // A move stamped after the jump that still comes from the old edge, with
+  // the cursor back at that edge too, is the cursor put back, also one
+  // stamped a millisecond later, close to the move that jumped.
   wrap.reset();
   wrap.jumped(QPointF(1917, 500), QPointF(3, 500), 2000);
-  CHECK(wrap.position(QPointF(1819, 450), QPointF(1919, 500), 2001) == QPointF(1819, 450));
+  CHECK(wrap.position(QPointF(1819, 450), QPointF(1919, 500), 2001, QPointF(1919, 500)) == QPointF(1819, 450));
   CHECK(wrap.takeUndone());
   CHECK(!wrap.pending());
   CHECK(!wrap.canJump());
+}
+
+void windowsQueuedTests() {
+  // As the reporter's log of GitHub mitcad/Mitcad#1434 shows it (Windows 11,
+  // one screen of 1536 x 960; mitcad#4234): the cursor jumped to 17,280 from
+  // 1519,280, and then a move from the old edge arrived, stamped after the
+  // move that jumped, while the cursor already was at 18,280 on the far
+  // side. The move was made before the jump and only waited in the queue:
+  // it counts without the jump, the jump is kept, and the moves from the
+  // far side go on from it by a few pixels. (Taken for the cursor put back,
+  // it undid the jump and the next move at 20,280 reached the view as a
+  // step of 1500 pixels: the view flipped.)
+  const QRect screen(0, 0, 1536, 960);
+  CHECK(OrbitWrap::target(QPointF(1520, 280), screen) == QPoint(17, 280));
+  {
+    Drag drag;
+    drag.widgetAt = QPointF(0, 0);
+    drag.move(QPointF(1500, 280));
+    CHECK(drag.move(QPointF(1519, 280)) == QPointF(1519, 280));
+    drag.measure();
+    const quint64 jumpedAt = drag.clock;
+    drag.wrap.jumped(QPointF(1519, 280), QPointF(17, 280), jumpedAt);
+    // The move from the old edge, 5 ms later, the cursor on the far side.
+    CHECK(drag.wrap.position(QPointF(1522, 280), QPointF(1522, 280), jumpedAt + 5, QPointF(18, 280)) ==
+          QPointF(1522, 280));
+    CHECK(!drag.wrap.takeUndone());
+    CHECK(drag.wrap.pending());
+    CHECK(!drag.wrap.canJump());
+    drag.clock = jumpedAt + 5;
+    CHECK(drag.move(QPointF(20, 280)) == QPointF(1522, 280));
+    CHECK(!drag.wrap.pending());
+    CHECK(drag.move(QPointF(24, 280)) == QPointF(1526, 280));
+    CHECK(!drag.wrap.takeUndone());
+    CHECK(!drag.wrap.stopped());
+    CHECK(drag.wrap.canJump());
+    CHECK(drag.largest <= 5);
+  }
+
+  // The log's second jump: to 17,291 from 1529,291, then a move at 1535,290
+  // with the cursor at 22,290. Several moves may wait so: each counts
+  // without the jump while the cursor stays on the far side.
+  {
+    Drag drag;
+    drag.widgetAt = QPointF(0, 0);
+    drag.move(QPointF(1510, 291));
+    drag.move(QPointF(1529, 291));
+    drag.measure();
+    const quint64 jumpedAt = drag.clock;
+    drag.wrap.jumped(QPointF(1529, 291), QPointF(17, 291), jumpedAt);
+    CHECK(drag.wrap.position(QPointF(1533, 290), QPointF(1533, 290), jumpedAt + 3, QPointF(20, 290)) ==
+          QPointF(1533, 290));
+    CHECK(drag.wrap.position(QPointF(1535, 290), QPointF(1535, 290), jumpedAt + 6, QPointF(22, 290)) ==
+          QPointF(1535, 290));
+    CHECK(!drag.wrap.takeUndone());
+    CHECK(drag.wrap.pending());
+    drag.clock = jumpedAt + 6;
+    CHECK(drag.move(QPointF(23, 290)) == QPointF(1535, 290));
+    CHECK(drag.move(QPointF(30, 290)) == QPointF(1542, 290));
+    CHECK(!drag.wrap.takeUndone());
+    CHECK(drag.wrap.canJump());
+    CHECK(drag.largest <= 7);
+  }
+
+  // Back and forth over the right and the left edge, several times, with
+  // such a move after every jump: no step larger than a move, and every
+  // jump kept (the reporter's steps 2 to 4).
+  {
+    Drag drag;
+    drag.widgetAt = QPointF(0, 0);
+    double x = 1400;
+    drag.move(QPointF(x, 280));
+    drag.measure();
+    for (int pass = 0; pass < 4; ++pass) {
+      for (int turn = 0; turn < 2; ++turn) {
+        const double dx = turn == 0 ? 6 : -6;
+        for (int i = 0; i < 400; ++i) {
+          x += dx;
+          const QPointF global(x, 280);
+          drag.move(global);
+          if (!drag.wrap.canJump()) {
+            continue;
+          }
+          const auto to = OrbitWrap::target(global, screen);
+          if (!to) {
+            continue;
+          }
+          const quint64 jumpedAt = drag.clock;
+          drag.wrap.jumped(global, QPointF(*to), jumpedAt);
+          // The move made before the jump, delivered after it.
+          drag.wrap.position(global + QPointF(dx / 2, 0), global + QPointF(dx / 2, 0), jumpedAt + 4,
+                             QPointF(*to) + QPointF(1, 0));
+          drag.clock = jumpedAt + 4;
+          x = to->x();
+        }
+      }
+    }
+    CHECK(!drag.wrap.takeUndone());
+    CHECK(!drag.wrap.stopped());
+    CHECK(drag.largest <= 6);
+  }
 }
 
 void refusedTests() {
@@ -212,9 +341,11 @@ void refusedTests() {
 
   // A refusal ends the jumps of this drag (no call to the system on every
   // move at the edge) and adds nothing: the orbit stops at the edge.
+  CHECK(!wrap.stopped());
   wrap.refused();
   CHECK(!wrap.canJump());
   CHECK(!wrap.pending());
+  CHECK(wrap.stopped());
   CHECK(wrap.position(QPointF(1818, 450), QPointF(1918, 500), 20) == QPointF(1818, 450));
   // Until the next drag.
   wrap.reset();
@@ -271,36 +402,33 @@ void putBackTests() {
   CHECK(wrap.position(QPointF(1819, 450), QPointF(1919, 500), 7008) == QPointF(1819, 450));
   CHECK(wrap.takeUndone());
   CHECK(!wrap.canJump());
+  CHECK(wrap.stopped());
   CHECK(wrap.position(QPointF(860, 450), QPointF(960, 500), 7016) == QPointF(860, 450));
   CHECK(wrap.position(QPointF(700, 450), QPointF(800, 500), 7024) == QPointF(700, 450));
+
+  // As OcctViewer sees it, asking the cursor while the jump is to arrive
+  // (mitcad#4234): the move from the old edge and the cursor there too, or
+  // beyond it (held at the edge), is put back; the same move with the
+  // cursor on the far side only waited in the queue.
+  wrap.reset();
+  wrap.jumped(from, to, 7100);
+  CHECK(wrap.position(QPointF(1819, 450), QPointF(1919, 500), 7108, QPointF(1919, 500)) == QPointF(1819, 450));
+  CHECK(wrap.takeUndone());
+  CHECK(wrap.stopped());
+  wrap.reset();
+  wrap.jumped(from, to, 7200);
+  CHECK(wrap.position(QPointF(1819, 450), QPointF(1919, 500), 7208, QPointF(1925, 500)) == QPointF(1819, 450));
+  CHECK(wrap.takeUndone());
+  wrap.reset();
+  wrap.jumped(from, to, 7300);
+  CHECK(wrap.position(QPointF(1819, 450), QPointF(1919, 500), 7308, QPointF(5, 500)) == QPointF(1819, 450));
+  CHECK(!wrap.takeUndone());
+  CHECK(wrap.pending());
+  CHECK(!wrap.stopped());
+  CHECK(wrap.position(QPointF(-93, 450), QPointF(7, 500), 7316) == QPointF(1821, 450));
+  CHECK(!wrap.pending());
+  CHECK(wrap.canJump());
 }
-
-// A drag of moves at `global` positions in a widget 100,50 from the screen's
-// origin, each 8 ms after the last, with the largest step of the position
-// the view gets between two moves since `measure`.
-struct Drag {
-  OrbitWrap wrap;
-  QPointF widgetAt{100, 50};
-  quint64 clock = 9000;
-  QPointF last;
-  bool started = false;
-  double largest = 0;
-
-  QPointF move(const QPointF& global) { return move(global - widgetAt, global); }
-  // A move whose widget position is not the global one moved (another
-  // screen's scale and origin).
-  QPointF move(const QPointF& widget, const QPointF& global) {
-    clock += 8;
-    const QPointF at = wrap.position(widget, global, clock);
-    if (started) {
-      largest = std::max(largest, step(at, last));
-    }
-    started = true;
-    last = at;
-    return at;
-  }
-  void measure() { largest = 0; }
-};
 
 void landedPutBackTests() {
   // The system delivers a move at the jump's target first and only then
@@ -530,6 +658,7 @@ int orbitWrapTests() {
   targetTests();
   positionTests();
   queuedTests();
+  windowsQueuedTests();
   refusedTests();
   putBackTests();
   landedPutBackTests();

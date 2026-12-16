@@ -321,7 +321,13 @@ fn ties_to_other_geometry_and_driving_dimensions_are_refused_and_nothing_changes
     });
     let before = edit.def.clone();
     let error = edit.convert_to_curve(&lines, None).unwrap_err();
-    assert!(shown(&error).contains("parallel constraint"), "{error}");
+    // In words without the constraint's kind as a value; its id in the
+    // agents' detail (mitcad#5071).
+    assert!(
+        shown(&error).contains("a constraint ties the path to other geometry"),
+        "{error}"
+    );
+    assert!(error.contains(&format!("{parallel} ties")), "{error}");
     assert_eq!(edit.def, before);
     edit.def.constraints.retain(|k| k.id != parallel);
 

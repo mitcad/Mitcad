@@ -270,3 +270,60 @@ fn an_unknown_operation_or_a_full_setup_is_refused_and_the_setup_kept() {
     assert_eq!(operations(&doc), full);
     assert_eq!(undo_depth(&doc), depth);
 }
+
+/// Copy and Paste of operations (idea C2): a copy into another setup at a
+/// place there, one undo step; its values and picks kept; a tool the other
+/// setup's machine lacks refused in words.
+#[test]
+fn a_copy_goes_into_another_setup_at_its_place() {
+    let mut doc = block_with_setup();
+    command(
+        &mut doc,
+        json!({"cmd": "cam_setup_add", "setup": {"stock": {"kind": "around_bodies", "top": 0}}}),
+    );
+    let first = command(
+        &mut doc,
+        json!({"cmd": "cam_operation_add", "setup": 1, "operation": outside()}),
+    )["operation"]
+        .clone();
+    let second = command(
+        &mut doc,
+        json!({"cmd": "cam_operation_add", "setup": 2, "operation": outside()}),
+    )["operation"]
+        .clone();
+    let pasted = command(
+        &mut doc,
+        json!({"cmd": "cam_operation_duplicate", "operation": first, "setup": 2, "index": 0}),
+    )["operation"]
+        .clone();
+    let in_two = query(&doc, json!({"query": "cam_operations", "setup": 2}))["operations"]
+        .as_array()
+        .unwrap()
+        .clone();
+    assert_eq!(in_two.len(), 2);
+    assert_eq!(in_two[0]["id"], pasted, "first in setup 2");
+    assert_eq!(in_two[1]["id"], second);
+    let original = operation(&doc, &first);
+    assert_eq!(saved(&in_two[0]), saved(&original));
+    // Setup 1 keeps its one operation; one undo step takes the copy away.
+    assert_eq!(operations(&doc).len(), 1);
+    command(&mut doc, json!({"cmd": "undo"}));
+    assert_eq!(
+        query(&doc, json!({"query": "cam_operations", "setup": 2}))["operations"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    // Past the end: last.
+    let last = command(
+        &mut doc,
+        json!({"cmd": "cam_operation_duplicate", "operation": first, "setup": 2, "index": 99}),
+    )["operation"]
+        .clone();
+    let in_two = query(&doc, json!({"query": "cam_operations", "setup": 2}))["operations"]
+        .as_array()
+        .unwrap()
+        .clone();
+    assert_eq!(in_two.last().unwrap()["id"], last);
+}

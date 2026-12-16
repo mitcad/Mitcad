@@ -1312,7 +1312,7 @@ std::optional<MeshInsertChoice> askMeshInsert(QWidget* parent, const QString& fi
 }
 
 std::optional<InsertLinkChoice> askLinked(QWidget* parent, const QString& file, const QStringList& rows,
-                                          const QString& defaultRow, bool presets, bool rowOnly) {
+                                          const QString& defaultRow, bool presets, bool rowOnly, bool rowOfCopy) {
   // Linked or a copy, of the whole design (as before) or of chosen parts of
   // it (linked: mitcad#2130; a copy: mitcad#4094, the parts with their
   // features); Enter takes the whole design linked, in its default row when
@@ -1327,6 +1327,10 @@ std::optional<InsertLinkChoice> askLinked(QWidget* parent, const QString& file, 
   if (!rowOnly) {
     question = QObject::tr("Insert %1 linked, so that it follows the file, or as a copy that can be edited here?")
                .arg(QFileInfo(file).fileName());
+  } else if (!rowOfCopy) {
+    // A design of the project among several linked at once (mitcad#5090).
+    question = presets ? QObject::tr("%1 is linked in one of its presets.").arg(QFileInfo(file).fileName())
+                       : QObject::tr("%1 is linked in one of its configuration rows.").arg(QFileInfo(file).fileName());
   } else if (presets) {
     question = QObject::tr("The copy of %1 in the project is linked in one of its presets. Changes to the copy come in "
                        "with Update Link.")
@@ -1454,6 +1458,70 @@ std::optional<InsertLinkChoice> askLinked(QWidget* parent, const QString& file, 
     qDebug().noquote() << QStringLiteral("Insert Component row: %1").arg(chosen.row);
   }
   return chosen;
+}
+
+std::optional<bool> askLinkedSeveral(QWidget* parent, const QStringList& files) {
+  // Asked once for all of them (mitcad#5090); the designs whole.
+  QStringList names;
+  for (const QString& file : files) {
+    names << QFileInfo(file).fileName();
+  }
+  const auto count = static_cast<int>(files.size());
+  QDialog dialog(parent);
+  dialog.setObjectName(QStringLiteral("insertLinkDialog"));
+  dialog.setWindowTitle(QObject::tr("Insert Component"));
+  auto* layout = new QVBoxLayout(&dialog);
+  // One of them (the others outside the project) in askLinked's words.
+  auto* text = new QLabel(
+      count == 1
+          ? QObject::tr("Insert %1 linked, so that it follows the file, or as a copy that can be edited here?")
+                .arg(names.value(0))
+          : QObject::tr("Insert these %n designs linked, so that they follow their files, or as copies that can be "
+                        "edited here?",
+                        nullptr, count),
+      &dialog);
+  text->setWordWrap(true);
+  layout->addWidget(text);
+  if (count > 1) {
+    auto* list = new QLabel(names.join(QStringLiteral(", ")), &dialog);
+    list->setWordWrap(true);
+    list->setTextFormat(Qt::PlainText);
+    layout->addWidget(list);
+  }
+  auto* linked = new QRadioButton(QObject::tr("&Linked"), &dialog);
+  auto* copy = new QRadioButton(QObject::tr("&Copy"), &dialog);
+  linked->setToolTip(QObject::tr("Each design comes in whole and follows its file"));
+  copy->setToolTip(QObject::tr("Each design and its history become a component of this design"));
+  auto* how = new QButtonGroup(&dialog);
+  how->addButton(linked);
+  how->addButton(copy);
+  linked->setChecked(true);
+  layout->addWidget(linked);
+  layout->addWidget(copy);
+  // Chosen parts are one design's (askLinked).
+  auto* note = new QLabel(QObject::tr("To bring only chosen parts of a design, insert that design on its own."),
+                          &dialog);
+  note->setWordWrap(true);
+  layout->addWidget(note);
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+  QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+  layout->addWidget(buttons);
+  if (QPushButton* ok = buttons->button(QDialogButtonBox::Ok)) {
+    ok->setDefault(true);
+  }
+  qDebug().noquote() << QStringLiteral("Insert Component asked: %1 designs: %2")
+                            .arg(count)
+                            .arg(names.join(QStringLiteral(", ")));
+  prepareModal(&dialog);
+  if (execDialog(&dialog) != QDialog::Accepted) {
+    qDebug().noquote() << QStringLiteral("Insert Component: canceled");
+    return std::nullopt;
+  }
+  const bool isLinked = linked->isChecked();
+  qDebug().noquote() << QStringLiteral("Insert Component: %1")
+                            .arg(isLinked ? QStringLiteral("linked, whole design") : QStringLiteral("copy"));
+  return isLinked;
 }
 
 namespace {
@@ -1999,6 +2067,76 @@ std::optional<OutsideLinkChoice> askOutsideLink(QWidget* parent, const QString& 
       chosen = OutsideLinkChoice::Copy;
       how = QStringLiteral("insert as a copy");
     }
+  }
+  qDebug().noquote() << QStringLiteral("Insert Component outside the project: %1").arg(how);
+  return chosen;
+}
+
+std::optional<OutsideLinkChoice> askOutsideLinks(QWidget* parent, const QStringList& files, bool inProject) {
+  // Asked once for all of them, without Choose parts… (mitcad#5090); one
+  // of them (the others in the project) in askOutsideLink's words.
+  QStringList names;
+  for (const QString& file : files) {
+    names << QFileInfo(file).fileName();
+  }
+  const auto count = static_cast<int>(files.size());
+  const bool one = count == 1;
+  QString text;
+  QString more;
+  if (one) {
+    text = inProject ? QObject::tr("%1 is outside this design's project, so a link to it is not followed: changes to "
+                                   "the file will not come in.")
+                           .arg(names.first())
+                     : QObject::tr("%1 is outside this design's folder, so a link to it is not followed: changes to "
+                                   "the file will not come in.")
+                           .arg(names.first());
+    more = inProject ? QObject::tr("Copy it into the project's parts folder and link the copy, or insert it as a copy "
+                                   "that can be edited here.")
+                     : QObject::tr("Copy it into the parts folder beside this design and link the copy, or insert it "
+                                   "as a copy that can be edited here.");
+  } else {
+    text = inProject ? QObject::tr("%n designs are outside this design's project, so links to them are not "
+                                   "followed: changes to their files will not come in.",
+                                   nullptr, count)
+                     : QObject::tr("%n designs are outside this design's folder, so links to them are not "
+                                   "followed: changes to their files will not come in.",
+                                   nullptr, count);
+    more = inProject ? QObject::tr("Copy them into the project's parts folder and link the copies, or insert them as "
+                                   "copies that can be edited here.")
+                     : QObject::tr("Copy them into the parts folder beside this design and link the copies, or "
+                                   "insert them as copies that can be edited here.");
+    more = QStringLiteral("%1\n\n%2").arg(names.join(QStringLiteral(", ")), more);
+  }
+  QMessageBox box(QMessageBox::Warning, QObject::tr("Insert Component"), text, QMessageBox::Cancel, parent);
+  box.setObjectName(QStringLiteral("insertOutsideLink"));
+  box.setInformativeText(more);
+  QPushButton* copyIn = box.addButton(QObject::tr("Copy into the Project and &Link"), QMessageBox::AcceptRole);
+  copyIn->setToolTip(one ? QObject::tr("The copy in the project is linked and followed when the design opens")
+                         : QObject::tr("The copies in the project are linked and followed when the design opens"));
+  QPushButton* copy =
+      box.addButton(one ? QObject::tr("Insert as a &Copy") : QObject::tr("Insert as &Copies"), QMessageBox::AcceptRole);
+  copy->setToolTip(one ? QObject::tr("The design and its history become a component of this design")
+                       : QObject::tr("Each design and its history become a component of this design"));
+  box.setDefaultButton(copyIn);
+  QString copyInLabel = copyIn->text();
+  QString copyLabel = copy->text();
+  copyInLabel.remove(QLatin1Char('&'));
+  copyLabel.remove(QLatin1Char('&'));
+  qDebug().noquote() << QStringLiteral("Insert Component outside the project: %1 designs: %2 (%3); choices %4 | %5 | Cancel")
+                            .arg(count)
+                            .arg(names.join(QStringLiteral(", ")),
+                                 inProject ? QStringLiteral("project") : QStringLiteral("folder"), copyInLabel,
+                                 copyLabel);
+  prepareModal(&box);
+  execDialog(&box);
+  std::optional<OutsideLinkChoice> chosen;
+  QString how = QStringLiteral("cancelled");
+  if (box.clickedButton() == copyIn) {
+    chosen = OutsideLinkChoice::CopyIntoProject;
+    how = QStringLiteral("copy into the project and link");
+  } else if (box.clickedButton() == copy) {
+    chosen = OutsideLinkChoice::Copy;
+    how = QStringLiteral("insert as copies");
   }
   qDebug().noquote() << QStringLiteral("Insert Component outside the project: %1").arg(how);
   return chosen;

@@ -75,7 +75,7 @@
 //! | `Along(Line { line, dir, sense })` | `w1.d`, `w2.d` (2, linear), `w1`, `w2` across `dir`; the sense is validated |
 //! | `Along(Normal { curve, dir })` | `L n.w1`, `L n.w2` (2): a free normal along `dir`, either way |
 //! | `InPlane(c)` on a rotated plane ([`SpatialSystem::add_in_plane_frame`]) | the planar rows on the points' coordinates along the plane's in-plane axes, `x.p` and `y.p` (mitcad#1661) |
-//! | `Image { a, b, map, across }` (mitcad#4707: Mirror and patterns, `b = M a + t`) | `n.b - (M^T n).a - n.t` for `n` the frame's axes (3, linear), or the two `across` directions only (2: an arc copy's end) |
+//! | `Image { a, b, map, along }` (mitcad#4707: Mirror and patterns, `b = M a + t`) | `n.b - (M^T n).a - n.t` for `n` the frame's axes (3, linear), or the directions `along` gives only ([`ImageAlong`]: 2 across an arc copy's radius at its end; 1 across the radii of two arc copies ending there, mitcad#5038) |
 //! | `ImageNormal { a, b, linear }` | `L n_b.w1`, `L n_b.w2` across `M n_a` (2), either sense |
 //! | `ImageTangent { a, b, end, linear }` | `C_b'(t) - M C_a'(t)` at the end (3) |
 //!
@@ -312,6 +312,33 @@ pub struct SpatialSplineGeometry {
     pub control_points: Vec<[f64; 3]>,
 }
 
+/// The directions an [`SpatialConstraint::Image`] binds its point along
+/// (mitcad#4707, mitcad#5038): the whole image, or only what the arcs
+/// ending at the point leave free.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ImageAlong {
+    /// The frame's three axes (3 rows): the whole image.
+    Whole,
+    /// Two unit directions across an arc copy's radius (2 rows): the
+    /// arc keeps the end's distance from its centre.
+    Across([[f64; 3]; 2]),
+    /// One unit direction across the radii of two arc copies that end at
+    /// the point (1 row): each arc keeps the point's distance from its
+    /// centre, so a second direction would make a redundant row.
+    Square([f64; 3]),
+}
+
+impl ImageAlong {
+    /// The unit directions of its rows.
+    pub fn directions(&self) -> Vec<[f64; 3]> {
+        match self {
+            Self::Whole => vec![[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            Self::Across(w) => w.to_vec(),
+            Self::Square(n) => vec![*n],
+        }
+    }
+}
+
 /// A constraint or dimension of a spatial system. Values are millimetres
 /// in the local frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -452,14 +479,14 @@ pub enum SpatialConstraint {
     // Copies bound to their originals by a constant rigid map (mitcad#4707:
     // a 3D sketch's Mirror and patterns).
     /// Point `b` the image of point `a`: `b = M a + t`, along the frame's
-    /// axes (3 rows), or with `across` along those two unit directions only
-    /// (2 rows: an arc copy's end, whose distance from the centre the arc
-    /// keeps).
+    /// axes (3 rows), or only along the unit directions `along` gives (2
+    /// rows: an arc copy's end, whose distance from the centre the arc
+    /// keeps; 1 row: the end of two arc copies, mitcad#5038).
     Image {
         a: SpatialPointId,
         b: SpatialPointId,
         map: SpatialMap,
-        across: Option<[[f64; 3]; 2]>,
+        along: ImageAlong,
     },
     /// The free normal of arc or circle `b` along `linear` times the normal
     /// of `a`, either way (2 rows).
@@ -2078,19 +2105,16 @@ impl SpatialSystem {
             }
             InPlane(_) => invalid("in-plane relations are added with add_in_plane"),
             // mitcad#4707: copies bound to their originals.
-            Image { a, b, map, across } => {
+            Image { a, b, map, along } => {
                 if a == b {
                     return invalid("a relation between a point and itself");
                 }
                 if !map.is_rigid() {
                     return invalid("an image takes a rigid map");
                 }
-                let units = across.is_none_or(|w| {
-                    w.iter().all(|d| {
-                        finite3(*d)
-                            && ((d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() - 1.0).abs()
-                                <= 1e-9
-                    })
+                let units = along.directions().iter().all(|d| {
+                    finite3(*d)
+                        && ((d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() - 1.0).abs() <= 1e-9
                 });
                 if units {
                     Ok(())
@@ -3781,13 +3805,9 @@ impl SpatialSystem {
             }
             // mitcad#4707: linear rows `n.b - (M^T n).a - n.t` along the
             // frame's axes, or along the two directions given.
-            Image { a, b, map, across } => {
+            Image { a, b, map, along } => {
                 let (ca, cb) = (self.pc(a.index()), self.pc(b.index()));
-                let along: Vec<[f64; 3]> = match across {
-                    Some(w) => w.to_vec(),
-                    None => vec![[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
-                };
-                for n in along {
+                for n in along.directions() {
                     let m = map.pull(n);
                     let mut r = row(owner, |v| RowKind::Image {
                         n,

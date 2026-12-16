@@ -201,7 +201,9 @@ corrosion_add_cxxbridge(mitcad_bridge CRATE mitcad_ffi_bridges_sources FILES
   # Knurls (mitcad#4614).
   kernel/knurl.rs
   # Faces narrower than a tolerance taken out of stored bodies (mitcad#4822).
-  kernel/sliver_faces.rs)
+  kernel/sliver_faces.rs
+  # Wrap Body: bodies bent round an axis (mitcad#5024).
+  kernel/wrap_body.rs)
 target_sources(mitcad_bridge PRIVATE
   cpp/bridge/boolean.cpp
   cpp/bridge/boolean.hpp
@@ -506,6 +508,10 @@ target_sources(mitcad_bridge PRIVATE
 target_sources(mitcad_bridge PRIVATE
   cpp/bridge/sliver_faces.cpp
   cpp/bridge/sliver_faces.hpp)
+# Wrap Body: bodies bent round an axis (mitcad#5024).
+target_sources(mitcad_bridge PRIVATE
+  cpp/bridge/wrap_body.cpp
+  cpp/bridge/wrap_body.hpp)
 target_include_directories(mitcad_bridge PUBLIC cpp)
 # What corrosion_add_cxxbridge links for a CRATE that Corrosion imported
 # (mitcad#792): the bridge with the Rust library, both ways.

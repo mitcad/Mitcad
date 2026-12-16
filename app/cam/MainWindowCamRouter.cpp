@@ -280,10 +280,12 @@ CommandDef MainWindow::camRouterEdgeCommand() {
       choiceInput(QStringLiteral("spindle"), tr("Spindle"),
                   {{QStringLiteral("cw"), QStringLiteral("Clockwise")},
                    {QStringLiteral("ccw"), QStringLiteral("Counterclockwise")}},
-                  QStringLiteral("cw")),
+                  QStringLiteral("cw"))
+          .withTooltip(tr("Which way the spindle turns while the operation cuts")),
       choiceInput(QStringLiteral("coolant"), tr("Coolant"),
                   {{QStringLiteral("off"), QStringLiteral("Off")}, {QStringLiteral("flood"), QStringLiteral("Flood")}},
-                  QStringLiteral("off")),
+                  QStringLiteral("off"))
+          .withTooltip(tr("Flood: coolant on the cut while it cuts. Off: none")),
   };
   def.init = [this](CommandState& state, const CommandContext&) {
     state.setObject(QStringLiteral("cam"), camPanelData());

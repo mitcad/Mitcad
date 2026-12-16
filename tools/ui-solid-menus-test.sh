@@ -35,7 +35,7 @@ export MITCAD_CLOUD_AVAILABLE=1
 
 MODIFY="Press Pull | Fillet | Chamfer | Router Edge | Shell | Knurl | Draft"
 MODIFY="$MODIFY | - | Offset Face | Move Face | Replace Face | Fill Cavity | Split Face | Delete Face"
-MODIFY="$MODIFY | - | Combine | Split Body | Panelize | Scale | Convert Mesh"
+MODIFY="$MODIFY | - | Combine | Split Body | Panelize | Scale | Wrap Body | Convert Mesh"
 MODIFY="$MODIFY | Mesh > [Mesh Section | Repair Mesh | Decimate Mesh | Remove Region | Segment Mesh | Fit Surface"
 MODIFY="$MODIFY | Smooth Mesh | Combine Meshes | Offset Mesh | Align Mesh | Plane Cut]"
 MODIFY="$MODIFY | - | Move/Copy | Clone Body | Align"

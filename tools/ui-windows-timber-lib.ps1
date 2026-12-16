@@ -31,7 +31,7 @@
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
 
 function Run-Cli([string]$What, [string[]]$Arguments) {
-  $output = & $script:cli @Arguments 2>&1
+  $output = Ui-Run $script:cli @Arguments
   if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli ${What}: $($output -join ' / ')" }
 }
 

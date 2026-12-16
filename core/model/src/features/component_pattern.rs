@@ -25,10 +25,14 @@
 //!   feature's component (omitted: its first).
 //! - A mirrored copy is the same component, so it cannot be a mirror image:
 //!   its placement is the mirror image of the original's made rigid again
-//!   by reflecting it in the component's own origin plane that is most
-//!   nearly at right angles to the mirror plane ([`mirrored_placement`]). A
-//!   component symmetric about that plane comes out as its exact mirror
-//!   image; any other comes out turned, not mirrored.
+//!   by reflecting it in the component's own plane through the centre of
+//!   its contents (the bounding box of its bodies and of its occurrences'
+//!   bodies, mitcad#5135) that is most nearly at right angles to the
+//!   mirror plane ([`mirrored_placement`]): the copy fills the box the
+//!   mirror image fills. A component symmetric about that plane comes out
+//!   as its exact mirror image; any other comes out turned, not mirrored.
+//!   A mirror saved before mitcad#5135 reflects in the component's origin
+//!   plane instead until it is edited (`MirrorDef::about_centre`).
 //! - A copy can be released (mitcad#3657, `Document::release_pattern_copy`):
 //!   it becomes an ordinary occurrence where it is, and the pattern lists it
 //!   in its `released` copies ([`ReleasedCopy`], by its source and step, a
@@ -766,15 +770,32 @@ pub(crate) fn followed_copies<K: Kernel>(
     Ok(copies)
 }
 
+/// The mirror plane of a Mirror of components, for [`place_copies`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct MirrorPlane {
+    /// The plane's unit normal, in the feature's component.
+    pub normal: [f64; 3],
+    /// Each copy is turned about the plane through the centre of its
+    /// component's contents (mitcad#5135), not through its origin (a
+    /// mirror saved before, until it is edited).
+    pub about_centre: bool,
+}
+
 /// The placement of a mirrored copy of a component (mitcad#3111): the
 /// mirror image of `original` (its placement in the feature's component)
 /// in the plane of unit `normal` that `reflection` reflects in, made rigid
-/// by reflecting the component in its own origin plane most nearly at
-/// right angles to the mirror plane (its X, then Y, then Z axis on a tie).
+/// by reflecting the component in its own plane through `centre` (in its
+/// own coordinates) most nearly at right angles to the mirror plane (its
+/// X, then Y, then Z axis on a tie): `R ∘ P ∘ S_c` with
+/// `S_c = T(c) ∘ S ∘ T(−c)`. With `centre` the centre of the component's
+/// contents (mitcad#5135) the copy fills the box the mirror image fills:
+/// `c` lands on its mirror image and the box is symmetric about it. Two
+/// reflections, so the placement stays rigid.
 pub(crate) fn mirrored_placement(
     reflection: &Transform,
     normal: [f64; 3],
     original: &Transform,
+    centre: [f64; 3],
 ) -> Transform {
     let mut best = (f64::INFINITY, 0usize);
     for k in 0..3 {
@@ -787,21 +808,38 @@ pub(crate) fn mirrored_placement(
         }
     }
     let own_axis: [f64; 3] = std::array::from_fn(|r| f64::from(u8::from(r == best.1)));
-    let flip = Transform::mirror([0.0; 3], own_axis).expect("a unit axis");
+    let flip = Transform::mirror(centre, own_axis).expect("a unit axis");
     reflection.after(&original.after(&flip))
+}
+
+/// The centre of the bounding box of a component's contents at this point
+/// of the timeline, in its own coordinates (mitcad#5135): its bodies and
+/// those of the occurrences placed in it, as an envelope gathers them; its
+/// origin when it has none. Read through the context, so that a mirror of
+/// it is computed again when they change.
+fn contents_centre<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    component: ComponentUid,
+) -> Result<[f64; 3], String> {
+    let mut sources = Vec::new();
+    super::envelope::gather(ctx, component, Transform::IDENTITY, &mut sources, 0)?;
+    let bounds = super::envelope::placed_bounds(ctx.kernel, &sources)?;
+    Ok(bounds.map_or([0.0; 3], |b| {
+        std::array::from_fn(|i| (b.min[i] + b.max[i]) / 2.0)
+    }))
 }
 
 /// Places the copies of the sources: every source at every copy, each in
 /// the occurrence the definition state keeps for it (`step`), but the
 /// copies `released` (mitcad#3657), which are ordinary occurrences now.
-/// `mirror`: the copies are mirror images in the plane of this unit normal
+/// `mirror`: the copies are mirror images in its plane
 /// ([`mirrored_placement`]).
 pub(crate) fn place_copies<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     occurrences: &[OccurrencePath],
     context: Option<&OccurrencePath>,
     copies: &[(Step, Transform)],
-    mirror: Option<[f64; 3]>,
+    mirror: Option<MirrorPlane>,
     released: &[ReleasedCopy],
 ) -> Result<FeatureOutput<K::Shape>, String> {
     // Read even missing paths, so that undo or a restored occurrence
@@ -819,13 +857,21 @@ pub(crate) fn place_copies<K: Kernel>(
     let placed_copies = assembly.pattern_copies(ctx.uid);
     let mut placements = Vec::new();
     for source in occurrences {
-        if crate::joints::path_component(ctx.env.assembly, ComponentUid::ROOT, &source.0).is_err() {
+        let Ok(component) =
+            crate::joints::path_component(ctx.env.assembly, ComponentUid::ROOT, &source.0)
+        else {
             return Err("a component the pattern repeats is no longer in the design".to_owned());
-        }
+        };
         let original = local.after(&placement(ctx, source).map_err(|_| {
             "a component the pattern repeats is not in the design at this point of the timeline"
                 .to_owned()
         })?);
+        // A mirrored copy turns about the centre of its contents
+        // (mitcad#5135), once per source.
+        let centre = match mirror {
+            Some(plane) if plane.about_centre => contents_centre(ctx, component)?,
+            _ => [0.0; 3],
+        };
         for (step, element) in copies {
             if is_released(released, &instance(ctx.uid, source, *step)) {
                 continue;
@@ -838,7 +884,7 @@ pub(crate) fn place_copies<K: Kernel>(
                         .to_owned()
                 })?;
             let placed = match mirror {
-                Some(normal) => mirrored_placement(element, normal, &original),
+                Some(plane) => mirrored_placement(element, plane.normal, &original, centre),
                 None => element.after(&original),
             };
             if !placed.is_rigid() {

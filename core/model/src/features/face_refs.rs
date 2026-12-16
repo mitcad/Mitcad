@@ -317,7 +317,9 @@ pub(crate) fn chains_sheet<K: Kernel>(
 }
 
 /// Curves swept `length` both ways along `direction` into a surface body.
-fn sheet_spec<S>(
+/// A Projected Curve sweeps one way only by leaving out the second side
+/// (mitcad#4962).
+pub(crate) fn sheet_spec<S>(
     feature: crate::ids::FeatureUid,
     frame: &SketchFrame,
     direction: [f64; 3],
@@ -432,7 +434,7 @@ impl<K: Kernel> super::tool_curves::Reach for KernelReach<'_, K> {
 /// the shapes' boxes from every point of the curves; past the far side by
 /// a quarter and a millimetre, as an extrusion through all. Shapes without
 /// a box count as a box 100 mm across about the curves.
-fn sweep_length<K: Kernel>(
+pub(crate) fn sweep_length<K: Kernel>(
     kernel: &K,
     around: &[&K::Shape],
     pieces: &[PathCurve],

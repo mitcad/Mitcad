@@ -16,7 +16,7 @@ use mitcad_model::ids::FeatureUid;
 use mitcad_model::internal::contact::ContactPairs;
 use mitcad_model::joints::Motion;
 use mitcad_model::kernel::Kernel;
-use mitcad_model::motion::{ContactSet, DEFAULT_STEPS, MotionStudy, StudyKey};
+use mitcad_model::motion::{ContactSet, DEFAULT_STEPS, FlexibleValues, MotionStudy, StudyKey};
 use mitcad_model::{Document, JointValues, MotionOutcome};
 
 /// A study's key in a command: the joint by uid or name, the motion and
@@ -26,6 +26,10 @@ use mitcad_model::{Document, JointValues, MotionOutcome};
 #[serde(deny_unknown_fields)]
 pub(crate) struct KeyInput {
     joint: String,
+    /// A flexible occurrence the joint is keyed in, for it alone
+    /// (mitcad#4955): uid, name or path.
+    #[serde(default)]
+    occurrence: Option<String>,
     motion: Motion,
     points: Vec<(f64, ValueInput)>,
 }
@@ -60,6 +64,8 @@ named_enum! {
         "set_study_key" => SetStudyKey {
             study: String,
             joint: String,
+            #[serde(default)]
+            occurrence: Option<String>,
             motion: Motion,
             step: f64,
             #[serde(default)]
@@ -68,6 +74,8 @@ named_enum! {
         "remove_study_key" => RemoveStudyKey {
             study: String,
             joint: String,
+            #[serde(default)]
+            occurrence: Option<String>,
             motion: Motion,
             #[serde(default)]
             step: Option<f64>,
@@ -141,6 +149,17 @@ pub(crate) fn joint_values_json(values: &JointValues) -> Value {
     )
 }
 
+/// Values of joints keyed for flexible occurrences (mitcad#4955): per
+/// occurrence uid, per joint uid and motion.
+pub(crate) fn flexible_values_json(values: &FlexibleValues) -> Value {
+    Value::Object(
+        values
+            .iter()
+            .map(|(occurrence, joints)| (occurrence.to_string(), joint_values_json(joints)))
+            .collect(),
+    )
+}
+
 /// The document's methods of this module used across the model, as an
 /// extension trait (mitcad#777): the api can then live in a crate above
 /// the model.
@@ -203,26 +222,36 @@ impl<K: Kernel> MotionCrateOps<K> for Document<K> {
             MotionCommand::SetStudyKey {
                 study,
                 joint,
+                occurrence,
                 motion,
                 step,
                 value,
             } => {
                 let uid = self.study_joint(&joint)?;
-                let value = match value {
-                    Some(v) => self.motion_value(&v, motion)?,
-                    None => self.joint_value(uid, motion),
+                let occurrence = occurrence.map(|o| self.occurrence_ref(&o)).transpose()?;
+                let value = match (value, occurrence) {
+                    (Some(v), _) => self.motion_value(&v, motion)?,
+                    (None, Some(o)) => self.flexible_joint_value(o, uid, motion),
+                    (None, None) => self.joint_value(uid, motion),
                 };
-                self.set_study_key(&study, uid, motion, step, value)?;
-                json!({"joint": uid, "motion": motion.as_str(), "step": step, "value": value})
+                self.set_study_key(&study, uid, occurrence, motion, step, value)?;
+                let mut result =
+                    json!({"joint": uid, "motion": motion.as_str(), "step": step, "value": value});
+                if let Some(o) = occurrence {
+                    result["occurrence"] = json!(o);
+                }
+                result
             }
             MotionCommand::RemoveStudyKey {
                 study,
                 joint,
+                occurrence,
                 motion,
                 step,
             } => {
                 let uid = self.study_joint(&joint)?;
-                self.remove_study_key(&study, uid, motion, step)?;
+                let occurrence = occurrence.map(|o| self.occurrence_ref(&o)).transpose()?;
+                self.remove_study_key(&study, uid, occurrence, motion, step)?;
                 json!({})
             }
             MotionCommand::PlayStudy { study, step } => {
@@ -319,12 +348,18 @@ impl<K: Kernel> MotionCrateOps<K> for Document<K> {
                         .keys
                         .iter()
                         .map(|k| {
-                            json!({
+                            let mut key = json!({
                                 "joint": k.joint,
                                 "joint_name": self.feature(k.joint).map(|f| f.name.clone()),
                                 "motion": k.motion.as_str(),
                                 "points": k.points,
-                            })
+                            });
+                            // Keyed for a flexible occurrence (mitcad#4955).
+                            if let Some(o) = k.occurrence {
+                                key["occurrence"] = json!(o);
+                                key["occurrence_name"] = json!(self.assembly().occurrence_name(o));
+                            }
+                            key
                         })
                         .collect();
                     json!({"name": study.name, "steps": study.steps, "keys": keys})
@@ -342,6 +377,7 @@ impl<K: Kernel> MotionCrateOps<K> for Document<K> {
             "study": study.name,
             "step": query.step,
             "values": joint_values_json(&study.values_at(query.step)),
+            "flexible": flexible_values_json(&study.flexible_values_at(query.step)),
         }))
     }
 
@@ -444,6 +480,12 @@ impl<K: Kernel> MotionLocal<K> for Document<K> {
             .map(|(i, key)| {
                 let at = |e: String| ApiError(format!("keys[{i}]: {e}"));
                 let joint = self.study_joint(&key.joint).map_err(|e| at(e.0))?;
+                let occurrence = key
+                    .occurrence
+                    .as_deref()
+                    .map(|o| self.occurrence_ref(o))
+                    .transpose()
+                    .map_err(|e| at(e.0))?;
                 let mut points = Vec::with_capacity(key.points.len());
                 for (step, value) in &key.points {
                     let v = self
@@ -454,6 +496,7 @@ impl<K: Kernel> MotionLocal<K> for Document<K> {
                 points.sort_by(|a, b| a.0.total_cmp(&b.0));
                 Ok(StudyKey {
                     joint,
+                    occurrence,
                     motion: key.motion,
                     points,
                 })
@@ -479,6 +522,10 @@ impl<K: Kernel> MotionLocal<K> for Document<K> {
             "values": joint_values_json(&outcome.values),
             "fraction": outcome.fraction,
         });
+        // The values of joints keyed for flexible occurrences (mitcad#4955).
+        if !outcome.flexible.is_empty() {
+            value["flexible"] = flexible_values_json(&outcome.flexible);
+        }
         if let Some(hit) = &outcome.contact {
             value["contact"] = self.contact_json(hit, outcome.fraction);
         }

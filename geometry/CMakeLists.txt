@@ -978,3 +978,9 @@ target_sources(mitcad_geometry PRIVATE
 target_sources(mitcad_geometry PRIVATE
   src/sliver_faces.cpp
   include/mitcad/geometry/sliver_faces.hpp)
+
+# Wrap Body: bodies bent round an axis parallel to a neutral plane, carried
+# through the map of space face for face (space_map.cpp) (mitcad#5024).
+target_sources(mitcad_geometry PRIVATE
+  src/wrap_body.cpp
+  include/mitcad/geometry/wrap_body.hpp)

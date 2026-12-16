@@ -575,9 +575,11 @@ fn an_intersection_curve_of_a_helical_surface_and_a_body_is_one_helix() {
 }
 
 #[test]
-fn an_intersection_curve_takes_both_inputs_of_one_kind() {
+fn an_intersection_curve_of_sketch_curves_and_a_body_is_a_projected_curve() {
     let mut doc = cylinder_block();
     let (_, line) = helicoid(&mut doc);
+    // Sketch curves with faces or bodies, either way round: taken since
+    // mitcad#4962, a Projected Curve (refused before).
     for (first, second) in [
         (
             json!({"sketch": "F3", "curves": [line]}),
@@ -588,17 +590,12 @@ fn an_intersection_curve_takes_both_inputs_of_one_kind() {
             json!({"sketch": "F3", "curves": [line]}),
         ),
     ] {
-        let refused = doc.command(
+        let taken = doc.command(
             &json!({"cmd": "add_feature", "def": {"type": "intersection_curve",
                     "first": first, "second": second}})
             .to_string(),
         );
-        assert!(
-            refused
-                .as_ref()
-                .is_err_and(|e| e.to_string().contains("one input is sketch curves")),
-            "{refused:?}"
-        );
+        assert!(taken.is_ok(), "{taken:?}");
     }
     // A sketch is neither a face nor a body.
     let refused = doc.command(

@@ -24,6 +24,9 @@
 //!   suppressed ids of the design's API are one less, and the model's
 //!   element indices (the original 0) too. Only one design of the
 //!   learning set suppresses an element, so that mapping rests on it.
+//!   Over a symmetric partial turn the numbers alternate on both sides of
+//!   the original as along a rectangular pattern's symmetric direction
+//!   ([`circular_suppressed`], mitcad#5014).
 //! - Rectangular pattern: the two distances' parameter holders, then one
 //!   byte each for the symmetry in direction one and two, the quantity
 //!   holder, the direction inputs (a null byte instead of the second
@@ -345,6 +348,43 @@ fn symmetric_index(index: u64, quantity: u64, symmetric: bool) -> u64 {
     } else {
         ahead + index.div_ceil(2)
     }
+}
+
+/// A circular pattern's suppressed elements (`ids`, the stored numbers
+/// less one, [`circular`]) in the model's order (mitcad#5014). Not
+/// symmetric over a partial turn (`symmetric` false, also for a full
+/// turn, where the model's elements run one way), they are the model's
+/// indices as they are. Symmetric, the file numbers the elements
+/// alternately on both sides of the original, the odd numbers turned
+/// back against the total angle: 0 the original, 1 one step back, 2 one
+/// step on, 3 two steps back, …, an even count's extra element turned
+/// back. The model's symmetric elements are 0, 1, …, a on (a = q − 1 −
+/// ⌊q / 2⌋), then 1, 2, … back, the extra element back too, so that
+/// [`symmetric_index`] maps the one into the other with the angle as it
+/// is. *(From the one-option variant of a symmetric pattern of 4 elements
+/// over 90°: the bodies after it have the copies at −60°, −30° and +30°,
+/// MitCad's places, and its element records, which a rectangular
+/// pattern lists along each direction (a reported design's 3 × 4
+/// pattern, both directions symmetric, and a one-direction variant),
+/// carry the numbers 4, 2, 1 and 3 in that order: −60° is 3 (less one),
+/// −30° 1, +30° 2. No design suppresses an element of a symmetric
+/// circular pattern yet, mitcad#5054.)* None without the quantity or
+/// where a number names no copy.
+pub(super) fn circular_suppressed(
+    ids: Vec<i64>,
+    quantity: Option<u32>,
+    symmetric: bool,
+) -> Option<Vec<i64>> {
+    if !symmetric {
+        return Some(ids);
+    }
+    let q = u64::from(quantity?);
+    ids.into_iter()
+        .map(|id| {
+            let k = u64::try_from(id).ok().filter(|&k| k > 0 && k < q)?;
+            i64::try_from(symmetric_index(k, q, true)).ok()
+        })
+        .collect()
 }
 
 /// A rectangular pattern's suppressed elements in the model's numbering
@@ -948,6 +988,71 @@ mod tests {
             ..PatternSettings::default()
         };
         assert_eq!(rectangular_suppressed(&s, 4, 1, false), Some(vec![1]));
+    }
+
+    /// The model's steps (in the total angle's spacing) of a symmetric
+    /// circular pattern of `q` elements over a partial turn, as the model
+    /// places them: 0, 1, …, a, then −1, …, −⌊q / 2⌋ (a = q − 1 − ⌊q / 2⌋).
+    fn model_turns(q: u64) -> Vec<i64> {
+        let q = i64::try_from(q).unwrap();
+        let ahead = q - 1 - q / 2;
+        (0..=ahead).chain((1..=q / 2).map(|i| -i)).collect()
+    }
+
+    #[test]
+    fn circular_pattern_suppressed_elements_over_a_symmetric_turn() {
+        // The one-option variant (mitcad#5014): 4 elements over 90°,
+        // symmetric, its copies at −60°, −30° and +30° (steps −2, −1 and
+        // +1 of 30°); its element records, listed along the turn, carry
+        // the numbers 4, 2, 1 and 3: the ids (numbers less one) 3, 1, 0, 2
+        // at steps −2, −1, 0, +1.
+        let steps = model_turns(4);
+        assert_eq!(steps, [0, 1, -1, -2]);
+        for (id, step) in [(3, -2), (1, -1), (2, 1)] {
+            let model = circular_suppressed(vec![id], Some(4), true).unwrap()[0];
+            assert_eq!(steps[usize::try_from(model).unwrap()], step, "id {id}");
+        }
+        assert_eq!(
+            circular_suppressed(vec![3, 1, 2], Some(4), true),
+            Some(vec![3, 2, 1])
+        );
+        // Every count: the file's id k lies ⌈k / 2⌉ steps back when odd,
+        // k / 2 on when even, the model's element of the same step.
+        for q in 2..=13u64 {
+            let steps = model_turns(q);
+            for k in 1..q {
+                let file = if k % 2 == 1 {
+                    -i64::try_from(k.div_ceil(2)).unwrap()
+                } else {
+                    i64::try_from(k / 2).unwrap()
+                };
+                let id = i64::try_from(k).unwrap();
+                let m = circular_suppressed(vec![id], Some(u32::try_from(q).unwrap()), true)
+                    .unwrap()[0];
+                assert_eq!(steps[usize::try_from(m).unwrap()], file, "q {q} id {k}");
+            }
+        }
+        // Three elements, ids 1 and 2: the model's 2 (back) and 1 (on).
+        assert_eq!(
+            circular_suppressed(vec![1, 2], Some(3), true),
+            Some(vec![2, 1])
+        );
+        // Not symmetric (or a full turn): the ids as they are.
+        assert_eq!(
+            circular_suppressed(vec![3, 1], Some(6), false),
+            Some(vec![3, 1])
+        );
+        assert_eq!(circular_suppressed(vec![5], None, false), Some(vec![5]));
+        // Symmetric: without the quantity, or a number that names the
+        // original or no copy, nothing is read.
+        assert_eq!(circular_suppressed(vec![1], None, true), None);
+        assert_eq!(circular_suppressed(vec![0], Some(4), true), None);
+        assert_eq!(circular_suppressed(vec![4], Some(4), true), None);
+        assert_eq!(circular_suppressed(vec![-1], Some(4), true), None);
+        assert_eq!(
+            circular_suppressed(Vec::new(), Some(4), true),
+            Some(Vec::new())
+        );
     }
 
     #[test]

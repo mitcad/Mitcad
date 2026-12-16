@@ -116,7 +116,7 @@ Set-Content -Encoding ascii $modelScript @'
   {"expect": {"feature": "3DSketch1", "status": "ok"}}
 ]
 '@
-$made = & $Cli run $modelScript --save $design 2>&1
+$made = Ui-Run $Cli run $modelScript --save $design
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $design)) { Ui-Fail "mitcad-cli: $($made -join ' / ')" }
 
 # Ui-NotSince "text" "description": no line since the mark has the text.

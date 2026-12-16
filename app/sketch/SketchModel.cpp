@@ -222,6 +222,10 @@ bool SketchModel::load(const QJsonObject& sketch) {
   dof = sketch.value(QStringLiteral("dof")).toInt();
   points.clear();
   curves.clear();
+  // Made again at the next lookup (mitcad#4966): the lists may come back
+  // as long, in the same storage, with other ids.
+  m_pointIndex = IdIndex();
+  m_curveIndex = IdIndex();
   constraints.clear();
   dimensions.clear();
   texts.clear();
@@ -642,24 +646,6 @@ std::vector<std::pair<QString, QString>> SketchModel::projectedSketches() const 
     }
   }
   return out;
-}
-
-const PointData* SketchModel::point(const QString& id) const {
-  for (const PointData& p : points) {
-    if (p.id == id) {
-      return &p;
-    }
-  }
-  return nullptr;
-}
-
-const CurveData* SketchModel::curve(const QString& id) const {
-  for (const CurveData& c : curves) {
-    if (c.id == id) {
-      return &c;
-    }
-  }
-  return nullptr;
 }
 
 const TextData* SketchModel::text(const QString& id) const {

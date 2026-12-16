@@ -13,7 +13,14 @@
 `F3dFile::read` takes the zip reader's default limit (256 MiB per entry);
 `F3dFile::read_large` is the opt-in for body blobs and the documents of an
 `.f3z` package (mitcad#923), which `mitcad-f3d-design`'s `package` opens one
-at a time.
+at a time, and `F3dFile::read_design_stream` reads a design segment's
+`BulkStream.dat` and `MetaStream.dat` with it: the BulkStream of a design
+with a long history or many components passes 256 MiB (mitcad#5136). The
+zip reader's ratio check still bounds each by its compressed size. The
+ctest `cli.f3d_reported_large_stream` reads such a design, the reported
+package of mitcad#5136 (from `MITCAD_MITCAD_REPORTED`, skipped without it):
+its item count and the application's listing of the documents it refers
+to.
 
 A mesh container's stream declares its own size; `paramesh` refuses a
 stream that declares more than `MAX_STREAM_BYTES` (256 MiB) or would take

@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: MIT
+# The fixtures of tools/corpus-part-headers.sh's self-test (the ctest
+# repo.corpus-part-headers): a corpus step's results file and part logs, made
+# up (the design ids too), and the lines expected of them. The self-test
+# writes them into its scratch folder at run time ("@@ file PATH TIME", TIME:
+# start for the step's changed.txt, fresh for a log of this step, old for one
+# of an earlier step; "|" in a .tsv file is a tab) and runs the helper on each
+# "@@ expect RESULTS LOGS" (@LOGS@: that logs folder's path). Lines starting
+# with "#" and empty lines are comments.
+
+# The parts in run order, not part order; beside them the undivided test's
+# stale log and another corpus's designs test, neither of them a part.
+@@ file changed.txt start
+tools/cli/f3d-designs.cmake
+@@ file results.tsv fresh
+name|result|start_s|wall_s
+f3d.corpus_designs.3|failed|10.0|50.0
+freecad.corpus_designs|passed|11.0|40.0
+f3d.corpus_designs.1|passed|12.0|30.0
+f3d.corpus_designs.6|timeout|13.0|90.0
+f3d.corpus_designs.2|killed for memory|14.0|20.0
+f3d.corpus_designs.5|skipped|0.0|0.0
+f3d.corpus_designs.8|timeout|15.0|0.0
+f3d.corpus_designs.4|not run|0.0|0.0
+f3d.corpus_designs.7|passed|16.0|25.0
+f3d.corpus_meshes|passed|17.0|15.0
+
+# Part 1: the ctest prefix cut; its second line (the part's TIMEOUT) is not
+# the header.
+@@ file logs/f3d.corpus_designs.1.log fresh
+1244: Running the f3d designs check
+1244: f3d designs: part 1 of 8: 2 designs, 30 s of check time (limit 40 s): d0000101, d0000102
+1244: f3d designs: part 1's TIMEOUT is 35 s from the configure step, its designs now make 40 s (the lab queue or the rows changed since; configure again)
+1244: d0000101: passed
+1244: d0000102: passed
+
+# Part 2: killed for memory and run again; its rerun's log is the one read.
+@@ file logs/f3d.corpus_designs.2.log fresh
+1245: f3d designs: part 2 of 8: 1 designs, 20 s of check time (limit 60 s): d0000201 (first run)
+@@ file logs/f3d.corpus_designs.2.rerun.log fresh
+1245: f3d designs: part 2 of 8: 1 designs, 20 s of check time (limit 60 s): d0000201
+
+# Part 3: only its TIMEOUT line, no header line.
+@@ file logs/f3d.corpus_designs.3.log fresh
+1246: f3d designs: part 3's TIMEOUT is 50 s from the configure step, its designs now make 45 s (the lab queue or the rows changed since; configure again)
+1246: d0000301: stopped
+
+# Part 4: not run; its log, with a header, is never read.
+@@ file logs/f3d.corpus_designs.4.log fresh
+1247: f3d designs: part 4 of 8: 1 designs, 10 s of check time (limit 20 s): d0000401
+
+# Part 5: skipped, its log of an earlier step.
+@@ file logs/f3d.corpus_designs.5.log old
+1248: f3d designs: part 5 of 8: 1 designs, 10 s of check time (limit 20 s): d0000501
+
+# Part 6: its log of an earlier step only.
+@@ file logs/f3d.corpus_designs.6.log old
+1249: f3d designs: part 6 of 8: 1 designs, 10 s of check time (limit 20 s): d0000601
+
+# Part 7: a rerun's log of an earlier step; this step's plain log is read.
+@@ file logs/f3d.corpus_designs.7.rerun.log old
+1250: f3d designs: part 7 of 8: 1 designs, 10 s of check time (limit 20 s): d0000799
+@@ file logs/f3d.corpus_designs.7.log fresh
+1250: f3d designs: part 7 of 8: 1 designs, 15 s of check time (limit 25 s): d0000701
+
+# Part 8: no log at all. The undivided test's stale log and the other designs
+# test's log are not parts.
+@@ file logs/f3d.corpus_designs.log fresh
+900: f3d designs: part 1 of 1: 9 designs, 300 s of check time (limit 400 s): d0000901
+@@ file logs/freecad.corpus_designs.log fresh
+901: designs passed
+
+@@ expect results.tsv logs
+   f3d designs part 1 (passed): f3d designs: part 1 of 8: 2 designs, 30 s of check time (limit 40 s): d0000101, d0000102
+   f3d designs part 2 (killed for memory): f3d designs: part 2 of 8: 1 designs, 20 s of check time (limit 60 s): d0000201
+   f3d designs part 3 (failed): no header line (@LOGS@/f3d.corpus_designs.3.log)
+   f3d designs part 4 (not run): no header line (@LOGS@/f3d.corpus_designs.4.log)
+   f3d designs part 5 (skipped)
+   f3d designs part 6 (timeout): no header line (@LOGS@/f3d.corpus_designs.6.log)
+   f3d designs part 7 (passed): f3d designs: part 7 of 8: 1 designs, 15 s of check time (limit 25 s): d0000701
+   f3d designs part 8 (timeout): no header line (@LOGS@/f3d.corpus_designs.8.log)
+
+# A header line of another part's number is not the part's.
+@@ file own-number.tsv fresh
+name|result|start_s|wall_s
+f3d.corpus_designs.8|failed|10.0|5.0
+@@ file other-logs/f3d.corpus_designs.8.log fresh
+1251: f3d designs: part 3 of 8: 1 designs, 10 s of check time (limit 20 s): d0000801
+
+@@ expect own-number.tsv other-logs
+   f3d designs part 8 (failed): no header line (@LOGS@/f3d.corpus_designs.8.log)

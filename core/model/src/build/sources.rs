@@ -239,6 +239,19 @@ impl LibrarySourceDef {
         })
     }
 
+    /// Its design's state as its options are read: a component cut to
+    /// length (its `build.length`) with its length an option even when the
+    /// design at its version has none for it (mitcad#4462,
+    /// [`crate::part_options::with_cut_length_option`]); else the design's
+    /// own state.
+    pub fn state(&self) -> Result<Arc<DocState>, String> {
+        let design = self.design.state()?;
+        Ok(
+            crate::part_options::with_cut_length_option(&design, self.build.as_ref())
+                .map_or(design, Arc::new),
+        )
+    }
+
     /// The source's name for people: the component's name, else its id in
     /// the library.
     pub fn label(&self) -> String {

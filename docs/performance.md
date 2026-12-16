@@ -691,16 +691,18 @@ once more when it is over, the shorter times counting). It also checks
 the knurled shaft's volume from the standard's geometry.
 
 `MITCAD_TRACE_KNURL=1` prints a line per knurled face on standard error
-with the milliseconds of each phase since the one before:
-`knurl trace: band_found=… pieces=<n> faces_built=… column_sewn=…
-columns_turned=… columns_sewn=… rims=… ends=… oriented=… faces=<n>
-band_named=… band_volume=… ring=… ring_cut=… ring_cut_checked=… joined=…
-whole=… total=…` (`pieces` the faces of one column, `faces` the band's).
-`faces_built` is the column's faces, `columns_sewn` the
-sewing of all columns into one surface, `band_volume` the check that the
-closed band has material, `ring_cut` the ring taken out of the body (with
-`ring_cut_checked` its volume check) and `joined` the glued join of the
-band into the body, whose own phases `MITCAD_BOOLEAN_TRACE` prints as
+with the milliseconds of each phase since the one before (the phases as
+mitcad#4950 left them, below): `knurl trace: band_found=… pieces=<n>
+skin_built=… faces=<n> rims=… ring=… ring_cut=… ring_cut_checked=…
+assembled=… band=… whole=… total=…` when the knurled body is built at
+once, `… ring_cut_checked=… band=… band_volume=… joined=… whole=…
+total=…` when the band is glued in (`pieces` the faces of one column,
+`faces` the knurled surface's). `skin_built` is the knurled surface's
+faces and edges, `rims` its rims, `ring_cut` the ring taken out of the
+body (with `ring_cut_checked` its volume check), `assembled` the knurled
+body built and named, `band` the band alone (the preview), `band_volume`
+the check that the closed band has material and `joined` the glued join
+of the band into the body, whose own phases `MITCAD_BOOLEAN_TRACE` prints as
 `boolean-trace: glued-join total=… glued=… overlaps=… volumes=…
 same_surfaces=…` (`glued` the join it runs, whose own line
 `boolean-trace: join …` comes before it with its validity check and its
@@ -744,3 +746,36 @@ are faces of their own (the flanks of one groove are cut apart by the
 other set's grooves, so no two lie on one surface), and every pass over
 them (sewing, orienting, naming, gluing, merging, checking) costs a few
 hundred milliseconds or more.
+
+### The knurled body built at once (mitcad#4950)
+
+mitcad#4950 took out the passes rather than speeding them up:
+
+- The knurled surface is built without sewing (`knurled_skin`): the
+  first column's faces on surfaces of their own, the other columns those
+  surfaces and the first column's edge curves placed by turns about the
+  axis (`TopLoc_Location`, nothing copied). Each edge is made once, from
+  the global numbers of its two corners, and shared by its two faces: a
+  corner on a column's right-hand side is the next column's corner on its
+  left-hand side. Corners of one face that lie inside a neighbour's side
+  (the flats between sunken points run along two flanks) are first made
+  corners of that side too (`conform`). Every edge but the rims' must be
+  run once each way, the rims' once; the rims come out of the same pass
+  in order. Nothing is oriented afterwards: a face's corners run against
+  the clock in (theta, z), so its normal faces out of the material.
+- Where each end of the band meets one flat face across the axis (the
+  body ends with the band, as on the timed shaft, or a shoulder wider
+  than the knurl), the knurled body is built at once (`knurled_piece`):
+  the cut's piece without its faces on the core's cylinder, its end faces
+  with the knurled surface's rim in place of the core's circle, and the
+  knurled surface. Its rims are the edges both share, so there is no
+  gluing, no merge of faces on one surface and no second validity check
+  of the 8318 faces; the end faces keep their names. A band that ends
+  inside its face (its teeth's tops meet the face's cylinder going on
+  past it) is still glued in as before.
+- The band alone (the preview) is closed by its ends and core as before,
+  without names, orienting or its volume when the body was built at once.
+
+`cli.knurl_thread_time` now asks the knurl to take at most the thread's
+time; the times of the passes left (the ring's cut, naming the body's
+faces) are in its log's trace lines.

@@ -379,6 +379,7 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     sketch::saveUsedSketchHiding(sketch::UsedSketchHiding::All); // mitcad#2393, mitcad#3414
     sketch::saveFitOnEdit(false); // mitcad#3214
     sketch::saveFitZoom(sketch::kDefaultFitZoom);
+    sketch::resetLookAtOnOpen(); // mitcad#5163
     sketch::saveCircleDimension(sketch::CircleDimension::Auto); // mitcad#3213
     saveConstrainedCurveLook(ConstrainedCurveLook());           // automatic (mitcad#3201)
     saveProjectedLineWidth(ProjectedLineWidth::Thin);           // mitcad#4536

@@ -41,7 +41,7 @@ expect-ever '^Browser Root/Bodies/Body1 at '
 expect-ever '^Browser Root/Bodies/Body2 at '
 expect-ever '^Browser Root at '
 context-menu-logged '^Browser Root/Bodies/Body1 at ' 'Material/PLA Basic/Plastic - Black'
-expect-log '^Context menu Material: Steel \| PLA Basic \| More…$'
+expect-log '^Context menu Material: Steel \| PLA Basic \| Metals \| .*More…$'
 expect-log '^Context menu Material PLA Basic: Bright Green \| Plastic - Black \| Translucent Blue$'
 expect-log '^Material assigned from menu: PLA Basic, Plastic - Black to 1 bodies$'
 expect-undo-depth ${start} 1

@@ -24,7 +24,7 @@ use crate::api::{optional, text};
 use crate::remote::commands::answer;
 use crate::remote::{Control, GitCli};
 use mitcad_model::Configurations;
-use mitcad_model::part_options::{self, Naming};
+use mitcad_model::part_options::{self, CutLength, Naming};
 
 fn invalid(message: impl Into<String>) -> VcsError {
     VcsError::Command(message.into())
@@ -370,9 +370,24 @@ fn component_json(
     if design.is_some() && !component.parts.is_empty() {
         value["parts"] = super::parts::parts_json(&component.parts, design.as_ref());
     }
+    // A part cut to length whose design at this version has no length
+    // option (mitcad#4462): its design with the option, so that the table
+    // and the options offer the length as `library_configure` does.
+    let lengthened = if design.is_some() {
+        lengthened_state(repo, commit, component)
+    } else {
+        None
+    };
+    let length = lengthened
+        .as_ref()
+        .and_then(|_| CutLength::of(component.build.as_ref()));
     if let Some(design) = design
-        && let Some(table) = design_table(&design)
+        && let Some(mut table) =
+            design_table(&design).or_else(|| length.as_ref().map(|_| Configurations::default()))
     {
+        if let Some(length) = &length {
+            length.add_option(&mut table);
+        }
         let own: BTreeMap<String, build::Row> = build::rows(&design)
             .into_iter()
             .map(|row| (row.name.clone(), row))
@@ -417,7 +432,8 @@ fn component_json(
         // Each option with its domain and allowed values in the default
         // row, for a chooser per option (mitcad#801).
         if !table.options.is_empty() {
-            value["options"] = component_state(repo, commit, &component.path)
+            value["options"] = lengthened
+                .or_else(|| component_state(repo, commit, &component.path))
                 .and_then(|state| {
                     part_options::configure_state(
                         &state,
@@ -448,6 +464,32 @@ fn component_state(
     mitcad_model::file::load_state(&text)
         .ok()
         .map(|(state, _)| state)
+}
+
+/// A component cut to length's design with its length an option, when the
+/// design at the commit has none for it (mitcad#4462: a library version
+/// written before its parts cut to length had the option); None for any
+/// other component or design.
+fn lengthened_state(
+    repo: &LibraryRepo,
+    commit: ObjectId,
+    component: &ManifestComponent,
+) -> Option<mitcad_model::DocState> {
+    CutLength::of(component.build.as_ref())?;
+    let state = component_state(repo, commit, &component.path)?;
+    part_options::with_cut_length_option(&state, component.build.as_ref())
+}
+
+/// A component's design at a commit as its options are read: with the
+/// length option of a part cut to length ([`lengthened_state`]), else as
+/// it is.
+fn options_state(
+    repo: &LibraryRepo,
+    commit: ObjectId,
+    component: &ManifestComponent,
+) -> Option<mitcad_model::DocState> {
+    let state = component_state(repo, commit, &component.path)?;
+    Some(part_options::with_cut_length_option(&state, component.build.as_ref()).unwrap_or(state))
 }
 
 /// The component libraries on this computer, each at its newest version,
@@ -511,7 +553,7 @@ fn installed_component(
         category: component.home_category().to_owned(),
         ..Default::default()
     };
-    if let Some(state) = component_state(repo, commit, &component.path) {
+    if let Some(state) = options_state(repo, commit, component) {
         let table = &state.configurations;
         out.options = table.options.clone();
         out.rows = table.rows.iter().map(|row| row.name.clone()).collect();
@@ -573,7 +615,7 @@ fn configure(cache: &LibraryCache, command: &Value) -> Result<Value, VcsError> {
     let component = manifest
         .component(id)
         .ok_or_else(|| VcsError::NotFound(format!("{} has no component {id}", manifest.id)))?;
-    let state = component_state(&repo, commit, &component.path)
+    let state = options_state(&repo, commit, component)
         .ok_or_else(|| invalid(format!("the design of {id} cannot be read")))?;
     let mut values = Vec::new();
     if let Some(given) = command.get("values").and_then(Value::as_object) {

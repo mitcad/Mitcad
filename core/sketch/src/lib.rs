@@ -485,6 +485,21 @@ mod kernel_splines_4817_tests;
 // GitHub mitcad/Mitcad#1285).
 #[cfg(test)]
 mod regions_dense_4885_tests;
+// A 3D sketch's Mirror and patterns (mitcad#5038, after mitcad#4707): arc
+// copies ending at one point, deleted copies kept deleted.
+#[cfg(test)]
+mod spatial_pattern_5038_tests;
+// An entity looked up by its id in a dense drawing (mitcad#4966).
+#[cfg(test)]
+mod entity_lookup_4966_tests;
+// An arc slot repeats nothing: its tangents hold its end caps equal
+// (mitcad#5076).
+#[cfg(test)]
+mod arc_slot_5076_tests;
+// The 3D sketch's refusals name curves, relations and dimensions by their
+// ids, without their kinds (mitcad#5071).
+#[cfg(test)]
+mod spatial_lead_ins_5071_tests;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -1113,12 +1128,14 @@ impl<'de> Deserialize<'de> for Entity {
         let kind: EntityKind =
             serde_json::from_value(Value::Object(map)).map_err(D::Error::custom)?;
         if id.is_point() != kind.is_point() {
-            return Err(D::Error::custom(format!(
-                "{id}: a {} has an id like \"{}{}\"",
-                kind.type_name(),
-                if kind.is_point() { "p" } else { "c" },
-                id.uid().0
-            )));
+            // A whole message for each, the entity's kind no value
+            // (mitcad#5071).
+            let n = id.uid().0;
+            return Err(D::Error::custom(if kind.is_point() {
+                format!("{id} names a point: its id is p{n}")
+            } else {
+                format!("{id} names a curve: its id is c{n}")
+            }));
         }
         Ok(Self {
             id: id.uid(),

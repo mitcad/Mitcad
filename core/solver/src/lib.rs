@@ -110,3 +110,6 @@ pub use types::{Handle, HandleDir};
 // Through Points).
 mod fit_spline;
 pub use fit_spline::{FitSpline, fit_spline_through};
+// The rows an image of a 3D sketch's pattern copy binds (mitcad#5038: one
+// across two arc copies ending at the point).
+pub use spatial::ImageAlong;

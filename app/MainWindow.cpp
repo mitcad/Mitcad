@@ -111,6 +111,7 @@
 #include "files/FileFormats.hpp"
 #include "files/LiveController.hpp"
 #include "files/LockController.hpp"
+#include "files/OwnDesignPresets.hpp"
 #include "files/Print3d.hpp"
 #include "files/ProjectIndicator.hpp"
 #include "mcp/AgentIndicator.hpp"
@@ -2831,6 +2832,10 @@ void MainWindow::createRibbon() {
   auto* filterAction = new QAction(themeIcon(QStringLiteral("filter")), tr("Selection Filters"), this);
   filterAction->setMenu(filterMenu);
   filterAction->setToolTip(tr("What a click in the view can select"));
+  // Under its icon in the Select group (mitcad#5039): whole in English, its
+  // short form where the name is longer than the room.
+  filterAction->setProperty(kRibbonActionShortLabel,
+                            QCoreApplication::translate("RibbonLabel", "Selection Filters"));
   auto* windowAction = new QAction(themeIcon(QStringLiteral("select")), tr("Window Selection"), this);
   windowAction->setToolTip(tr("Drag to the right: what lies inside; to the left: what it crosses"));
   windowAction->setCheckable(true);
@@ -2857,22 +2862,7 @@ void MainWindow::createRibbon() {
   connect(m_ribbon, &Ribbon::shortcutRequested, this, [this](const QString& id) { editShortcuts(id); });
   // The Make tab's body card and Browser markers (mitcad#1049) come and go
   // with the tab.
-  connect(m_ribbon, &Ribbon::tabChanged, this, [this](const QString& tab) {
-    qDebug().noquote() << QStringLiteral("Ribbon tab shown: %1").arg(tab);
-    // The Render workspace (mitcad#2013) with the Render tab, and the Start
-    // page over the view with the Start tab (mitcad#1258): the one that
-    // closes gives the view and the panels back before the other opens.
-    if (tab == QLatin1String("RENDER")) {
-      updateStartPage(tab);
-      updateRenderWorkspace(tab);
-    } else {
-      updateRenderWorkspace(tab);
-      updateStartPage(tab);
-    }
-    updateSelectionCreate(); // none on the Make tab (mitcad#1178)
-    updateMakeCard();
-    updateMakeMarkers();
-  });
+  connect(m_ribbon, &Ribbon::tabChanged, this, [this](const QString& tab) { ribbonTabShown(tab); });
   if (m_nativeUi) {
     // AppKit presents the commands; retain only the shared filter state.
     m_ribbon->hide();
@@ -2965,7 +2955,7 @@ void MainWindow::createRibbon() {
         qDebug().noquote() << QStringLiteral("Title row: Home");
         // The Start tab is with Design's (Render's tab is alone).
         setRenderWorkspace(false);
-        m_ribbon->showTab(QStringLiteral("START"));
+        showStartTab();
       });
       TitleBar::RowControls controls;
       controls.home = home;
@@ -3035,12 +3025,14 @@ void MainWindow::createRibbon() {
   bar->setMovable(false);
   bar->setFloatable(false);
   // Never offered in the window's menu of its panels (createPopupMenu,
-  // which a right-click on the ribbon's tab row opens): its Toolbar entry
-  // hid the design's whole ribbon, which nothing brought back but a new
-  // design, and the hidden ribbon came back with the design whenever it
-  // was in front again (mitcad#1451).
+  // whose entries follow the tabs' menu of a right-click on the ribbon's
+  // free room, mitcad#5007): its Toolbar entry hid the design's whole
+  // ribbon, which nothing brought back but a new design, and the hidden
+  // ribbon came back with the design whenever it was in front again
+  // (mitcad#1451).
   bar->toggleViewAction()->setVisible(false);
   bar->addWidget(m_ribbon);
+  m_ribbon->setPanelMenu([this] { return createPopupMenu(); });
   // The workspace block at the toolbar's left (mitcad#2082), as the
   // toolbar panel has it: Design, Make, Render and Drawing.
   m_ribbon->setWorkspaceSelector();
@@ -3218,6 +3210,9 @@ void MainWindow::createDockedTopBar(TitleBar* titleBar) {
   panelRow->setContentsMargins(side, FloatingLayout::kGap, side, 0);
   panelRow->setSpacing(0);
   panelRow->addWidget(m_ribbon);
+  // A right-click on an empty part of the toolbar panel: the tabs' menu,
+  // then the window's menu of its panels (mitcad#5007).
+  m_ribbon->setPanelMenu([this] { return createPopupMenu(); });
   column->addWidget(m_dockedPanel);
   bar->addWidget(holder);
   new DockedTopBarKeeper(this, bar, holder);
@@ -4459,6 +4454,7 @@ void MainWindow::startFeatureCommand(const CommandDef& def, const QString& editU
   CommandPanel* panel = session->createPanel(scroll);
   scroll->setWidget(panel);
   addParametersButton(*panel, def); // mitcad#564
+  addGuideButton(*panel, def);      // mitcad#4943
   addMeasureHistory(*panel, def);   // mitcad#648
   addComponentOptions(*panel, def); // mitcad#2778
   if (!preselectionNotice.isEmpty()) {
@@ -4774,6 +4770,7 @@ void MainWindow::onCommandFinished(bool committed) {
   m_session = nullptr;
   // A drag of its handle ends with it (mitcad#3662).
   m_sectionState.following = false;
+  m_sectionState.dragEnded = false;
   // The edit's annotation scope ends with it (mitcad#3248): the model view
   // as before, drawn again with the refresh below.
   if (session != nullptr && session->isEditing() && session->editUid() == m_annotationEdit) {
@@ -5448,8 +5445,11 @@ bool MainWindow::runCommands(const QJsonArray& commands, const QString& label) {
 }
 
 void MainWindow::showSection(const QJsonValue& plane) {
-  const bool dragged = m_sectionState.following;
+  // Also when the handle was let go before this answer came (endSectionDrag,
+  // mitcad#5028).
+  const bool dragged = m_sectionState.following || m_sectionState.dragEnded;
   m_sectionState.following = false; // typed, or where a drag ended (mitcad#3662)
+  m_sectionState.dragEnded = false;
   // Where a drag ended while the round of a plane it passed still runs
   // (mitcad#4530): the plane dragged to is the section's already, so
   // moveSection would change nothing and that round would land and be
@@ -5474,6 +5474,7 @@ void MainWindow::showDraggedSection(const QJsonValue& plane) {
     m_sectionState.lastFrame.invalidate(); // a new drag's frames
   }
   m_sectionState.following = !plane.isNull();
+  m_sectionState.dragEnded = false;
   moveSection(plane);
 }
 
@@ -5621,12 +5622,28 @@ void MainWindow::showSectionCaps(const std::vector<BodyDisplay>& bodies, bool pr
   int count = 0;
   double area = 0.0;
   const bool sectionPlane = cut == m_section;
+  // One spacing for every cap (mitcad#5023): the design's shown bodies'
+  // (showBodies, a View round), not this list's own (a preview's tools
+  // and new bodies), measured here only when none was yet.
+  const double spacing = m_sectionHatchSpacing > 0.0 ? m_sectionHatchSpacing : sectionHatchSpacingOf(bodies);
   for (const BodyDisplay& body : bodies) {
     if (!body.sectioned || !body.shape) {
       continue; // not cut
     }
     const bool kept = sectionPlane && body.caps &&
                       sameTransformation(body.caps->placement.Transformation(), body.placement.Transformation());
+    // A round's caps hatched at another spacing (the bodies shown changed
+    // since, and with them the box): hatched again here once, and kept so
+    // with the clip for the next drawing.
+    std::shared_ptr<const SectionCaps> keptCaps = kept ? body.caps : nullptr;
+    if (keptCaps && !sameHatchSpacing(keptCaps->spacing, spacing)) {
+      keptCaps = rehatchedCaps(*keptCaps, axes, spacing);
+      for (SectionClip& clip : m_sectionState.clips) {
+        if (clip.caps == body.caps) {
+          clip.caps = keptCaps;
+        }
+      }
+    }
     const std::vector<TopoDS_Face> worked =
         kept ? std::vector<TopoDS_Face>()
              : sectionCapFaces(body.shape->occt(), body.uncut ? body.uncut->occt() : TopoDS_Shape(), body.placement,
@@ -5647,13 +5664,13 @@ void MainWindow::showSectionCaps(const std::vector<BodyDisplay>& bodies, bool pr
       builder.Add(group->second.faces, face.Moved(body.placement));
       ++count;
     }
-    if (kept) {
-      area += body.caps->area;
-      if (!body.caps->hatch.IsNull()) {
-        builder.Add(group->second.hatch, body.caps->hatch);
+    if (keptCaps) {
+      area += keptCaps->area;
+      if (!keptCaps->hatch.IsNull()) {
+        builder.Add(group->second.hatch, keptCaps->hatch);
       }
-      if (!body.caps->mirroredHatch.IsNull()) {
-        builder.Add(group->second.mirroredHatch, body.caps->mirroredHatch);
+      if (!keptCaps->mirroredHatch.IsNull()) {
+        builder.Add(group->second.mirroredHatch, keptCaps->mirroredHatch);
       }
     } else {
       area += facesArea(faces);
@@ -5666,6 +5683,7 @@ void MainWindow::showSectionCaps(const std::vector<BodyDisplay>& bodies, bool pr
     cap.faces = group.faces;
     // By the view's background, as the view's other roles (mitcad#3134).
     cap.color = colour >= 0 ? componentColor(colour, m_viewer->backgroundDark()) : QColor();
+    cap.hatchSpacing = spacing;
     if (group.hatched) {
       // The direction the group's place gives it (OcctViewer::setSectionCaps).
       const TopoDS_Compound& lines = caps.size() % 2 == 1 ? group.mirroredHatch : group.hatch;
@@ -5688,6 +5706,21 @@ void MainWindow::showSectionCaps(const std::vector<BodyDisplay>& bodies, bool pr
     m_loggedCaps = logged;
     qDebug().noquote() << logged;
   }
+}
+
+double MainWindow::sectionHatchSpacingOf(const std::vector<BodyDisplay>& bodies) {
+  if (!m_hatchBoxes) {
+    m_hatchBoxes = std::make_shared<SectionHatchBoxes>();
+  }
+  // Each body whole (the shape its clip cut), so that the plane does not
+  // change the spacing.
+  std::vector<std::pair<std::shared_ptr<geometry::Shape>, TopLoc_Location>> shown;
+  shown.reserve(bodies.size());
+  for (const BodyDisplay& body : bodies) {
+    shown.emplace_back(body.uncut ? body.uncut : body.shape, body.placement);
+  }
+  m_sectionHatchSpacing = m_hatchBoxes->spacing(shown);
+  return m_sectionHatchSpacing;
 }
 
 void MainWindow::logSketchReach(const std::vector<BodyDisplay>& bodies) {
@@ -6434,6 +6467,7 @@ void MainWindow::refreshScene() {
   // And a feature's inputs, kept by its last build (mitcad#957).
   m_featureInputLines.clear();
   m_browserCurveCache.clear(); // the sketches' curve rows (mitcad#1978)
+  m_browserSketchShapes.clear(); // a sketch row's hover (mitcad#4947)
   forgetSketchPlaneTexts(); // what the sketches lie on (mitcad#4296)
   // Cancel Sketch's Redo goes once the canceled edit is not the next Redo
   // (mitcad#4622).
@@ -7097,6 +7131,9 @@ void MainWindow::showBodies() {
   appendNestCopies(withCopies);
   m_viewer->setBodies(withCopies);
   m_refreshTimes.bodiesDrawn = part.elapsed();
+  if (!cutPlane().isNull()) {
+    sectionHatchSpacingOf(bodies); // the section's one hatch spacing (mitcad#5023)
+  }
   showSectionCaps(bodies);
   // Bodies the section shows whole because their clip failed, or a plane
   // that cuts none (mitcad#1230); once the clips missing are in
@@ -10658,6 +10695,12 @@ void MainWindow::showContextMenu(const QPoint& globalPosition, const SelectionIt
         if (model.offsetOf(id) != nullptr) {
           add(m_registry->action(QStringLiteral("sketch.edit_offset")));
         }
+        // A 3D sketch's Mirror or pattern, on one of its originals or
+        // copies (mitcad#5038): its panel, hidden in the UI otherwise,
+        // started by its id.
+        if (const CommandDef* edit = sketch3dPatternEdit(m_selection.first())) {
+          addCall(edit->icon, tr("Edit Pattern"), [this, editId = edit->id] { trigger(editId); });
+        }
         // A conic's Rho (mitcad#2236).
         if (const sketch::CurveData* curve =
                 m_selection.first().kind == SelectKind::SketchCurve ? model.curve(id) : nullptr;
@@ -11235,7 +11278,7 @@ void MainWindow::enterSketch(const QString& uid, bool existing, const QString& p
     showDatums();
   }
   if (m_spaceMouse != nullptr) {
-    m_spaceMouse->sketchChanged(); // its rotation starts locked (mitcad#1910)
+    m_spaceMouse->sketchChanged(); // its rotation starts as the settings say (mitcad#1910, mitcad#4963)
   }
   // Every sketch edit starts with the filter's defaults (mitcad#217).
   m_sketchScope.reset();
@@ -11257,11 +11300,14 @@ void MainWindow::enterSketch(const QString& uid, bool existing, const QString& p
   // (the Floating layout's command card shows the palette): the sketch's
   // origin is centred in the free area they leave (mitcad#738), and the
   // view does not move again under the user afterwards. A sketch on a face
-  // keeps the face in view (mitcad#772).
+  // keeps the face in view (mitcad#772). With Preferences › Sketch › Look
+  // at the sketch plane when a sketch opens off (mitcad#5163, GitHub
+  // mitcad/Mitcad#1687) the view stays as the user had it, unless the plane
+  // is seen nearly edge-on; its camera is saved for Finish Sketch either way.
   if (m_floating != nullptr) {
     m_floating->layoutNow();
   }
-  m_viewer->lookAtSketchPlane(true, sketchFace(uid));
+  m_viewer->beginSketchView(sketchFace(uid), sketch::lookAtOnOpen());
   {
     // For UI tests: the sketch's frame in the design and the direction the
     // view looks along (against the frame's normal): where it goes, also
@@ -11358,9 +11404,13 @@ void MainWindow::editSketch(const QString& uid) {
   }
   m_sketchRestoreMarker = -1;
   if (marker != position + 1) {
-    // The model as the sketch finds it while it is edited.
+    // The model as the sketch finds it while it is edited. The results of
+    // the features rolled back stay held until the timeline rolls forward
+    // again (mitcad#4952): leaving an unchanged sketch evaluates none of
+    // them, whatever the memory budget, and their bodies keep their meshes.
     if (!runCommand({{QStringLiteral("cmd"), QStringLiteral("set_marker")},
-                     {QStringLiteral("position"), position + 1}})) {
+                     {QStringLiteral("position"), position + 1},
+                     {QStringLiteral("hold_results"), true}})) {
       return;
     }
     m_sketchRestoreMarker = marker;
@@ -11416,7 +11466,7 @@ void MainWindow::leaveSketchMode() {
     m_sketch3d->leave(); // a 3D sketch's context (mitcad#1524)
   }
   if (m_spaceMouse != nullptr) {
-    m_spaceMouse->sketchChanged(); // a sketch's freed rotation ends with it (mitcad#1910)
+    m_spaceMouse->sketchChanged(); // a toggle in the sketch ends with it (mitcad#1910)
   }
   m_sketchOccurrence.clear();
   m_mode = Mode::Idle;
@@ -12409,6 +12459,11 @@ void MainWindow::afterSaved(const QString& path, QByteArrayView content, const Q
   // refused mark only leaves the window's state as changed, and the status
   // line says so (mitcad#4281).
   const QString notMarked = markSavedState(*m_document, m_filePath);
+  // Saved into a project, or out of one (Save As): its design policy holds
+  // the design from now on (mitcad#4973).
+  if (previousFolder != target.absolutePath()) {
+    useProjectPolicy(*m_document, m_filePath);
+  }
   // Save As can change the recorded link paths. Open Linked Design, Edit
   // in Place and file notifications use the snapshot and the new folder.
   if (previousFolder != target.absolutePath() &&

@@ -2212,11 +2212,15 @@ CommandDef measureCommand() {
                    {QStringLiteral("bodies"), QStringLiteral("Bodies")},
                    {QStringLiteral("sketch"), QStringLiteral("Sketch Curves and Points")},
                    {kPointsFilter, QStringLiteral("Points on Faces")}},
-                  QStringLiteral("geometry")),
+                  QStringLiteral("geometry"))
+          .withTooltip(QObject::tr("What a click picks: faces, edges and vertices, whole bodies, sketch geometry "
+                                   "or points on faces")),
       // Several edges, or several sketch curves, by Ctrl + click
       // (mitcad#4419): their count and Total length, Selection 2 hidden and
       // emptied meanwhile.
       selectionInput(QStringLiteral("a"), QObject::tr("Selection 1"), kinds, 1, 1)
+          .withTooltip(QObject::tr("The item measured: a face, edge, vertex, datum or sketch item; "
+                                   "Ctrl+click adds edges"))
           .withVisible(geometry)
           .withSketchesBehind()
           .withCtrlAdds(SelectKind::Edge | SelectKind::SketchCurve)
@@ -2224,20 +2228,26 @@ CommandDef measureCommand() {
       // After an item selected before the command, the next click is the
       // second (mitcad#3168).
       selectionInput(QStringLiteral("b"), QObject::tr("Selection 2"), kinds, 0, 1)
+          .withTooltip(QObject::tr("A second item: the distance and angle between the two; empty: the first alone"))
           .withVisible([geometry](const CommandState& s) {
             return geometry(s) && s.items(QStringLiteral("a")).size() <= 1;
           })
           .withSketchesBehind()
           .withActiveAfterPreselection(),
-      selectionInput(QStringLiteral("body_a"), QObject::tr("Body 1"), SelectKind::Body, 1, 1).withVisible(bodies),
+      selectionInput(QStringLiteral("body_a"), QObject::tr("Body 1"), SelectKind::Body, 1, 1)
+          .withTooltip(QObject::tr("The body measured: its volume and surface area"))
+          .withVisible(bodies),
       selectionInput(QStringLiteral("body_b"), QObject::tr("Body 2"), SelectKind::Body, 0, 1)
+          .withTooltip(QObject::tr("A second body: the distance between the two; empty: the first alone"))
           .withVisible(bodies)
           .withActiveAfterPreselection(),
       selectionInput(QStringLiteral("sketch_a"), QObject::tr("Selection 1"), sketchKinds, 1, 1)
+          .withTooltip(QObject::tr("The sketch curve or point measured; Ctrl+click adds curves"))
           .withVisible(sketches)
           .withCtrlAdds(SelectKind::SketchCurve)
           .withOnChange(onePickBeside(QStringLiteral("sketch_a"), QStringLiteral("sketch_b"))),
       selectionInput(QStringLiteral("sketch_b"), QObject::tr("Selection 2"), sketchKinds, 0, 1)
+          .withTooltip(QObject::tr("A second sketch curve or point: the distance and angle between the two"))
           .withVisible([sketches](const CommandState& s) {
             return sketches(s) && s.items(QStringLiteral("sketch_a")).size() <= 1;
           })
@@ -2247,10 +2257,12 @@ CommandDef measureCommand() {
       // new pick of Point 1 opens a pair, Point 2's completes it, and the
       // click after it starts the next pair (clickPoint2).
       selectionInput(kClickPoint1, QObject::tr("Point 1"), SelectKind::Face, 1, 1)
+          .withTooltip(QObject::tr("Where the first click hits a face, without snapping: the distance starts there"))
           .withVisible(pointsOnFaces)
           .withClickPoints()
           .withOnChange([](CommandState& s, const CommandContext&) { s.setText(kClickPointsPaired, QString()); }),
       selectionInput(kClickPoint2, QObject::tr("Point 2"), SelectKind::Face, 0, 1)
+          .withTooltip(QObject::tr("Where the second click hits a face: the distance ends there"))
           .withVisible(pointsOnFaces)
           .withClickPoints()
           .withOnPick(clickPoint2, true)
@@ -2265,6 +2277,8 @@ CommandDef measureCommand() {
                   {{QStringLiteral("design"), QStringLiteral("Design")},
                    {QStringLiteral("sketch"), QStringLiteral("Sketch")}},
                   QStringLiteral("design"))
+          .withTooltip(QObject::tr("Design: positions and directions in the design's coordinates. Sketch: in the "
+                                   "sketch's own"))
           .withVisible([](const CommandState& s) {
             // Not for several picks in Selection 1 (mitcad#4419), which
             // show no positions or directions.
@@ -2296,6 +2310,19 @@ CommandDef measureCommand() {
   // It only shows: Close (mitcad#1010). What Keep as Dimension and the
   // Annotate menu add are undo steps of their own outside the panel.
   def.closeOnly = true;
+  // A plain click on empty space clears the picks of the Selection Filter,
+  // Selection 1 (Body 1, Point 1) taking the next click; the History keeps
+  // the measurement (mitcad#5069).
+  def.emptyClickClears = true;
+  // Ctrl + click (Cmd + click on macOS) while Selection 2 (Body 2, Point 2)
+  // holds a pick chains the measurements (mitcad#5069): Selection 2 becomes
+  // Selection 1, the clicked item Selection 2. With Selection 2 empty or
+  // hidden, Ctrl + click adds edges and sketch curves to Selection 1
+  // (mitcad#4419).
+  def.ctrlClickChains = {{QStringLiteral("a"), QStringLiteral("b")},
+                         {QStringLiteral("body_a"), QStringLiteral("body_b")},
+                         {QStringLiteral("sketch_a"), QStringLiteral("sketch_b")},
+                         {kClickPoint1, kClickPoint2}};
   const auto measure = [bodies, sketches](const CommandState& state, const CommandContext& context) -> Inspection {
     if (pointsOnFaces(state)) {
       return measureClickedPoints(state, context); // mitcad#4114
@@ -3012,6 +3039,7 @@ CommandDef sectionCommand() {
           .withAccepts(placesSectionPlane)
           .withTooltip(QObject::tr("A plane or planar face; through the axis of a round face or circular edge; across a straight edge")),
       valueInput(QStringLiteral("offset"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withTooltip(QObject::tr("How far the cut plane lies from the plane picked, along its normal"))
           .withManipulator([](const CommandState& state, const CommandContext& context) -> std::optional<Manipulator> {
             const Selection& plane = state.items(QStringLiteral("plane"));
             if (plane.isEmpty()) {
@@ -3031,6 +3059,7 @@ CommandDef sectionCommand() {
           .withAccepts(isAxial)
           .withTooltip(QObject::tr("An axis to turn the plane about")),
       valueInput(QStringLiteral("angle"), QObject::tr("Angle"), ValueKind::Angle, QStringLiteral("0 deg"))
+          .withTooltip(QObject::tr("Turns the cut plane about the Axis, or about the round face's own axis"))
           .withManipulator(sectionRing),
       flipInput(QStringLiteral("flip"), QObject::tr("Flip")).withTooltip(QObject::tr("Cut away the other side")),
   };
@@ -3478,27 +3507,32 @@ CommandDef printAnalysisCommand(const CommandContext& model) {
       checkInput(QStringLiteral("estimate"), QObject::tr("Estimate"), true)
           .withTooltip(QObject::tr("About the weight, filament length and cost of the print")),
       choiceInput(QStringLiteral("material"), QObject::tr("Material"), printMaterials(), QStringLiteral("bodies"))
-          .withVisible(estimate),
+          .withVisible(estimate)
+          .withTooltip(QObject::tr("Its density gives the weight: the bodies' own material, or one for them all")),
       valueInput(QStringLiteral("line_width"), QObject::tr("Line width"), ValueKind::Length, QStringLiteral("0.4 mm")).withStepMinimum(0.0, true)
           .withExactDefault()
-          .withVisible(estimate),
+          .withVisible(estimate)
+          .withTooltip(QObject::tr("How wide each extruded line is; with the walls, how thick the shell is")),
       valueInput(QStringLiteral("walls"), QObject::tr("Walls"), ValueKind::Unitless, QStringLiteral("2"))
           .withVisible(estimate)
           .withTooltip(QObject::tr("The perimeters around each layer")),
       valueInput(QStringLiteral("layer_height"), QObject::tr("Layer Height"), ValueKind::Length,
                  QStringLiteral("0.2 mm")).withStepMinimum(0.0, true)
           .withExactDefault()
-          .withVisible(estimate),
+          .withVisible(estimate)
+          .withTooltip(QObject::tr("How thick each printed layer is")),
       valueInput(QStringLiteral("top_bottom_layers"), QObject::tr("Top/bottom layers"), ValueKind::Unitless,
                  QStringLiteral("4"))
-          .withVisible(estimate),
+          .withVisible(estimate)
+          .withTooltip(QObject::tr("How many solid layers close the print at the top and at the bottom")),
       valueInput(QStringLiteral("infill"), QObject::tr("Infill %"), ValueKind::Unitless, QStringLiteral("15"))
           .withVisible(estimate)
           .withTooltip(QObject::tr("How much of the inside is filled, in per cent")),
       valueInput(QStringLiteral("filament_diameter"), QObject::tr("Filament diameter"), ValueKind::Length,
                  QStringLiteral("1.75 mm")).withStepMinimum(0.0, true)
           .withExactDefault()
-          .withVisible(estimate),
+          .withVisible(estimate)
+          .withTooltip(QObject::tr("The filament's diameter, which turns the volume printed into a length")),
       textInput(QStringLiteral("price"), QObject::tr("Price €/kg"))
           .withVisible(estimate)
           .withTooltip(QObject::tr("The filament's price per kilogram; empty: no cost")),
@@ -5207,7 +5241,8 @@ CommandDef minimumDistanceCommand() {
       choiceInput(kDistanceFilter, QObject::tr("Selection Filter"),
                   {{kDistanceBodies, QStringLiteral("Bodies and Components")},
                    {kDistanceGeometry, QStringLiteral("Faces, Edges and Vertices")}},
-                  kDistanceBodies),
+                  kDistanceBodies)
+          .withTooltip(QObject::tr("What a click picks: whole bodies and components, or faces, edges and vertices")),
       selectionInput(QStringLiteral("first"), QObject::tr("Selection 1"), bodies, 1, 0)
           .withVisible(onBodies)
           .withTooltip(QObject::tr("Bodies and components measured from: a click adds or removes one")),

@@ -217,18 +217,6 @@ impl<K: Kernel> Document<K> {
                 .compound(many)
                 .map_err(|e| invalid(format!("the solids could not be put together: {e}")))?,
         };
-        let name = gathered.plan.name.clone();
-        let bodies = self.base_bodies(&[ImportBody {
-            name: Some(name.clone()),
-            color: None,
-            shape,
-            face_colors: Vec::new(),
-        }])?;
-        let mut design = DocState::default();
-        design
-            .parameters
-            .set_context(self.state.parameters.context())
-            .map_err(|e| invalid(e.to_string()))?;
         let a = &self.state.assembly;
         // Where it came from, as a label only: nothing follows it.
         let source = if path.is_empty() {
@@ -236,16 +224,43 @@ impl<K: Kernel> Document<K> {
         } else {
             format!("{} {}", a.root_name, a.path_name(path))
         };
+        self.design_of_bodies(
+            &[ImportBody {
+                name: Some(gathered.plan.name.clone()),
+                color: None,
+                shape,
+                face_colors: Vec::new(),
+            }],
+            &source,
+        )
+    }
+
+    /// A new design in this design's units whose root holds one base
+    /// feature of `bodies`, each body named as it is here; `source` labels
+    /// where they came from.
+    pub(super) fn design_of_bodies(
+        &self,
+        bodies: &[ImportBody<K::Shape>],
+        source: &str,
+    ) -> Result<DocState, ModelError> {
+        let mut design = DocState::default();
+        design
+            .parameters
+            .set_context(self.state.parameters.context())
+            .map_err(|e| invalid(e.to_string()))?;
         let def = FeatureDef::<ValueInput>::Base(BaseDef {
             source: Some(source.trim().to_owned()).filter(|s| !s.is_empty()),
-            ..BaseDef::new(bodies)
+            ..BaseDef::new(self.base_bodies(bodies)?)
         });
         let added = design.add_feature_in(&def, None, ComponentUid::ROOT)?;
-        let name = name.trim();
-        if !name.is_empty() {
-            design
-                .body_names
-                .insert(BodyUid::new(added.uid, 0), name.to_owned());
+        for (i, body) in bodies.iter().enumerate() {
+            let name = body.name.as_deref().unwrap_or_default().trim();
+            if !name.is_empty() {
+                let number = u32::try_from(i).expect("a body's number fits");
+                design
+                    .body_names
+                    .insert(BodyUid::new(added.uid, number), name.to_owned());
+            }
         }
         Ok(design)
     }

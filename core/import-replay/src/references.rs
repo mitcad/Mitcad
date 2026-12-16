@@ -145,6 +145,43 @@ pub struct Linker {
     /// them made, with the name of its document and the feature of the
     /// document it is ([`Linker::trace_evaluations`], mitcad#4979).
     origins: HashMap<FeatureUid, (String, FeatureUid)>,
+    /// The occurrences the copies of the filled components made, each in
+    /// place of one of the component it copies ([`Linker::original_path`],
+    /// mitcad#5053): not the fills' own, which stand for the documents'.
+    made: std::collections::BTreeSet<OccurrenceUid>,
+    /// For the trace (mitcad#5174): the components the rule of the
+    /// positions inside kept copied in the copies made, with their copies
+    /// ([`Linker::follow_kept`]), and those it let the copies share, as
+    /// every copy places the occurrences in them alike.
+    kept: std::collections::BTreeSet<ComponentUid>,
+    alike: std::collections::BTreeSet<ComponentUid>,
+}
+
+/// Notes the occurrences `copy` made (those that are not their own copies:
+/// the occurrences inside the components it shares are, mitcad#4905).
+fn note_made(made: &mut std::collections::BTreeSet<OccurrenceUid>, copy: &ComponentCopy) {
+    made.extend(
+        copy.occurrences
+            .iter()
+            .filter(|(of, to)| of != to)
+            .map(|(_, to)| *to),
+    );
+}
+
+/// [`Linker::original_path`] of the occurrence paths `paths` to a
+/// component, given the occurrences the copies made.
+fn original_path(
+    paths: Vec<Vec<OccurrenceUid>>,
+    made: &std::collections::BTreeSet<OccurrenceUid>,
+) -> Option<Vec<OccurrenceUid>> {
+    if paths.len() < 2 {
+        return None;
+    }
+    let mut originals = paths
+        .into_iter()
+        .filter(|path| !path.iter().any(|o| made.contains(o)));
+    let first = originals.next()?;
+    originals.next().is_none().then_some(first)
 }
 
 /// What the copies of a filled component may share (mitcad#4905): a
@@ -168,16 +205,20 @@ struct Sharing {
 /// The entities of other documents that the design's items name without
 /// the placement of the occurrence they are in (`_f3d.context`): the import
 /// finds those in the first copy that has them, and the occurrence they are
-/// in by the one path that leads to it, so the components that hold them
-/// are copied wherever a copy is made, as before (mitcad#4905). Those with
-/// a context are found in the occurrence it says (`focus.rs`).
+/// in by the one path that leads to it that no copy made
+/// ([`Linker::original_path`], mitcad#5053); the component of a body named
+/// so is copied wherever a copy is made (mitcad#4905, mitcad#4979). Those
+/// with a context are found in the occurrence it says (`focus.rs`).
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Named {
     /// Bodies, as `<document GUID>|<stored body>`
     /// ([`crate::components::ComponentReport::external_bodies`]).
     pub stored: std::collections::BTreeSet<String>,
-    /// The documents (GUIDs, lower case) of the entities named otherwise:
-    /// nothing in their copies is shared.
+    /// The documents (GUIDs, lower case) of the entities named otherwise
+    /// (faces, edges): found among the bodies of every copy of the
+    /// document and seen through the path to the original's
+    /// ([`Linker::original_path`]), so their copies share as the others'
+    /// do (mitcad#5053; before, nothing in them was shared).
     pub documents: std::collections::BTreeSet<String>,
     /// Of `stored`, the bodies some item also names with a context
     /// (mitcad#4979): every copy of them keeps a component of its own, as
@@ -279,24 +320,67 @@ impl Linker {
     }
 
     /// The components a copy made now must copy wherever they are below
-    /// what it copies (mitcad#4905): those the design places or hides
-    /// occurrences in ([`touched`]), those holding the bodies it names
-    /// without a context, and everything in the components filled from a
-    /// document it names otherwise. None: the copy is a whole one (sharing
-    /// is off, or the design names something the import cannot tell the
-    /// component of). `alias`: a component not filled yet, read as the
-    /// one it will be filled from.
+    /// what it copies (mitcad#4905): those the design hides occurrences in
+    /// and those its captured positions place occurrences in differently
+    /// along different paths ([`touched`], mitcad#5174: one placed alike
+    /// on every path is shared), and those holding the bodies it names
+    /// without a context. The components filled from a document whose
+    /// other entities it names without a context are no longer among them
+    /// (mitcad#5053, [`Linker::original_path`]). None: the copy is a whole
+    /// one (sharing is off, or the design names a body the import cannot
+    /// tell the component of). `alias`: a component not filled yet, read
+    /// as the one it will be filled from.
     pub(crate) fn copy_also<K: Kernel>(
-        &self,
+        &mut self,
         doc: &Document<K>,
         report: &DesignReport,
         alias: Option<(ComponentUid, ComponentUid)>,
     ) -> Option<std::collections::BTreeSet<ComponentUid>> {
         let why = self.copy_also_why(doc, report, alias)?;
+        self.kept.extend(why.touched.iter().copied());
+        self.alike.extend(why.alike.iter().copied());
         let mut also = why.touched;
         also.extend(why.named_bodies);
-        also.extend(why.named_documents.into_values().flatten());
         Some(also)
+    }
+
+    /// [`Linker::copy_also`] for a copy made for the contexts of the items'
+    /// references (`find_contexts`): every component the captured positions
+    /// place occurrences in, also those placed alike on every path, as
+    /// before mitcad#5174. Those copies are made once the positions are
+    /// planned ([`Linker::plan`]), which then does not name the occurrences
+    /// inside them: they stay where its last placements put them all
+    /// through the timeline, where a shared component would take the
+    /// positions' placements at their points (a different result).
+    pub(crate) fn copy_also_for_contexts<K: Kernel>(
+        &mut self,
+        doc: &Document<K>,
+        report: &DesignReport,
+    ) -> Option<std::collections::BTreeSet<ComponentUid>> {
+        let why = self.copy_also_why(doc, report, None)?;
+        self.kept
+            .extend(why.touched.iter().chain(&why.alike).copied());
+        let mut also = why.touched;
+        also.extend(why.alike);
+        also.extend(why.named_bodies);
+        Some(also)
+    }
+
+    /// Notes, for the trace, the copies `copy` made of the components the
+    /// rule of the positions inside kept copied (mitcad#5174).
+    fn follow_kept<K: Kernel>(&mut self, doc: &Document<K>, copy: &ComponentCopy) {
+        let a = doc.assembly();
+        let more: Vec<ComponentUid> = copy
+            .occurrences
+            .iter()
+            .filter(|(of, to)| of != to)
+            .filter_map(|(of, to)| {
+                let of = a.occurrence(*of)?.component;
+                let to = a.occurrence(*to)?.component;
+                (self.kept.contains(&of) && of != to).then_some(to)
+            })
+            .collect();
+        self.kept.extend(more);
     }
 
     /// [`Linker::copy_also`] by the rule that names each component
@@ -309,42 +393,58 @@ impl Linker {
     ) -> Option<CopyAlso> {
         let named = &self.sharing.as_ref()?.named;
         let components = &report.components;
-        let mut why = CopyAlso {
-            touched: touched(doc, report, &self.inside, alias),
-            ..CopyAlso::default()
+        let found = touched(doc, report, &self.inside, alias);
+        // Of the components the positions place occurrences in, those
+        // they place differently along different paths (mitcad#5174).
+        let apart = if found.positioned.is_empty() {
+            std::collections::BTreeSet::new()
+        } else {
+            crate::inside_plans::placed_apart(doc, report, &self.inside, &self.outer, alias)
         };
+        let mut why = CopyAlso::default();
+        for c in found.positioned {
+            if apart.contains(&c) || found.hidden.contains(&c) {
+                why.touched.insert(c);
+            } else {
+                why.alike.insert(c);
+            }
+        }
+        why.touched.extend(found.hidden);
         let (owners, unmatched) = named_body_owners(named, &components.external_bodies, |body| {
             doc.body_component(body)
                 .or_else(|| doc.feature(body.feature).map(|f| f.component))
         })?;
         why.named_bodies = owners;
-        let mut documents = named.documents.clone();
-        documents.extend(unmatched);
-        let a = doc.assembly();
-        for document in &documents {
-            let roots: Vec<ComponentUid> = components
-                .inserted
-                .iter()
-                .filter(|i| {
-                    i.document_guid
-                        .as_deref()
-                        .is_some_and(|g| g.eq_ignore_ascii_case(document))
-                })
-                .map(|i| i.component)
-                .collect();
-            if roots.is_empty() {
-                return None;
-            }
-            let mut all = std::collections::BTreeSet::new();
-            let mut todo = roots;
-            while let Some(c) = todo.pop() {
-                if all.insert(c) {
-                    todo.extend(a.children(c).map(|o| o.component));
-                }
-            }
-            why.named_documents.insert(document.clone(), all);
-        }
+        // (The documents whose other entities it names without a context
+        // are shared like the rest, mitcad#5053: their lookups see what
+        // they find through its original path, [`Linker::original_path`].
+        // Before, everything filled from them was copied whole.)
+        why.named_documents = named.documents.clone();
+        why.named_documents.extend(unmatched);
         Some(why)
+    }
+
+    /// The one occurrence path to `component`, placed on several, that no
+    /// copy of a filled component made (mitcad#5053): the path a lookup
+    /// that finds an entity of another document without the occurrence it
+    /// is in (`refs::bodies_for` without a focus, a reference named without
+    /// a context) sees it through. The copies made since the fills
+    /// ([`Linker::fill`] from another fill, [`Linker::separate`],
+    /// `find_contexts`) share the components nothing makes differ: such a
+    /// component is placed in each copy by an occurrence the copy made, and
+    /// is the one a whole copy would have copied there. The path made of
+    /// none of them is the one it had before it was shared, where a whole
+    /// copy left it (the original's, whose bodies come first among the
+    /// copies'). None when its paths are not several, or when none or
+    /// several are free of the copies' occurrences (a component placed
+    /// more than once in the file): then nothing tells them apart, as
+    /// before.
+    pub(crate) fn original_path(
+        &self,
+        assembly: &Assembly,
+        component: ComponentUid,
+    ) -> Option<Vec<OccurrenceUid>> {
+        original_path(assembly.paths_to(component), &self.made)
     }
 
     /// Fills the components standing for components of the document
@@ -387,6 +487,8 @@ impl Linker {
                                 first.features.len().saturating_sub(level.features.len())
                             );
                         }
+                        note_made(&mut self.made, &level);
+                        self.follow_kept(doc, &level);
                         through(&first, &level)
                     }),
                 None => {
@@ -490,7 +592,13 @@ impl Linker {
     /// Makes the occurrences of a copy of a component inside a filled
     /// component ([`Document::make_unique`]) known by the GUIDs of the
     /// occurrences they copy.
-    pub(crate) fn register_copy(&mut self, copy: &ComponentCopy, report: &mut DesignReport) {
+    pub(crate) fn register_copy<K: Kernel>(
+        &mut self,
+        doc: &Document<K>,
+        copy: &ComponentCopy,
+        report: &mut DesignReport,
+    ) {
+        self.follow_kept(doc, copy);
         let name = |lists: &mut HashMap<String, Vec<OccurrenceUid>>| {
             for list in lists.values_mut() {
                 let more: Vec<OccurrenceUid> = list
@@ -521,6 +629,7 @@ impl Linker {
                 self.origins.insert(*made, origin);
             }
         }
+        note_made(&mut self.made, copy);
         report.components.copies += 1;
     }
 
@@ -536,7 +645,14 @@ impl Linker {
             return;
         }
         let a = doc.assembly();
-        let why = self.copy_also_why(doc, report, None);
+        let mut why = self.copy_also_why(doc, report, None);
+        // The components the rule of the positions inside kept copied
+        // when the copies were made, with their copies (mitcad#5174): now
+        // that each copy has its own, they are placed on one path each.
+        if let Some(why) = why.as_mut() {
+            why.touched
+                .extend(self.kept.iter().copied().filter(|c| a.exists(*c)));
+        }
         match &why {
             Some(why) => {
                 let names = |set: &std::collections::BTreeSet<ComponentUid>| {
@@ -546,14 +662,23 @@ impl Linker {
                     "import: copies keep a component of their own for the positions inside: {:?}",
                     names(&why.touched)
                 );
+                let alike: std::collections::BTreeSet<ComponentUid> = self
+                    .alike
+                    .iter()
+                    .copied()
+                    .filter(|c| a.exists(*c) && !why.touched.contains(c))
+                    .collect();
+                eprintln!(
+                    "import: copies share the components every copy places the occurrences in alike (mitcad#5174): {:?}",
+                    names(&alike)
+                );
                 eprintln!(
                     "import: copies keep a component of their own for the bodies named without a context: {:?}",
                     names(&why.named_bodies)
                 );
-                for (document, all) in &why.named_documents {
+                for document in &why.named_documents {
                     eprintln!(
-                        "import: copies keep everything of document {document} (its entities named without a context): {} components",
-                        all.len()
+                        "import: copies keep no component of their own for document {document}: its entities named without a context are seen through the original's path (mitcad#5053)"
                     );
                 }
             }
@@ -563,7 +688,6 @@ impl Linker {
             .map(|w| {
                 let mut also = w.touched;
                 also.extend(w.named_bodies);
-                also.extend(w.named_documents.into_values().flatten());
                 also
             })
             .unwrap_or_default();
@@ -614,7 +738,10 @@ impl Linker {
     /// design that arranges what is inside each occurrence of it
     /// differently needs a component of its own for each arrangement
     /// ([`Document::make_unique`]); the positions then name the
-    /// occurrences of the copy. Returns how many it made.
+    /// occurrences of the copy. The copy shares the components below it
+    /// that nothing makes differ ([`Linker::copy_also`]), those the
+    /// positions place occurrences in alike along every path too
+    /// (mitcad#5174). Returns how many it made.
     pub fn separate<K: Kernel>(
         &mut self,
         doc: &mut Document<K>,
@@ -651,7 +778,7 @@ impl Linker {
                             copy.features.len()
                         );
                     }
-                    self.register_copy(&copy, report);
+                    self.register_copy(doc, &copy, report);
                     made += 1;
                 }
                 Err(e) => {
@@ -1475,22 +1602,30 @@ fn trace_blocker<K: Kernel>(doc: &Document<K>, blocker: Option<mitcad_model::Sha
 /// (mitcad#4979).
 #[derive(Debug, Default)]
 struct CopyAlso {
-    /// Those the design's captured positions place or hide occurrences in
-    /// ([`touched`]).
+    /// Those the design hides occurrences in, and those its captured
+    /// positions place occurrences in differently along different paths
+    /// ([`touched`], [`crate::inside_plans::placed_apart`], mitcad#5174).
     touched: std::collections::BTreeSet<ComponentUid>,
+    /// Those its captured positions place occurrences in alike on every
+    /// path: not named, a copy shares them (mitcad#5174; before, they were
+    /// named as the others).
+    alike: std::collections::BTreeSet<ComponentUid>,
     /// Those holding the bodies it names without a context
     /// ([`named_body_owners`]).
     named_bodies: std::collections::BTreeSet<ComponentUid>,
-    /// Everything filled from each document whose other entities it names
-    /// without a context, by the document's GUID.
-    named_documents: BTreeMap<String, std::collections::BTreeSet<ComponentUid>>,
+    /// The documents (GUIDs) whose other entities it names without a
+    /// context, and those of the bodies no copy has matched yet: none of
+    /// their components is named for them (mitcad#5053), the lookups see
+    /// what they find there through [`Linker::original_path`]. Before,
+    /// everything filled from them was copied whole. For the trace.
+    named_documents: std::collections::BTreeSet<String>,
 }
 
 /// The components holding the bodies the design names without a context
 /// (`named.stored`) that must keep the one path that leads to them, with
-/// the documents of the names no copy has matched yet (whose copies are
-/// then not shared at all); None when the component of such a body is not
-/// known. `found` lists the bodies matched to each stored body, one per
+/// the documents of the names no copy has matched yet (found by the
+/// lookups among the copies of their document, [`Linker::original_path`],
+/// mitcad#5053); None when the component of such a body is not known. `found` lists the bodies matched to each stored body, one per
 /// copy of its document, first the first copy's; `owner` gives a body's
 /// component.
 ///
@@ -1550,30 +1685,60 @@ fn through(first: &ComponentCopy, level: &ComponentCopy) -> ComponentCopy {
     }
 }
 
+/// The components the design's captured positions inside the filled
+/// components place occurrences in, and those it hides occurrences in
+/// ([`touched`]).
+#[derive(Debug, Default)]
+struct Touched {
+    positioned: std::collections::BTreeSet<ComponentUid>,
+    hidden: std::collections::BTreeSet<ComponentUid>,
+}
+
 /// The components that the design's captured positions inside the filled
 /// components place occurrences in, and those it hides occurrences in
 /// (mitcad#4905): a copy that shared them would move or hide them in the
-/// original too. `alias`: a component not filled yet, whose paths are read
-/// as those of the one it will be filled from.
+/// original too (of the first, only those placed differently along
+/// different paths must differ, mitcad#5174). `alias`: a component not
+/// filled yet, whose paths are read as those of the one it will be filled
+/// from.
 fn touched<K: Kernel>(
     doc: &Document<K>,
     report: &DesignReport,
     inside: &HashMap<ComponentUid, HashMap<String, Vec<OccurrenceUid>>>,
     alias: Option<(ComponentUid, ComponentUid)>,
-) -> std::collections::BTreeSet<ComponentUid> {
-    let a = doc.assembly();
-    let mut out = std::collections::BTreeSet::new();
+) -> Touched {
     let components = &report.components;
-    let paths = components
-        .positions_inside
-        .iter()
-        .map(|p| (&p.outer, &p.inner))
-        .chain(
+    Touched {
+        positioned: touched_by(
+            doc,
+            inside,
+            alias,
+            components
+                .positions_inside
+                .iter()
+                .map(|p| (&p.outer, &p.inner)),
+        ),
+        hidden: touched_by(
+            doc,
+            inside,
+            alias,
             components
                 .hidden_inside
                 .iter()
                 .map(|h| (&h.outer, &h.inner)),
-        );
+        ),
+    }
+}
+
+/// [`touched`] by the paths of the positions or of what is hidden.
+fn touched_by<'p, K: Kernel>(
+    doc: &Document<K>,
+    inside: &HashMap<ComponentUid, HashMap<String, Vec<OccurrenceUid>>>,
+    alias: Option<(ComponentUid, ComponentUid)>,
+    paths: impl Iterator<Item = (&'p Vec<OccurrenceUid>, &'p Vec<String>)>,
+) -> std::collections::BTreeSet<ComponentUid> {
+    let a = doc.assembly();
+    let mut out = std::collections::BTreeSet::new();
     for (outer, inner) in paths {
         let Some(mut component) = outer
             .last()
@@ -1605,7 +1770,7 @@ fn touched<K: Kernel>(
 
 /// The occurrence of a copy that a GUID of the other document names in
 /// `parent` (a GUID names one per copy of the occurrence's component).
-fn inside_occurrence<'a>(
+pub(crate) fn inside_occurrence<'a>(
     a: &'a Assembly,
     guids: &HashMap<String, Vec<OccurrenceUid>>,
     guid: &str,
@@ -1772,7 +1937,7 @@ pub(crate) fn split_variants<K: Kernel>(
 }
 
 /// Whether two placements are the same within rounding.
-fn same(a: &Transform, b: &Transform) -> bool {
+pub(crate) fn same(a: &Transform, b: &Transform) -> bool {
     (0..3).all(|r| {
         (0..3).all(|c| (a.linear[r][c] - b.linear[r][c]).abs() <= 1e-9)
             && (a.translation[r] - b.translation[r]).abs() <= 1e-6
@@ -2651,7 +2816,7 @@ fn insert_transform_only(
 
 /// Whether two placements (mm) are the same within the files' rounding
 /// (as the decoder compares placements: 1e-5 in the rotation, 5 µm).
-fn same_within(a: &Transform, b: &Transform) -> bool {
+pub(crate) fn same_within(a: &Transform, b: &Transform) -> bool {
     (0..3).all(|r| {
         (0..3).all(|c| (a.linear[r][c] - b.linear[r][c]).abs() <= 1e-5)
             && (a.translation[r] - b.translation[r]).abs() <= 5e-3
@@ -2874,7 +3039,9 @@ mod sharing_tests {
         };
         let (owners, unmatched) = named_body_owners(&named, &found, owner).unwrap();
         assert_eq!(owners, std::collections::BTreeSet::from([ComponentUid(10)]));
-        // A body no copy has matched yet: its document is copied whole.
+        // A body no copy has matched yet: its document is noted (since
+        // mitcad#5053 for the trace only: the lookups find it among the
+        // copies and see it through the original's path).
         assert_eq!(
             unmatched,
             std::collections::BTreeSet::from(["cd34".to_owned()])
@@ -2892,6 +3059,50 @@ mod sharing_tests {
         );
         // A body whose component is not known: no sharing at all.
         assert!(named_body_owners(&named, &found, |_| None).is_none());
+    }
+
+    #[test]
+    fn an_entity_named_without_a_context_is_seen_through_the_original_path() {
+        // (mitcad#5053) A component of a document filled into component 1
+        // (placed by occurrence 1, its occurrence 5 placing the component),
+        // shared by a second arrangement filled from it (placed by
+        // occurrence 2: its occurrence 15 copies 5 and places the same
+        // component) and by a copy made unique for a context (occurrence 25
+        // copies 5 there). What was not copied keeps its own occurrences
+        // (6 inside the shared component maps to itself).
+        let o = OccurrenceUid;
+        let mut made = std::collections::BTreeSet::new();
+        note_made(
+            &mut made,
+            &ComponentCopy {
+                occurrences: HashMap::from([(o(5), o(15)), (o(6), o(6))]),
+                features: HashMap::new(),
+            },
+        );
+        note_made(
+            &mut made,
+            &ComponentCopy {
+                occurrences: HashMap::from([(o(5), o(25))]),
+                features: HashMap::new(),
+            },
+        );
+        assert_eq!(made, std::collections::BTreeSet::from([o(15), o(25)]));
+        // The path a whole copy left it on: the one no copy made.
+        let shared = vec![vec![o(2), o(15)], vec![o(1), o(5)], vec![o(3), o(25)]];
+        assert_eq!(original_path(shared, &made), Some(vec![o(1), o(5)]));
+        // One path: the users take it as they did.
+        assert_eq!(original_path(vec![vec![o(1), o(5)]], &made), None);
+        // Placed twice in the file (no copy made either path): nothing
+        // tells them apart, as before.
+        assert_eq!(
+            original_path(vec![vec![o(1), o(5)], vec![o(4), o(5)]], &made),
+            None
+        );
+        // Every path through a copy's occurrence: none is the original.
+        assert_eq!(
+            original_path(vec![vec![o(2), o(15)], vec![o(3), o(25)]], &made),
+            None
+        );
     }
 
     #[test]

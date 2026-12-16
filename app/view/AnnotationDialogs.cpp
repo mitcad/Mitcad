@@ -844,10 +844,11 @@ std::optional<QString> askNoteText(QWidget* parent, const QString& what, const Q
   text->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
   text->viewport()->installEventFilter(new NoteTextSizeLog(text));
   form->addRow(QObject::tr("&Text:"), text);
-  // A drawing's text (mitcad#2483): Insert Parameter… in its menu, and the
-  // parameters it refers to that the design lacks under it.
+  // A drawing's text (mitcad#2483): Insert Parameter… and Insert
+  // Property… (mitcad#5049) in its menu, and the parameters it refers to
+  // that the design lacks under it.
   if (parameters) {
-    drawings::addInsertParameter(text, parameters);
+    drawings::addInsertParameter(text, parameters, [] { return drawings::notePropertyEntries(); });
     QJsonArray known;
     try {
       known = parameters();

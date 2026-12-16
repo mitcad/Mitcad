@@ -163,8 +163,11 @@ QVector<InputDef> patternObjects() {
                    {QStringLiteral("features"), QStringLiteral("Features")},
                    {QStringLiteral("faces"), QStringLiteral("Faces")},
                    {QStringLiteral("components"), QStringLiteral("Components")}},
-                  QStringLiteral("bodies")),
+                  QStringLiteral("bodies"))
+          .withTooltip(QObject::tr("What is copied: whole bodies, features of the timeline, a pocket's or boss's "
+                                   "faces, or components")),
       selectionInput(QStringLiteral("bodies"), QObject::tr("Objects"), SelectKind::Body, 1, 0)
+          .withTooltip(QObject::tr("The bodies to copy"))
           .withVisible(choiceIs(QStringLiteral("object_type"), QStringLiteral("bodies"))),
       selectionInput(QStringLiteral("features"), QObject::tr("Objects"), SelectKind::Feature | SelectKind::Face, 1, 0)
           .withTooltip(QObject::tr("Features in the timeline, or a face a feature made"))
@@ -175,6 +178,8 @@ QVector<InputDef> patternObjects() {
           .withVisible(choiceIs(QStringLiteral("object_type"), QStringLiteral("features"))),
       selectionInput(QStringLiteral("faces"), QObject::tr("Objects"), SelectKind::Face, 1, 0)
           .withoutMeshes()
+          .withTooltip(QObject::tr("All faces of a pocket or a boss: a cut's walls and floor, or a boss's sides "
+                                   "and top"))
           .withVisible(choiceIs(QStringLiteral("object_type"), QStringLiteral("faces"))),
       // Components (mitcad#3111): occurrences picked in the browser or
       // by a body they place, as Pattern at Points takes them.
@@ -674,6 +679,7 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
       directionTypeInput(QStringLiteral("direction_type1"), QObject::tr("Direction Type")).withVisible(grid),
       valueInput(QStringLiteral("quantity1"), QObject::tr("Quantity"), ValueKind::Unitless, QStringLiteral("3"))
           .withStepMinimum(1)
+          .withTooltip(QObject::tr("How many along Direction 1, the original counted"))
           .withVisible(ownRows),
       lengthInput(QStringLiteral("distance1"), QString())
           .withVisible(measured)
@@ -697,6 +703,7 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
       directionTypeInput(QStringLiteral("direction_type2"), QObject::tr("Direction Type 2"))
           .withVisible([second, grid](const CommandState& s) { return second(s) && grid(s); }),
       valueInput(QStringLiteral("quantity2"), QObject::tr("Quantity 2"), ValueKind::Unitless, QStringLiteral("2")).withStepMinimum(1)
+          .withTooltip(QObject::tr("How many along Direction 2, the original counted"))
           .withVisible(second),
       lengthInput(QStringLiteral("distance2"), QStringLiteral("2"))
           .withVisible([second, measured](const CommandState& s) { return second(s) && measured(s); })
@@ -713,6 +720,7 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
           .withVisible(grid),
       directionTypeInput(QStringLiteral("direction_type3"), QObject::tr("Direction Type 3")).withVisible(third),
       valueInput(QStringLiteral("quantity3"), QObject::tr("Quantity 3"), ValueKind::Unitless, QStringLiteral("2")).withStepMinimum(1)
+          .withTooltip(QObject::tr("How many along Direction 3, the original counted"))
           .withVisible(third),
       lengthInput(QStringLiteral("distance3"), QStringLiteral("3"))
           .withVisible([third, measured](const CommandState& s) { return third(s) && measured(s); })
@@ -906,9 +914,11 @@ CommandDef circularPatternCommand(const CommandContext& context) {
           .withVisible(ownRows),
       valueInput(QStringLiteral("quantity"), QObject::tr("Quantity"), ValueKind::Unitless, QStringLiteral("4"))
           .withStepMinimum(1)
+          .withTooltip(QObject::tr("How many about the axis, the original counted"))
           .withVisible(ownRows),
       valueInput(QStringLiteral("angle"), QObject::tr("Total Angle"), ValueKind::Angle, QStringLiteral("360 deg"))
           .withPreviewManipulator(ringAbout(QStringLiteral("axis")))
+          .withTooltip(QObject::tr("The angle the copies spread over; a full turn spaces them evenly"))
           .withVisible(ownRows),
       // The angle centred on the originals (mitcad#545); a full turn is the
       // same either way.
@@ -921,8 +931,10 @@ CommandDef circularPatternCommand(const CommandContext& context) {
           .withVisible(ownRows),
       valueInput(QStringLiteral("quantity2"), QObject::tr("Quantity 2"), ValueKind::Unitless, QStringLiteral("2"))
           .withStepMinimum(1)
+          .withTooltip(QObject::tr("How many about the second axis, the original counted"))
           .withVisible(second),
       valueInput(QStringLiteral("angle2"), QObject::tr("Total Angle 2"), ValueKind::Angle, QStringLiteral("360 deg"))
+          .withTooltip(QObject::tr("The angle the copies spread over about the second axis; a full turn: evenly"))
           .withVisible(second)
           .withPreviewManipulator(ringAbout(QStringLiteral("axis2"))),
       checkInput(QStringLiteral("symmetric2"), QObject::tr("Symmetric 2"), false)
@@ -1095,6 +1107,7 @@ CommandDef pathPatternCommand(const CommandContext& context) {
       directionTypeInput(QStringLiteral("direction_type"), QObject::tr("Direction Type")).withVisible(ownRows),
       valueInput(QStringLiteral("quantity"), QObject::tr("Quantity"), ValueKind::Unitless, QStringLiteral("3"))
           .withStepMinimum(1)
+          .withTooltip(QObject::tr("How many along the path, the original counted"))
           .withVisible(ownRows),
       lengthInput(QStringLiteral("distance"), QString()).withVisible(ownRows),
       valueInput(QStringLiteral("start"), QObject::tr("Start Point"), ValueKind::Unitless, QStringLiteral("0"))
@@ -1104,6 +1117,8 @@ CommandDef pathPatternCommand(const CommandContext& context) {
                   {{QStringLiteral("identical"), QStringLiteral("Identical")},
                    {QStringLiteral("path"), QStringLiteral("Path Direction")}},
                   QStringLiteral("identical"))
+          .withTooltip(QObject::tr("Identical: every copy turned as the original. Path Direction: copies turn as "
+                                   "the path turns"))
           .withVisible(ownRows),
       // Flip stays while symmetric (mitcad#545): the definition keeps it, and
       // it puts an even quantity's extra copy at the other side.
@@ -1278,6 +1293,7 @@ CommandDef mirrorCommand(const CommandContext& context) {
   def.inputs.first().label = QObject::tr("Type");
   def.inputs += {
       selectionInput(QStringLiteral("plane"), QObject::tr("Mirror Plane"), kPlaneKinds, 1, 1)
+          .withTooltip(QObject::tr("The plane or planar face the objects are mirrored across"))
           .withAccepts(isPlanar),
       operationInput(QObject::tr("Join a mirrored body to its original where they touch")),
   };
