@@ -557,6 +557,8 @@ vcpkg_from_github(
         4260-brepoffset-thick-solid-by-arcs-of-a-notched-surface-of-extrusion.patch
         4863-chfi3d-three-roundings-crossing-in-the-piece-before-the-end-piece.patch
         4931-chfi3d-rounding-rolls-on-past-a-narrow-step-at-its-end.patch
+        4932-intstart-keep-roots-when-tangent-scan-overflows.patch
+        4933-macos-scope-floating-point-contraction.patch
 )
 
 # The compiler cache (docs/development.md, "The compiler cache of the vcpkg
@@ -594,6 +596,11 @@ if(VCPKG_TARGET_IS_LINUX)
     # MitCad (mitcad#2881): each library calls its own copies of the
     # functions it defines (../README.md).
     string(APPEND VCPKG_LINKER_FLAGS " -Wl,-Bsymbolic-functions")
+endif()
+# Keep the separate arithmetic needed by the arm64 macOS geometry regressions
+# in the relevant toolkits and spline evaluators.
+if(VCPKG_TARGET_IS_OSX AND VCPKG_TARGET_ARCHITECTURE STREQUAL "arm64")
+    list(APPEND MITCAD_OPTIONS -DMITCAD_OCCT_MACOS_TARGETED_FP=ON)
 endif()
 
 # We turn off BUILD_MODULE_Draw as it requires TCL 8.6 and TK 8.6 specifically which conflicts with vcpkg only having TCL 9.0 

@@ -16,7 +16,7 @@ vcpkg's `opencascade` port for OCCT 8.0.1 as of the baseline in
 
 | Files | Origin | Licence |
 |---|---|---|
-| `portfile.cmake`, `vcpkg.json`, patches 0001 to 0005 | microsoft/vcpkg, `ports/opencascade` at the baseline; unchanged but for `port-version`, the list of patches, the fixed source folder for the compiler cache (mitcad#2106), the SPDX line atop each of the five patches (mitcad#1986) and the line pointing to its test in [opencascade-patch-tests.md](docs/opencascade-patch-tests.md) (mitcad#2133), and OpenGL through EGL and libraries that call their own functions on Linux (below) | MIT |
+| `portfile.cmake`, `vcpkg.json`, patches 0001 to 0005 | microsoft/vcpkg, `ports/opencascade` at the baseline; unchanged but for `port-version`, the list of patches, the fixed source folder for the compiler cache (mitcad#2106), the SPDX line atop each of the five patches (mitcad#1986) and the line pointing to its test in [opencascade-patch-tests.md](docs/opencascade-patch-tests.md) (mitcad#2133), and OpenGL through EGL, libraries that call their own functions on Linux, and scoped floating-point contraction settings on arm64 macOS (below) | MIT |
 | patches 0006 and later | MitCad | LGPL-2.1-only WITH OCCT-exception-1.0, as OCCT |
 
 On Linux the port builds OCCT without Xlib (`USE_XLIB=OFF`), so that its
@@ -47,6 +47,14 @@ library names one of its own functions: in the build (ctest
 `cli.taper_many_edges_reported.<case>` (`tools/cli/taper-many-edges-reported-test.py`,
 on the reporter's design under `MITCAD_MITCAD_REPORTED`, skipped without
 it), in the build and, with `--packaged`, with the AppImage's mitcad-cli.
+
+On arm64 macOS, Clang can fuse a product and a sum into one rounded
+multiply-add. The rounding changes the geometry in `geometry.port.1210`
+and `geometry.port.4657`. Patch 4933 disables contraction in the OCCT
+fillet, offset and kernel toolkits, the common geometry data toolkits
+and the surface-intersection packages of TKGeomAlgo. In TKMath only
+`BSplCLib::BoorScheme` disables contraction. The other TKGeomAlgo
+packages and spline routines keep the compiler defaults.
 
 On macOS, dyld's two-level namespace still coalesces weak definitions
 across images. A Mach-O check of the shipped app and CLI found OCCT dylibs

@@ -1,0 +1,40 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+On arm64 macOS, limit the floating-point contraction workaround to the
+listed toolkits, the face-intersection kernels and BSplCLib::BoorScheme.
+
+Test: see the 4933 section in ../docs/opencascade-patch-tests.md.
+
+--- a/adm/cmake/occt_toolkit.cmake
++++ b/adm/cmake/occt_toolkit.cmake
+@@ -134,4 +134,17 @@
+ else()
+   add_library (${PROJECT_NAME} ${USED_SRCFILES} ${USED_INCFILES} ${USED_RCFILE} ${RESOURCE_FILES} ${${PROJECT_NAME}_MOC_FILES})
++
++  if (MITCAD_OCCT_MACOS_TARGETED_FP)
++    if (PROJECT_NAME MATCHES "^(TKFillet|TKOffset|TKernel|TKGeomBase|TKG2d|TKG3d)$")
++      target_compile_options (${PROJECT_NAME} PRIVATE -ffp-contract=off)
++    elseif (PROJECT_NAME STREQUAL "TKMath")
++      target_compile_definitions (${PROJECT_NAME} PRIVATE MITCAD_OCCT_SPLINE_FP_CONTRACT_OFF)
++    elseif (PROJECT_NAME STREQUAL "TKGeomAlgo")
++      # These packages perform the surface intersections used by offset and self-interference checks.
++      set (MITCAD_INTERSECTION_SOURCES ${USED_SRCFILES})
++      list (FILTER MITCAD_INTERSECTION_SOURCES INCLUDE REGEX "/(GeomInt|IntPatch|IntPolyh|IntStart|IntSurf|IntWalk)/[^/]+$")
++      set_property (SOURCE ${MITCAD_INTERSECTION_SOURCES} APPEND PROPERTY COMPILE_OPTIONS -ffp-contract=off)
++    endif()
++  endif()
+
+   if (MSVC AND BUILD_SHARED_LIBS)
+--- a/src/FoundationClasses/TKMath/BSplCLib/BSplCLib.cxx
++++ b/src/FoundationClasses/TKMath/BSplCLib/BSplCLib.cxx
+@@ -1015,6 +1015,9 @@
+                           const int    Depth,
+                           const int    Length)
+ {
++#if defined(MITCAD_OCCT_SPLINE_FP_CONTRACT_OFF)
++  #pragma clang fp contract(off)
++#endif
+   //
+   // Compute the values
+   //
