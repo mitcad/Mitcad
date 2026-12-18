@@ -657,17 +657,6 @@ if(APPLE)
 endif()
 
 set_target_properties(mitcad PROPERTIES WIN32_EXECUTABLE ON)
-if(MSVC)
-  # The main thread's stack as on Linux and macOS (8 MB) instead of the
-  # linker's 1 MB: the command builders (camOperationCommand, camSetupCommand,
-  # plasticCommand, ...) have frames of several hundred kilobytes (each
-  # InputDef temporary its own slot), and a window opened from a nested event
-  # loop (Open Linked Design from the Browser's context menu) builds them
-  # deeper than the first one; at 1 MB that overflowed the stack in
-  # 0.93.0-rc1. Threads started without a size of their own reserve the
-  # same; it is address space only, committed as the stack grows.
-  target_link_options(mitcad PRIVATE /STACK:8388608)
-endif()
 
 # Automatic updates (mitcad#9, docs/updates.md). The requests go through Qt
 # Network (its TLS backends are Qt's plugins: no TLS library of Mitcad's

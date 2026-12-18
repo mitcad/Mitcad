@@ -22,12 +22,6 @@
 #      goes to the editor at the ring; the ring clicked: 45 and Enter.
 # The origin is drawn as 100 mm squares centered on it, as in the Linux
 # test, so that Revolve's Y axis is picked clear of the box.
-# In Docked the view is 460 x 483 beside the docks and the fit leaves the
-# box right of its middle: Extrude's Distance arrow stood at 544,322, on
-# the orientation cube's Pan control (540,320), and its drag panned the view
-# instead (0.93.0 Windows gate). The Docked run pans the view 10 % left and
-# 8 % down before step 1 (Ui-StepsPannedBefore), the arrows then clear of
-# the cube's corner; Floating's wide view needs no pan.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-handle-field-focus-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -48,13 +42,10 @@ if ($LASTEXITCODE -ne 0) {
 }
 $env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_STEP_MS = '100'
-$steps = Join-Path $PSScriptRoot 'ui-scripts/handle-field-focus-windows.mitcad-ui'
-$panned = Ui-StepsPannedBefore 'handle-field-focus-windows.mitcad-ui' @(
-  "# 1. Extrude: a released arrow gives its field the keyboard (GitHub #1322).")
+$env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/handle-field-focus-windows.mitcad-ui'
 
 foreach ($layout in @('floating', 'docked')) {
   $name = "handle-field-focus-$layout"
-  $env:MITCAD_TEST_INPUT = if ($layout -eq 'docked') { $panned } else { $steps }
   Ui-StartApp $name @('--ui=qt', '--no-mcp', "--chrome=$layout", '--open', $design)
   $null = $script:UiProcess.Handle
   if (-not $script:UiProcess.WaitForExit(270000)) { Ui-Fail "${name}: the driver timed out" }

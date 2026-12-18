@@ -208,10 +208,7 @@ Ui-ExpectNew 'Selected: 1 face' 'the ring''s top selected again'
 Ui-Mark
 Ui-Step 'Export Face as DXF...'          { Ui-ClickLogged 'Ribbon button make.export_face_dxf' }
 Ui-ExpectNew "Command $name started" 'the panel opened with the face again'
-# The place's name made here: in Ui-Step's action, $name is Ui-Step's own
-# $Name (the step's words; PowerShell's names ignore case).
-$outlineInput = "Panel $name input outline"
-Ui-Step 'This face only (wheel)'         { Ui-WheelLogged $outlineInput -1 }
+Ui-Step 'This face only (wheel)'         { Ui-WheelLogged "Panel $name input outline" -1 }
 Ui-ExpectNew 'Outline = This face only' 'This face only chosen'
 Ui-Step 'Export (Enter)'                 { Ui-Key 'Return' }
 Save-Path (Join-Path $work 'ring-alone.dxf')

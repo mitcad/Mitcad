@@ -52,11 +52,7 @@ public static class UiSessionEnd {
     }
 
     // WM_ENDSESSION with wParam TRUE: whether the window handled it in time.
-    // Not named End: Windows PowerShell 5.1's binder throws on a static
-    // method called End ("the result type ... is not compatible with the
-    // result type 'System.Object'"), and the run then hung until ctest's
-    // timeout (0.93.0 Windows gate).
-    public static bool EndSession(IntPtr hwnd, uint milliseconds) {
+    public static bool End(IntPtr hwnd, uint milliseconds) {
         IntPtr result;
         return SendMessageTimeout(hwnd, WM_ENDSESSION, new IntPtr(1), Logoff, SMTO_NORMAL, milliseconds,
                                   out result) != IntPtr.Zero;
@@ -80,7 +76,7 @@ Write-Host 'ok   the session may end'
 Ui-ExpectLog 'Session end asked: recovery copies written' 'the question is logged'
 Ui-ExpectLog 'Recovery copy of Untitled written: ' 'the recovery copy is written at the question'
 $clock = [Diagnostics.Stopwatch]::StartNew()
-if (-not [UiSessionEnd]::EndSession($script:UiWindow, 10000)) { Ui-Fail 'WM_ENDSESSION was not handled within 10 s' }
+if (-not [UiSessionEnd]::End($script:UiWindow, 10000)) { Ui-Fail 'WM_ENDSESSION was not handled within 10 s' }
 if (-not $script:UiProcess.WaitForExit(5000)) {
   Ui-Fail "MitCad did not exit within 5 s of the session's end: $([UiInput]::Describe($script:UiProcess.Id))"
 }

@@ -148,10 +148,8 @@ key ctrl+a
 type '12 mm'
 wait-log '^Extrude Distance 2: 12 mm = 12 mm$'
 # Empty view in both layouts: right of the Floating layout's Browser card,
-# below the box, above the navigation bar card, which the message band's
-# hint lifts to 590-623 of session 0's 737 high window (at 80 %, 590, the
-# press went to the bar).
-click 32 75
+# left of the navigation bar, below the box.
+click 32 80
 wait-log '^Value box Extrude distance2: a press in the view keeps it$'
 wait-log '^Value box Extrude distance2 closed: 12 mm$'
 wait-log '^Value box Extrude distance2: its panel field has the keyboard$'

@@ -30,9 +30,6 @@ class QWindow;
 // server or the compositor, which the Linux tests drive themselves
 // (ui_keyboard_layout, tools/ui-key-position-wayland-test.sh): there the
 // driver sends the key with the codes read here (postsNativeKeys false).
-// So does Windows in a window station without keyboard layouts (the build
-// VM's SSH session 0, where no layout can be loaded or activated): the
-// codes and the letter then come from the layouts' own files.
 //
 // So KeyPosition's native-code tables (framework/KeyPosition.cpp) are
 // checked against each system's own layouts: a wrong table entry makes the
@@ -65,8 +62,8 @@ bool knownLayout(const QString& layout);
 // system has no such layout or the key has no place in its US layout.
 bool layoutKeyAt(const QString& layout, int latinKey, LayoutKey& key, QString& error);
 
-// Whether this platform delivers the keys itself (postKey): Windows (where
-// its window station has keyboard layouts) and macOS.
+// Whether this platform delivers the keys itself (postKey): Windows and
+// macOS.
 bool postsNativeKeys();
 
 // Delivers a press and a release of the key at `latinKey`'s place, typed

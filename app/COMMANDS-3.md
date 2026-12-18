@@ -10970,11 +10970,9 @@ the same on Linux, Windows and macOS (`framework/WindowPlace`,
   or full screen again when it was (macOS: its own zoom and full screen,
   in a space of its own). On Linux and macOS that state is given once the
   window has shown at its normal place (in the event loop after its first
-  show). On Windows a kept maximized state and a kept full screen are
-  given before the first show (`restoredStates`; full screen over a
-  maximized window: maximized before the show and full screen once shown,
-  as F11 gives it, since with Qt's border in full screen, mitcad#4097, a
-  window given both while hidden was shown maximized only): the window is made at the kept place, given the
+  show). On Windows a kept maximized state, a kept full screen and full
+  screen over a maximized window are given before the first show
+  (`restoredStates`): the window is made at the kept place, given the
   state while hidden and shown once, covering its screen (full screen,
   mitcad#3392: Windows' full screen makes the window frameless over its
   whole monitor, and given to a window shown in its frame a moment

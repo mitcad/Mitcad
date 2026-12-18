@@ -1437,11 +1437,7 @@ function Ui-PickOriginRow([string]$Name) {
 # cube, where a click turns the view instead (the middle drag pans with
 # the middle-pan navigation; Linux and macOS have the room).
 function Ui-StepsPannedBefore([string]$Script, [string[]]$Lines) {
-  # Read and written as UTF-8 without a byte order mark, as the driver reads
-  # it: Windows PowerShell's Get-Content and Set-Content -Encoding ascii
-  # turned a step's degree sign into two question marks (0.93.0 Windows gate).
-  $utf8 = New-Object System.Text.UTF8Encoding $false
-  $steps = [IO.File]::ReadAllText((Join-Path $PSScriptRoot "ui-scripts/$Script"), $utf8) -replace "`r`n", "`n"
+  $steps = (Get-Content -Raw (Join-Path $PSScriptRoot "ui-scripts/$Script")) -replace "`r`n", "`n"
   $pan = "view-navigation middle-pan`ndrag 55 45 45 53 middle`nwait-idle`n"
   foreach ($line in $Lines) {
     $at = $steps.IndexOf("`n$line`n")
@@ -1449,7 +1445,7 @@ function Ui-StepsPannedBefore([string]$Script, [string[]]$Lines) {
     $steps = $steps.Substring(0, $at + 1) + $pan + $steps.Substring($at + 1)
   }
   $file = Join-Path $script:UiOut ($Script -replace '\.mitcad-ui$', '-panned.mitcad-ui')
-  [IO.File]::WriteAllText($file, $steps, $utf8)
+  Set-Content -Encoding ascii $file $steps
   return $file
 }
 

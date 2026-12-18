@@ -62,7 +62,6 @@
 #include "render/RenderWorkerFailure.hpp"
 #include "report/ReportText.hpp"
 #include "sketch/AutoConstraint.hpp"
-#include "view/MeasurementDrawing.hpp"
 #include "view/ViewMatch.hpp"
 #include "view/ViewNavigation.hpp"
 #include "NavigationTests.hpp"
@@ -3808,16 +3807,6 @@ int main(int argc, char* argv[]) {
     std::fprintf(stderr, "%s\n", qPrintable(partError));
     return 2;
   }
-#ifdef Q_OS_WIN
-  // On Windows Qt's offscreen platform finds no font folder, so its font
-  // database is empty until the app's lettering (fonts/ beside the test)
-  // is loaded; the text tests (paper_print, parameter_form and others) were
-  // written with it there, as the one run in name order had it once
-  // measurementDrawingTests had run. Loaded before every part's entry
-  // points, so that each part (mitcad#5182) has the same fonts whichever
-  // of them it runs (0.93.0 Windows gate: app.unit-2 and app.unit-8).
-  mitcad::measurementFontFamily();
-#endif
   const QString only = mitcad::tests::unitTestOnly(arguments);
   // This file's tests first, then the test files' own entry points
   // (tests/UnitTests.hpp) in the order of their names: a new test file

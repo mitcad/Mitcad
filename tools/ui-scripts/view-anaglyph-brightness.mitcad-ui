@@ -68,21 +68,17 @@ command view.anaglyph
 wait-log '^Camera direction -?0 1 -?0 up -?0 -?0 1 [(]orthographic[)]$' 30
 wait-idle
 
-# Dark theme, Wireframe. The face shows the background through it, so its
-# part is measured above the horizon, as the background band is: below it
-# the perspective stereo camera sees the layout grid on the ground (the
-# block's bottom, under the eye) through the face, which the orthographic
-# mono view shows edge-on (the 0.93.0 Windows gate: 10 % brighter there).
+# Dark theme, Wireframe.
 command view.style.wireframe
 wait-idle
 capture-view-luminance background 0.03,0.03,0.35,0.12
-capture-view-luminance face 0.45,0.40,0.55,0.48
+capture-view-luminance face 0.45,0.45,0.55,0.55
 mark
 command view.anaglyph
 wait-log '^Camera direction -?0 1 -?0 up -?0 -?0 1 [(]stereo[)]$' 30
 wait-idle
 expect-view-luminance ${background} 0.03,0.03,0.35,0.12 5
-expect-view-luminance ${face} 0.45,0.40,0.55,0.48 5
+expect-view-luminance ${face} 0.45,0.45,0.55,0.55 5
 mark
 command view.anaglyph
 wait-log '^Camera direction -?0 1 -?0 up -?0 -?0 1 [(]orthographic[)]$' 30

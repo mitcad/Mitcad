@@ -2145,11 +2145,7 @@ visibly on a desktop in use.
   Windows activates the layout for the app's GUI thread and posts
   `WM_KEYDOWN`/`WM_KEYUP`, which Qt's event loop translates with it
   (posted messages, as the Windows UI test library's, since `SendInput` is
-  refused in the build VM's session 0). That session's window station has
-  no keyboard layouts at all (none listed, `LoadKeyboardLayout` gives
-  nothing): there Windows reads the layouts' own files (the registry's
-  `Layout File`, e.g. `KBDRU.DLL`, through its `KbdLayerDescriptor`
-  tables) and the driver sends the key with their codes; macOS
+  refused in the build VM's session 0); macOS
   sends key-down and key-up `NSEvent`s with the layout's characters
   (`UCKeyTranslate`) and leaves the user's input source alone; X11 and
   Wayland read the XKB data with xkbcommon and the driver sends the key,

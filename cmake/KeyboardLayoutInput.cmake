@@ -24,9 +24,6 @@ function(mitcad_keyboard_layout_input target)
   target_sources(${target} PRIVATE platform/KeyboardLayoutInput.hpp)
   if(WIN32)
     target_sources(${target} PRIVATE platform/windows/KeyboardLayoutWindows.cpp)
-    # The layouts' files are found through the registry where the window
-    # station has no layouts (KeyboardLayoutWindows.cpp).
-    target_link_libraries(${target} PRIVATE advapi32)
   elseif(APPLE)
     target_sources(${target} PRIVATE platform/macos/KeyboardLayoutMac.mm)
     set_source_files_properties(platform/macos/KeyboardLayoutMac.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)

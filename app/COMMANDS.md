@@ -32475,10 +32475,7 @@ each system's own layout data by the tests those machines run anyway.
   the GUI thread's layout, tells Qt (`WM_INPUTLANGCHANGE`) and posts
   `WM_KEYDOWN` and `WM_KEYUP`, which Qt's event loop translates with that
   layout; the earlier layout comes back after the step and a layout the
-  step loaded is unloaded. In a window station without keyboard layouts
-  (the build VM's SSH session 0) it reads the layouts' own files (the
-  registry's `Layout File`, `KbdLayerDescriptor`) and the driver sends the
-  key with their codes. macOS (`platform/macos/KeyboardLayoutMac.mm`)
+  step loaded is unloaded. macOS (`platform/macos/KeyboardLayoutMac.mm`)
   sends key-down and key-up `NSEvent`s with the key code and the layout's
   characters; the input source is never changed. X11 and Wayland
   (`platform/unix/KeyboardLayoutXkb.cpp`) send the key from the driver

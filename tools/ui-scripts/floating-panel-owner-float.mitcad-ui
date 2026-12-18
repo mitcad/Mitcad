@@ -28,18 +28,14 @@ expect-dock-area browserDock floating
 sleep 300
 wait-idle
 
-# 2. The Command panel floated at a place. The places lie wholly on the
-# smallest test screen, the Windows build VM's 1024x768 (Linux's Xvfb is
-# 1600x1000): a floating panel kept off its screen is docked at the next
-# start (floatingFrameStays), and the restored run expects all three
-# floating (0.93.0 Windows gate).
-dock-float commandDock 560 60 420 600
+# 2. The Command panel floated at a place.
+dock-float commandDock 1050 60 420 600
 expect-dock-area commandDock floating
 sleep 300
 wait-idle
 
 # 3. The Timeline floated, hidden and shown again from View › Panels.
-dock-float timelineDock 100 560 700 160
+dock-float timelineDock 100 760 700 160
 expect-dock-area timelineDock floating
 sleep 300
 wait-idle

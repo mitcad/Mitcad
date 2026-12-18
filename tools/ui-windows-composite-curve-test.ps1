@@ -43,10 +43,7 @@ foreach ($layout in @('floating', 'docked')) {
   Ui-ExpectLog 'Added composite curve of 2 pick(s)' "${layout}: OK adds the curve"
   Ui-ExpectLog 'Panel Composite Curve note: Length 60 mm' "${layout}: the open edge following its surface"
   Ui-ExpectLog 'TestDriver: done' "${layout}: the picks, the preview, the edit and the change ran"
-  # At a line's start: the driver's own echo of its expect-never step
-  # ("TestDriver: line N: expect-never 'Recompute failed|TestDriver: FAIL'")
-  # names both and is no failure.
-  if ("$(Ui-LogText)" -match '(?m)^(TestDriver: FAIL|Recompute failed)') {
+  if ("$(Ui-LogText)" -match 'TestDriver: FAIL|Recompute failed') {
     Ui-Fail "${layout}: the log has a failure"
   }
   Ui-StopApp

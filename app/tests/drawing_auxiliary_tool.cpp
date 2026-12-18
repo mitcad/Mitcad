@@ -37,16 +37,6 @@ void check(bool condition, const char* expression, int line) {
 
 QJsonArray xy(double x, double y) { return QJsonArray{x, y}; }
 
-// An array holding one array. Not QJsonArray{inner}: with a single element
-// of its own type, MSVC takes the braces as a copy of the inner array (the
-// view's arrow end read as two numbers at the sheet's origin, the 0.93.0
-// Windows gate), GCC and Clang as an array of one.
-QJsonArray oneOf(const QJsonArray& inner) {
-  QJsonArray outer;
-  outer.append(inner);
-  return outer;
-}
-
 // The parent's straight edge (sheet mm): its slanted right side.
 const QLineF kEdge(50.0, 30.0, 60.0, 20.0);
 // The auxiliary view's arrow on its parent: its tip and its way out.
@@ -75,11 +65,11 @@ QJsonObject sheetWithViews() {
       {QStringLiteral("letter"), QStringLiteral("A")},
       {QStringLiteral("label"), QStringLiteral("VIEW A")},
       {QStringLiteral("box"), auxBox},
-      {QStringLiteral("letter_boxes"), oneOf(letterBox)},
+      {QStringLiteral("letter_boxes"), QJsonArray{letterBox}},
       {QStringLiteral("cut_line"), QJsonObject{{QStringLiteral("kind"), QStringLiteral("view_arrow")},
                                                {QStringLiteral("corners"), QJsonArray()},
-                                               {QStringLiteral("ends"), oneOf(xy(kTip.x(), kTip.y()))},
-                                               {QStringLiteral("outward"), oneOf(xy(kOut.x(), kOut.y()))}}}});
+                                               {QStringLiteral("ends"), QJsonArray{xy(kTip.x(), kTip.y())}},
+                                               {QStringLiteral("outward"), QJsonArray{xy(kOut.x(), kOut.y())}}}}});
   return {{QStringLiteral("width"), 297.0},
           {QStringLiteral("height"), 210.0},
           {QStringLiteral("views"), views},

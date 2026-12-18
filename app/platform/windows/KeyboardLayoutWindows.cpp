@@ -7,22 +7,11 @@
 // layout active for the GUI thread, so that Qt's event loop translates it
 // (TranslateMessage's WM_CHAR) and Qt's key mapper makes the event as from
 // a person's keyboard.
-//
-// A window station without input (the build VM's SSH session, session 0:
-// a non-interactive "Service-0x…$" station) has no keyboard layouts:
-// GetKeyboardLayoutList gives none and LoadKeyboardLayout gives nothing,
-// so no layout can be made the thread's (0.93.0 Windows gate). There the
-// same data is read from the layouts' own files (the "Layout File" of
-// HKLM\SYSTEM\CurrentControlSet\Control\Keyboard Layouts\<id>, e.g.
-// KBDRU.DLL, through its KbdLayerDescriptor tables: scan code to virtual
-// key, virtual key to character without modifiers), and the driver sends
-// the key with those codes, as on X11 and Wayland (postsNativeKeys false).
 #include "../KeyboardLayoutInput.hpp"
 
 #include <QChar>
 #include <QWindow>
 
-#include <string>
 #include <vector>
 
 #include <windows.h>
@@ -127,180 +116,6 @@ HKL loadLayout(const QString& layout, QString& error) {
   return hkl;
 }
 
-// Whether this window station has keyboard layouts to load and activate
-// (none in a window station without input, see the top).
-bool layoutsLoadHere() { return GetKeyboardLayoutList(0, nullptr) > 0; }
-
-// A layout file's tables (the KBDTABLES of the Windows Driver Kit's kbd.h,
-// the members read here and those before them; native pointers in a
-// 64-bit process).
-struct FileVkToBit {
-  BYTE virtualKey;
-  BYTE modifierBits;
-};
-struct FileModifiers {
-  FileVkToBit* vkToBit;
-  WORD maxModifierBits;
-  BYTE modifierNumber[1];
-};
-struct FileVkToChars {
-  BYTE virtualKey;
-  BYTE attributes;
-  WCHAR characters[1];
-};
-struct FileVkToCharTable {
-  FileVkToChars* rows;
-  BYTE modifications;
-  BYTE rowSize;
-};
-struct FileTables {
-  FileModifiers* charModifiers;
-  FileVkToCharTable* vkToCharTable;
-  void* deadKeys;
-  void* keyNames;
-  void* keyNamesExtended;
-  void* keyNamesDead;
-  USHORT* scanToVk;
-  BYTE maxScanToVk;
-};
-
-// kbd.h's characters that are no character: none, a dead key, a ligature.
-constexpr WCHAR kNoCharacter = 0xF000;
-constexpr WCHAR kDeadCharacter = 0xF001;
-constexpr WCHAR kLigature = 0xF002;
-
-// A layout file the step loaded, by its XKB name.
-struct FileLayout {
-  QString layout;
-  HMODULE module = nullptr;
-  const FileTables* tables = nullptr;
-};
-
-std::vector<FileLayout>& fileLayouts() {
-  static std::vector<FileLayout> loaded;
-  return loaded;
-}
-
-const FileTables* loadLayoutFile(const QString& layout, QString& error) {
-  for (const FileLayout& loaded : fileLayouts()) {
-    if (loaded.layout == layout) {
-      return loaded.tables;
-    }
-  }
-  const wchar_t* id = layoutId(layout);
-  if (id == nullptr) {
-    error = QStringLiteral("'%1' is no keyboard layout the test knows").arg(layout);
-    return nullptr;
-  }
-  const std::wstring key = std::wstring(L"SYSTEM\\CurrentControlSet\\Control\\Keyboard Layouts\\") + id;
-  wchar_t file[MAX_PATH] = {};
-  DWORD size = sizeof(file);
-  if (RegGetValueW(HKEY_LOCAL_MACHINE, key.c_str(), L"Layout File", RRF_RT_REG_SZ, nullptr, file, &size) !=
-      ERROR_SUCCESS) {
-    error = QStringLiteral("the %1 keyboard layout is not on this system").arg(layoutWords(layout));
-    return nullptr;
-  }
-  // A layout file is tables only; from the system folder alone.
-  HMODULE module = LoadLibraryExW(file, nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
-  if (module == nullptr) {
-    error = QStringLiteral("the %1 keyboard layout's file %2 could not be loaded")
-                .arg(layoutWords(layout), QString::fromWCharArray(file));
-    return nullptr;
-  }
-  using Descriptor = const FileTables*(WINAPI*)();
-  const auto descriptor = reinterpret_cast<Descriptor>(
-      reinterpret_cast<void*>(GetProcAddress(module, "KbdLayerDescriptor")));
-  const FileTables* tables = descriptor != nullptr ? descriptor() : nullptr;
-  if (tables == nullptr || tables->scanToVk == nullptr || tables->vkToCharTable == nullptr ||
-      tables->charModifiers == nullptr) {
-    FreeLibrary(module);
-    error = QStringLiteral("the %1 keyboard layout's file %2 has no layout tables")
-                .arg(layoutWords(layout), QString::fromWCharArray(file));
-    return nullptr;
-  }
-  FileLayout loaded;
-  loaded.layout = layout;
-  loaded.module = module;
-  loaded.tables = tables;
-  fileLayouts().push_back(loaded);
-  return tables;
-}
-
-// The virtual key at a scan code in a layout file, 0 when none.
-UINT fileVirtualKey(const FileTables* tables, UINT scan) {
-  if (scan >= tables->maxScanToVk) {
-    return 0;
-  }
-  const UINT virtualKey = tables->scanToVk[scan] & 0xFFu;
-  return virtualKey == 0xFFu ? 0 : virtualKey;
-}
-
-// The scan code of a virtual key in a layout file, 0 when none.
-UINT fileScanCode(const FileTables* tables, UINT virtualKey) {
-  for (UINT scan = 1; scan < tables->maxScanToVk; ++scan) {
-    if ((tables->scanToVk[scan] & 0xFFu) == virtualKey) {
-      return scan;
-    }
-  }
-  return 0;
-}
-
-// What a layout file types for a virtual key without modifiers, empty when
-// nothing (as ToUnicodeEx with an empty key state).
-QString fileCharacter(const FileTables* tables, UINT virtualKey) {
-  const BYTE column = tables->charModifiers->modifierNumber[0];
-  for (const FileVkToCharTable* table = tables->vkToCharTable; table->rows != nullptr; ++table) {
-    if (column >= table->modifications) {
-      continue;
-    }
-    const auto* bytes = reinterpret_cast<const BYTE*>(table->rows);
-    for (const auto* row = reinterpret_cast<const FileVkToChars*>(bytes); row->virtualKey != 0;
-         bytes += table->rowSize, row = reinterpret_cast<const FileVkToChars*>(bytes)) {
-      if (row->virtualKey != virtualKey) {
-        continue;
-      }
-      const WCHAR character = row->characters[column];
-      if (character == kNoCharacter || character == kDeadCharacter || character == kLigature) {
-        return QString();
-      }
-      return QString(QChar(static_cast<char16_t>(character)));
-    }
-  }
-  return QString();
-}
-
-// layoutKeyAt from the layouts' files, where no layout can be loaded.
-bool fileKeyAt(const QString& layout, int key, LayoutKey& typed, QString& error) {
-  const FileTables* us = loadLayoutFile(QStringLiteral("us"), error);
-  if (us == nullptr) {
-    return false;
-  }
-  const FileTables* target = loadLayoutFile(layout, error);
-  if (target == nullptr) {
-    return false;
-  }
-  const UINT scan = fileScanCode(us, static_cast<UINT>(key));
-  if (scan == 0) {
-    error = QStringLiteral("the US English keyboard layout has no place for the key");
-    return false;
-  }
-  const UINT virtualKey = fileVirtualKey(target, scan);
-  if (virtualKey == 0) {
-    error = QStringLiteral("the %1 keyboard layout has no key at that place").arg(layoutWords(layout));
-    return false;
-  }
-  const QString text = fileCharacter(target, virtualKey);
-  if (text.isEmpty()) {
-    error = QStringLiteral("the %1 keyboard layout types no letter at that place").arg(layoutWords(layout));
-    return false;
-  }
-  typed.text = text;
-  typed.key = static_cast<int>(typed.text.at(0).toUpper().unicode());
-  typed.nativeScanCode = scan;
-  typed.nativeVirtualKey = virtualKey;
-  return true;
-}
-
 bool latinKey(int key) { return (key >= Qt::Key_A && key <= Qt::Key_Z) || (key >= Qt::Key_0 && key <= Qt::Key_9); }
 
 LPARAM keyParameter(quint32 value) { return static_cast<LPARAM>(static_cast<qint32>(value)); }
@@ -327,9 +142,6 @@ bool layoutKeyAt(const QString& layout, int key, LayoutKey& typed, QString& erro
   if (!latinKey(key)) {
     error = QStringLiteral("the key is no Latin letter or digit");
     return false;
-  }
-  if (!layoutsLoadHere()) {
-    return fileKeyAt(layout, key, typed, error);
   }
   HKL us = loadLayout(QStringLiteral("us"), error);
   if (us == nullptr) {
@@ -367,9 +179,7 @@ bool layoutKeyAt(const QString& layout, int key, LayoutKey& typed, QString& erro
   return true;
 }
 
-// Only where layouts can be made the GUI thread's; otherwise the driver
-// sends the keys read from the layouts' files.
-bool postsNativeKeys() { return layoutsLoadHere(); }
+bool postsNativeKeys() { return true; }
 
 bool postKey(QWindow* window, const QString& layout, int key, LayoutKey& typed, QString& error) {
   if (!layoutKeyAt(layout, key, typed, error)) {
@@ -427,10 +237,6 @@ void endKeys(QWindow* window) {
     }
   }
   loadedLayouts().clear();
-  for (const FileLayout& loaded : fileLayouts()) {
-    FreeLibrary(loaded.module);
-  }
-  fileLayouts().clear();
 }
 
 } // namespace mitcad::layout_input

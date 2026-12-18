@@ -4920,19 +4920,15 @@ void DrawingWorkspace::fitPanelWidth() {
   if (m_panel->minimumWidth() == width && m_panel->maximumWidth() == width) {
     return;
   }
+  m_panel->setFixedWidth(width);
   // Logged where an open Shows list takes part (a drag of the edge alone
-  // logs its width when it is let go), before the width is set: setting it
-  // lays the panel out at once, and a scroll bar that then shows can fit
-  // the names again and widen it further from inside this call, so that a
-  // line logged after it would come after the wider one's and name a width
-  // the panel no longer has (the 0.93.0 Windows gate).
+  // logs its width when it is let go).
   if (m_panelNamesWidth > m_panelChosenWidth) {
     qDebug().noquote()
         << QStringLiteral("Drawing panel widened to %1 for the Shows names (chosen %2)").arg(width).arg(m_panelChosenWidth);
   } else if (m_panelNamesWidth > 0) {
     qDebug().noquote() << QStringLiteral("Drawing panel at its chosen width %1").arg(width);
   }
-  m_panel->setFixedWidth(width);
   if (m_panelNamesWidth > 0) {
     QTimer::singleShot(0, this, [this] { logButtons(); });
   }

@@ -36,12 +36,6 @@ SPEC = importlib.util.spec_from_file_location("ctest_fingerprints",
 fingerprints = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(fingerprints)
 
-# The tests that source tools/check-all.sh's function blocks need bash: on
-# Windows the bash on the PATH may be the WSL launcher without a
-# distribution, and CMakeLists.txt registers the check script's other bash
-# tests only off Windows.
-NO_CHECK_SCRIPT = "tools/check-all.sh's bash tests run off Windows"
-
 
 def write(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -430,7 +424,6 @@ class CategoryTest(unittest.TestCase):
                              + list(names), capture_output=True, text=True, check=True).stdout
         return out.split()
 
-    @unittest.skipIf(os.name == "nt", NO_CHECK_SCRIPT)
     def test_the_check_scripts_ui_decision(self):
         text = "ui-gear\ttwice-daily\t2026-12-21\trule C\nui-pinned\tbundle\t2026-12-21\tpinned\n"
         names = ["gear", "pinned", "unlisted"]
@@ -441,7 +434,6 @@ class CategoryTest(unittest.TestCase):
         # No --categories: nothing is left out.
         self.assertEqual(self.ui_out("", text, names), [])
 
-    @unittest.skipIf(os.name == "nt", NO_CHECK_SCRIPT)
     def test_the_check_scripts_skip_lines(self):
         """The check script's "plan summary functions" block, sourced alone:
         a log line per skip reason, the extra-slow and category skips left to

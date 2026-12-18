@@ -52,9 +52,8 @@ Ui-ExpectLog '3D mouse: 3DxWare connected (Test 3D mouse via 3DxWare)' 'the driv
 # The driver going away (mitcad#5138, cloud report 1974): the runtime was
 # initialized once for the whole run, across the rehomes and the driver
 # stopped, the device closed and gone; no call on a closed or lost session,
-# at the exit either. The log's lines end in CR LF here, so the anchored
-# pattern allows a CR before the end (as context-menu-close does).
-$initialized = Ui-CountLog '(?m)^3D mouse: test 3DxWare runtime initialized\r?$'
+# at the exit either.
+$initialized = Ui-CountLog '(?m)^3D mouse: test 3DxWare runtime initialized$'
 if ($initialized -ne 1) { Ui-Fail "the test 3DxWare runtime was initialized $initialized times, not once for the process" }
 Write-Host 'ok   the test 3DxWare runtime was initialized once for the process'
 $misused = Ui-CountLog '(?m)^3D mouse: test 3DxWare runtime: .+ on a closed or lost session'
